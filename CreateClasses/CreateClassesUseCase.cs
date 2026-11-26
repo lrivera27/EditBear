@@ -4,6 +4,18 @@ namespace EditBear.CreateClasses;
 
 public class CreateClassesUseCase
 {
+    public CreateClassesResult Execute(CreateClassesRequest request)
+    {
+        var definitions = request.ClassNames.Select(name => new ClassDefinition
+        {
+            Name = name,
+            Accessibility = request.Accessibility,
+            Modifier = request.Modifier,
+        }).ToList();
+
+        return Execute(definitions);
+    }
+
     public CreateClassesResult Execute(IReadOnlyList<ClassDefinition> definitions)
     {
         var validationError = ValidateDefinitions(definitions);
