@@ -9,6 +9,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-03] Expose `Orchestrate` as the orchestrator's only workflow entry point. Use it to call use cases through `Execute` and coordinate their order and side effects - Keep the workflow boundary thin and operation rules in the use cases.
 - [ARCH-04] Give each use case one operation and expose it through `Execute` - Give callers a focused operation with a clear contract.
 - [ARCH-05] Start with one use case. Split distinct operations into use cases and introduce an orchestrator when the workflow needs to coordinate them - Add a workflow boundary when there is coordination for it to own.
+- [ARCH-06] Route CLI commands from `Program.cs` and keep command-specific input translation and reporting in the owning slice - Keep the entry point focused on dispatch.
 
 ## Explicit flow
 
@@ -21,6 +22,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EF-07] Extract a helper when its name explains a cohesive rule or operation - Make each jump worth following.
 - [EF-08] Explain reasons or label meaningful stages in longer code. Omit the final period in short comments - Give readers context the code alone cannot convey.
 - [EF-09] Write multi-step workflows as a sequence of named results. Pass each result into the next step that needs it and guard failures before continuing - Make data flow and failure points easy to follow.
+- [EF-10] Keep `if` blocks flat and use guard clauses to return, continue, or break early - Keep the main path easy to follow.
 
 ## .NET conventions
 
