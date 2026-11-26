@@ -1,0 +1,13 @@
+bin/
+obj/
+/work/
+/Benchmarks/
+/BenchmarkMoveFixture/
+/eng/benchmark/
+/eng/codex_trials/
+*.py
+*.pyc
+__pycache__/
+*.csv
+*.ipynb
+.venv/

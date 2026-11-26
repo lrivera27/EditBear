@@ -1,0 +1,54 @@
+# EditBear C# and VB.NET style
+
+Apply these rules to new and modified C# and VB.NET code. Follow the surrounding indentation conventions and preserve existing comments unless the change calls for editing them.
+
+## Vertical slices
+
+- [ARCH-01] Keep code for an operation together in its vertical slice - Keep its behavior and dependencies easy to trace.
+- [ARCH-02] Let the CLI or MCP entry point translate inputs and report results - Let each entry point call the same workflow.
+- [ARCH-03] Expose `Orchestrate` as the orchestrator's only workflow entry point. Use it to call use cases through `Execute` and coordinate their order and side effects - Keep the workflow boundary thin and operation rules in the use cases.
+- [ARCH-04] Give each use case one operation and expose it through `Execute` - Give callers a focused operation with a clear contract.
+- [ARCH-05] Start with one use case. Split distinct operations into use cases and introduce an orchestrator when the workflow needs to coordinate them - Add a workflow boundary when there is coordination for it to own.
+
+## Explicit flow
+
+- [EF-01] Validate inputs up front with explicit guards and check for expected absence before dereferencing - Keep the main path clear and operate on valid inputs.
+- [EF-02] Use `Try` methods or return values for expected failures. Use a named result when callers need to distinguish outcomes - Make recovery visible in ordinary control flow.
+- [EF-03] Normalize external nulls at the boundary when the contract defines a safe default. Use `string.Empty` in C#, `String.Empty` in VB, and empty collections where appropriate - Let internal code rely on valid values.
+- [EF-04] Name meaningful conditions and transformations. Use block branches when a decision needs multiple steps - Make decisions and their consequences easy to follow.
+- [EF-05] Name fixed rules and values that carry domain meaning, and name units where needed - Make values understandable at the point of use.
+- [EF-06] Keep statements that perform the same step together. Put one blank line between distinct logic stages and consecutive guard blocks - Make the flow easy to scan.
+- [EF-07] Extract a helper when its name explains a cohesive rule or operation - Make each jump worth following.
+- [EF-08] Explain reasons or label meaningful stages in longer code. Omit the final period in short comments - Give readers context the code alone cannot convey.
+- [EF-09] Write multi-step workflows as a sequence of named results. Pass each result into the next step that needs it and guard failures before continuing - Make data flow and failure points easy to follow.
+
+## .NET conventions
+
+- [DN-01] Use `var` for initialized C# locals and inferred `Dim` in VB. Give locals meaningful names - Let names explain what the values represent.
+- [DN-02] Put opening and closing braces on their own lines and use blocks for conditionals - Keep scope and control flow visible.
+- [DN-03] Use block `If...Then...Else` statements - Keep branch bodies and their boundaries visible.
+- [DN-04] Keep short signatures on one line and use one parameter per line when wrapping - Keep parameters easy to scan.
+- [DN-05] Group a long parameter list into a named request when the inputs form one operation contract. Use a class for new C# request DTOs - Give the caller a clear contract.
+- [DN-06] Keep simple queries fluent and give distinct business checks clear stages. Use a block predicate when the checks belong together - Make the query's decisions readable where they run.
+- [DN-07] Preserve evaluation order, short-circuit behavior, and deferred execution where applicable - Keep a readability change from altering behavior or materializing results early.
+- [DN-08] Put each class and enum in its own file named after the type - Make types easy to find and move.
+- [DN-09] Default ordinary classes to public and allow inheritance in handwritten and generated code. Use `internal` or `Friend` to enforce an assembly boundary and `sealed` or `NotInheritable` to prevent inheritance deliberately - Make restrictions explicit decisions.
+- [DN-10] Give simple C# DTOs `get` and `set` auto-properties with valid defaults. Set values at call sites with object initializers - Keep optional values and what the caller supplies easy to see.
+- [DN-11] Put each enum file in its owning slice's `Types` folder - Keep the slice's named options easy to find.
+- [DN-12] Use named types for grouped values throughout C# and VB.NET. Keep tuple syntax out of the codebase - Make data contracts and defaults explicit.
+- [DN-13] Use lists for string collections. Convert framework-provided arrays at the entry point - Give workflow steps a consistent collection shape.
+
+
+## Code generation
+
+- [GEN-01] Take supported declaration choices from the request and apply defaults for omitted options - Let callers control the shape of generated code.
+
+## Testing
+
+- [TEST-01] Use NUnit for EditBear tests - Keep test discovery and assertions consistent across the repo.
+- [TEST-02] Parameterize cases that exercise the same behavior. Use `[TestCase]` for short inline examples and `[TestCaseSource]` for larger inputs - Cover variations with one test body and give distinct behaviors their own tests.
+
+
+## Maintaining these rules
+
+- [DOC-01] Record each settled implementation convention in this file as a numbered rule with its reason - Carry the maintainer's decisions across tools and sessions.
