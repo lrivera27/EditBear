@@ -4,7 +4,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body MethodName Code [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --inject Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -27,21 +27,40 @@ internal class EditSourceCommand
 
             // A separator is special only in option position. Any literal can be "--next"
             var changes = new List<SourceChange>();
+            var scope = string.Empty;
             while (index < modeIndex && arguments[index] != "--next")
             {
-                var argumentsPerChange = arguments[index] == "--between" ? 4 : 3;
-                if (modeIndex - index < argumentsPerChange)
+                if (arguments[index] == "--in")
                 {
-                    Console.Error.WriteLine(Usage);
-                    return 1;
+                    if (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1]))
+                    {
+                        Console.Error.WriteLine(Usage);
+                        return 1;
+                    }
+
+                    scope = arguments[index + 1];
+                    index += 2;
                 }
 
-                var change = ParseChange(arguments, index);
+                var change = ParseChange(arguments, index, out var argumentsPerChange);
                 if (change == null)
                 {
                     return 1;
                 }
 
+                if (scope.Length == 0 && change.Operation is EditOperation.Rename or EditOperation.Extract)
+                {
+                    Console.Error.WriteLine("Use --in Method before --rename or --extract.");
+                    return 1;
+                }
+
+                if (scope.Length > 0 && change.Operation is EditOperation.AddMethod or EditOperation.Properties or EditOperation.Inject or EditOperation.Body)
+                {
+                    Console.Error.WriteLine("Place file-level changes before --in.");
+                    return 1;
+                }
+
+                change.Scope = scope;
                 changes.Add(change);
                 index += argumentsPerChange;
             }
@@ -72,9 +91,42 @@ internal class EditSourceCommand
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 
-    private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index)
+    private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, out int length)
     {
         var option = arguments[index];
+        var remaining = arguments.Count - 1 - index;
+        length = option switch
+        {
+            "--between" => 4,
+            "--add-method" or "--inject" or "--property" or "--properties" or "--extract" => 2,
+            _ => 3,
+        };
+        if (remaining < length)
+        {
+            Console.Error.WriteLine(Usage);
+            return null;
+        }
+
+        if (option is "--properties" or "--property")
+        {
+            if (arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                Console.Error.WriteLine(Usage);
+                return null;
+            }
+
+            while (option == "--properties" && length < remaining && !arguments[index + length].StartsWith("--", StringComparison.Ordinal))
+            {
+                length++;
+            }
+
+            return new SourceChange
+            {
+                Operation = EditOperation.Properties,
+                Properties = arguments.Skip(index + 1).Take(length - 1).ToList(),
+            };
+        }
+
         if (option == "--between")
         {
             return new SourceChange
@@ -101,13 +153,17 @@ internal class EditSourceCommand
 
         var operation = option switch
         {
+            "--add-method" => EditOperation.AddMethod,
+            "--inject" => EditOperation.Inject,
+            "--rename" => EditOperation.Rename,
+            "--extract" => EditOperation.Extract,
             "--body" => EditOperation.Body,
             _ when option.StartsWith("--", StringComparison.Ordinal) => SourceChange.ParseOperation(option[2..]),
             _ => null,
         };
         if (!operation.HasValue)
         {
-            Console.Error.WriteLine("Choose --replace, --between, --body, --before or --after for each change.");
+            Console.Error.WriteLine(Usage);
             return null;
         }
 
@@ -115,7 +171,7 @@ internal class EditSourceCommand
         {
             Operation = operation.Value,
             Find = arguments[index + 1],
-            Text = arguments[index + 2],
+            Text = arguments[index + length - 1],
             ExpectedMatches = expectedMatches,
         };
     }

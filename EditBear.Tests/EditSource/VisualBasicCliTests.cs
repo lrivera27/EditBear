@@ -1,0 +1,186 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests.EditSource;
+
+[TestFixture]
+public class VisualBasicCliTests
+{
+    private const string Method = "Public Function Read(id As Integer) As Integer\r\n" +
+        "        Return 25 ' End Function\r\n    End Function";
+    private const string Source = "Public Class Item\r\n    Private Const Cap As Integer = 25\r\n    " +
+        Method + "\r\nEnd Class";
+    private string _directory = string.Empty;
+    private string _path = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Directory.CreateTempSubdirectory("editbear-vb-").FullName;
+        _path = Path.Combine(_directory, "Item.vb");
+        File.WriteAllText(_path, Source);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    [Test]
+    public async Task Inspect_ListsSpansAndReadsOneMethodIgnoringCase()
+    {
+        var outline = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);
+        var method = await TestCli.Run(_directory, ["inspect", "Item.vb", "read"], 0);
+
+        Assert.That(outline, Does.Contain("3-5 Public Function Read").And.Not.Contain("Return 25"));
+        Assert.That(method.Trim(), Is.EqualTo(Method));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Edit_ScopesLiteralsAndReindentsMultilineBodies(string mode, bool apply)
+    {
+        var output = await TestCli.Run(_directory, ["edit", "Item.vb",
+            "--body", "read", "Dim value = 25\n\nReturn value", "--in", "Read", "--replace", "25", "42", mode], 0);
+
+        var expected = Source.Replace("Return 25 ' End Function", "Dim value = 42\r\n\r\n        Return value");
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(apply ? expected : Source));
+        Assert.That(output, Does.Contain(apply ? "Verified" : "Would change"));
+    }
+
+    [Test]
+    public async Task Edit_AddsPropertiesAndOneSubWithoutChangingExistingMembers()
+    {
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--properties", "Id As Integer", "Name As String",
+            "--add-method", "Public Sub Reset()\n    Id = 0\nEnd Sub", "--apply"], 0);
+
+        var inserted = "    Public Property Id As Integer\r\n    Public Property Name As String = String.Empty\r\n" +
+            "    Public Sub Reset()\r\n        Id = 0\r\n    End Sub\r\n";
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source.Replace("End Class", inserted + "End Class")));
+    }
+
+    [TestCase("Dim sum = x + y\n        Return SUM * 2", "--rename", "sum", "total", "Dim total = x + y\n        Return total * 2")]
+    [TestCase("Return x + y", "--extract", "Combine", "", "Return Combine(x, y)")]
+    public async Task NumericRefactoring_UsesOnlyTheChosenFunction(
+        string body,
+        string operation,
+        string argument,
+        string name,
+        string expected)
+    {
+        var source = Source.Replace("id As Integer", "x As Integer, y As Integer").Replace("Return 25 ' End Function", body);
+        File.WriteAllText(_path, source);
+        var arguments = new List<string> { "edit", "Item.vb", "--in", "Read", operation, argument };
+        if (name.Length > 0)
+        {
+            arguments.Add(name);
+        }
+
+        await TestCli.Run(_directory, [.. arguments, "--apply"], 0);
+
+        var edited = File.ReadAllText(_path);
+        Assert.That(edited, Does.Contain(expected).And.Contain("Cap As Integer = 25"));
+        if (operation == "--extract")
+        {
+            Assert.That(edited, Does.Contain("Private Shared Function Combine(x As Integer, y As Integer) As Integer\r\n        Return x + y"));
+        }
+    }
+
+    [TestCase("Dim sum = x + 1\n        Return NameOf(sum)", "--rename", "sum", "total")]
+    [TestCase("Dim sum = x + 1\n        Return sum", "--rename", "sum", "X")]
+    [TestCase("Return x + Cap", "--extract", "Combine")]
+    [TestCase("Return Other(x)", "--extract", "Combine")]
+    public async Task NumericRefactoring_RejectsCallsFieldsAndConflicts(string body, params string[] arguments)
+    {
+        var source = Source.Replace("id As Integer", "x As Integer").Replace("Return 25 ' End Function", body);
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Read", .. arguments, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [TestCase("--property", "Name As End")]
+    [TestCase("--property", "End As String")]
+    [TestCase("--property", "cAp As String")]
+    [TestCase("--property", "More As Integer : End Class")]
+    [TestCase("--add-method", "Public Sub READ()\nEnd Sub")]
+    [TestCase("--add-method", "Public Sub M()\nEnd Sub\nPublic Sub N()\nEnd Sub")]
+    public async Task Edit_RejectsMemberCollisionsAndExtraDeclarations(string option, string code)
+    {
+        await TestCli.Run(_directory, ["edit", "Item.vb", option, code, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [TestCase("Class End\n" + Method + "\nEnd Class")]
+    [TestCase("Class Item\n" + Method + " : Public Sub Extra()\nEnd Sub\nEnd Class")]
+    public async Task Inspect_RejectsReservedClassNamesAndStatementSeparators(string source)
+    {
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["inspect", "Item.vb", "Read"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [TestCase("", "\n    Public Sub New(logger As ILogger)\n        Me._logger = logger\n    End Sub\n")]
+    [TestCase("    Public Sub New(id As Integer) ' keep\n        Save(id)\n    End Sub\n",
+        "    Public Sub New(id As Integer, logger As ILogger) ' keep\n        Me._logger = logger\n        Save(id)\n    End Sub\n")]
+    public async Task Inject_AddsAFieldAndInitializesItInTheOnlyConstructor(string original, string expected)
+    {
+        File.WriteAllText(_path, "Class Item\n" + original + "End Class");
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--inject", "ILogger", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo("Class Item\n    Private ReadOnly _logger As ILogger\n" + expected + "End Class"));
+    }
+
+    [TestCase("Shared Sub New()\nEnd Sub", "ILogger")]
+    [TestCase("Sub New(Optional id As Integer = 0)\nEnd Sub", "ILogger")]
+    [TestCase("Sub New(ParamArray values() As Integer)\nEnd Sub", "ILogger")]
+    [TestCase("Sub New()\n    MyBase.New()\nEnd Sub", "ILogger")]
+    [TestCase("Sub New()\nEnd Sub\nSub New(id As Integer)\nEnd Sub", "ILogger")]
+    [TestCase("Sub New()\n    Dim Logger As Integer\nEnd Sub", "ILogger")]
+    [TestCase("Private _LOGGER As ILogger", "ILogger")]
+    [TestCase("Public Property Logger As String", "ILogger")]
+    [TestCase("", "IEnd")]
+    [TestCase("", "ILogger : End Class")]
+    public async Task Inject_RejectsAmbiguousConstructorsAndUnsafeNames(string members, string type)
+    {
+        var source = $"Class Item\n{members}\nEnd Class";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--inject", type, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [TestCase("#If DEBUG Then\n" + Method + "\n#End If")]
+    [TestCase(Method + "\n" + "Public Function READ() As Integer\nReturn 1\nEnd Function")]
+    [TestCase("Dim s As String = \"abc\n" + Method + "\n\"")]
+    [TestCase("Dim xml As XElement = <doc>\n" + Method + "\n</doc>")]
+    [TestCase("Public Function Read(\n    id As Integer) As Integer\nEnd Function")]
+    [TestCase("Public Function Read(values As Integer(),\n    id As Integer) As Integer\nEnd Function")]
+    [TestCase("Public Function Read() As Integer\nEnd Sub")]
+    public async Task Body_RejectsAmbiguousOrUnsupportedMethodBoundaries(string members)
+    {
+        var source = "Class Item\n" + members + "\nEnd Class";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--body", "Read", "Return 42", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [TestCase("Return 1\nEnd Function\nPublic Function Sneak() As Integer\nReturn 42")]
+    [TestCase("Return 1 : End Function")]
+    [TestCase("Return \"unclosed")]
+    public async Task Scope_RejectsEscapingTheSelectedBody(string code)
+    {
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Read", "--replace", "Return 25", code, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+}

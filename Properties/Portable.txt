@@ -42,15 +42,44 @@ contracts add --constructor before the action flags to request one.
 Methods, generic types, inheritance and directives are unsupported.
 Outputs share the interface namespace. Existing files are never overwritten.
 
-Inspect and replace one C# method
+Inspect and edit C# and VB.NET members
 
+    .\EditBear.exe inspect Item.vb
     .\EditBear.exe inspect Item.cs GetCount
     .\EditBear.exe edit Item.cs --body GetCount 'return items.Count;' --apply
+    .\EditBear.exe edit Item.cs Legacy.vb --properties 'int Id' 'string Name' --in Upper --replace '25' '80' --apply
+    .\EditBear.exe edit Service.cs --inject IClock --add-method 'public int Year() => _clock.Year;' --apply
+    .\EditBear.exe edit Item.vb --in Total --rename sum subtotal --apply
+    .\EditBear.exe edit Item.cs --in Scale --extract ComputeScale --apply
 
-Use a unique method name in a C# file without directives or syntax errors.
+Omit the method name to list declarations with line ranges. Use unique
+method names without directives. VB supports a single simple Class or
+Module with single-line declarations. VB checks structure only.
 Supply statements without braces. For an expression body (=>), supply only
 the expression, e.g. 'items.Count'. Keep any needed comments in your new
 body. Use exact edits for overloads and multiline string literals.
+
+Put file-level edits before --in. That scope applies to the method body
+until another --in or --next. Literal edits still include comments and
+strings. Use --property for one or --properties for several auto-properties
+in a single class. C# primitive aliases work for both languages. VB also
+accepts 'Id As Integer'. String properties default to empty. For --add-method
+supply one complete declaration. For --inject choose a simple class with at
+most one ordinary constructor. Update its callers separately.
+
+Rename targets a local in a simple calculation. Extract moves one return
+expression to a private helper. VB supports numeric functions with typed
+arguments and, for rename, one Dim followed by Return. These operations do
+not resolve symbols across projects. Build and test behavior afterwards.
+
+To filter a plain English build log, save the build status separately.
+
+    $log = dotnet build --no-restore --nologo 2>&1
+    $buildStatus = $LASTEXITCODE
+    $log | .\EditBear.exe diagnostics
+
+This shows distinct warnings and errors. Unknown build results return a
+nonzero status. Inspect the original log for failures or unfamiliar formats.
 
 Edit existing C# and VB.NET files in PowerShell
 
@@ -95,6 +124,10 @@ and enter YAML lines with the indentation below. Paths start at the current
 directory. The CLI previews individual steps. Type :apply on its own line
 to check and apply the entire batch, or :reset to discard it. Start each
 new batch with steps:. Closing input discards any pending batch.
+
+An edit can include in: MethodName to scope the literal to a method body.
+Enter :complete on its own line after from: for an outline or after in:
+for a method and the next field. Completion is optional and interactive only.
 
 steps:
   - edit:

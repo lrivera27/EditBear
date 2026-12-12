@@ -1,3 +1,4 @@
+using EditBear.EditSource;
 using EditBear.ExtractTypes;
 using EditBear.FileEdits;
 
@@ -13,7 +14,7 @@ internal class InteractiveBatchCommand
         var parser = new BatchYamlParser();
         while (true)
         {
-            var parsed = parser.TryParse(ReadYamlLine, out var steps, out var error, PreviewStep);
+            var parsed = parser.TryParse(ReadYamlLine, out var steps, out var error, PreviewStep, CompleteEdit);
             if (_lastLine is null)
             {
                 return 0;
@@ -51,6 +52,25 @@ internal class InteractiveBatchCommand
         }
 
         return _lastLine;
+    }
+
+    private static void CompleteEdit(string path, string scope)
+    {
+        if (path.Length == 0)
+        {
+            Console.WriteLine("      from: File.cs");
+            return;
+        }
+
+        var result = new InspectSourceUseCase().Execute(path, scope.Length == 0 ? null : scope);
+        if (result.Error.Length > 0)
+        {
+            Console.WriteLine(result.Error);
+            return;
+        }
+
+        Console.WriteLine(result.RemainingSource);
+        Console.WriteLine(scope.Length == 0 ? "      in: MethodName" : "      find: 'literal'");
     }
 
     private void PreviewStep(IFileEditRequest step)

@@ -1,0 +1,50 @@
+using EditBear.FileEdits;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace EditBear.EditSource;
+
+internal static class CSharpOutline
+{
+    internal static SourceEditContent Inspect(string source, string? name)
+    {
+        if (name is not null)
+        {
+            return CSharpMethod.TryFind(source, name, out var method, out var message)
+                ? new SourceEditContent { RemainingSource = method.ToString() }
+                : new SourceEditContent { Error = message };
+        }
+
+        if (!CSharpMethod.TryParse(source, out var root, out var error))
+        {
+            return new SourceEditContent { Error = error };
+        }
+
+        var lines = new List<string>();
+        foreach (var member in root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax)
+                     .OfType<MemberDeclarationSyntax>())
+        {
+            var signature = member switch
+            {
+                TypeDeclarationSyntax type => $"{type.Keyword} {type.Identifier}{type.TypeParameterList}{type.BaseList}",
+                EnumDeclarationSyntax type => $"enum {type.Identifier}",
+                MethodDeclarationSyntax method => $"{method.ReturnType} {method.Identifier}{method.TypeParameterList}{method.ParameterList}",
+                ConstructorDeclarationSyntax constructor => $"{constructor.Identifier}{constructor.ParameterList}",
+                PropertyDeclarationSyntax property => $"{property.Type} {property.Identifier}",
+                BaseFieldDeclarationSyntax field => $"{field.Declaration.Type} {string.Join(", ", field.Declaration.Variables.Select(variable => variable.Identifier.Text))}",
+                _ => string.Empty,
+            };
+            if (signature.Length == 0)
+            {
+                continue;
+            }
+
+            var span = member.GetLocation().GetLineSpan();
+            var depth = member.Ancestors().OfType<TypeDeclarationSyntax>().Count();
+            var compact = string.Join(" ", signature.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries));
+            lines.Add($"{new string(' ', depth * 2)}{span.StartLinePosition.Line + 1}-{span.EndLinePosition.Line + 1} {compact}");
+        }
+
+        return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, lines) };
+    }
+}

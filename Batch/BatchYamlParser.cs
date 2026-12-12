@@ -29,7 +29,8 @@ internal class BatchYamlParser
         Func<string?> readLine,
         out List<IFileEditRequest> steps,
         out string error,
-        Action<IFileEditRequest>? preview = null)
+        Action<IFileEditRequest>? preview = null,
+        Action<string, string>? complete = null)
     {
         steps = [];
         error = string.Empty;
@@ -43,6 +44,12 @@ internal class BatchYamlParser
         {
             lineNumber++;
             var line = rawLine.TrimEnd(' ');
+            if (complete != null && line == ":complete" && operation == Edit)
+            {
+                complete(fields.GetValueOrDefault("from", string.Empty), fields.GetValueOrDefault("in", string.Empty));
+                continue;
+            }
+
             if (line.Length == 0 || line.TrimStart(' ').StartsWith('#'))
             {
                 continue;
@@ -130,6 +137,7 @@ internal class BatchYamlParser
         {
             "names" when operation != Edit => NamesValue,
             "from" when operation is ExtractEnums or ExtractTypes or Edit => PathValue,
+            "in" when operation == Edit => NamespaceValue,
             "find" when operation == Edit => LiteralValue,
             "count" when operation == Edit => CountValue,
             _ when operation == Edit && SourceChange.ParseOperation(key).HasValue => LiteralValue,
@@ -188,9 +196,9 @@ internal class BatchYamlParser
                 return false;
             }
 
-            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find" or "count")) ?? string.Empty;
+            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find" or "count" or "in")) ?? string.Empty;
             var edit = SourceChange.ParseOperation(key);
-            var expectedFields = hasCount ? 4 : 3;
+            var expectedFields = 3 + (hasCount ? 1 : 0) + (fields.ContainsKey("in") ? 1 : 0);
             if (!edit.HasValue || fields.Count != expectedFields || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
             {
                 error = $"Line {lineNumber}: edit needs 'from', 'find' and exactly one of 'replace', 'before' or 'after'.";
@@ -199,6 +207,7 @@ internal class BatchYamlParser
 
             var change = new SourceChange
             {
+                Scope = fields.GetValueOrDefault("in", string.Empty),
                 Find = find,
                 Operation = edit.Value,
                 Text = fields[key],
