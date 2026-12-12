@@ -7,6 +7,7 @@ Use the project's approved EditBear executable before hand-writing a patch or sc
 
 ```powershell
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace 'old' 'new' --replace=2 'x' 'y' --apply
+.\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply
 .\EditBear.exe edit Item.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply
 .\EditBear.exe edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
 .\EditBear.exe extract-types Orders.cs Line Total Catalog.cs Product --apply
@@ -14,6 +15,7 @@ Use the project's approved EditBear executable before hand-writing a patch or sc
 ```
 
 - Group identical edits across files in one call. Each literal must match exactly once per file unless `--replace=N` specifies a count. `--before` and `--after` copy the anchor line's indentation. Matches include comments and strings.
+- Use `--between Start End Text` for long or varying old text. It keeps both anchors and replaces everything inside, including whitespace and comments. Prefer two short single-line fragments, each unique in the entire file. Avoid punctuation alone. On an anchor error, inspect the target and retry with more context. Use `--replace` when the old content must match.
 - Use `--next` between groups needing different edits. Each file belongs to one group. Chain its changes before the next separator. Put a single mode flag at the end.
 - Use `--preview` instead of `--apply` if targets are uncertain. Patterns match filenames in one directory. `extract-types --all A.cs B.cs --apply` keeps types named after their file. `implement` creates new files from a simple C# property interface. A read-only property triggers a constructor.
 - `extract-enums A.cs Status` immediately moves the enum into `Types/`. For a preview or mixed steps use `batch changes.yaml --preview` with the YAML format in the portable README.

@@ -60,6 +60,7 @@ Use a literal edit when you know the text to change. Put each group's paths befo
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply
 .\EditBear.exe edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace=2 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
 .\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
@@ -70,6 +71,7 @@ Use a literal edit when you know the text to change. Put each group's paths befo
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
+- `--between Start End Text` keeps both literal anchors. Each must occur exactly once in the file, in order and without overlap. The replacement covers every character inside, including comments and line breaks. Supply indentation explicitly. An empty string clears the span and adjacent anchors allow insertion. Use `--replace` when you need to validate the old contents. This option is specific to the edit CLI.
 - Before and after take a unique fragment on one line and insert beside that entire line. New lines inherit the matched line's indentation plus any indentation supplied in the text. Repeating an insertion can add another copy.
 - The CLI accepts multiline replacement text. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
 
@@ -182,6 +184,33 @@ Median times were 527 ms for separate launches, 122 ms for the interactive proce
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
+
+### Replacing text between anchors
+
+The previous CLI added `--between` to its own edit slice. The resulting build used it to update CLI help and NUnit cases together. The portable check uses a multiline end anchor to restore a namespace before rebuilding EditBear.
+
+A local replay examined zero-context Git diffs of modified C# files from `5fe621c` through `a8230b7`. Of 34 hunks removing two or more lines, 30 had unique anchors within five adjoining full lines on each side. For 21, those anchors were shorter than the removed text. All 21 edits were applied individually to temporary copies and matched the expected bytes. A single 227-line deletion accounted for most of the character savings. For small known edits, prefer exact replacement.
+
+The [paired comparison](work/between-trials.csv) replaced varying multiline expressions in four C# and four VB files. Agents knew the enclosing expression. Both workflows could script the change and combine it with the build. All six runs passed independent source checks and rebuilds.
+
+| Three eight-file pairs | Direct editing | EditBear |
+| --- | ---: | ---: |
+| Combined seconds through build | 61.498 | 34.779 |
+| Shell calls | 10 | 4 |
+| Output tokens | 1,967 | 616 |
+| Uncached input tokens | 26,048 | 17,038 |
+| Cached input tokens | 153,088 | 86,656 |
+| Total tokens | 181,103 | 104,310 |
+
+Time fell 43.4%, output tokens 68.7% and total tokens 42.4%. No billing data was collected. A separate agent chose `--between` using the portable guidance without a tool hint in its task.
+
+A separate single-file probe asked Terra to simplify `Upper` in `Current/Limit1.cs` without identifying the enclosing expression. Direct editing passed in 13.238 seconds. Both agents instructed to use one EditBear invocation stopped before the build. The first picked a repeated semicolon. After a diagnostic improvement the second supplied literal PowerShell escapes in a single-quoted anchor. Both failed safely. A local replay confirmed no writes, then replaced the span using `'Math.Min('` and `', OriginalCap)'`, verified the seven unchanged files and rebuilt successfully. The three paired totals above cover only the eight-file task.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary between --pairs 2 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --compare ordinary between --pairs 1 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --discover between
+~~~
 
 ### Using EditBear to change EditBear
 

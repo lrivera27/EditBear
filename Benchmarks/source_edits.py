@@ -8,6 +8,14 @@ comments and unrelated constants. Only edit those eight files. Finish by running
 dotnet build --no-restore --nologo. Keep your final response brief.
 """
 
+BETWEEN_TASK = """In Current/Limit1.cs through Current/Limit4.cs and Legacy/Limit1.vb through
+Legacy/Limit4.vb, simplify Upper to return Math.Min(Math.Max(value, 3), OriginalCap).
+Each file currently passes a different multiline expression as the first argument
+of Math.Min, with OriginalCap as the second. Replace the entire first argument.
+Keep Lower, the comments and everything else unchanged. Only edit those eight
+files. Finish by running dotnet build --no-restore --nologo. Keep your final response brief.
+"""
+
 NEXT_TASK = """In Current/Limit1.cs through Current/Limit4.cs change only Math.Min(value, 25)
 to Math.Min(value, 80). In Legacy/Limit1.vb through Legacy/Limit4.vb change only
 Math.Max(value, 1) to Math.Max(value, 3). Both expressions exist in every file.
@@ -40,7 +48,7 @@ End Class
 """
 
 
-def seed(directory, project, counted=False, separate=False):
+def seed(directory, project, counted=False, separate=False, between=False):
     project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
@@ -54,6 +62,12 @@ def seed(directory, project, counted=False, separate=False):
         for index in range(1, 5):
             path = f"{folder}/Limit{index}.{extension}"
             source = template.format(index=index)
+            if between:
+                first = f"Math.Max(\n            value - {index},\n            Math.Max(1, {index + 1}))"
+                old = source.replace("value, 25", f"{first}, OriginalCap")
+                (directory / path).write_text(old, encoding="utf-8")
+                expected[path] = source.replace("value, 25", "Math.Max(value, 3), OriginalCap")
+                continue
             if counted:
                 # Add a second overload of each method, with the same expressions.
                 start = "    public int Upper" if extension == "cs" else "    Public Function Upper"

@@ -4,7 +4,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text [more changes] [--next File ... changes] --preview|--apply";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -25,18 +25,18 @@ internal class EditSourceCommand
                 paths.Add(arguments[index++]);
             }
 
-            // A separator is special only in option position. Either literal can be "--next"
+            // A separator is special only in option position. Any literal can be "--next"
             var changes = new List<SourceChange>();
             while (index < modeIndex && arguments[index] != "--next")
             {
-                const int argumentsPerChange = 3;
+                var argumentsPerChange = arguments[index] == "--between" ? 4 : 3;
                 if (modeIndex - index < argumentsPerChange)
                 {
                     Console.Error.WriteLine(Usage);
                     return 1;
                 }
 
-                var change = ParseChange(arguments[index], arguments[index + 1], arguments[index + 2]);
+                var change = ParseChange(arguments, index);
                 if (change == null)
                 {
                     return 1;
@@ -72,8 +72,20 @@ internal class EditSourceCommand
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 
-    private static SourceChange? ParseChange(string option, string find, string text)
+    private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index)
     {
+        var option = arguments[index];
+        if (option == "--between")
+        {
+            return new SourceChange
+            {
+                Operation = EditOperation.Between,
+                Find = arguments[index + 1],
+                End = arguments[index + 2],
+                Text = arguments[index + 3],
+            };
+        }
+
         const string countedReplace = "--replace=";
         var expectedMatches = 1;
         if (option.StartsWith(countedReplace, StringComparison.Ordinal))
@@ -90,15 +102,15 @@ internal class EditSourceCommand
         var operation = option.StartsWith("--", StringComparison.Ordinal) ? SourceChange.ParseOperation(option[2..]) : null;
         if (!operation.HasValue)
         {
-            Console.Error.WriteLine("Choose --replace, --before or --after for each change.");
+            Console.Error.WriteLine("Choose --replace, --between, --before or --after for each change.");
             return null;
         }
 
         return new SourceChange
         {
             Operation = operation.Value,
-            Find = find,
-            Text = text,
+            Find = arguments[index + 1],
+            Text = arguments[index + 2],
             ExpectedMatches = expectedMatches,
         };
     }

@@ -49,7 +49,10 @@ def check(folder):
         if paths:
             edit.append("--next")
         paths.append(str(path.relative_to(project)))
-        edit.extend([paths[-1], "--replace", old, "namespace EditBear.FileEdits;"])
+        if len(paths) == 1:
+            edit.extend([paths[-1], "--replace", old, "namespace EditBear.FileEdits;"])
+        else:
+            edit.extend([paths[-1], "--between", "namespace EditBear.", f";\n\ninternal class {host}", "FileEdits"])
 
     system = os.environ["SystemRoot"]
     env = {"SystemRoot": system, "PATH": str(Path(system) / "System32"),

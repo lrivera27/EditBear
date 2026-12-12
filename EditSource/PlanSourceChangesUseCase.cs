@@ -48,6 +48,35 @@ internal class PlanSourceChangesUseCase
                 return new SourceEditContent { Error = $"Change {number} matched more than once. Include more context." };
             }
 
+            if (change.Operation == EditOperation.Between)
+            {
+                var end = change.End.ReplaceLineEndings(newline);
+                if (string.IsNullOrWhiteSpace(end))
+                {
+                    return new SourceEditContent { Error = $"Change {number} needs a nonblank end anchor." };
+                }
+
+                var stop = text.IndexOf(end, StringComparison.Ordinal);
+                if (stop < 0)
+                {
+                    return new SourceEditContent { Error = $"Change {number} found no exact end anchor. Check the literal and retry." };
+                }
+
+                if (text.IndexOf(end, stop + 1, StringComparison.Ordinal) >= 0)
+                {
+                    return new SourceEditContent { Error = $"Change {number} matched the end anchor more than once. Retry with a longer, unique anchor." };
+                }
+
+                var contentStart = start + find.Length;
+                if (stop < contentStart)
+                {
+                    return new SourceEditContent { Error = $"Change {number} needs ordered, non-overlapping anchors." };
+                }
+
+                text = string.Concat(text.AsSpan(0, contentStart), replacement, text.AsSpan(stop));
+                continue;
+            }
+
             if (change.Operation == EditOperation.Replace)
             {
                 text = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length));

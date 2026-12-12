@@ -30,6 +30,7 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 | Task | Arguments after `EditBear.exe` |
 | --- | --- |
 | Replace exactly two occurrences in each file | `edit A.cs B.vb --replace=2 'old' 'new' --apply` |
+| Replace varying text inside two unique anchors, keeping both | `edit A.cs B.vb --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply` |
 | Apply different edits in one verified request | `edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply` |
 | Insert an indented line after a unique anchor | `edit Item.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply` |
 | Move C# classes or records into sibling files | `extract-types Orders.cs Line Total Catalog.cs Product --apply` |
