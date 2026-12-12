@@ -59,9 +59,9 @@ public class MethodCliTests
         File.WriteAllText(path, source);
 
         var output = await TestCli.Run(_directory,
-            ["edit", "A.cs", "--body", "Get", "value++;\nreturn value + 1;", "--body", "Upper", "value + 2", mode], 0);
+            ["edit", "A.cs", "--body", "Get", "value++;\n\nreturn value + 1;", "--body", "Upper", "value + 2", mode], 0);
 
-        var expected = source.Replace("return value;", "value++;\r\n        return value + 1;")
+        var expected = source.Replace("return value;", "value++;\r\n\r\n        return value + 1;")
             .Replace("=> value;", "=> value + 2;");
         Assert.That(File.ReadAllText(path), Is.EqualTo(apply ? expected : source));
         Assert.That(output, Does.Contain(apply ? "Verified" : "Would change"));
@@ -91,7 +91,7 @@ public class MethodCliTests
     [TestCase("A.cs", Block, "Get", "return +;")]
     [TestCase("A.cs", Block, "Get", "return 2; } int Extra() { return 3;")]
     [TestCase("A.cs", "class A { int Get() => 1; }", "Get", "2; int Extra() => 3")]
-    [TestCase("A.vb", "Class A\n    Sub GetValue()\n    End Sub\nEnd Class", "GetValue", "Return")]
+    [TestCase("A.vb", "Class A\n    Sub GetValue()\n    End Function\nEnd Class", "GetValue", "Return")]
     public async Task Body_InvalidLaterGroupPreventsEveryWrite(string file, string source, string name, string body)
     {
         var first = Path.Combine(_directory, "First.cs");

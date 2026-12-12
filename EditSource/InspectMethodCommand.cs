@@ -1,33 +1,23 @@
-using EditBear.FileEdits;
-
 namespace EditBear.EditSource;
 
 internal class InspectMethodCommand
 {
     public int Run(IReadOnlyList<string> arguments)
     {
-        if (arguments.Count != 3 || !arguments[1].EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        if (arguments.Count is < 2 or > 3)
         {
-            Console.Error.WriteLine("Usage: inspect File.cs MethodName");
+            Console.Error.WriteLine("Usage: inspect File.cs|File.vb [MethodName]");
             return 1;
         }
 
-        try
+        var result = new InspectSourceUseCase().Execute(arguments[1], arguments.Count == 3 ? arguments[2] : null);
+        if (result.Error.Length > 0)
         {
-            var source = FileContent.Decode(File.ReadAllBytes(arguments[1]), out _);
-            if (!CSharpMethod.TryFind(source, arguments[2], out var method, out var error))
-            {
-                Console.Error.WriteLine(error);
-                return 1;
-            }
-
-            Console.WriteLine(method.ToString());
-            return 0;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            Console.Error.WriteLine($"Could not inspect '{arguments[1]}'. {exception.Message}");
+            Console.Error.WriteLine(result.Error);
             return 1;
         }
+
+        Console.WriteLine(result.RemainingSource);
+        return 0;
     }
 }

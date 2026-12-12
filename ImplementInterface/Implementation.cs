@@ -1,3 +1,4 @@
+using static EditBear.FileEdits.PropertyTypes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -6,14 +7,6 @@ namespace EditBear.ImplementInterface;
 
 internal class Implementation
 {
-    private static readonly Dictionary<string, string> VisualBasicTypes = new()
-    {
-        ["bool"] = "Boolean", ["byte"] = "Byte", ["sbyte"] = "SByte", ["char"] = "Char",
-        ["short"] = "Short", ["ushort"] = "UShort", ["int"] = "Integer", ["uint"] = "UInteger",
-        ["long"] = "Long", ["ulong"] = "ULong", ["float"] = "Single", ["double"] = "Double",
-        ["decimal"] = "Decimal", ["string"] = "String", ["object"] = "Object",
-    };
-
     private readonly List<string> _namespace;
     private readonly string _contract;
     private readonly List<PropertyDeclarationSyntax> _properties;

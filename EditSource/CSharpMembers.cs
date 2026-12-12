@@ -1,0 +1,243 @@
+using System.Diagnostics.CodeAnalysis;
+using EditBear.FileEdits;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace EditBear.EditSource;
+
+internal static class CSharpMembers
+{
+    internal static SourceEditContent Add(string source, string code, string newline)
+    {
+        if (!TryTarget(source, out var target, out var error))
+        {
+            return Failure(error);
+        }
+
+        code = code.Trim();
+        if (SyntaxFactory.ParseMemberDeclaration(code) is not MethodDeclarationSyntax method
+            || method.ContainsDiagnostics || method.ContainsDirectives
+            || method.Body == null && method.ExpressionBody == null
+            || target.Modifiers.Any(SyntaxKind.StaticKeyword) && !method.Modifiers.Any(SyntaxKind.StaticKeyword))
+        {
+            return Failure("Supply one complete C# method with a body and compatible modifiers.");
+        }
+
+        // Reindenting multiline strings can change their value
+        if (method.DescendantTokens().Any(token => token.Text.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0))
+        {
+            return Failure("Use an exact edit for multiline string literals.");
+        }
+
+        if (MemberNames(target).Contains(method.Identifier.ValueText))
+        {
+            return Failure($"'{method.Identifier}' already exists in '{target.Identifier}'.");
+        }
+
+        return Append(source, target, code, newline);
+    }
+
+    internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
+    {
+        if (!TryTarget(source, out var target, out var error))
+        {
+            return Failure(error);
+        }
+
+        if (declarations.Count == 0 || target.Modifiers.Any(SyntaxKind.StaticKeyword))
+        {
+            return Failure("Supply properties for a nonstatic class.");
+        }
+
+        var names = MemberNames(target);
+        var properties = new List<string>();
+        foreach (var declaration in declarations)
+        {
+            var parts = declaration.Split('=', 2, StringSplitOptions.TrimEntries);
+            var code = $"public {parts[0]} {{ get; set; }}";
+            if (SyntaxFactory.ParseMemberDeclaration(code) is not PropertyDeclarationSyntax property
+                || property.ContainsDiagnostics || property.ContainsDirectives
+                || property.Modifiers.Count != 1 || property.ExplicitInterfaceSpecifier != null
+                || property.Type.ToString() == "void" || property.Type is TupleTypeSyntax or RefTypeSyntax or PointerTypeSyntax
+                || property.DescendantTrivia().Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia)))
+            {
+                return Failure("Supply each property as 'Type Name'.");
+            }
+
+            if (!names.Add(property.Identifier.ValueText))
+            {
+                return Failure($"'{property.Identifier}' already exists in '{target.Identifier}'.");
+            }
+
+            var isString = property.Type.ToString() is "string" or "System.String";
+            if (parts.Length == 2 && (!isString || parts[1] != "string.Empty"))
+            {
+                return Failure("Omit initializers. Strings default to string.Empty.");
+            }
+
+            properties.Add(isString ? code + " = string.Empty;" : code);
+        }
+
+        return Append(source, target, string.Join(newline, properties), newline);
+    }
+
+    internal static SourceEditContent Inject(string source, string type, string newline)
+    {
+        if (!TryTarget(source, out var target, out var error))
+        {
+            return Failure(error);
+        }
+
+        if (type.Length == 0 || !char.IsUpper(type[0]) || !SyntaxFacts.IsValidIdentifier(type)
+            || target.Modifiers.Any(SyntaxKind.StaticKeyword) || target.ParameterList != null)
+        {
+            return Failure("Use a simple dependency name and a nonstatic class without a primary constructor.");
+        }
+
+        var name = type.Length > 1 && type[0] == 'I' && char.IsUpper(type[1]) ? type[1..] : type;
+        var parameter = char.ToLowerInvariant(name[0]) + name[1..];
+        var field = "_" + parameter;
+        var constructors = target.Members.OfType<ConstructorDeclarationSyntax>()
+            .Where(candidate => !candidate.Modifiers.Any(SyntaxKind.StaticKeyword)).ToList();
+        if (constructors.Count > 1 || UsesIdentifier(target, field))
+        {
+            return Failure($"Choose a class with at most one instance constructor and no '{field}' references.");
+        }
+
+        var declaration = $"private readonly {type} {field};";
+        var assignment = $"{field} = {parameter};";
+        var argument = $"{type} {parameter}";
+        var indent = MemberIndent(target);
+        var unit = indent[Indent(target.Keyword).Length..];
+        if (constructors.Count == 0)
+        {
+            var constructor = $"public {target.Identifier}({argument}){newline}{{{newline}{unit}{assignment}{newline}}}";
+            return Append(source, target, declaration + newline + newline + constructor, newline);
+        }
+
+        var constructorToEdit = constructors[0];
+        var parameters = constructorToEdit.ParameterList.Parameters;
+        if (constructorToEdit.Body == null || constructorToEdit.Initializer?.ThisOrBaseKeyword.IsKind(SyntaxKind.ThisKeyword) == true
+            || parameters.Any(item => item.Default != null || item.Modifiers.Any(SyntaxKind.ParamsKeyword)))
+        {
+            return Failure("Choose a block constructor without optional or params arguments.");
+        }
+
+        if (parameters.Any(item => item.Type?.ToString() == type)
+            || UsesIdentifier(constructorToEdit, parameter))
+        {
+            return Failure($"Constructor already uses '{type}' or '{parameter}'.");
+        }
+
+        // Insert from right to left so the original syntax positions remain valid
+        var updated = InsertFirst(source, constructorToEdit.Body.OpenBraceToken, indent + unit, assignment, newline);
+        var position = constructorToEdit.ParameterList.CloseParenToken.SpanStart;
+        updated = updated.Insert(position, parameters.Count == 0 ? argument : ", " + argument);
+        updated = InsertFirst(updated, target.OpenBraceToken, indent, declaration, newline);
+        return Validate(updated);
+    }
+
+    private static bool TryTarget(
+        string source,
+        [NotNullWhen(true)] out ClassDeclarationSyntax? target,
+        out string error)
+    {
+        target = null;
+        if (!CSharpMethod.TryParse(source, out var root, out error))
+        {
+            return false;
+        }
+
+        var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Where(candidate => candidate.Parent is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax)
+            .Take(2).ToList();
+        if (classes.Count != 1 || classes[0].Modifiers.Any(SyntaxKind.PartialKeyword)
+            || !classes[0].OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
+        {
+            error = "Choose one top-level, nonpartial C# class with braces.";
+            return false;
+        }
+
+        target = classes[0];
+        return true;
+    }
+
+    private static bool UsesIdentifier(SyntaxNode node, string name)
+    {
+        return node.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == name);
+    }
+
+    private static HashSet<string> MemberNames(ClassDeclarationSyntax target)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal) { target.Identifier.ValueText };
+        if (target.TypeParameterList is { } typeParameters)
+        {
+            names.UnionWith(typeParameters.Parameters.Select(parameter => parameter.Identifier.ValueText));
+        }
+
+        foreach (var member in target.Members)
+        {
+            if (member is BaseFieldDeclarationSyntax field)
+            {
+                names.UnionWith(field.Declaration.Variables.Select(variable => variable.Identifier.ValueText));
+                continue;
+            }
+
+            names.UnionWith(member.ChildTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken))
+                .Select(token => token.ValueText));
+        }
+
+        return names;
+    }
+
+    private static SourceEditContent Append(string source, ClassDeclarationSyntax target, string code, string newline)
+    {
+        var indent = MemberIndent(target);
+        var block = SourceIndentation.Apply(code, indent, newline);
+        var close = target.CloseBraceToken;
+        var line = close.SyntaxTree!.GetText().Lines.GetLineFromPosition(close.SpanStart);
+        if (source.AsSpan(line.Start, close.SpanStart - line.Start).IsWhiteSpace())
+        {
+            return Validate(source.Insert(line.Start, block + newline));
+        }
+
+        return Validate(source.Insert(close.SpanStart, newline + block + newline + Indent(target.Keyword)));
+    }
+
+    private static string InsertFirst(string source, SyntaxToken open, string indent, string code, string newline)
+    {
+        if (open.TrailingTrivia.LastOrDefault().IsKind(SyntaxKind.EndOfLineTrivia))
+        {
+            return source.Insert(open.FullSpan.End, indent + code + newline);
+        }
+
+        var separator = open.TrailingTrivia.Count == 0 ? " " : string.Empty;
+        return source.Insert(open.Span.End, " " + code + separator);
+    }
+
+    private static string MemberIndent(ClassDeclarationSyntax target)
+    {
+        var indent = Indent(target.Keyword);
+        var existing = target.Members.Count == 0 ? string.Empty : Indent(target.Members[0].GetFirstToken());
+        return existing.Length > indent.Length ? existing : indent + (indent.Contains('\t') ? "\t" : "    ");
+    }
+
+    private static string Indent(SyntaxToken token)
+    {
+        var text = token.SyntaxTree!.GetText().Lines.GetLineFromPosition(token.SpanStart).ToString();
+        return text[..(text.Length - text.TrimStart().Length)];
+    }
+
+    private static SourceEditContent Validate(string source)
+    {
+        return CSharpMethod.TryParse(source, out _, out var error)
+            ? new SourceEditContent { RemainingSource = source }
+            : Failure(error);
+    }
+
+    private static SourceEditContent Failure(string error)
+    {
+        return new SourceEditContent { Error = error };
+    }
+}

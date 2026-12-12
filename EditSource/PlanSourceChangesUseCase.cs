@@ -8,115 +8,141 @@ internal class PlanSourceChangesUseCase
 
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
-        if (!request.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-            && request.Changes.Any(change => change.Operation == EditOperation.Body))
-        {
-            return new PlannedSourceEdit { Error = $"'{request.SourcePath}': --body requires a C# file." };
-        }
-
+        var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var planner = new PlanSourceEditUseCase();
-        return planner.Execute(request.SourcePath, source => Plan(source, request.Changes));
+        return planner.Execute(request.SourcePath, source => Plan(source, request.Changes, isVisualBasic));
     }
 
-    private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes)
+    private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes, bool isVisualBasic)
     {
         var text = source;
         var newline = GetLineBreak(source);
         for (var index = 0; index < changes.Count; index++)
         {
-            var change = changes[index];
-            var number = index + 1;
-            if (change.Operation == EditOperation.Body)
+            var result = ApplyChange(text, changes[index], newline, isVisualBasic);
+            if (result.Error.Length > 0)
             {
-                var result = CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline);
-                if (result.Error.Length > 0)
-                {
-                    return new SourceEditContent { Error = $"Change {number} {result.Error}" };
-                }
-
-                text = result.RemainingSource;
-                continue;
+                return new SourceEditContent { Error = $"Change {index + 1} {result.Error}" };
             }
 
-            var find = change.Find.ReplaceLineEndings(newline);
-            if (string.IsNullOrWhiteSpace(find))
-            {
-                return new SourceEditContent { Error = $"Change {number} needs nonblank search text." };
-            }
-
-            var start = text.IndexOf(find, StringComparison.Ordinal);
-            if (start < 0)
-            {
-                return new SourceEditContent { Error = $"Change {number} found no exact match." };
-            }
-
-            var replacement = change.Text.ReplaceLineEndings(newline);
-            if (change.Operation == EditOperation.Replace && change.ExpectedMatches > 1)
-            {
-                var error = ValidateMatchCount(text, find, start, change.ExpectedMatches);
-                if (error.Length > 0)
-                {
-                    return new SourceEditContent { Error = $"Change {number} {error}" };
-                }
-
-                text = text.Replace(find, replacement, StringComparison.Ordinal);
-                continue;
-            }
-
-            if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
-            {
-                return new SourceEditContent { Error = $"Change {number} matched more than once. Include more context." };
-            }
-
-            if (change.Operation == EditOperation.Between)
-            {
-                var end = change.End.ReplaceLineEndings(newline);
-                if (string.IsNullOrWhiteSpace(end))
-                {
-                    return new SourceEditContent { Error = $"Change {number} needs a nonblank end anchor." };
-                }
-
-                var stop = text.IndexOf(end, StringComparison.Ordinal);
-                if (stop < 0)
-                {
-                    return new SourceEditContent { Error = $"Change {number} found no exact end anchor. Check the literal and retry." };
-                }
-
-                if (text.IndexOf(end, stop + 1, StringComparison.Ordinal) >= 0)
-                {
-                    return new SourceEditContent { Error = $"Change {number} matched the end anchor more than once. Retry with a longer, unique anchor." };
-                }
-
-                var contentStart = start + find.Length;
-                if (stop < contentStart)
-                {
-                    return new SourceEditContent { Error = $"Change {number} needs ordered, non-overlapping anchors." };
-                }
-
-                text = string.Concat(text.AsSpan(0, contentStart), replacement, text.AsSpan(stop));
-                continue;
-            }
-
-            if (change.Operation == EditOperation.Replace)
-            {
-                text = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length));
-                continue;
-            }
-
-            if (find.Contains(newline) || replacement.Length == 0)
-            {
-                return new SourceEditContent { Error = $"Change {number} needs a single-line anchor and text to insert." };
-            }
-
-            text = InsertLines(text, start, change.Operation, replacement, newline);
+            text = result.RemainingSource;
         }
 
-        if (text == source)
+        return text == source
+            ? new SourceEditContent { Error = "The requested changes leave the source unchanged." }
+            : new SourceEditContent { RemainingSource = text };
+    }
+
+    private static SourceEditContent ApplyChange(string text, SourceChange change, string newline, bool isVisualBasic)
+    {
+        if (change.Operation is EditOperation.Replace or EditOperation.Between or EditOperation.Before or EditOperation.After)
         {
-            return new SourceEditContent { Error = "The requested changes leave the source unchanged." };
+            if (change.Scope.Length == 0)
+            {
+                return Literal(text, change, newline);
+            }
+
+            SourceEditContent EditBody(string body) => Literal(body, change, newline);
+            return isVisualBasic
+                ? VisualBasicSource.Scope(text, change.Scope, EditBody)
+                : CSharpMethod.Scope(text, change.Scope, EditBody);
         }
 
-        return new SourceEditContent { RemainingSource = text };
+        if (isVisualBasic)
+        {
+            return change.Operation switch
+            {
+                EditOperation.Body => VisualBasicSource.ReplaceBody(text, change.Find, change.Text, newline),
+                EditOperation.AddMethod => VisualBasicSource.Add(text, change.Text, newline),
+                EditOperation.Properties => VisualBasicSource.Properties(text, change.Properties, newline),
+                EditOperation.Inject => VisualBasicSource.Inject(text, change.Text, newline),
+                EditOperation.Rename or EditOperation.Extract => VisualBasicRefactor.Execute(text, change, newline),
+                _ => new SourceEditContent { Error = "Unknown edit operation." },
+            };
+        }
+
+        return change.Operation switch
+        {
+            EditOperation.Body => CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline),
+            EditOperation.AddMethod => CSharpMembers.Add(text, change.Text, newline),
+            EditOperation.Properties => CSharpMembers.Properties(text, change.Properties, newline),
+            EditOperation.Inject => CSharpMembers.Inject(text, change.Text, newline),
+            EditOperation.Rename => CSharpRefactor.Rename(text, change.Scope, change.Find, change.Text),
+            EditOperation.Extract => CSharpRefactor.Extract(text, change.Scope, change.Text, newline),
+            _ => new SourceEditContent { Error = "Unknown edit operation." },
+        };
+    }
+
+    private static SourceEditContent Literal(string text, SourceChange change, string newline)
+    {
+        var find = change.Find.ReplaceLineEndings(newline);
+        if (string.IsNullOrWhiteSpace(find))
+        {
+            return new SourceEditContent { Error = "needs nonblank search text." };
+        }
+
+        var start = text.IndexOf(find, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return new SourceEditContent { Error = "found no exact match." };
+        }
+
+        var replacement = change.Text.ReplaceLineEndings(newline);
+        if (change.Operation == EditOperation.Replace && change.ExpectedMatches > 1)
+        {
+            var error = ValidateMatchCount(text, find, start, change.ExpectedMatches);
+            if (error.Length > 0)
+            {
+                return new SourceEditContent { Error = error };
+            }
+
+            return new SourceEditContent { RemainingSource = text.Replace(find, replacement, StringComparison.Ordinal) };
+        }
+
+        if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
+        {
+            return new SourceEditContent { Error = "matched more than once. Include more context." };
+        }
+
+        if (change.Operation == EditOperation.Between)
+        {
+            var end = change.End.ReplaceLineEndings(newline);
+            if (string.IsNullOrWhiteSpace(end))
+            {
+                return new SourceEditContent { Error = "needs a nonblank end anchor." };
+            }
+
+            var stop = text.IndexOf(end, StringComparison.Ordinal);
+            if (stop < 0)
+            {
+                return new SourceEditContent { Error = "found no exact end anchor. Check the literal and retry." };
+            }
+
+            if (text.IndexOf(end, stop + 1, StringComparison.Ordinal) >= 0)
+            {
+                return new SourceEditContent { Error = "matched the end anchor more than once. Retry with a longer, unique anchor." };
+            }
+
+            var contentStart = start + find.Length;
+            if (stop < contentStart)
+            {
+                return new SourceEditContent { Error = "needs ordered, non-overlapping anchors." };
+            }
+
+            return new SourceEditContent { RemainingSource = string.Concat(text.AsSpan(0, contentStart), replacement, text.AsSpan(stop)) };
+        }
+
+        if (change.Operation == EditOperation.Replace)
+        {
+            return new SourceEditContent { RemainingSource = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length)) };
+        }
+
+        if (find.Contains(newline) || replacement.Length == 0)
+        {
+            return new SourceEditContent { Error = "needs a single-line anchor and text to insert." };
+        }
+
+        return new SourceEditContent { RemainingSource = InsertLines(text, start, change.Operation, replacement, newline) };
     }
 
     private static string ValidateMatchCount(string text, string find, int start, int expected)

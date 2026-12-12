@@ -5,6 +5,8 @@ namespace EditBear.EditSource;
 internal class SourceChange
 {
     public EditOperation Operation { get; set; }
+    public string Scope { get; set; } = string.Empty;
+    public List<string> Properties { get; set; } = [];
     public string Find { get; set; } = string.Empty;
     public string End { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;

@@ -16,6 +16,15 @@ Keep Lower, the comments and everything else unchanged. Only edit those eight
 files. Finish by running dotnet build --no-restore --nologo. Keep your final response brief.
 """
 
+MEMBERS_TASK = """In Current/Limit1.cs through Current/Limit4.cs and Legacy/Limit1.vb through
+Legacy/Limit4.vb, change 25 to 80 only in the Upper method. Lower has an identical
+expression and must stay unchanged. Append public read/write auto-properties to
+each class in this order: Id (int/Integer), Name (string/String, initialized to
+string.Empty/String.Empty), Total (decimal/Decimal). Match the existing indentation.
+Keep everything else unchanged. Only edit those eight files. Finish by running
+dotnet build --no-restore --nologo. Keep your final response brief.
+"""
+
 NEXT_TASK = """In Current/Limit1.cs through Current/Limit4.cs change only Math.Min(value, 25)
 to Math.Min(value, 80). In Legacy/Limit1.vb through Legacy/Limit4.vb change only
 Math.Max(value, 1) to Math.Max(value, 3). Both expressions exist in every file.
@@ -48,7 +57,7 @@ End Class
 """
 
 
-def seed(directory, project, counted=False, separate=False, between=False):
+def seed(directory, project, counted=False, separate=False, between=False, members=False):
     project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
@@ -62,6 +71,18 @@ def seed(directory, project, counted=False, separate=False, between=False):
         for index in range(1, 5):
             path = f"{folder}/Limit{index}.{extension}"
             source = template.format(index=index)
+            if members:
+                source = source.replace("Math.Max(value, 1)", "Math.Min(value, 25)")
+                (directory / path).write_text(source, encoding="utf-8")
+                properties = (
+                    "    public int Id { get; set; }\n    public string Name { get; set; } = string.Empty;\n"
+                    "    public decimal Total { get; set; }\n}\n" if extension == "cs" else
+                    "    Public Property Id As Integer\n    Public Property Name As String = String.Empty\n"
+                    "    Public Property Total As Decimal\nEnd Class\n"
+                )
+                end = "}\n" if extension == "cs" else "End Class\n"
+                expected[path] = source.removesuffix(end).replace("value, 25", "value, 80", 1) + properties
+                continue
             if between:
                 first = f"Math.Max(\n            value - {index},\n            Math.Max(1, {index + 1}))"
                 old = source.replace("value, 25", f"{first}, OriginalCap")

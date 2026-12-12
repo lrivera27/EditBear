@@ -14,7 +14,7 @@ from compare_extract_types import PROJECT, implementations
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLICES = ("Batch", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "ImplementInterface")
+SLICES = ("Batch", "BuildDiagnostics", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "ImplementInterface")
 CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
 
 
@@ -101,6 +101,62 @@ def check(folder):
     subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=fixture, check=True)
     implementations.verify(fixture, original)
     print("Verified C# and VB.NET implementations.", flush=True)
+    check_members(folder / "members", exe, env)
+
+
+def check_members(project, exe, env):
+    vb = project / "Legacy"
+    vb.mkdir(parents=True)
+    (vb / "Legacy.vbproj").write_text(PROJECT)
+    reference = '<ItemGroup><ProjectReference Include="Legacy/Legacy.vbproj" /></ItemGroup>'
+    app = PROJECT.replace("<PropertyGroup>", "<PropertyGroup><OutputType>Exe</OutputType>")
+    (project / "Probe.csproj").write_text(app.replace("</Project>", reference + "</Project>"))
+    (project / "Item.cs").write_text("""public class Item
+{
+    public int Total(int x) { var sum = x + 1; return sum * 2; }
+    public int Scale(int x) => x * 3;
+}
+""")
+    (vb / "Item.vb").write_text("""Public Class Item
+    Public Function Total(x As Integer) As Integer
+        Dim sum = x + 1
+        Return sum * 2
+    End Function
+    Public Function Scale(x As Integer) As Integer
+        Return x * 3
+    End Function
+End Class
+""")
+    (vb / "Clock.vb").write_text("Public Class Clock\nEnd Class\n")
+    (project / "Program.cs").write_text("""var current = new Item(new Clock());
+var legacy = new Legacy.Item(new Legacy.Clock());
+if (!current.Ready() || !legacy.Ready() || current.Name != "" || legacy.Name != "") return 1;
+for (var x = -50; x < 50; x++)
+{
+    if (current.Total(x) != (x + 1) * 2 || legacy.Total(x) != (x + 1) * 2) return 2;
+    if (current.Scale(x) != x * 5 || legacy.Scale(x) != x * 5) return 3;
+}
+return 0;
+public class Clock {}
+""")
+    targets = ["Item.cs", "Legacy/Item.vb"]
+    command = ["edit", *targets, "--properties", "int Id", "string Name", "--inject", "Clock",
+               "--in", "Total", "--rename", "sum", "subtotal", "--in", "Scale", "--replace", "3", "5", "--extract", "Times"]
+    before = snapshot(project)
+    subprocess.run([exe, *command, "--preview"], cwd=project, check=True, env=env)
+    if snapshot(project) != before:
+        raise RuntimeError("Member preview modified the project")
+    subprocess.run([exe, *command, "--apply"], cwd=project, check=True, env=env)
+    for path in targets:
+        text = (project / path).read_text()
+        if "subtotal" not in text or text.count("Times(") != 2:
+            raise RuntimeError(f"Missing refactoring in {path}")
+    subprocess.run([exe, "edit", targets[0], "--add-method", "public bool Ready() => _clock != null;",
+                    "--next", targets[1], "--add-method", "Public Function Ready() As Boolean\n    Return _clock IsNot Nothing\nEnd Function",
+                    "--apply"], cwd=project, check=True, env=env)
+    subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
+    subprocess.run(["dotnet", "run", "--no-restore", "-c", "Release"], cwd=project, check=True)
+    print("Verified mixed member generation and 100 calculations per language.", flush=True)
 
 
 def package(exe):

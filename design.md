@@ -56,6 +56,14 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
+Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a unique method name for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
+
+Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Strings default to empty. `--add-method` takes a complete method. `--inject IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
+
+Within a scope, `--rename old new` targets one ordinary local in a simple calculation. `--extract Helper` forwards plain arguments to a new private helper for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename. C# rejects uncertain references such as member names, type tests and inferred object member names. These are syntax-based, file-local operations. Build and check behavior separately.
+
+The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
+
 For a C# method with a unique name, read the declaration alone and send only the new body. The spelling and case must match. Both commands use the existing Roslyn parser and reject syntax errors, directives, ambiguous names and declarations without bodies. They do not load a solution or resolve symbols.
 
 ~~~powershell
@@ -97,6 +105,8 @@ steps:
 ~~~
 
 ## Interactive batches
+
+An edit step accepts an optional `in: MethodName`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.
 
 Use `.\EditBear.exe batch --interactive` when the next edit depends on feedback. Send the existing YAML format over standard input, one line at a time. Paths are relative to the working directory. No YAML file, server or extra installation is required.
 
@@ -200,6 +210,29 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 2. Give implementation and test sessions separate files and the same public contract. Have an independent reviewer try to produce a wrong edit that still succeeds. Use disposable synthetic projects.
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
+
+### Adding properties and scoping a change
+
+The [agent trials](work/members-trials.csv) add three properties and change only Upper across eight synthetic C# and VB files. Lower has the same expression. The checker compares all eight files and independently rebuilds. Each pair ran concurrently.
+
+| Initial implementation | Direct edit | EditBear |
+| --- | ---: | ---: |
+| Successful trials | 3/3 | 2/3 |
+| Seconds through build, two complete pairs | 48.893 | 54.138 |
+| Output tokens, same pairs | 1,598 | 1,696 |
+| Uncached input tokens | 10,146 | 15,124 |
+| Total tokens | 120,160 | 181,300 |
+
+The initial version needed separate property lists and rejected Sol's explicit string defaults. The revised version accepts those defaults and one shared list of primitive types. The failed command passed a local replay and rebuild. A separate Sol discovery run passed in 15.228 seconds with 297 output tokens and 67,603 total tokens. Its project example closely resembled the task, so the shipped examples now use different inputs. This was an unpaired check. The results do not establish a time or cost saving for the revised workflow.
+
+In 21 alternating local runs per workflow, the executable at `0f2d10c` took a median 42.35 ms for prepared literal edits with 639 argument characters. The new executable took 48.67 ms with separate lists (225 characters) and 48.45 ms with a shared list (126 characters). All outputs matched byte for byte. Argument lengths exclude the executable and use Python's Windows command-line quoting. The portable check also builds and runs both languages after applying injection, method insertion, scoped edits, rename and extraction.
+
+To measure the current shared-list guidance on a development machine, run the following.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary members --pairs 3 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --discover members
+~~~
 
 ### Reading and replacing one method
 

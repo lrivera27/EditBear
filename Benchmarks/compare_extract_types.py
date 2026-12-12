@@ -154,7 +154,7 @@ def replay(directory, args, workflow):
         shutil.copytree(root / skill, directory / skill)
         shutil.copyfile(root / "Properties/AGENTS.editbear.md", directory / "AGENTS.md")
     method_task = bool({"literal", "method"} & set(args.compare))
-    mixed_edits = method_task or bool({"edit", "patterns", "counted", "next", "between"} & set(args.compare))
+    mixed_edits = method_task or bool({"edit", "patterns", "counted", "next", "between", "members"} & set(args.compare))
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
         expected = implementations.seed(directory, PROJECT)
@@ -166,8 +166,11 @@ def replay(directory, args, workflow):
         counted = "counted" in args.compare
         separate = "next" in args.compare
         between = "between" in args.compare
-        expected = source_edits.seed(directory, PROJECT, counted, separate, between)
+        members = "members" in args.compare
+        expected = source_edits.seed(directory, PROJECT, counted, separate, between, members)
         task = source_edits.NEXT_TASK if separate else source_edits.TASK
+        if members:
+            task = source_edits.MEMBERS_TASK
         if between:
             task = source_edits.BETWEEN_TASK
         if counted:
@@ -213,6 +216,11 @@ def replay(directory, args, workflow):
         tool = (
             "Use one EditBear invocation. Replace text between two unique literal anchors, keeping both. Syntax:\n"
             f"{cli} edit 'Folder/Name?.cs' 'Other/Name?.vb' --between 'start' 'end' 'text' --apply"
+        )
+    if workflow == "members":
+        tool = (
+            "Use one EditBear invocation. Use C# primitive aliases for both languages. Strings default to empty. Syntax:\n"
+            f"{cli} edit 'Folder/A?.cs' 'Other/B?.vb' --properties 'int X' 'string Y' --in Method --replace 'old' 'new' --apply"
         )
     if workflow == "literal":
         tool = (
@@ -265,7 +273,7 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
-    if workflow in ("edit", "patterns", "counted", "next", "between", "literal", "method", "grouped", "verified"):
+    if workflow in ("edit", "patterns", "counted", "next", "between", "members", "literal", "method", "grouped", "verified"):
         tool += (
             "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
             "verification and successful build as evidence. Inspect source on failure or ambiguity."
@@ -382,6 +390,8 @@ def replay(directory, args, workflow):
             raise failure("Could not verify the grouped edit.")
         if workflow == "between" and not any("--between" in item["command"] for item in applied):
             raise failure("Could not verify the anchored edit.")
+        if workflow == "members" and not any("--in " in item["command"] and "--properties" in item["command"] for item in applied):
+            raise failure("Could not verify scoped edits and property generation.")
         if workflow == "method" and not (completed(" inspect ") and any("--body" in item["command"] for item in applied)):
             raise failure("Could not verify method inspection and editing.")
         if workflow == "literal" and not any("--replace" in item["command"] or "--between" in item["command"] for item in applied):
@@ -436,10 +446,10 @@ def main():
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--parallel", action="store_true", help="Run up to three independent sessions concurrently for token comparisons")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--discover", choices=["edit", "counted", "next", "between", "method", "grouped", "implement"],
+    mode.add_argument("--discover", choices=["edit", "counted", "next", "between", "members", "method", "grouped", "implement"],
                       help="Run one task with project instructions and no tool hint in the prompt")
     mode.add_argument(
-        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "between", "literal", "method", "implement", "verified"],
+        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "between", "members", "literal", "method", "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
@@ -460,7 +470,7 @@ def main():
         parser.error("Use ordinary, edit or patterns for the mixed C# and VB.NET task")
     if set(args.compare) & {"literal", "method"} and not set(args.compare) <= {"ordinary", "literal", "method"}:
         parser.error("Use ordinary, literal or method for the C# method task")
-    for task in ("counted", "next", "between"):
+    for task in ("counted", "next", "between", "members"):
         if task in args.compare and set(args.compare) != {"ordinary", task}:
             parser.error(f"Use ordinary and {task} for this edit task")
 

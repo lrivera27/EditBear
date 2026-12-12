@@ -29,6 +29,13 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 
 | Task | Arguments after `EditBear.exe` |
 | --- | --- |
+| List declarations and line ranges | `inspect Item.cs` or `inspect Item.vb` |
+| Change a literal only inside one method | `edit Item.cs Legacy.vb --in Upper --replace '25' '80' --apply` |
+| Add properties across both languages | `edit Item.cs Legacy.vb --properties 'int Id' 'string Name' --apply` |
+| Add a dependency field and constructor argument | `edit Order.cs --inject IClock --apply` |
+| Append a complete method | `edit Order.cs --add-method 'public bool Ready() => Id > 0;' --apply` |
+| Rename a local in a simple calculation | `edit Item.cs --in Total --rename sum subtotal --apply` |
+| Extract a single return calculation into a private helper | `edit Item.vb --in Scale --extract ComputeScale --apply` |
 | Read a single C# method | `inspect Item.cs GetCount` |
 | Replace C# statements, keeping the signature and braces | `edit Item.cs --body GetCount 'return items.Count;' --apply` |
 | Replace a C# expression after `=>` | `edit Item.cs --body GetCount 'items.Count' --apply` |
@@ -42,7 +49,11 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 
 **What success means** — EditBear read back each written file and matched it to the plan. Check the reported paths and counts. The project build and behavior tests check correctness separately. If a write fails, review the reported paths and any recovery copies before retrying.
 
-Method names must be unique in the file. Both commands require C# source without syntax errors or preprocessor directives. Body edits replace internal comments too. Use an exact edit for overloads or multiline string literals. Build and run tests to check behavior.
+Put file-wide changes before `--in`. Each scope lasts until the next `--in` or `--next`. Method names must be unique. Body edits replace internal comments too. Member generation targets a single simple class. Injection changes the constructor signature, so check its callers. String properties default to empty. VB accepts the same primitive property list or `'Name As String'`.
+
+C# structure-aware edits use the bundled syntax parser. VB support covers a conservative subset of single-line declarations and checks boundaries only. For directives, overloads, multiline literals or unsupported constructs, use exact edits. Rename and extraction are local to simple calculations. Use project-aware tools for broader refactoring.
+
+In `batch --interactive`, enter `:complete` after an edit's `from:` for an outline, then after `in: MethodName` for the method. Only `:apply` writes. Pipe plain English build output to `.\EditBear.exe diagnostics` for distinct warnings and errors. Keep the original build exit code and run behavior tests.
 
 ## Build and evaluate
 
@@ -54,4 +65,4 @@ On a development machine with an authenticated Codex CLI, this runs one online t
 python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --discover edit
 ~~~
 
-Other discovery tasks are `counted`, `next`, `grouped` and `implement`. Each run uses model quota. Keep these benchmarks off restricted workstations.
+Other discovery tasks are `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. Each run uses model quota. Keep these benchmarks off restricted workstations.

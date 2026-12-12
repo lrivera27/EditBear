@@ -1,0 +1,111 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests.EditSource;
+
+[TestFixture]
+public class ScopedCliTests
+{
+    private const string Source = "class A\n{\n    int cap = 25;\n    int Upper(int n) => n + 25;\n    int Lower(int n) { return n + 25; }\n}";
+    private string _directory = string.Empty;
+    private string _path = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Directory.CreateTempSubdirectory("editbear-scope-").FullName;
+        _path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(_path, Source);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    [Test]
+    public async Task Outline_ReportsRangesWithoutInitializersOrBodies()
+    {
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs"], 0);
+
+        Assert.That(output, Does.Contain("1-6 class A").And.Contain("3-3 int cap").And.Contain("4-4 int Upper(int n)"));
+        Assert.That(output, Does.Not.Contain("25"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Scope_StaysActiveUntilAnotherMethodOrFileGroup(string mode, bool apply)
+    {
+        var other = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(other, Source);
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Upper", "--replace", "25", "80", "--replace", "+", "-",
+            "--in", "Lower", "--between", "n +", ";", " 5", "--next", "B.cs", "--replace", "cap", "limit", mode], 0);
+
+        var expected = Source.Replace("=> n + 25", "=> n - 80").Replace("return n + 25", "return n + 5");
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(apply ? expected : Source));
+        Assert.That(File.ReadAllText(other), Is.EqualTo(apply ? Source.Replace("cap", "limit") : Source));
+    }
+
+    [TestCase("--in", "Upper", "--replace", "cap", "limit")]
+    [TestCase("--in", "Lower", "--replace", "25", "3; } int Bad() { return 1")]
+    [TestCase("--in", "Upper", "--replace", "25", "3; int Bad() => 4")]
+    [TestCase("--in", "Upper", "--replace", "25", "3 /*")]
+    [TestCase("--in", "Missing", "--replace", "25", "80")]
+    [TestCase("--in", "Upper", "--property", "int Id")]
+    [TestCase("--in", "")]
+    [TestCase("--properties")]
+    [TestCase("--rename", "cap", "limit")]
+    [TestCase("--extract", "Helper")]
+    public async Task InvalidScopeOrArgumentsLeaveFileUntouched(params string[] changes)
+    {
+        await TestCli.Run(_directory, ["edit", "A.cs", .. changes, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [TestCase("A.cs", "string Name = string.Empty", "string Name { get; set; } = string.Empty;")]
+    [TestCase("B.vb", "string Name", "Name As String = String.Empty")]
+    [TestCase("B.vb", "int Id", "Id As Integer")]
+    [TestCase("B.vb", "Name As String = String.Empty", "Name As String = String.Empty")]
+    public async Task Properties_AllowExplicitStringDefaults(string path, string declaration, string expected)
+    {
+        if (path.EndsWith(".vb"))
+        {
+            File.WriteAllText(Path.Combine(_directory, path), "Public Class B\nEnd Class");
+        }
+
+        await TestCli.Run(_directory, ["edit", path, "--property", declaration, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(Path.Combine(_directory, path)), Does.Contain(expected));
+    }
+
+    [TestCase(":apply", true)]
+    [TestCase(":reset", false)]
+    [TestCase("", false)]
+    public async Task InteractiveCompletion_ReadsOnlyUntilExplicitApply(string finish, bool apply)
+    {
+        var yaml = "steps:\n  - edit:\n:complete\n      from: A.cs\n:complete\n      in: Upper\n:complete\n" +
+            $"      find: '25'\n      replace: '80'\n{finish}\n";
+        var output = await TestCli.Run(_directory, ["batch", "--interactive"], 0, yaml);
+
+        Assert.That(output, Does.Contain("from: File.cs").And.Contain("in: MethodName").And.Contain("=> n + 25;"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(apply ? Source.Replace("=> n + 25", "=> n + 80") : Source));
+    }
+
+    [TestCase("A.cs(4,2): error CS0123: bad", "Build FAILED.", 1)]
+    [TestCase("A.vb(4,2): warning BC1234: note", "Build succeeded.", 0)]
+    [TestCase("MSBUILD : error MSB1234: bad", "Build succeeded.", 1)]
+    [TestCase("", "", 1)]
+    public async Task Diagnostics_DeduplicatesAndRequiresSuccess(string diagnostic, string summary, int status)
+    {
+        var input = $"noise\n{diagnostic}\n{summary}\n{diagnostic}\n";
+        var output = await TestCli.Run(_directory, ["diagnostics"], status, input);
+
+        Assert.That(output, Does.Not.Contain("noise"));
+        if (diagnostic.Length > 0)
+        {
+            Assert.That(output.Split(diagnostic), Has.Length.EqualTo(2));
+        }
+    }
+}

@@ -1,0 +1,347 @@
+using System.Text.RegularExpressions;
+using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.Text;
+
+namespace EditBear.EditSource;
+
+internal static class VisualBasicSource
+{
+    private const string Unsupported = "Use one simple VB Class or Module with single-line declarations. Use exact edits for unsupported syntax.";
+    private const string Identifier = @"(?:[A-Z_]\w*|\[[A-Z_]\w*\])";
+    private const string Header = @"^(?:(?:PUBLIC|PRIVATE|FRIEND|PROTECTED|SHARED|READONLY|OVERRIDES|OVERLOADS|OVERRIDABLE|NOTINHERITABLE|ASYNC)\s+)*" +
+        @"(?:(CLASS|MODULE|SUB|FUNCTION|PROPERTY|DIM|CONST)\s+)?(" + Identifier + @")(.*)$";
+
+    // VB reserved words are valid declaration names only inside brackets
+    private const string Reserved =
+        " AddressOf AddHandler Alias And AndAlso As Boolean ByRef Byte ByVal Call Case Catch CBool CByte CChar CDate " +
+        "CDec CDbl Char CInt Class CLng CObj Const Continue CSByte CShort CSng CStr CType CUInt CULng CUShort Date " +
+        "Decimal Declare Default Delegate Dim DirectCast Do Double Each Else ElseIf End Enum Erase Error Event Exit False " +
+        "Finally For Friend Function Get GetType GetXmlNamespace Global GoTo Handles If Implements Imports In Inherits " +
+        "Integer Interface Is IsNot Let Lib Like Long Loop Me Mod Module MustInherit MustOverride MyBase MyClass NameOf " +
+        "Namespace Narrowing Next New Not Nothing NotInheritable NotOverridable Object Of On Operator Option Optional Or " +
+        "OrElse Overloads Overridable Overrides ParamArray Partial Private Property Protected Public RaiseEvent ReadOnly " +
+        "ReDim REM RemoveHandler Resume Return SByte Select Set Shadows Shared Short Single Static Step Stop String Structure " +
+        "Sub SyncLock Then Throw To True Try TryCast TypeOf UInteger ULong UShort Using When While Widening With WithEvents " +
+        "WriteOnly Xor EndIf Gosub Variant Wend ";
+
+    internal static bool IsReserved(string name)
+    {
+        return Reserved.Contains($" {name} ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static SourceEditContent Inspect(string source, string? name)
+    {
+        if (!TryRead(source, out var members))
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        if (name is null)
+        {
+            var outline = members.Select(member =>
+                $"{member.Start.LineNumber + 1}-{member.End.LineNumber + 1} {member.Start.ToString().Trim()}");
+            return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
+        }
+
+        var method = FindMethod(members, name);
+        return method is null
+            ? new SourceEditContent { Error = $"Choose one unique VB method named '{name}'." }
+            : new SourceEditContent { RemainingSource = source[method.Start.Start..method.End.End].TrimStart() };
+    }
+
+    internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new SourceEditContent { Error = "Supply a nonblank method body." };
+        }
+
+        return EditBody(source, name, method =>
+        {
+            var indent = ChildIndent(method);
+            var code = SourceIndentation.Apply(text.Trim(), indent, newline);
+            return new SourceEditContent { RemainingSource = code + newline };
+        });
+    }
+
+    internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
+    {
+        return EditBody(source, name, method => edit(source[method.Start.EndIncludingLineBreak..method.End.Start]));
+    }
+
+    private static SourceEditContent EditBody(
+        string source,
+        string name,
+        Func<VisualBasicMember, SourceEditContent> edit)
+    {
+        if (!TryRead(source, out var members))
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        var method = FindMethod(members, name);
+        if (method is null)
+        {
+            return new SourceEditContent { Error = $"Choose one unique VB method named '{name}'." };
+        }
+
+        var change = edit(method);
+        if (change.Error.Length > 0)
+        {
+            return change;
+        }
+
+        // Keep the original End Sub/Function on its own line, even for literal edits
+        var start = method.Start.EndIncludingLineBreak;
+        var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
+        if (!TryRead(result, out var edited)
+            || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        return new SourceEditContent { RemainingSource = result };
+    }
+
+    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
+    {
+        var matches = members.Where(member => member.IsMethod && member.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
+    {
+        var properties = new List<string>();
+        foreach (var declaration in declarations)
+        {
+            var parts = declaration.Split('=', 2, StringSplitOptions.TrimEntries);
+            // Allow a shared primitive property list across C# and VB files
+            var words = parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 2 && PropertyTypes.VisualBasicTypes.TryGetValue(words[0], out var vbType))
+            {
+                parts[0] = $"{words[1]} As {vbType}";
+            }
+
+            var match = Regex.Match(parts[0], @"\A(" + Identifier + @")[ \t]+AS[ \t]+([A-Z_]\w*)\z",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var type = match.Groups[2].Value;
+            var primitive = type.Equals("Date", StringComparison.OrdinalIgnoreCase)
+                || PropertyTypes.VisualBasicTypes.Values.Contains(type, StringComparer.OrdinalIgnoreCase);
+            if (!match.Success || type == "_" || (IsReserved(type) && !primitive))
+            {
+                return new SourceEditContent { Error = "Use a VB property such as 'Name As String'." };
+            }
+
+            var initial = type.ToUpperInvariant() switch
+            {
+                "STRING" => " = String.Empty",
+                "OBJECT" => " = New Object()",
+                _ => string.Empty,
+            };
+            if (parts.Length == 2 && (initial.Length == 0 || !initial[3..].Equals(parts[1], StringComparison.OrdinalIgnoreCase)))
+            {
+                return new SourceEditContent { Error = "Omit initializers. Strings default to String.Empty." };
+            }
+
+            properties.Add($"Public Property {parts[0]}{initial}");
+        }
+
+        return Insert(source, string.Join(newline, properties), newline, properties.Count, false);
+    }
+
+    internal static SourceEditContent Inject(string source, string type, string newline)
+    {
+        if (!Regex.IsMatch(type, @"\A[A-Z][A-Za-z0-9_]*\z") || IsReserved(type)
+            || !TryRead(source, out var members) || members[0].Kind != "CLASS")
+        {
+            return new SourceEditContent { Error = "Choose a simple VB class and dependency type." };
+        }
+
+        var name = type.Length > 1 && type[0] == 'I' && char.IsUpper(type[1]) ? type[1..] : type;
+        var parameter = char.ToLowerInvariant(name[0]) + name[1..];
+        var constructors = members.Where(member => member.Name == "NEW").ToList();
+        const RegexOptions ignoreCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        if (constructors.Count > 1 || IsReserved(parameter)
+            || Regex.IsMatch(source, $@"\b(?:_?{parameter}|INHERITS|IMPLEMENTS)\b", ignoreCase))
+        {
+            return new SourceEditContent { Error = $"Choose a class with no inheritance, one constructor at most and no '{parameter}' conflicts." };
+        }
+
+        var target = members[0];
+        var indent = members.Count > 1 ? members[1].Indent : ChildIndent(target);
+        var unit = indent.Contains('\t') ? "\t" : "    ";
+        var field = $"{indent}Private ReadOnly _{parameter} As {type}{newline}";
+        var argument = $"{parameter} As {type}";
+        var assignment = $"{indent}{unit}Me._{parameter} = {parameter}{newline}";
+        string result;
+        if (constructors.Count == 0)
+        {
+            var constructor = $"{indent}Public Sub New({argument}){newline}{assignment}{indent}End Sub{newline}";
+            result = source.Insert(target.Start.EndIncludingLineBreak, field + newline + constructor);
+        }
+        else
+        {
+            var constructor = constructors[0];
+            var signature = Regex.Match(constructor.Start.ToString(),
+                @"^\s*(?:(?:PUBLIC|PRIVATE|PROTECTED|FRIEND)\s+)*SUB\s+NEW\s*\(([^()]*)\)\s*(?:'.*)?$", ignoreCase);
+            var parameters = signature.Groups[1];
+            var body = source[constructor.Start.EndIncludingLineBreak..constructor.End.Start];
+            if (!signature.Success || Regex.IsMatch(parameters.Value, @"\b(OPTIONAL|PARAMARRAY)\b|=", ignoreCase)
+                || Regex.IsMatch(body, @"\.\s*\[?NEW\b", ignoreCase))
+            {
+                return new SourceEditContent { Error = "Choose a simple instance constructor without chaining or optional parameters." };
+            }
+
+            var position = constructor.Start.Start + parameters.Index + parameters.Length;
+            var separator = string.IsNullOrWhiteSpace(parameters.Value) ? string.Empty : ", ";
+            result = source.Insert(constructor.Start.EndIncludingLineBreak, assignment)
+                .Insert(position, separator + argument)
+                .Insert(target.Start.EndIncludingLineBreak, field);
+        }
+
+        return TryRead(result, out _)
+            ? new SourceEditContent { RemainingSource = result }
+            : new SourceEditContent { Error = Unsupported };
+    }
+
+    internal static SourceEditContent Add(string source, string code, string newline)
+    {
+        return Insert(source, code.Trim(), newline, 1, true);
+    }
+
+    private static SourceEditContent Insert(
+        string source,
+        string code,
+        string newline,
+        int count,
+        bool method)
+    {
+        if (!TryRead(source, out var members))
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        var container = members[0];
+        var indent = members.Count > 1 ? members[1].Indent : ChildIndent(container);
+        var insertion = SourceIndentation.Apply(code, indent, newline) + newline;
+        var result = source.Insert(container.End.Start, insertion);
+        if (!TryRead(result, out var edited) || edited.Count != members.Count + count
+            || edited[0].End.Start != container.End.Start + insertion.Length)
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        if (method && (edited[^1].Start.Start != container.End.Start || edited[^1].End.EndIncludingLineBreak != edited[0].End.Start))
+        {
+            return new SourceEditContent { Error = "Supply only a single VB method." };
+        }
+
+        var names = members.Select(member => member.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in members.Where(member => member.Kind == "PROPERTY"))
+        {
+            names.Add("_" + property.Name);
+        }
+
+        foreach (var added in edited.Skip(members.Count))
+        {
+            if (added.IsMethod != method || !names.Add(added.Name) || (!method && !names.Add("_" + added.Name)))
+            {
+                return new SourceEditContent { Error = "Supply new VB members with distinct names." };
+            }
+        }
+
+        return new SourceEditContent { RemainingSource = result };
+    }
+
+    private static string ChildIndent(VisualBasicMember member)
+    {
+        return member.Indent + (member.Indent.Contains('\t') ? "\t" : "    ");
+    }
+
+    private static bool CompleteSignature(string rest)
+    {
+        return rest.StartsWith('(')
+            && rest.Count(c => c == '(') == rest.Count(c => c == ')')
+            && !Regex.IsMatch(rest, @"(?:,|\.|\s(?:AS|IMPLEMENTS|HANDLES))$");
+    }
+
+    // Recognize a narrow line-oriented subset. Never guess across continuations or embedded languages
+    private static bool TryRead(string source, out List<VisualBasicMember> members)
+    {
+        members = [];
+        VisualBasicMember? method = null;
+        var closed = false;
+        foreach (var line in SourceText.From(source).Lines)
+        {
+            var text = line.ToString();
+            var code = Regex.Replace(text, @"""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
+            if (code.Length == 0 || code.StartsWith("REM ") || code == "REM")
+            {
+                continue;
+            }
+
+            if (code.EndsWith('_') || text.Contains('＂')
+                || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[\w!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
+            {
+                return false;
+            }
+
+            if (method is not null)
+            {
+                if (code == "END " + method.Kind)
+                {
+                    method.End = line;
+                    method = null;
+                }
+                else if (Regex.IsMatch(code, @"\b(SUB|FUNCTION|MODULE|CLASS)\b"))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (Regex.IsMatch(code, @"^(OPTION |IMPORTS |NAMESPACE |END NAMESPACE$|IMPLEMENTS |INHERITS )"))
+            {
+                continue;
+            }
+
+            if (members.Count > 0 && !closed && code == "END " + members[0].Kind)
+            {
+                members[0].End = line;
+                closed = true;
+                continue;
+            }
+
+            var header = Regex.Match(code, Header);
+            var kind = header.Groups[1].Value;
+            var rest = header.Groups[3].Value.Trim();
+            var container = kind is "CLASS" or "MODULE";
+            var name = header.Groups[2].Value;
+            var constructor = kind == "SUB" && name == "NEW";
+            if (closed || !header.Success || container != (members.Count == 0)
+                || (!constructor && (IsReserved(name) || name == "_"))
+                || (container && rest.Length > 0)
+                || (kind is "SUB" or "FUNCTION" && !CompleteSignature(rest))
+                || (!container && kind is not ("SUB" or "FUNCTION") && (!rest.StartsWith("AS ") || rest.Contains(','))))
+            {
+                return false;
+            }
+
+            var member = new VisualBasicMember
+            {
+                Kind = kind,
+                Name = name.Trim('[', ']'),
+                Start = line,
+                End = line,
+            };
+            members.Add(member);
+            if (member.IsMethod)
+            {
+                method = member;
+            }
+        }
+
+        return closed;
+    }
+}

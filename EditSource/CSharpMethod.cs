@@ -9,6 +9,26 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMethod
 {
+    internal static bool TryParse(string source, out CompilationUnitSyntax root, out string error)
+    {
+        root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
+        var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        if (syntaxError is not null)
+        {
+            error = $"Fix the C# syntax error first. {syntaxError}";
+            return false;
+        }
+
+        if (root.ContainsDirectives)
+        {
+            error = "Choose a C# file without preprocessor directives.";
+            return false;
+        }
+
+        error = string.Empty;
+        return true;
+    }
+
     internal static bool TryFind(
         string source,
         string name,
@@ -22,17 +42,8 @@ internal static class CSharpMethod
             return false;
         }
 
-        var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
-        var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        if (syntaxError is not null)
+        if (!TryParse(source, out var root, out error))
         {
-            error = $"Fix the C# syntax error first. {syntaxError}";
-            return false;
-        }
-
-        if (root.ContainsDirectives)
-        {
-            error = "Choose a C# file without preprocessor directives.";
             return false;
         }
 
@@ -61,6 +72,36 @@ internal static class CSharpMethod
         method = matches[0];
         error = string.Empty;
         return true;
+    }
+
+    internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
+    {
+        if (!TryFind(source, name, out var method, out var error))
+        {
+            return new SourceEditContent { Error = error };
+        }
+
+        var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
+        var end = method.Body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
+        var result = edit(source[start..end]);
+        if (result.Error.Length > 0)
+        {
+            return result;
+        }
+
+        // Keep the original closing brace or semicolon at the end of the same declaration
+        var edited = string.Concat(source.AsSpan(0, start), result.RemainingSource, source.AsSpan(end));
+        if (!TryFind(edited, name, out var updated, out error))
+        {
+            return new SourceEditContent { Error = error };
+        }
+
+        if (updated.Span.End != method.Span.End + edited.Length - source.Length)
+        {
+            return new SourceEditContent { Error = "The change would cross the method boundary." };
+        }
+
+        return new SourceEditContent { RemainingSource = edited };
     }
 
     internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
@@ -121,7 +162,7 @@ internal static class CSharpMethod
             statementIndent = Indentation(lines.GetLineFromPosition(body.Statements[0].SpanStart));
         }
 
-        return newline + statementIndent + text.Replace(newline, newline + statementIndent) + newline + indent;
+        return newline + SourceIndentation.Apply(text, statementIndent, newline) + newline + indent;
     }
 
     private static string Indentation(TextLine line)
