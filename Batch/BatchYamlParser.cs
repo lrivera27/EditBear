@@ -1,17 +1,34 @@
 using System.Text.RegularExpressions;
+using EditBear.CreateClasses;
+using EditBear.EditSource;
 using EditBear.ExtractEnums;
+using EditBear.ExtractTypes;
+using EditBear.FileEdits;
 
 namespace EditBear.Batch;
 
 internal class BatchYamlParser
 {
+    private const string ExtractEnums = "extract-enums";
+    private const string ExtractTypes = "extract-types";
+    private const string CreateClasses = "create-classes";
+    private const string Edit = "edit";
+
     // The batch command accepts a fixed YAML shape with indented mappings and an inline list of names
     private static readonly Regex Header = new(@"\Asteps:(?: +\#.*)?\z");
-    private static readonly Regex Step = new(@"\A {2}- extract-enums:(?: +\#.*)?\z");
-    private static readonly Regex From = new(@"\A {6}from: +(?:'(?<quoted>(?:[^'\t]|'')+)'|(?<plain>(?:[A-Za-z]:(?=[/\\]))?[\w./\\][\w./\\-]*))(?: +\#.*)?\z");
-    private static readonly Regex Names = new(@"\A {6}names: +\[ *(?<names>[A-Za-z_][A-Za-z0-9_]*(?: *, *[A-Za-z_][A-Za-z0-9_]*)*) *\](?: +\#.*)?\z");
+    private static readonly Regex Step = new(@"\A {2}- (?<operation>extract-enums|extract-types|create-classes|edit):(?: +\#.*)?\z");
+    private static readonly Regex Field = new(@"\A {6}(?<key>[a-z]+): +(?<value>.+)\z");
+    private static readonly Regex PathValue = new(@"\A(?:'(?<quoted>(?:[^'\t]|'')+)'|(?<plain>(?:[A-Za-z]:(?=[/\\]))?[\w./\\][\w./\\\-]*))(?: +\#.*)?\z");
+    private static readonly Regex NamesValue = new(@"\A\[ *(?<plain>[A-Za-z_][A-Za-z0-9_]*(?: *, *[A-Za-z_][A-Za-z0-9_]*)*) *\](?: +\#.*)?\z");
+    private static readonly Regex NamespaceValue = new(@"\A(?<plain>[\w.]+)(?: +\#.*)?\z");
+    private static readonly Regex OptionValue = new(@"\A(?<plain>[a-z]+)(?: +\#.*)?\z");
+    private static readonly Regex LiteralValue = new(@"\A'(?<quoted>(?:[^']|'')*)'(?: +\#.*)?\z");
 
-    public bool TryParse(TextReader reader, out List<ExtractEnumsRequest> steps, out string error)
+    public bool TryParse(
+        Func<string?> readLine,
+        out List<IFileEditRequest> steps,
+        out string error,
+        Action<IFileEditRequest>? preview = null)
     {
         steps = [];
         error = string.Empty;
@@ -19,8 +36,9 @@ internal class BatchYamlParser
         var hasHeader = false;
         var lineNumber = 0;
         var stepLineNumber = 0;
-        ExtractEnumsRequest? current = null;
-        while (reader.ReadLine() is { } rawLine)
+        var operation = string.Empty;
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (readLine() is { } rawLine)
         {
             lineNumber++;
             var line = rawLine.TrimEnd(' ');
@@ -29,96 +47,230 @@ internal class BatchYamlParser
                 continue;
             }
 
+            if (!hasHeader && !Header.IsMatch(line))
+            {
+                error = $"Line {lineNumber}: expected 'steps:'.";
+                return false;
+            }
+
             if (!hasHeader)
             {
-                if (!Header.IsMatch(line))
-                {
-                    error = $"Line {lineNumber}: expected 'steps:'.";
-                    return false;
-                }
-
                 hasHeader = true;
                 continue;
             }
 
-            if (Step.IsMatch(line))
+            var step = Step.Match(line);
+            if (step.Success && operation.Length > 0 && !TryFinishStep(operation, fields, steps.Add, stepLineNumber, out error))
             {
-                if (current is not null && !TryFinishStep(current, steps, stepLineNumber, out error))
-                {
-                    return false;
-                }
+                return false;
+            }
 
-                current = new ExtractEnumsRequest();
+            if (step.Success)
+            {
+                operation = step.Groups["operation"].Value;
                 stepLineNumber = lineNumber;
+                fields.Clear();
                 continue;
             }
 
-            if (current is null)
+            if (operation.Length == 0)
             {
-                error = $"Line {lineNumber}: expected an indented '- extract-enums:' step.";
+                error = $"Line {lineNumber}: expected an indented '- edit:', '- extract-enums:', '- extract-types:', or '- create-classes:' step.";
                 return false;
             }
 
-            if (!TryReadField(line, current, lineNumber, out error))
+            if (!TryReadField(operation, line, fields, lineNumber, out error))
             {
                 return false;
+            }
+
+            if (preview is not null)
+            {
+                PreviewField(operation, fields, stepLineNumber, preview);
             }
         }
 
-        if (current is null)
+        if (operation.Length == 0)
         {
-            error = "The batch must have 'steps:' and at least one 'extract-enums' step.";
+            error = "The batch must have 'steps:' and at least one supported step.";
             return false;
         }
 
-        return TryFinishStep(current, steps, stepLineNumber, out error);
+        return TryFinishStep(operation, fields, steps.Add, stepLineNumber, out error);
     }
 
-    private static bool TryReadField(string line, ExtractEnumsRequest step, int lineNumber, out string error)
+    private static void PreviewField(
+        string operation,
+        Dictionary<string, string> fields,
+        int stepLineNumber,
+        Action<IFileEditRequest> preview)
     {
-        error = string.Empty;
-
-        var from = From.Match(line);
-        if (from.Success)
+        if (operation == ExtractTypes && fields.Count == 1 && fields.TryGetValue("from", out var source))
         {
-            if (step.SourcePath.Length > 0)
-            {
-                error = $"Line {lineNumber}: 'from' already appears in this step.";
-                return false;
-            }
-
-            var quotedPath = from.Groups["quoted"];
-            step.SourcePath = quotedPath.Success ? quotedPath.Value.Replace("''", "'") : from.Groups["plain"].Value;
-            return true;
+            preview(new ExtractTypesRequest { SourcePath = source, ExtractAll = true });
+            return;
         }
 
-        var names = Names.Match(line);
-        if (names.Success)
-        {
-            if (step.EnumNames.Count > 0)
-            {
-                error = $"Line {lineNumber}: 'names' already appears in this step.";
-                return false;
-            }
-
-            step.EnumNames = names.Groups["names"].Value.Split(',', StringSplitOptions.TrimEntries).ToList();
-            return true;
-        }
-
-        error = $"Line {lineNumber}: expected 'from: Path.cs' or 'names: [FirstEnum, NextEnum]' under the step. Use single quotes for paths with spaces or special characters.";
-        return false;
+        // An unfinished step is valid while typing. Only commit it at a step boundary
+        TryFinishStep(operation, fields, preview, stepLineNumber, out _);
     }
 
-    private static bool TryFinishStep(ExtractEnumsRequest step, List<ExtractEnumsRequest> steps, int lineNumber, out string error)
+    private static bool TryReadField(
+        string operation,
+        string line,
+        Dictionary<string, string> fields,
+        int lineNumber,
+        out string error)
     {
         error = string.Empty;
-        if (string.IsNullOrWhiteSpace(step.SourcePath) || step.EnumNames.Count == 0)
+        var field = Field.Match(line);
+        var key = field.Groups["key"].Value;
+        var pattern = key switch
         {
-            error = $"Line {lineNumber}: each 'extract-enums' step needs 'from' and 'names'.";
+            "names" when operation != Edit => NamesValue,
+            "from" when operation is ExtractEnums or ExtractTypes or Edit => PathValue,
+            "find" when operation == Edit => LiteralValue,
+            _ when operation == Edit && SourceChange.ParseOperation(key).HasValue => LiteralValue,
+            "directory" when operation == CreateClasses => PathValue,
+            "namespace" when operation == CreateClasses => NamespaceValue,
+            "accessibility" or "modifier" when operation == CreateClasses => OptionValue,
+            _ => null,
+        };
+
+        var valueMatch = pattern?.Match(field.Groups["value"].Value);
+        if (valueMatch is null || !valueMatch.Success)
+        {
+            var expected = operation switch
+            {
+                CreateClasses => "'directory: Path', 'namespace: Sample.Name', 'names: [FirstClass, NextClass]', 'accessibility: public|internal', or 'modifier: plain|sealed|abstract|static'",
+                Edit => "from: Path.cs, find: 'literal', and one single-quoted replace, before or after value",
+                _ => "'from: Path.cs' or 'names: [FirstName, NextName]'",
+            };
+            error = $"Line {lineNumber}: expected {expected} under the step. Use single quotes for paths with spaces or special characters.";
             return false;
         }
 
-        steps.Add(step);
+        var quoted = valueMatch.Groups["quoted"];
+        var value = quoted.Success ? quoted.Value.Replace("''", "'") : valueMatch.Groups["plain"].Value;
+        if (!fields.TryAdd(key, value))
+        {
+            error = $"Line {lineNumber}: '{key}' already appears in this step.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryFinishStep(
+        string operation,
+        Dictionary<string, string> fields,
+        Action<IFileEditRequest> accept,
+        int lineNumber,
+        out string error)
+    {
+        if (operation == CreateClasses)
+        {
+            return TryFinishCreation(fields, accept, lineNumber, out error);
+        }
+
+        error = string.Empty;
+        var from = fields.GetValueOrDefault("from", string.Empty);
+        if (operation == Edit)
+        {
+            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find")) ?? string.Empty;
+            var edit = SourceChange.ParseOperation(key);
+            if (!edit.HasValue || fields.Count != 3 || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
+            {
+                error = $"Line {lineNumber}: edit needs 'from', 'find' and exactly one of 'replace', 'before' or 'after'.";
+                return false;
+            }
+
+            var change = new SourceChange
+            {
+                Find = find,
+                Operation = edit.Value,
+                Text = fields[key],
+            };
+            accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("names", out var names))
+        {
+            error = $"Line {lineNumber}: each '{operation}' step needs 'from' and 'names'.";
+            return false;
+        }
+
+        var declarationNames = names.Split(',', StringSplitOptions.TrimEntries).ToList();
+        if (operation == ExtractTypes)
+        {
+            accept(new ExtractTypesRequest { SourcePath = from, TypeNames = declarationNames });
+            return true;
+        }
+
+        accept(new ExtractEnumsRequest
+        {
+            SourcePath = from,
+            EnumNames = declarationNames,
+        });
+        return true;
+    }
+
+    private static bool TryFinishCreation(
+        Dictionary<string, string> fields,
+        Action<IFileEditRequest> accept,
+        int lineNumber,
+        out string error)
+    {
+        error = string.Empty;
+        var directory = fields.GetValueOrDefault("directory", string.Empty);
+        if (string.IsNullOrWhiteSpace(directory)
+            || !fields.TryGetValue("namespace", out var classNamespace)
+            || !fields.TryGetValue("names", out var names))
+        {
+            error = $"Line {lineNumber}: each 'create-classes' step needs 'directory', 'namespace', and 'names'.";
+            return false;
+        }
+
+        var accessibility = fields.GetValueOrDefault("accessibility") switch
+        {
+            null => ClassDefinition.DefaultAccessibility,
+            "public" => ClassAccessibility.Public,
+            "internal" => ClassAccessibility.Internal,
+            _ => (ClassAccessibility?)null,
+        };
+        if (!accessibility.HasValue)
+        {
+            error = $"Line {lineNumber}: 'accessibility' must be 'public' or 'internal'.";
+            return false;
+        }
+
+        var modifier = fields.GetValueOrDefault("modifier") switch
+        {
+            null => ClassDefinition.DefaultModifier,
+            "plain" => ClassModifier.None,
+            "sealed" => ClassModifier.Sealed,
+            "abstract" => ClassModifier.Abstract,
+            "static" => ClassModifier.Static,
+            _ => (ClassModifier?)null,
+        };
+        if (!modifier.HasValue)
+        {
+            error = $"Line {lineNumber}: 'modifier' must be 'plain', 'sealed', 'abstract', or 'static'.";
+            return false;
+        }
+
+        accept(new CreateClassFilesRequest
+        {
+            DirectoryPath = directory,
+            Namespace = classNamespace,
+            Classes = new CreateClassesRequest
+            {
+                ClassNames = names.Split(',', StringSplitOptions.TrimEntries).ToList(),
+                Accessibility = accessibility.Value,
+                Modifier = modifier.Value,
+            },
+        });
         return true;
     }
 }

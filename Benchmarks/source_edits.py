@@ -1,0 +1,51 @@
+"""Synthetic C# and VB.NET sources for measuring edits across both languages."""
+
+TASK = """In the current directory, edit the four files Current/Limit1.cs through
+Current/Limit4.cs and the four files Legacy/Limit1.vb through Legacy/Limit4.vb.
+In every file change Math.Min(value, 25) to Math.Min(value, 80) and
+Math.Max(value, 1) to Math.Max(value, 3). Preserve everything else, including
+comments and unrelated constants. Only edit those eight files. Finish by running
+dotnet build --no-restore --nologo. Keep your final response brief.
+"""
+
+CS = """using System;
+
+public class CurrentLimit{index}
+{{
+    // Historical range 1 to 25
+    public const int OriginalCap = 25;
+    public int Upper(int value) => Math.Min(value, 25);
+    public int Lower(int value) => Math.Max(value, 1);
+}}
+"""
+
+VB = """Public Class LegacyLimit{index}
+    ' Historical range 1 to 25
+    Public Const OriginalCap As Integer = 25
+    Public Function Upper(value As Integer) As Integer
+        Return Math.Min(value, 25)
+    End Function
+    Public Function Lower(value As Integer) As Integer
+        Return Math.Max(value, 1)
+    End Function
+End Class
+"""
+
+
+def seed(directory, project):
+    bindings = directory / "Bindings"
+    bindings.mkdir()
+    vb_items = '<ItemGroup><Compile Include="../Legacy/*.vb" /></ItemGroup>'
+    cs_items = '<ItemGroup><ProjectReference Include="Bindings/Legacy.vbproj" /></ItemGroup>'
+    (bindings / "Legacy.vbproj").write_text(project.replace("</Project>", vb_items + "</Project>"))
+    (directory / "Inventory.csproj").write_text(project.replace("</Project>", cs_items + "</Project>"))
+    expected = {}
+    for folder, extension, template in [("Current", "cs", CS), ("Legacy", "vb", VB)]:
+        (directory / folder).mkdir()
+        for index in range(1, 5):
+            path = f"{folder}/Limit{index}.{extension}"
+            source = template.format(index=index)
+            (directory / path).write_text(source, encoding="utf-8")
+            expected[path] = source.replace("Math.Min(value, 25)", "Math.Min(value, 80)").replace(
+                "Math.Max(value, 1)", "Math.Max(value, 3)")
+    return expected

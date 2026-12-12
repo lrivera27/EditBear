@@ -260,11 +260,13 @@ public class ExtractEnumsTests
         Assert.That(File.Exists(ExtractionFileWriter.SourceBackupPath(SourcePath)), Is.False);
     }
 
-    [TestCase("User edit", false)]
-    [TestCase("Generated text", true)]
-    public void RollBackOutput_WithAnEditedFile_PreservesTheCurrentBytes(string currentText, bool emitBom)
+    [TestCase("User edit", false, false)]
+    [TestCase("Generated text", true, false)]
+    [TestCase("User edit", false, true)]
+    public void RollBackOutput_WithAnEditedFile_PreservesTheCurrentBytes(string currentText, bool emitBom, bool longName)
     {
-        var destination = Path.Combine(_directory, "Output.cs");
+        var name = longName ? new string('A', 243) : "Output";
+        var destination = Path.Combine(_directory, name + ".cs");
         File.WriteAllText(destination, currentText, new UTF8Encoding(emitBom));
         var savedBytes = File.ReadAllBytes(destination);
 
@@ -273,6 +275,21 @@ public class ExtractEnumsTests
 
         Assert.That(result, Does.Contain("preserved"));
         Assert.That(File.ReadAllBytes(destination), Is.EqualTo(savedBytes));
+    }
+
+    [Test]
+    public void RollBackOutput_WithALongUnchangedFile_RemovesIt()
+    {
+        var destination = Path.Combine(_directory, new string('A', 243) + ".cs");
+        const string generated = "Generated text";
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        File.WriteAllText(destination, generated, encoding);
+
+        var writer = new ExtractionFileWriter();
+        var result = writer.RollBackOutput(destination, generated, encoding);
+
+        Assert.That(result, Is.Empty);
+        Assert.That(File.Exists(destination), Is.False);
     }
 
     private ExtractEnumsResult Execute(List<string> names)

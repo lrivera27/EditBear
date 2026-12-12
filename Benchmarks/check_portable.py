@@ -1,0 +1,122 @@
+"""Developer check: split EditBear's own declarations with only the portable exe, then rebuild."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from compare_extract_types import PROJECT, implementations
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SLICES = ("Batch", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "ImplementInterface")
+CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
+
+
+def snapshot(folder):
+    return {path.relative_to(folder): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+def check(folder):
+    project = folder / "source"
+    project.mkdir()
+    exe = folder / "EditBear.exe"
+    shutil.copyfile(ROOT / "bin/native/EditBear.exe", exe)
+    for name in ("EditBear.csproj", "Program.cs"):
+        shutil.copyfile(ROOT / name, project / name)
+    for name in SLICES:
+        shutil.copytree(ROOT / name, project / name)
+
+    expected_paths = snapshot(project).keys()
+    # Recreate two pre-split files. Their matching types must stay in place.
+    paths = []
+    for host, moved in (("FileEditPlan", "FileEditResult"), ("FileExtractionRequest", "SourceEditContent")):
+        path = project / "FileEdits" / (host + ".cs")
+        other = path.with_name(moved + ".cs")
+        header, body = other.read_bytes().split(b";", 1)
+        if not path.read_bytes().startswith(header + b";"):
+            raise RuntimeError(f"Different namespaces in {host} and {moved}")
+        combined = path.read_bytes().rstrip() + body
+        path.write_bytes(combined.replace(b"namespace EditBear.FileEdits;", b"namespace EditBear.Legacy;"))
+        other.unlink()
+        paths.append(str(path.relative_to(project)))
+
+    system = os.environ["SystemRoot"]
+    env = {"SystemRoot": system, "PATH": str(Path(system) / "System32"),
+           "TEMP": str(folder), "TMP": str(folder), "DOTNET_ROOT": str(folder / "absent")}
+    commands = [
+        ["edit", *paths, "--replace", "namespace EditBear.Legacy;", "namespace EditBear.FileEdits;"],
+        ["extract-types", "--all", *paths],
+    ]
+    for command in commands:
+        before = snapshot(project)
+        subprocess.run([exe, *command, "--preview"], cwd=project, check=True, env=env)
+        if snapshot(project) != before:
+            raise RuntimeError("Preview modified the project")
+        subprocess.run([exe, *command, "--apply"], cwd=project, check=True, env=env)
+
+    after = snapshot(project)
+    if after.keys() != expected_paths:
+        raise RuntimeError("Unexpected files in the rebuilt project")
+    for relative, contents in after.items():
+        original = (ROOT / relative).read_bytes()
+        if contents.replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n"):
+            raise RuntimeError(f"Source changed: {relative}")
+    print(f"Verified {len(after)} project files against the working tree.", flush=True)
+
+    subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
+    subprocess.run(["dotnet", "build", "--no-restore", "-c", "Release"], cwd=project, check=True)
+
+    fixture = folder / "implement"
+    fixture.mkdir()
+    original = implementations.seed(fixture, PROJECT)
+    command = [exe, "implement", "Contracts/IStockItem.cs", *sorted(implementations.OUTPUTS)]
+    subprocess.run([*command, "--preview"], cwd=fixture, check=True, env=env)
+    if implementations.snapshot(fixture) != original:
+        raise RuntimeError("Implementation preview modified the project")
+    subprocess.run([*command, "--apply", "--verify"], cwd=fixture, check=True, env=env)
+    subprocess.run([*command, "--verify"], cwd=fixture, check=True, env=env)
+    subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=fixture, check=True)
+    implementations.verify(fixture, original)
+    print("Verified C# and VB.NET implementations.", flush=True)
+
+
+def package(exe):
+    assets = json.loads((ROOT / "obj/aot/project.assets.json").read_text(encoding="utf-8-sig"))
+    framework = next(iter(assets["project"]["frameworks"].values()))
+    runtime_name = "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64"
+    dependency = next(item for item in framework["downloadDependencies"] if item["name"] == runtime_name)
+    runtime = CACHE / runtime_name.lower() / dependency["version"].strip("[]").split(",")[0]
+    archive = ROOT / "bin/EditBear-win-x64.zip"
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
+        bundle.write(exe, "EditBear.exe")
+        bundle.write(ROOT / "Properties/Portable.txt", "README.txt")
+        bundle.write(runtime / "LICENSE.TXT", "Notices/DotNetLicense.txt")
+        bundle.write(runtime / "THIRD-PARTY-NOTICES.TXT", "Notices/DotNetNotices.txt")
+        license_text = (runtime / "LICENSE.TXT").read_text(encoding="utf-8-sig")
+        roslyn_packages = "Microsoft.CodeAnalysis.Common and Microsoft.CodeAnalysis.CSharp\n© Microsoft Corporation. All rights reserved.\n\n"
+        bundle.writestr("Notices/RoslynLicense.txt", roslyn_packages + license_text)
+        for component in ("common", "csharp"):
+            prefix = f"microsoft.codeanalysis.{component}/"
+            package_path = next(key.lower() for key in assets["libraries"] if key.lower().startswith(prefix))
+            notices = CACHE / package_path / "ThirdPartyNotices.rtf"
+            bundle.write(notices, f"Notices/Roslyn-{component}.rtf")
+    with ZipFile(archive) as bundle:
+        if bundle.testzip() or bundle.read("EditBear.exe") != exe.read_bytes():
+            raise RuntimeError("Archive verification failed")
+    print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package", action="store_true")
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="editbear-self-") as folder:
+        check(Path(folder))
+        if args.package:
+            package(Path(folder) / "EditBear.exe")

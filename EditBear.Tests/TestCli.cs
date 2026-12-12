@@ -1,0 +1,48 @@
+using System.Diagnostics;
+using EditBear.ExtractEnums;
+using NUnit.Framework;
+
+namespace EditBear.Tests;
+
+internal static class TestCli
+{
+    public static Process Start(string workingDirectory, List<string> arguments)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        start.ArgumentList.Add(typeof(ExtractEnumsUseCase).Assembly.Location);
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        return Process.Start(start)!;
+    }
+
+    public static async Task<string> Run(
+        string workingDirectory,
+        List<string> arguments,
+        int expectedExitCode,
+        string input = "")
+    {
+        using var process = Start(workingDirectory, arguments);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        await process.WaitForExitAsync(timeout.Token);
+
+        var output = await stdout;
+        var error = await stderr;
+        Assert.That(process.ExitCode, Is.EqualTo(expectedExitCode), error);
+        return output + error;
+    }
+}

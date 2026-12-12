@@ -1,0 +1,104 @@
+using EditBear.FileEdits;
+
+namespace EditBear.EditSource;
+
+internal class PlanSourceChangesUseCase
+{
+    public PlannedSourceEdit Execute(EditSourceRequest request)
+    {
+        var planner = new PlanSourceEditUseCase();
+        return planner.Execute(request.SourcePath, source => Plan(source, request.Changes));
+    }
+
+    private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes)
+    {
+        var text = source;
+        var newline = GetLineBreak(source);
+        for (var index = 0; index < changes.Count; index++)
+        {
+            var change = changes[index];
+            var find = change.Find.ReplaceLineEndings(newline);
+            var number = index + 1;
+            if (string.IsNullOrWhiteSpace(find))
+            {
+                return new SourceEditContent { Error = $"Change {number} needs nonblank search text." };
+            }
+
+            var start = text.IndexOf(find, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return new SourceEditContent { Error = $"Change {number} found no exact match." };
+            }
+
+            if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
+            {
+                return new SourceEditContent { Error = $"Change {number} matched more than once. Include more context." };
+            }
+
+            var replacement = change.Text.ReplaceLineEndings(newline);
+            if (change.Operation == EditOperation.Replace)
+            {
+                text = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length));
+                continue;
+            }
+
+            if (find.Contains(newline) || replacement.Length == 0)
+            {
+                return new SourceEditContent { Error = $"Change {number} needs a single-line anchor and text to insert." };
+            }
+
+            text = InsertLines(text, start, change.Operation, replacement, newline);
+        }
+
+        if (text == source)
+        {
+            return new SourceEditContent { Error = "The requested changes leave the source unchanged." };
+        }
+
+        return new SourceEditContent { RemainingSource = text };
+    }
+
+    private static string GetLineBreak(string source)
+    {
+        var firstBreak = source.AsSpan().IndexOfAny('\r', '\n');
+        if (firstBreak < 0 || source[firstBreak] == '\n')
+        {
+            return "\n";
+        }
+
+        return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : "\r";
+    }
+
+    private static string InsertLines(
+        string text,
+        int start,
+        EditOperation operation,
+        string replacement,
+        string newline)
+    {
+        // Insert beside the entire line, even when the anchor only names part of it
+        var lineStart = text.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
+        var indentEnd = lineStart;
+        while (indentEnd < text.Length && text[indentEnd] is ' ' or '\t')
+        {
+            indentEnd++;
+        }
+
+        var indent = text[lineStart..indentEnd];
+        var block = indent + replacement.Replace(newline, newline + indent);
+        if (operation == EditOperation.Before)
+        {
+            return text.Insert(lineStart, block + newline);
+        }
+
+        var breakOffset = text.AsSpan(start).IndexOfAny('\r', '\n');
+        if (breakOffset < 0)
+        {
+            return text + newline + block;
+        }
+
+        var lineEnd = start + breakOffset;
+        var breakLength = text.AsSpan(lineEnd).StartsWith("\r\n") ? 2 : 1;
+        return text.Insert(lineEnd + breakLength, block + newline);
+    }
+}

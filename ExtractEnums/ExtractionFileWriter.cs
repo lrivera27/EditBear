@@ -1,12 +1,28 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace EditBear.ExtractEnums;
 
 public class ExtractionFileWriter
 {
+    private const int MaximumFileNameLength = 255;
+    private const string SourceBackupSuffix = ".editbear-backup";
+
     public static string SourceBackupPath(string sourcePath)
     {
-        return sourcePath + ".editbear-backup";
+        var fileName = Path.GetFileName(sourcePath);
+        var backupName = fileName + SourceBackupSuffix;
+        var backupNameLength = OperatingSystem.IsWindows() ? backupName.Length : Encoding.UTF8.GetByteCount(backupName);
+        if (backupNameLength <= MaximumFileNameLength)
+        {
+            return sourcePath + SourceBackupSuffix;
+        }
+
+        // A stable sibling name still lets the next run find a backup after interruption
+        var identity = OperatingSystem.IsWindows() ? fileName.ToUpperInvariant() : fileName;
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(identity));
+        var directory = Path.GetDirectoryName(sourcePath) ?? string.Empty;
+        return Path.Combine(directory, ".editbear-source-" + Convert.ToHexString(hash) + ".backup");
     }
 
     public SourceReplacementResult ReplaceSource(string stagedSource, string sourcePath, byte[] originalBytes)
@@ -23,7 +39,7 @@ public class ExtractionFileWriter
             }
 
             // A save at the original path must win while the captured version is in the backup
-            File.Copy(stagedSource, sourcePath, overwrite: false);
+            File.Move(stagedSource, sourcePath, overwrite: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -62,7 +78,8 @@ public class ExtractionFileWriter
             return string.Empty;
         }
 
-        var recoveryPath = path + ".editbear-" + Guid.NewGuid().ToString("N") + ".backup";
+        var directory = Path.GetDirectoryName(path) ?? string.Empty;
+        var recoveryPath = Path.Combine(directory, ".editbear-" + Guid.NewGuid().ToString("N") + ".backup");
         try
         {
             File.Move(path, recoveryPath);
