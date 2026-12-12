@@ -6,6 +6,7 @@ internal class SourceChange
 {
     public EditOperation Operation { get; set; }
     public string Find { get; set; } = string.Empty;
+    public string End { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public int ExpectedMatches { get; set; } = 1;
 

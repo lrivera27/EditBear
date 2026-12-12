@@ -60,6 +60,7 @@ Use a literal edit when you know the text to change. Put each group's paths befo
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply
 .\EditBear.exe edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace=2 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
 .\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
@@ -70,6 +71,7 @@ Use a literal edit when you know the text to change. Put each group's paths befo
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
+- `--between Start End Text` keeps both literal anchors. Each must occur exactly once in the file, in order and without overlap. The replacement covers every character inside, including comments and line breaks. Supply indentation explicitly. An empty string clears the span and adjacent anchors allow insertion. Use `--replace` when you need to validate the old contents. This option is specific to the edit CLI.
 - Before and after take a unique fragment on one line and insert beside that entire line. New lines inherit the matched line's indentation plus any indentation supplied in the text. Repeating an insertion can add another copy.
 - The CLI accepts multiline replacement text. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
 

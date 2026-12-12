@@ -171,6 +171,7 @@ public class EditSourceCliTests
     [TestCase("", "Usage")]
     [TestCase("--next Legacy.vb --replace old new", "Usage")]
     [TestCase("Legacy.vb --replace old", "Usage")]
+    [TestCase("Legacy.vb --between old end", "Usage")]
     [TestCase("Legacy.vb", "Usage")]
     public async Task Next_InvalidGroupPreventsEveryWrite(string tail, string diagnostic)
     {
@@ -186,6 +187,65 @@ public class EditSourceCliTests
         Assert.That(output, Does.Contain(diagnostic).And.Not.Contain("Verified"));
         Assert.That(File.ReadAllText(first), Is.EqualTo("old"));
         Assert.That(File.ReadAllText(second), Is.EqualTo("old"));
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Between_PreservesAnchorsAndNormalizesOnlyNewText(string mode, bool apply)
+    {
+        const string first = "class A\n{\n    int Value = 1 + 2;\n}";
+        const string second = "Class B\r\n\tDim Value = 4\r\n\tDim Old = 5\r\nEnd Class";
+        var cs = Path.Combine(_directory, "A.cs");
+        var vb = Path.Combine(_directory, "B.vb");
+        File.WriteAllText(cs, first);
+        File.WriteAllText(vb, second, System.Text.Encoding.Unicode);
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "A.cs", "--replace", "Value", "Count", "--between", "Count = ", ";", "8",
+                "--next", "B.vb", "--between", "Class B\n", "\nEnd Class", "\tDim X = 2\n\tDim Y = 3", mode], 0);
+
+        var expectedCs = apply ? "class A\n{\n    int Count = 8;\n}" : first;
+        var expectedVb = apply ? "Class B\r\n\tDim X = 2\r\n\tDim Y = 3\r\nEnd Class" : second;
+        Assert.That(File.ReadAllText(cs), Is.EqualTo(expectedCs));
+        Assert.That(File.ReadAllText(vb), Is.EqualTo(expectedVb));
+        Assert.That(output, Does.Contain(apply ? "Verified 2 written files" : "Would change"));
+    }
+
+    [TestCase("a old b", "", "ab")]
+    [TestCase("ab", "--next", "a--nextb")]
+    public async Task Between_AllowsDeletionAndInsertion(string source, string text, string expected)
+    {
+        var path = Path.Combine(_directory, "Item.cs");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", path, "--between", "a", "b", text, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("a a b", "a", "b", "more than once")]
+    [TestCase("a b b", "a", "b", "end anchor more than once")]
+    [TestCase("a bbb", "a", "bb", "end anchor more than once")]
+    [TestCase("a b", "x", "b", "no exact match")]
+    [TestCase("a b", "a", "x", "no exact end")]
+    [TestCase("a b", "a", " ", "nonblank")]
+    [TestCase("a b", " ", "b", "nonblank")]
+    [TestCase("a b", "b", "a", "ordered")]
+    [TestCase("abc", "ab", "bc", "overlapping")]
+    [TestCase("a b", "a", "a", "overlapping")]
+    public async Task Between_InvalidAnchorsPreventEveryWrite(string source, string start, string end, string diagnostic)
+    {
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.vb");
+        File.WriteAllText(first, "old");
+        File.WriteAllText(second, source);
+
+        var output = await TestCli.Run(_directory,
+            ["edit", first, "--replace", "old", "new", "--next", second, "--between", start, end, "x", "--apply"], 1);
+
+        Assert.That(output, Does.Contain(diagnostic).And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo("old"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(source));
     }
 
     [TestCase("Dim aaa = 0", "more than once")]
