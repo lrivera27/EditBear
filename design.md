@@ -56,10 +56,11 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 
-Use a literal edit when you know the text to change. Put all files first. Each file gets the same changes in order, in memory, before a single write. File planning and writing are parallel for independent files. An empty search, unexpected match count, overlapping matches or a conflict prevents writes across the entire request.
+Use a literal edit when you know the text to change. Put each group's paths before its changes. Every file in that group gets the same changes in order, in memory, before a single write. Start a different set of paths and changes with `--next`. End the entire request with one `--preview` or `--apply`. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or a duplicate target across groups prevents writes across the entire request.
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace=2 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
 .\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
 .\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
