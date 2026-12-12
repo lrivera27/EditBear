@@ -4,14 +4,18 @@ Extract the archive into an approved folder and run EditBear.exe from there.
 The CLI needs no installation, account, network connection or separate .NET runtime.
 The executable is unsigned. Follow your organization's software approval process.
 
+All writes are verified automatically. A successful apply means each file
+matched the planned bytes when read back, including the encoding preamble.
+If verification fails, stop and review the reported paths and recovery copy.
+Preview only lists the targets. It never writes files or verifies a write.
+
 Generate C# and VB.NET classes from an existing C# interface
 
     .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --preview
-    .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --apply --verify
+    .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --apply
     .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --verify
 
-With --apply --verify, EditBear checks each new file byte for byte against
-the generated source and rereads the interface. Counts describe that plan.
+With --apply, EditBear also rereads the interface. Counts describe the plan.
 With --verify alone, EditBear checks existing files without writing. Repeat
 the same --constructor choice. Even formatting changes fail an exact match.
 Verification failure returns a nonzero exit code and leaves files in place.
@@ -19,7 +23,7 @@ Run a separate project build and relevant tests to check correctness.
 
 For coding agents
 
-When the contract and targets are clear, combine --apply --verify and the
+When the operation and targets are clear, combine --apply and the
 project build in one shell call. Build only after a zero exit code. Check
 the paths, counts and build result. Inspect source if a check fails or the
 request is ambiguous. Use behavior tests for the constructor mapping.

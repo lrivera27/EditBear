@@ -17,13 +17,21 @@ Each `.cs` argument starts a new group. When the paths and names are known, requ
 
 Multiple sources are planned in parallel. The command checks all paths and takes the destination directory locks before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place. YAML batches retain their ordered writes.
 
+## Default write verification
+
+All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes standalone edits, extractions, class generation, YAML and interactive batches. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
+
+The source backup stays in place until the replacement passes verification. On failure, stop and inspect the error and any recovery file. Earlier changes can remain. Verification checks each file when written. Another process can still change it afterward.
+
+For a precisely specified change, run the apply and project build together in one shell call, checking the exit code before building. Review the paths, verification report and build result. Inspect source if any check fails or the requested change is ambiguous. Use targeted tests for behavior.
+
 ## Implementing a C# property interface
 
 When the interface already describes the values, pass its path and the new filenames. The CLI parses the contract once and uses the existing class-file checks before creating any files. Each output gets a public class in the interface namespace. The filename supplies the class name and language. VB uses `Global` to avoid adding the project's root namespace and brackets to escape identifiers.
 
 ~~~powershell
 .\EditBear.exe implement Contracts/IStockItem.cs Current/StockItem.cs Legacy/LegacyItem.vb --preview
-.\EditBear.exe implement Contracts/IStockItem.cs Current/StockItem.cs Legacy/LegacyItem.vb --apply --verify
+.\EditBear.exe implement Contracts/IStockItem.cs Current/StockItem.cs Legacy/LegacyItem.vb --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
@@ -40,11 +48,11 @@ Changed Legacy\LegacyItem.vb
 Exact match for 2 files, 24 properties, 24 constructor assignments. Build and tests not run.
 ~~~
 
-After creation, `--apply --verify` compares the on-disk bytes of each file with the generated UTF-8 source. It rereads the interface to check that its text still matches the input. The counts describe the matched plan. A mismatch or read error returns a nonzero exit code, identifies the affected path and leaves the files in place. The report contains no generated code.
+After creation, `--apply` compares the on-disk bytes of each file with the generated UTF-8 source. It rereads the interface to check that its text still matches the input. The counts describe the matched plan. A mismatch or read error returns a nonzero exit code, identifies the affected path and leaves the files in place. The report contains no generated code. The previous `--apply --verify` spelling remains supported.
 
 To recheck later, use `--verify` alone with the same paths and constructor choice. This regenerates the expected source in memory without creating files. Even a change in line endings fails the comparison. Use a build and targeted tests to assess intentional edits.
 
-For a clearly specified mechanical task, run generation, verification and the project's build together. Check the reported paths and counts against the request. Inspect the code if the request is ambiguous, the report differs from expectations or the build fails. Run relevant behavior tests to check the generator's assumptions. A generator defect can produce matching bytes and still assign the wrong value.
+A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 

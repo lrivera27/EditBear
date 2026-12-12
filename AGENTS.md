@@ -44,6 +44,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 ## Code generation
 
 - [GEN-01] Take supported declaration choices from the request and apply defaults for omitted options - Let callers control the shape of generated code.
+- [GEN-02] Verify every file written by an edit against its planned bytes before reporting success. Keep previews read-only and report builds and tests separately - Give callers evidence of the write without implying semantic correctness.
 
 ## Testing
 

@@ -1,15 +1,13 @@
-using System.Text;
-
 namespace EditBear.FileEdits;
 
 internal static class NewFileWriter
 {
-    public static void Write(string destination, string contents, Encoding encoding)
+    public static void Write(string destination, byte[] contents)
     {
         var staged = TemporaryPath(destination);
         try
         {
-            File.WriteAllText(staged, contents, encoding);
+            File.WriteAllBytes(staged, contents);
             File.Move(staged, destination);
         }
         finally

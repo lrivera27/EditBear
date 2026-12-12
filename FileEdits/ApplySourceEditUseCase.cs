@@ -106,7 +106,8 @@ internal class ApplySourceEditUseCase
 
         try
         {
-            File.WriteAllText(stagedSource, plan.Content.RemainingSource, encoding);
+            var expectedSource = FileContent.Encode(plan.Content.RemainingSource, encoding);
+            File.WriteAllBytes(stagedSource, expectedSource);
             foreach (var entry in plan.Content.Sources)
             {
                 var destination = Path.Combine(destinationDirectory, entry.Key + ".cs");
@@ -123,8 +124,14 @@ internal class ApplySourceEditUseCase
                     continue;
                 }
 
-                NewFileWriter.Write(destination, entry.Value, encoding);
+                var expected = FileContent.Encode(entry.Value, encoding);
+                NewFileWriter.Write(destination, expected);
                 createdFiles.Add(destination, entry.Value);
+                if (!FileContent.Matches(destination, expected))
+                {
+                    result.Error = $"Verification failed. '{destination}' differs from the plan.";
+                    return result;
+                }
             }
 
             var currentBytes = File.ReadAllBytes(sourcePath);
@@ -134,7 +141,7 @@ internal class ApplySourceEditUseCase
                 return result;
             }
 
-            var replacement = writer.ReplaceSource(stagedSource, sourcePath, plan.OriginalBytes);
+            var replacement = writer.ReplaceSource(stagedSource, sourcePath, plan.OriginalBytes, expectedSource);
             applied = replacement.Applied;
             result.Error = replacement.Error;
             if (applied)

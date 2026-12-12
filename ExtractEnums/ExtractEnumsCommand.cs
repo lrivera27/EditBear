@@ -1,3 +1,5 @@
+using EditBear.Batch;
+
 namespace EditBear.ExtractEnums;
 
 internal class ExtractEnumsCommand
@@ -29,6 +31,7 @@ internal class ExtractEnumsCommand
             Console.WriteLine(file);
         }
 
+        Console.WriteLine(BatchCommand.VerificationSummary(result.ChangedFilePaths.Count));
         return 0;
     }
 }

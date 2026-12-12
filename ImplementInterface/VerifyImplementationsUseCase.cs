@@ -1,25 +1,29 @@
 using System.Text;
+using EditBear.FileEdits;
 
 namespace EditBear.ImplementInterface;
 
 internal class VerifyImplementationsUseCase
 {
-    public string Execute(string contractPath, ImplementationPlan plan)
+    public string Execute(ImplementInterfaceRequest request, ImplementationPlan plan)
     {
-        var path = contractPath;
+        var path = request.ContractPath;
         try
         {
-            foreach (var output in plan.Sources)
+            // New files were already verified by the shared class writer
+            if (!request.Apply)
             {
-                path = output.Key;
-                var expected = Encoding.UTF8.GetBytes(output.Value);
-                if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+                foreach (var output in plan.Sources)
                 {
-                    return $"Verification failed. '{path}' differs from the generated implementation.";
+                    path = output.Key;
+                    if (!FileContent.Matches(path, Encoding.UTF8.GetBytes(output.Value)))
+                    {
+                        return $"Verification failed. '{path}' differs from the generated implementation.";
+                    }
                 }
             }
 
-            path = contractPath;
+            path = request.ContractPath;
             if (File.ReadAllText(path, new UTF8Encoding(false, true)) != plan.ContractSource)
             {
                 return $"Verification failed. '{path}' changed during generation.";

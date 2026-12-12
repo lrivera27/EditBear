@@ -24,9 +24,15 @@ internal class WriteClassFilesUseCase
             foreach (var destination in plan.Destinations)
             {
                 currentPath = destination;
-                NewFileWriter.Write(destination, plan.Sources[destination], SourceEncoding);
+                var expected = SourceEncoding.GetBytes(plan.Sources[destination]);
+                NewFileWriter.Write(destination, expected);
                 result.FilePaths.Add(destination);
                 result.ChangedFilePaths.Add(destination);
+                if (!FileContent.Matches(destination, expected))
+                {
+                    result.Error = $"Verification failed. '{destination}' differs from the plan.";
+                    return result;
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

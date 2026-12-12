@@ -81,7 +81,7 @@ public class ImplementInterfaceCliTests
         }
 
         var report = $"Exact match for 2 files, 4 properties, {assignments} constructor assignments. Build and tests not run.";
-        var applied = await TestCli.Run(_directory, [.. arguments, "--apply", "--verify"], 0);
+        var applied = await TestCli.Run(_directory, [.. arguments, "--apply"], 0);
         Assert.That(applied, Does.Contain("Changed Item.cs").And.Contain(report));
         var checkedAgain = await TestCli.Run(_directory, [.. arguments, "--verify"], 0);
         Assert.That(checkedAgain.Trim(), Is.EqualTo(report));

@@ -6,5 +6,5 @@ internal class ImplementInterfaceRequest
     public List<string> OutputPaths { get; set; } = [];
     public bool Constructor { get; set; }
     public bool Apply { get; set; }
-    public bool Verify { get; set; }
+    public bool Preview { get; set; }
 }

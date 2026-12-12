@@ -68,6 +68,11 @@ public class BatchCliTests
 
         var label = writes ? "Changed" : "Would change";
         var expectedLines = changedPaths.Select(path => $"{label} {path}").ToList();
+        if (writes)
+        {
+            expectedLines.Add("Verified 5 written files against the plan.");
+        }
+
         var outputLines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').ToList();
         Assert.That(outputLines, Is.EqualTo(expectedLines));
 
@@ -103,7 +108,13 @@ public class BatchCliTests
         };
         var label = writes ? "Changed" : "Would change";
         var outputLines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').ToList();
-        Assert.That(outputLines, Is.EqualTo(changedPaths.Select(path => $"{label} {path}")));
+        var expected = changedPaths.Select(path => $"{label} {path}").ToList();
+        if (writes)
+        {
+            expected.Add("Verified 5 written files against the plan.");
+        }
+
+        Assert.That(outputLines, Is.EqualTo(expected));
 
         if (!writes)
         {
@@ -301,7 +312,7 @@ public class BatchCliTests
         Assert.That(Directory.Exists(Path.Combine(_directory, "Generated")), Is.False);
 
         var applied = await RunBatch(batch, "--apply", expectedExitCode: 0);
-        Assert.That(applied.TrimEnd(), Is.EqualTo($"Changed {destination}"));
+        Assert.That(applied.TrimEnd().ReplaceLineEndings("\n"), Is.EqualTo($"Changed {destination}\nVerified 1 written file against the plan."));
         Assert.That(File.ReadAllText(Path.Combine(_directory, destination)), Does.Contain($"public class {name}"));
     }
 
@@ -387,8 +398,18 @@ public class BatchCliTests
         var output = await TestCli.Run(_directory, ["extract-types", Path.Combine("Orders", "Bundle.cs"), "Moved", "Value", mode], 0);
 
         var label = writes ? "Changed" : "Would change";
-        Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(
-            new List<string> { $"{label} {Path.Combine("Orders", "Bundle.cs")}", $"{label} {Path.Combine("Orders", "Moved.cs")}", $"{label} {Path.Combine("Orders", "Value.cs")}" }));
+        var expected = new List<string>
+        {
+            $"{label} {Path.Combine("Orders", "Bundle.cs")}",
+            $"{label} {Path.Combine("Orders", "Moved.cs")}",
+            $"{label} {Path.Combine("Orders", "Value.cs")}",
+        };
+        if (writes)
+        {
+            expected.Add("Verified 3 written files against the plan.");
+        }
+
+        Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(expected));
         if (!writes)
         {
             Assert.That(File.ReadAllText(sourcePath), Is.EqualTo(source.ReplaceLineEndings("\r\n")));
@@ -428,7 +449,13 @@ public class BatchCliTests
             second, Path.Combine("Billing Files", "C.cs"),
             third, Path.Combine("Orders", "D.cs"),
         };
-        Assert.That(output.TrimEnd().ReplaceLineEndings("\n").Split('\n'), Is.EqualTo(paths.Select(path => $"{label} {path}")));
+        var expected = paths.Select(path => $"{label} {path}").ToList();
+        if (writes)
+        {
+            expected.Add("Verified 7 written files against the plan.");
+        }
+
+        Assert.That(output.TrimEnd().ReplaceLineEndings("\n").Split('\n'), Is.EqualTo(expected));
         Assert.That(File.ReadAllText(Path.Combine(_directory, first)), Is.EqualTo(writes ? header : firstSource));
         Assert.That(File.ReadAllText(Path.Combine(_directory, second)), Is.EqualTo(writes ? header : secondSource));
         Assert.That(File.ReadAllText(Path.Combine(_directory, third)), Is.EqualTo(writes ? header : thirdSource));
@@ -614,6 +641,7 @@ public class BatchCliTests
         await input.WriteLineAsync(":apply");
         Assert.That(await output.ReadLineAsync(timeout.Token), Is.EqualTo("Changed Models.cs"));
         Assert.That(await output.ReadLineAsync(timeout.Token), Is.EqualTo("Changed Line.cs"));
+        Assert.That(await output.ReadLineAsync(timeout.Token), Is.EqualTo("Verified 2 written files against the plan."));
         Assert.That(await output.ReadLineAsync(timeout.Token), Is.EqualTo("Applied"));
         Assert.That(File.ReadAllText(moved), Is.EqualTo("namespace Sample;\n\npublic class Line { }\n"));
 
