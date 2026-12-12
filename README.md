@@ -1,0 +1,50 @@
+# EditBear
+
+EditBear is a portable Windows x64 CLI for mechanical C# and VB.NET changes. Give an agent the operation and the files. EditBear plans the changes, writes them and checks the resulting bytes.
+
+## Make EditBear the agent's first choice
+
+1. Extract the approved `EditBear-win-x64.zip` to a local folder. It runs offline without an installer, administrator rights or a separate .NET runtime. The executable is unsigned, so follow your organization's software approval process.
+2. Merge [AGENTS.editbear.md](Properties/AGENTS.editbear.md) into the target project's existing `AGENTS.md` or equivalent agent instructions. Set the executable path to your approved copy. This short rule gives the agent the common commands without a separate lookup.
+3. For clients that support repository skills, copy [.agents/skills/editbear](.agents/skills/editbear/SKILL.md) into the project at the same path. The ZIP includes the folder. In Codex, start a fresh session and use `$editbear` to select it explicitly if needed.
+
+This repository already includes the rule and skill. Here the executable lives at `.\bin\native\EditBear.exe`. The examples below assume `.\EditBear.exe` at the target project root.
+
+Keep source and diagnostics in the approved environment. The CLI runs locally. Your coding agent and build tools have their own data and network policies.
+
+## Try a change
+
+Ask the agent to change a limit across two projects.
+
+> In every file matching `Current/Limit?.cs` or `Legacy/Limit?.vb`, change `Math.Min(value, 25)` to `Math.Min(value, 80)`. Preserve the comments and build the project.
+
+For these known targets the agent can edit and build in one PowerShell call.
+
+~~~powershell
+.\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
+~~~
+
+Use `--preview` in place of `--apply` to check uncertain targets. Each literal must match once per file by default. A wrong count anywhere stops the request before writing. Matches include comments and strings. Use language-aware tools for semantic renames.
+
+| Task | Arguments after `EditBear.exe` |
+| --- | --- |
+| Replace exactly two occurrences in each file | `edit A.cs B.vb --replace=2 'old' 'new' --apply` |
+| Insert an indented line after a unique anchor | `edit Item.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply` |
+| Move C# classes or records into sibling files | `extract-types Orders.cs Line Total Catalog.cs Product --apply` |
+| Generate C# and VB.NET classes from a C# property interface | `implement IItem.cs Item.cs LegacyItem.vb --apply` |
+| Preview a YAML batch | `batch changes.yaml --preview` |
+
+**What success means** — EditBear read back each written file and matched it to the plan. Check the reported paths and counts. The project build and behavior tests check correctness separately. If a write fails, review the reported paths and any recovery copies before retrying.
+
+## Build and evaluate
+
+The [developer guide](design.md#developer-verification) covers publishing the native executable, packaging the ZIP and running NUnit. The [portable guide](Properties/Portable.txt) covers the commands and interactive YAML. The [benchmark results](design.md#default-verification-for-edits-and-extraction) compare time and tokens on synthetic projects.
+
+On a development machine with an authenticated Codex CLI, this runs one online test with the project rule and skill. The task prompt gives no tool hint. The test requires EditBear to apply the changes, checks the results and rebuilds the project.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --discover edit
+~~~
+
+Other discovery tasks are `counted`, `grouped` and `implement`. Each run uses model quota. Keep these benchmarks off restricted workstations.

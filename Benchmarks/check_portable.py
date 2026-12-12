@@ -93,9 +93,13 @@ def package(exe):
     dependency = next(item for item in framework["downloadDependencies"] if item["name"] == runtime_name)
     runtime = CACHE / runtime_name.lower() / dependency["version"].strip("[]").split(",")[0]
     archive = ROOT / "bin/EditBear-win-x64.zip"
+    skill = Path(".agents/skills/editbear")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
         bundle.write(exe, "EditBear.exe")
         bundle.write(ROOT / "Properties/Portable.txt", "README.txt")
+        bundle.write(ROOT / "Properties/AGENTS.editbear.md", "AGENTS.editbear.md")
+        for resource in ("SKILL.md", "agents/openai.yaml"):
+            bundle.write(ROOT / skill / resource, (skill / resource).as_posix())
         bundle.write(runtime / "LICENSE.TXT", "Notices/DotNetLicense.txt")
         bundle.write(runtime / "THIRD-PARTY-NOTICES.TXT", "Notices/DotNetNotices.txt")
         license_text = (runtime / "LICENSE.TXT").read_text(encoding="utf-8-sig")

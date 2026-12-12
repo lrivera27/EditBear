@@ -4,6 +4,12 @@ Extract the archive into an approved folder and run EditBear.exe from there.
 The CLI needs no installation, account, network connection or separate .NET runtime.
 The executable is unsigned. Follow your organization's software approval process.
 
+To make EditBear the preferred tool in an agent project, merge the text
+from AGENTS.editbear.md into its AGENTS.md or equivalent project rules.
+Set the executable path in that text to your approved copy. For clients
+with skill discovery, copy .agents/skills/editbear into the project's
+matching directory. Preserve existing project instructions.
+
 All writes are verified automatically. A successful apply means each file
 matched the planned bytes when read back, including the encoding preamble.
 If verification fails, stop and review the reported paths and recovery copy.

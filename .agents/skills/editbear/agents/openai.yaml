@@ -1,0 +1,4 @@
+interface:
+  display_name: "EditBear"
+  short_description: "Apply verified C# and VB.NET edits locally"
+  default_prompt: "Use $editbear to apply this C# or VB.NET change and check the result."

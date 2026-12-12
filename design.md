@@ -147,7 +147,7 @@ The standalone commands still support class previews and single-file enum extrac
 
 ## Developer verification
 
-Build on a Windows x64 development machine with the .NET 10 SDK and native build tools. The packaging check runs the standalone executable with a minimal environment on a temporary copy of EditBear. It combines two pairs of existing declarations, checks that preview leaves the copy intact, splits them, compares the complete project to the original, and rebuilds using the local NuGet cache. Only the executable, usage notes and license notices go into the ZIP.
+Build on a Windows x64 development machine with the .NET 10 SDK and native build tools. The packaging check runs the standalone executable with a minimal environment on a temporary copy of EditBear. It combines two pairs of existing declarations, checks that preview leaves the copy intact, splits them, compares the complete project to the original, and rebuilds using the local NuGet cache. The ZIP includes the executable, usage notes, optional project instructions, the EditBear skill and license notices.
 
 ~~~powershell
 dotnet publish EditBear.csproj -c Release -r win-x64 -p:PublishProfile=Native -p:BaseIntermediateOutputPath=obj/aot/
@@ -181,6 +181,12 @@ Median times were 527 ms for separate launches, 122 ms for the interactive proce
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
+
+### Will the agent choose EditBear?
+
+The [discovery runs](work/discovery-trials.csv) gave fresh sessions a synthetic project, a local executable, the portable project rule and the repository skill. The prompts described only the task and the required build. All four agents chose EditBear. The ordinary edit took one shell call. Counted replacement, grouped extraction and interface generation each took two. Each run required a successful EditBear apply with the expected verification report, a successful agent build and independent checks. The counted task accepts either explicit filenames or patterns. The interface check also exercises both constructors.
+
+In an earlier exploratory edit, an agent given the skill alone used a script. That is why the [setup instructions](README.md#make-editbear-the-agents-first-choice) put a compact rule in the project's normal instruction file. These runs test tool selection. They do not isolate the skill's effect or establish savings across models.
 
 ### Default verification for edits and extraction
 

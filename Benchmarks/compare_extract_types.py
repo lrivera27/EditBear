@@ -114,6 +114,12 @@ def replay(directory, args, workflow):
         owner = subprocess.check_output(["whoami"], text=True).strip()
         subprocess.run(["icacls", str(directory), "/grant", f"{owner}:(OI)(CI)M"],
                        check=True, stdout=subprocess.PIPE)
+    if args.discover:
+        # Include the same project guidance that ships in the portable package.
+        root = Path(__file__).resolve().parents[1]
+        skill = Path(".agents/skills/editbear")
+        shutil.copytree(root / skill, directory / skill)
+        shutil.copyfile(root / "Properties/AGENTS.editbear.md", directory / "AGENTS.md")
     mixed_edits = bool({"edit", "patterns", "counted"} & set(args.compare))
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
@@ -234,7 +240,7 @@ def replay(directory, args, workflow):
             timeout = threading.Timer(180, process.kill)
             timeout.start()
             try:
-                process.stdin.write(task + "\n" + tool)
+                process.stdin.write(task if args.discover else task + "\n" + tool)
                 process.stdin.close()
                 for line in process.stdout:
                     event = json.loads(line)
@@ -276,6 +282,11 @@ def replay(directory, args, workflow):
 
     if not completed("dotnet build"):
         raise failure("The agent did not run a successful build.")
+    if args.discover and not any(
+        item.get("exit_code") == 0 and "editbear.exe" in item["command"].lower() and "--apply" in item["command"]
+        for item in completed_commands
+    ):
+        raise failure("The agent did not apply the change with the portable EditBear executable.")
 
     reported_paths = {
         line.strip().replace("\\", "/")
@@ -299,7 +310,7 @@ def replay(directory, args, workflow):
         operation = "implement" if implementation_task else "edit"
         if not any(f" {operation} " in item["command"] and "--apply" in item["command"] for item in applied):
             raise failure("Could not verify the implementation command.")
-        if workflow in ("patterns", "counted") and not any(
+        if not args.discover and workflow in ("patterns", "counted") and not any(
             "Limit?.cs" in item["command"] and "Limit?.vb" in item["command"] for item in applied
         ):
             raise failure("Could not verify both filename patterns in the apply command.")
@@ -354,12 +365,21 @@ def main():
     parser.add_argument("--sandbox", choices=["workspace-write", "danger-full-access"], default="workspace-write")
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--parallel", action="store_true", help="Run up to three independent sessions concurrently for token comparisons")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--discover", choices=["edit", "counted", "grouped", "implement"],
+                      help="Run one task with project instructions and no tool hint in the prompt")
+    mode.add_argument(
         "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
     args.cli = args.cli.resolve(strict=True)
+    if args.discover:
+        if os.name != "nt" or args.cli.suffix.lower() != ".exe":
+            parser.error("Discovery uses the Windows portable executable")
+        args.compare = [args.discover]
+        print(json.dumps({"model": args.model, "discovery": run_trial(args, args.discover)}))
+        return
     if args.pairs < 1:
         parser.error("--pairs must be positive")
     if len(args.compare) < 2 or len(set(args.compare)) != len(args.compare):

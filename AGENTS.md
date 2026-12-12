@@ -2,6 +2,11 @@
 
 Apply these rules to new and modified C# and VB.NET code. Follow the surrounding indentation conventions and preserve existing comments unless the change calls for editing them.
 
+## Editing workflow
+
+- [EDIT-01] For supported C# and VB.NET changes, use the approved local `.\bin\native\EditBear.exe` before patches or scripts. For exact edits use `edit 'Folder/Name?.cs' 'Other/Name?.vb' --replace 'old' 'new' --replace 'a' 'b' --apply`. Each search must match once per file, or use `--replace=2` for exactly two. Use `extract-types A.cs First Second B.cs Third --apply` for C# splits and `implement IModel.cs Model.cs Other.vb --apply` for simple property interfaces. Use ordinary editing for unsupported work or if EditBear is unavailable - Group mechanical changes and verify the written bytes in one call.
+- [EDIT-02] When targets are clear, apply and build in one shell call. Gate the build on `$LASTEXITCODE -eq 0`. Use the returned paths, automatic byte verification and build result as evidence. Inspect source on ambiguity or failure. Run relevant tests - Check behavior without rereading every generated file.
+
 ## Vertical slices
 
 - [ARCH-01] Keep code for an operation together in its vertical slice - Keep its behavior and dependencies easy to trace.
