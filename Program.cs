@@ -9,7 +9,8 @@ var arguments = args.ToList();
 if (arguments.Count == 0)
 {
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
-    Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text [--next File ... changes] --preview or --apply.");
+    Console.Error.WriteLine("Run dotnet run -- inspect File.cs MethodName to print a single C# method.");
+    Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body MethodName Code [--next File ... changes] --preview or --apply.");
     Console.Error.WriteLine("Run dotnet run -- implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview, --apply or --verify.");
     Console.Error.WriteLine("Run dotnet run -- extract-enums Source.cs FirstEnum [NextEnum ...] to move enums.");
     Console.Error.WriteLine("Run dotnet run -- extract-types Source.cs Type [Type ...] [Source.cs Type ...] --preview or --apply to move classes and records.");
@@ -22,6 +23,7 @@ if (arguments.Count == 0)
 
 return arguments[0] switch
 {
+    "inspect" => new InspectMethodCommand().Run(arguments),
     "edit" => new EditSourceCommand().Run(arguments),
     "implement" => new ImplementInterfaceCommand().Run(arguments),
     "extract-enums" => new ExtractEnumsCommand().Run(arguments),

@@ -4,7 +4,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body MethodName Code [more changes] [--next File ... changes] --preview|--apply";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -99,10 +99,15 @@ internal class EditSourceCommand
             option = "--replace";
         }
 
-        var operation = option.StartsWith("--", StringComparison.Ordinal) ? SourceChange.ParseOperation(option[2..]) : null;
+        var operation = option switch
+        {
+            "--body" => EditOperation.Body,
+            _ when option.StartsWith("--", StringComparison.Ordinal) => SourceChange.ParseOperation(option[2..]),
+            _ => null,
+        };
         if (!operation.HasValue)
         {
-            Console.Error.WriteLine("Choose --replace, --between, --before or --after for each change.");
+            Console.Error.WriteLine("Choose --replace, --between, --body, --before or --after for each change.");
             return null;
         }
 

@@ -29,6 +29,9 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 
 | Task | Arguments after `EditBear.exe` |
 | --- | --- |
+| Read a single C# method | `inspect Item.cs GetCount` |
+| Replace C# statements, keeping the signature and braces | `edit Item.cs --body GetCount 'return items.Count;' --apply` |
+| Replace a C# expression after `=>` | `edit Item.cs --body GetCount 'items.Count' --apply` |
 | Replace exactly two occurrences in each file | `edit A.cs B.vb --replace=2 'old' 'new' --apply` |
 | Replace varying text inside two unique anchors, keeping both | `edit A.cs B.vb --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply` |
 | Apply different edits in one verified request | `edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply` |
@@ -38,3 +41,5 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 | Preview a YAML batch | `batch changes.yaml --preview` |
 
 **What success means** — EditBear read back each written file and matched it to the plan. Check the reported paths and counts. The project build and behavior tests check correctness separately. If a write fails, review the reported paths and any recovery copies before retrying.
+
+Method names must be unique in the file. Both commands require C# source without syntax errors or preprocessor directives. Body edits replace internal comments too. Use an exact edit for overloads or multiline string literals. Build and run tests to check behavior.

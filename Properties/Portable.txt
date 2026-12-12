@@ -42,6 +42,16 @@ contracts add --constructor before the action flags to request one.
 Methods, generic types, inheritance and directives are unsupported.
 Outputs share the interface namespace. Existing files are never overwritten.
 
+Inspect and replace one C# method
+
+    .\EditBear.exe inspect Item.cs GetCount
+    .\EditBear.exe edit Item.cs --body GetCount 'return items.Count;' --apply
+
+Use a unique method name in a C# file without directives or syntax errors.
+Supply statements without braces. For an expression body (=>), supply only
+the expression, e.g. 'items.Count'. Keep any needed comments in your new
+body. Use exact edits for overloads and multiline string literals.
+
 Edit existing C# and VB.NET files in PowerShell
 
     .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
