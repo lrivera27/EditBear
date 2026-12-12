@@ -79,6 +79,26 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\r\n" + expected));
     }
 
+    [TestCase("\n")]
+    [TestCase("\r\n")]
+    [TestCase("\r")]
+    [TestCase("\u0085")]
+    [TestCase("\u2028")]
+    [TestCase("\u2029")]
+    public async Task Edit_InsertsFieldsInsideTheClassUsingTheSourceLineBreak(string newline)
+    {
+        var path = Path.Combine(_directory, "Example.cs");
+        var source = "class Example\n{\n    public int Num;\n}";
+        File.WriteAllText(path, source.Replace("\n", newline));
+
+        await TestCli.Run(_directory,
+            ["edit", path, "--before", "int Num", "public int Id;",
+                "--after", "int Num", "public int Age;\npublic int Size;", "--apply"], 0);
+
+        var expected = "class Example\n{\n    public int Id;\n    public int Num;\n    public int Age;\n    public int Size;\n}";
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected.Replace("\n", newline)));
+    }
+
     [TestCase("--preview", "Id Id")]
     [TestCase("--apply", "Id2 Id2")]
     public async Task CountedReplace_ExpandsOncePerOriginalMatchAcrossLanguages(string mode, string expected)
