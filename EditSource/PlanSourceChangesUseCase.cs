@@ -8,6 +8,12 @@ internal class PlanSourceChangesUseCase
 
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
+        if (!request.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            && request.Changes.Any(change => change.Operation == EditOperation.Body))
+        {
+            return new PlannedSourceEdit { Error = $"'{request.SourcePath}': --body requires a C# file." };
+        }
+
         var planner = new PlanSourceEditUseCase();
         return planner.Execute(request.SourcePath, source => Plan(source, request.Changes));
     }
@@ -19,8 +25,20 @@ internal class PlanSourceChangesUseCase
         for (var index = 0; index < changes.Count; index++)
         {
             var change = changes[index];
-            var find = change.Find.ReplaceLineEndings(newline);
             var number = index + 1;
+            if (change.Operation == EditOperation.Body)
+            {
+                var result = CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline);
+                if (result.Error.Length > 0)
+                {
+                    return new SourceEditContent { Error = $"Change {number} {result.Error}" };
+                }
+
+                text = result.RemainingSource;
+                continue;
+            }
+
+            var find = change.Find.ReplaceLineEndings(newline);
             if (string.IsNullOrWhiteSpace(find))
             {
                 return new SourceEditContent { Error = $"Change {number} needs nonblank search text." };

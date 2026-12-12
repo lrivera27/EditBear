@@ -56,6 +56,15 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
+For a C# method with a unique name, read the declaration alone and send only the new body. The spelling and case must match. Both commands use the existing Roslyn parser and reject syntax errors, directives, ambiguous names and declarations without bodies. They do not load a solution or resolve symbols.
+
+~~~powershell
+.\EditBear.exe inspect Item.cs GetCount
+.\EditBear.exe edit Item.cs --body GetCount 'return items.Count;' --apply
+~~~
+
+For a block, supply statements without outer braces. The new content replaces everything between the braces, including comments. For an expression body supply only the expression, such as `'items.Count'`. Use exact edits for multiline string literals or an overloaded method. The CLI checks syntax, then uses the existing planner, preview and write verification. Build and run behavior tests separately.
+
 Use a literal edit when you know the text to change. Put each group's paths before its changes. Every file in that group gets the same changes in order, in memory, before a single write. Start a different set of paths and changes with `--next`. End the entire request with one `--preview` or `--apply`. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or a duplicate target across groups prevents writes across the entire request.
 
 ~~~powershell
@@ -184,6 +193,34 @@ Median times were 527 ms for separate launches, 122 ms for the interactive proce
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
+
+### Coordinating development sessions
+
+1. Pick one recurring task. Write down the expected result, what must stay unchanged and what is out of scope. Keep the previous executable for comparison.
+2. Give implementation and test sessions separate files and the same public contract. Have an independent reviewer try to produce a wrong edit that still succeeds. Use disposable synthetic projects.
+3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
+4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
+
+### Reading and replacing one method
+
+In a synthetic 420-line C# file, `inspect` returned 15 lines for `Sellable`. [Agent trials](work/method-trials.csv) asked for one return statement using `Math.Clamp`. One Terra comparison passed all three source checks and rebuilds.
+
+| Workflow | Seconds through build | Shell output characters | Uncached input tokens | Output tokens | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct edit | 15.701 | 11,366 | 6,617 | 343 | 47,792 |
+| Literal edit at `926fbf2` | 13.678 | 11,436 | 6,662 | 319 | 47,941 |
+| Inspect and replace body | 13.582 | 579 | 4,237 | 246 | 42,883 |
+
+All three Sol runs built but differed from the reference source. The temporary files were discarded before the checker reported diffs, so the reason remains unknown. Those trials have no verified timing or token results. A separate Sol discovery run used both commands without a prompt hint and passed. One matched comparison is insufficient to claim a general speedup.
+
+The paired runs used the first native build. Review then tightened handling of directives, malformed encodings, comments and multiline literals. The discovery run used the revised build. Across 21 alternating local replays, median apply time with prepared arguments was 50.70 ms for literal replacement and 52.37 ms for body replacement. Argument text fell from 311 to 108 characters. The resulting calculation matched the original on 100 input combinations. The portable check now restores `FileContent.Matches` and rebuilds the source tree.
+
+To repeat the comparison with one current executable, run the commands below. The literal workflow uses only features available in the previous version.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary literal method --pairs 1 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --discover method
+~~~
 
 ### Replacing text between anchors
 

@@ -57,6 +57,15 @@ def check(folder):
     system = os.environ["SystemRoot"]
     env = {"SystemRoot": system, "PATH": str(Path(system) / "System32"),
            "TEMP": str(folder), "TMP": str(folder), "DOTNET_ROOT": str(folder / "absent")}
+    # Read and restore a real method using only the candidate executable.
+    target = Path("FileEdits/FileContent.cs")
+    before = snapshot(project)
+    method = subprocess.check_output([exe, "inspect", target, "Matches"], cwd=project, env=env, text=True)
+    if snapshot(project) != before or not method.startswith("public static bool Matches(") or " Encode(" in method:
+        raise RuntimeError("Expected a read-only inspection of Matches alone")
+    body = method.split("{", 1)[1].rsplit("}", 1)[0].strip().replace("\n        ", "\n")
+    (project / target).write_bytes(before[target].replace(b"return !File.", b"return File."))
+    edit.extend(["--next", target, "--body", "Matches", body])
     commands = [
         edit,
         ["extract-types", "--all", *paths],

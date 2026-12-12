@@ -1,0 +1,8 @@
+pair,model,workflow,seconds,command_seconds,shell_commands,shell_output_chars,input_tokens,cached_input_tokens,uncached_input_tokens,output_tokens,total_tokens,result
+1,gpt-6.1-terra,ordinary,15.701,0.916,2,11366,47449,40832,6617,343,47792,pass
+1,gpt-6.1-terra,literal,13.678,1.903,2,11436,47622,40960,6662,319,47941,pass
+1,gpt-6.1-terra,method,13.582,2.028,2,579,42637,38400,4237,246,42883,pass
+2,gpt-6.2-sol,ordinary,,,,,,,,,,source mismatch after build
+2,gpt-6.2-sol,literal,,,,,,,,,,source mismatch after build
+2,gpt-6.2-sol,method,,,,,,,,,,source mismatch after build
+discovery,gpt-6.2-sol,method,12.344,0.895,3,3738,48422,42880,5542,228,48650,pass
