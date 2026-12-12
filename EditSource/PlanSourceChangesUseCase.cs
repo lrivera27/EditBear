@@ -4,6 +4,8 @@ namespace EditBear.EditSource;
 
 internal class PlanSourceChangesUseCase
 {
+    private const string LineBreakCharacters = "\r\n\u0085\u2028\u2029";
+
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
         var planner = new PlanSourceEditUseCase();
@@ -125,13 +127,13 @@ internal class PlanSourceChangesUseCase
 
     private static string GetLineBreak(string source)
     {
-        var firstBreak = source.AsSpan().IndexOfAny('\r', '\n');
+        var firstBreak = source.AsSpan().IndexOfAny(LineBreakCharacters);
         if (firstBreak < 0 || source[firstBreak] == '\n')
         {
             return "\n";
         }
 
-        return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : "\r";
+        return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : source[firstBreak].ToString();
     }
 
     private static string InsertLines(
@@ -142,7 +144,7 @@ internal class PlanSourceChangesUseCase
         string newline)
     {
         // Insert beside the entire line, even when the anchor only names part of it
-        var lineStart = text.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
+        var lineStart = text.AsSpan(0, start).LastIndexOfAny(LineBreakCharacters) + 1;
         var indentEnd = lineStart;
         while (indentEnd < text.Length && text[indentEnd] is ' ' or '\t')
         {
@@ -156,7 +158,7 @@ internal class PlanSourceChangesUseCase
             return text.Insert(lineStart, block + newline);
         }
 
-        var breakOffset = text.AsSpan(start).IndexOfAny('\r', '\n');
+        var breakOffset = text.AsSpan(start).IndexOfAny(LineBreakCharacters);
         if (breakOffset < 0)
         {
             return text + newline + block;
