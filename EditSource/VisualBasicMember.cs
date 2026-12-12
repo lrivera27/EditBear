@@ -10,6 +10,16 @@ internal class VisualBasicMember
     public TextLine End { get; set; }
     public bool IsMethod => Kind is "SUB" or "FUNCTION";
 
+    public string Signature
+    {
+        get
+        {
+            var text = Start.ToString();
+            var end = IsMethod ? text.IndexOf('\'') : text.IndexOfAny(['\'', '=']);
+            return (end < 0 ? text : text[..end]).Trim();
+        }
+    }
+
     public string Indent
     {
         get

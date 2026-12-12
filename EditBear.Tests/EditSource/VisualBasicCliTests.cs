@@ -101,10 +101,35 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
     }
 
+    [TestCase("--property", "int Rate")]
+    [TestCase("--add-method", "Public Function GetFee() As Integer\n    Return 0\nEnd Function")]
+    public async Task Insert_RejectsNamesThatWouldShadowExistingReferences(string operation, string value)
+    {
+        var source = "Class Invoice\n    Inherits Parent\n    Function Due() As Integer\n" +
+            "        Return rAtE * 2 + GETFEE()\n    End Function\nEnd Class";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", operation, value, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Outline_OmitsInitializerAndCommentsWhenTheMethodHasAnEarlyExit()
+    {
+        var source = Source.Replace("= 25", "= 25 ' note").Replace("Return 25", "If id<10 Then Exit Function");
+        File.WriteAllText(_path, source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);
+
+        Assert.That(output, Does.Contain("Cap As Integer").And.Contain("Function Read").And.Not.Contain("25").And.Not.Contain("note"));
+    }
+
     [TestCase("--property", "Name As End")]
     [TestCase("--property", "End As String")]
     [TestCase("--property", "cAp As String")]
     [TestCase("--property", "More As Integer : End Class")]
+    [TestCase("--add-method", "Public Sub New(id As Integer)\nEnd Sub")]
     [TestCase("--add-method", "Public Sub READ()\nEnd Sub")]
     [TestCase("--add-method", "Public Sub M()\nEnd Sub\nPublic Sub N()\nEnd Sub")]
     public async Task Edit_RejectsMemberCollisionsAndExtraDeclarations(string option, string code)
@@ -137,6 +162,7 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo("Class Item\n    Private ReadOnly _logger As ILogger\n" + expected + "End Class"));
     }
 
+    [TestCase("Sub New(existing As ILOGGER)\nEnd Sub", "ILogger")]
     [TestCase("Shared Sub New()\nEnd Sub", "ILogger")]
     [TestCase("Sub New(Optional id As Integer = 0)\nEnd Sub", "ILogger")]
     [TestCase("Sub New(ParamArray values() As Integer)\nEnd Sub", "ILogger")]

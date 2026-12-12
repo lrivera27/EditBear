@@ -39,7 +39,7 @@ internal static class VisualBasicSource
         if (name is null)
         {
             var outline = members.Select(member =>
-                $"{member.Start.LineNumber + 1}-{member.End.LineNumber + 1} {member.Start.ToString().Trim()}");
+                $"{member.Start.LineNumber + 1}-{member.End.LineNumber + 1} {member.Signature}");
             return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
         }
 
@@ -186,10 +186,10 @@ internal static class VisualBasicSource
                 @"^\s*(?:(?:PUBLIC|PRIVATE|PROTECTED|FRIEND)\s+)*SUB\s+NEW\s*\(([^()]*)\)\s*(?:'.*)?$", ignoreCase);
             var parameters = signature.Groups[1];
             var body = source[constructor.Start.EndIncludingLineBreak..constructor.End.Start];
-            if (!signature.Success || Regex.IsMatch(parameters.Value, @"\b(OPTIONAL|PARAMARRAY)\b|=", ignoreCase)
+            if (!signature.Success || Regex.IsMatch(parameters.Value, $@"\b(OPTIONAL|PARAMARRAY|{type})\b|=", ignoreCase)
                 || Regex.IsMatch(body, @"\.\s*\[?NEW\b", ignoreCase))
             {
-                return new SourceEditContent { Error = "Choose a simple instance constructor without chaining or optional parameters." };
+                return new SourceEditContent { Error = "Choose a simple instance constructor without chaining, duplicate dependencies or optional parameters." };
             }
 
             var position = constructor.Start.Start + parameters.Index + parameters.Length;
@@ -216,7 +216,8 @@ internal static class VisualBasicSource
         int count,
         bool method)
     {
-        if (!TryRead(source, out var members))
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!TryRead(source, out var members, names))
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -236,7 +237,7 @@ internal static class VisualBasicSource
             return new SourceEditContent { Error = "Supply only a single VB method." };
         }
 
-        var names = members.Select(member => member.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        names.UnionWith(members.Select(member => member.Name));
         foreach (var property in members.Where(member => member.Kind == "PROPERTY"))
         {
             names.Add("_" + property.Name);
@@ -244,9 +245,9 @@ internal static class VisualBasicSource
 
         foreach (var added in edited.Skip(members.Count))
         {
-            if (added.IsMethod != method || !names.Add(added.Name) || (!method && !names.Add("_" + added.Name)))
+            if (added.Name == "NEW" || added.IsMethod != method || !names.Add(added.Name) || (!method && !names.Add("_" + added.Name)))
             {
-                return new SourceEditContent { Error = "Supply new VB members with distinct names." };
+                return new SourceEditContent { Error = "Use new VB members with names unused in the class. Use --inject for constructors." };
             }
         }
 
@@ -266,7 +267,10 @@ internal static class VisualBasicSource
     }
 
     // Recognize a narrow line-oriented subset. Never guess across continuations or embedded languages
-    private static bool TryRead(string source, out List<VisualBasicMember> members)
+    private static bool TryRead(
+        string source,
+        out List<VisualBasicMember> members,
+        HashSet<string>? usedNames = null)
     {
         members = [];
         VisualBasicMember? method = null;
@@ -281,9 +285,15 @@ internal static class VisualBasicSource
             }
 
             if (code.EndsWith('_') || text.Contains('＂')
-                || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[\w!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
+                || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[A-Z_!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
             {
                 return false;
+            }
+
+            // Imported or inherited members can be used without a local declaration
+            if (usedNames != null && (method != null || code.Contains('=')))
+            {
+                usedNames.UnionWith(Regex.Matches(code, @"[A-Z_]\w*").Select(match => match.Value));
             }
 
             if (method is not null)
@@ -293,7 +303,8 @@ internal static class VisualBasicSource
                     method.End = line;
                     method = null;
                 }
-                else if (Regex.IsMatch(code, @"\b(SUB|FUNCTION|MODULE|CLASS)\b"))
+                else if (!code.EndsWith("EXIT " + method.Kind, StringComparison.Ordinal)
+                    && Regex.IsMatch(code, @"\b(SUB|FUNCTION|MODULE|CLASS)\b"))
                 {
                     return false;
                 }

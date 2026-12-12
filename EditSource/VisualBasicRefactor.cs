@@ -68,14 +68,14 @@ internal static class VisualBasicRefactor
         }
 
         var call = $"Return {name}({string.Join(", ", arguments)})";
-        var updated = VisualBasicSource.ReplaceBody(source, change.Scope, call, newline);
+        var helper = $"Private Shared Function {name}({parameters}) As {signature.Groups[2].Value}{newline}    Return {expression}{newline}End Function";
+        var updated = VisualBasicSource.Add(source, helper, newline);
         if (updated.Error.Length > 0)
         {
             return updated;
         }
 
-        var helper = $"Private Shared Function {name}({parameters}) As {signature.Groups[2].Value}{newline}    Return {expression}{newline}End Function";
-        return VisualBasicSource.Add(updated.RemainingSource, helper, newline);
+        return VisualBasicSource.ReplaceBody(updated.RemainingSource, change.Scope, call, newline);
     }
 
     private static bool IsCalculation(string expression, List<string> names)

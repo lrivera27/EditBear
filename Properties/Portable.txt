@@ -63,7 +63,10 @@ Put file-level edits before --in. That scope applies to the method body
 until another --in or --next. Literal edits still include comments and
 strings. Use --property for one or --properties for several auto-properties
 in a single class. C# primitive aliases work for both languages. VB also
-accepts 'Id As Integer'. String properties default to empty. For --add-method
+accepts 'Id As Integer'. Use string for an empty string and object for a new
+object. Member insertion checks existing names and uses in the file to reduce
+the risk of hiding an inherited or imported member. It can reject harmless
+name matches. Review the diff and test behavior across files. For --add-method
 supply one complete declaration. For --inject choose a simple class with at
 most one ordinary constructor. Update its callers separately.
 
