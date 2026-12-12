@@ -9,7 +9,7 @@ var arguments = args.ToList();
 if (arguments.Count == 0)
 {
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
-    Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace|--before|--after Find Text --preview or --apply.");
+    Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text --preview or --apply.");
     Console.Error.WriteLine("Run dotnet run -- implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview, --apply or --verify.");
     Console.Error.WriteLine("Run dotnet run -- extract-enums Source.cs FirstEnum [NextEnum ...] to move enums.");
     Console.Error.WriteLine("Run dotnet run -- extract-types Source.cs Type [Type ...] [Source.cs Type ...] --preview or --apply to move classes and records.");

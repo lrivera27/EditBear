@@ -13,7 +13,7 @@ internal class EditSourceCommand
         if (paths.Count == 0 || changeArguments <= 0 || changeArguments % argumentsPerChange != 0
             || arguments[^1] is not ("--preview" or "--apply"))
         {
-            Console.Error.WriteLine("Usage: edit File.cs [File.vb ...] --replace|--before|--after Find Text [more changes] --preview|--apply");
+            Console.Error.WriteLine("Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text [more changes] --preview|--apply");
             return 1;
         }
 
@@ -21,6 +21,19 @@ internal class EditSourceCommand
         for (var index = firstChange; index < arguments.Count - 1; index += argumentsPerChange)
         {
             var option = arguments[index];
+            const string countedReplace = "--replace=";
+            var expectedMatches = 1;
+            if (option.StartsWith(countedReplace, StringComparison.Ordinal))
+            {
+                if (!SourceChange.TryParseCount(option[countedReplace.Length..], out expectedMatches))
+                {
+                    Console.Error.WriteLine("Use a positive count such as --replace=2 for exactly two matches per file.");
+                    return 1;
+                }
+
+                option = "--replace";
+            }
+
             var operation = option.StartsWith("--", StringComparison.Ordinal) ? SourceChange.ParseOperation(option[2..]) : null;
             if (!operation.HasValue)
             {
@@ -33,6 +46,7 @@ internal class EditSourceCommand
                 Operation = operation.Value,
                 Find = arguments[index + 1],
                 Text = arguments[index + 2],
+                ExpectedMatches = expectedMatches,
             });
         }
 

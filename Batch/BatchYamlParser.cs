@@ -22,6 +22,7 @@ internal class BatchYamlParser
     private static readonly Regex NamesValue = new(@"\A\[ *(?<plain>[A-Za-z_][A-Za-z0-9_]*(?: *, *[A-Za-z_][A-Za-z0-9_]*)*) *\](?: +\#.*)?\z");
     private static readonly Regex NamespaceValue = new(@"\A(?<plain>[\w.]+)(?: +\#.*)?\z");
     private static readonly Regex OptionValue = new(@"\A(?<plain>[a-z]+)(?: +\#.*)?\z");
+    private static readonly Regex CountValue = new(@"\A(?<plain>[0-9]+)(?: +\#.*)?\z");
     private static readonly Regex LiteralValue = new(@"\A'(?<quoted>(?:[^']|'')*)'(?: +\#.*)?\z");
 
     public bool TryParse(
@@ -130,6 +131,7 @@ internal class BatchYamlParser
             "names" when operation != Edit => NamesValue,
             "from" when operation is ExtractEnums or ExtractTypes or Edit => PathValue,
             "find" when operation == Edit => LiteralValue,
+            "count" when operation == Edit => CountValue,
             _ when operation == Edit && SourceChange.ParseOperation(key).HasValue => LiteralValue,
             "directory" when operation == CreateClasses => PathValue,
             "namespace" when operation == CreateClasses => NamespaceValue,
@@ -177,9 +179,19 @@ internal class BatchYamlParser
         var from = fields.GetValueOrDefault("from", string.Empty);
         if (operation == Edit)
         {
-            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find")) ?? string.Empty;
+            var expectedMatches = 1;
+            var hasCount = fields.TryGetValue("count", out var count);
+            if (hasCount
+                && (!fields.ContainsKey("replace") || !SourceChange.TryParseCount(count, out expectedMatches)))
+            {
+                error = $"Line {lineNumber}: count requires replace and a positive number of matches.";
+                return false;
+            }
+
+            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find" or "count")) ?? string.Empty;
             var edit = SourceChange.ParseOperation(key);
-            if (!edit.HasValue || fields.Count != 3 || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
+            var expectedFields = hasCount ? 4 : 3;
+            if (!edit.HasValue || fields.Count != expectedFields || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
             {
                 error = $"Line {lineNumber}: edit needs 'from', 'find' and exactly one of 'replace', 'before' or 'after'.";
                 return false;
@@ -190,6 +202,7 @@ internal class BatchYamlParser
                 Find = find,
                 Operation = edit.Value,
                 Text = fields[key],
+                ExpectedMatches = expectedMatches,
             };
             accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
             return true;
