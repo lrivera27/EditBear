@@ -1,5 +1,7 @@
 Use the approved local `.\EditBear.exe` for supported C# and VB edits. With clear targets, start with one PowerShell call. Substitute the requested paths, changes and build command.
 
+For unknown paths use `.\EditBear.exe callers Name` for calls with short source lines, `find Name` for all matches or `references Name` for uses. Pass the bare name. If the lines identify the exact edits, apply and build next. Inspect ambiguous candidates first.
+
 ~~~powershell
 .\EditBear.exe edit 'Models/Row?.cs' 'Legacy/Row?.vb' --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }

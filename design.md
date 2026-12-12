@@ -211,6 +211,28 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
 
+### Finding calls before editing
+
+The [five paired comparisons](work/callers-trials.csv) gave fresh agents the same prompt without filenames or a tool hint. Four of eight synthetic C# and VB files called `Math.Min(value, 25)`. The other four had that text in comments and strings. All ten agents built successfully, passed independent source checks and passed a separate rebuild. EditBear runs also had to locate candidates and apply all four changes together.
+
+The first three pairs used paths, line numbers and enclosing method names. The last two used revised project guidance and a CLI that includes short source lines for `callers`. It omits lines over 100 characters and lines containing quotes, `//` or `/*`. Both versions scan files on demand without loading a solution or persisting an index.
+
+| Result format | Pairs | Direct / EditBear seconds | Direct / EditBear output tokens | Direct / EditBear total tokens | Direct / EditBear uncached input |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Locations | 3 | 65.967 / 52.756 | 1,666 / 1,103 | 273,145 / 238,296 | 22,007 / 24,969 |
+| Short lines | 2 | 44.147 / 28.153 | 1,216 / 644 | 187,340 / 127,913 | 12,044 / 12,325 |
+
+Each row sums paired runs. With short lines Terra took two shell commands instead of six, and Sol took four in both workflows. Sol's total tokens fell only 0.7%. Uncached input rose 2.3% across the two pairs, and shell output grew from 9,554 to 11,641 characters. These results measure the entire lookup, edit and build workflow. Different session mixes, concurrent execution and cache variation limit comparisons between rows. They do not establish lower billing costs or isolate the contribution of lookup.
+
+For a local timing check on 1,000 tiny synthetic files with four calls and no decoys, median process time over seven warm runs was 70 ms for `callers` and 55 ms for `rg -inw`. Narrow the directory for common names.
+
+To repeat the current comparison on a development machine, run once per model.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary callers --project-rules --pairs 1 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --compare ordinary callers --project-rules --pairs 1 --parallel
+~~~
+
 ### Model overhead with project instructions
 
 Three [matched trials](work/overhead-trials.csv) compared the same eight-file task with three fresh agents each. Two triples used Terra and one used Sol. Each triple ran concurrently with its starting order rotated. The task text never mentioned EditBear. The ordinary workspace had no tool or EditBear instructions. Both tool workspaces had the same executable from `d3b90b2`. The `current` variant used the instructions from that commit. The `lean` variant put an apply-and-build example first and shortened the skill. All nine passed the source comparison and independent rebuild.

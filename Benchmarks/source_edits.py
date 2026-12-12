@@ -1,5 +1,12 @@
 """Synthetic C# and VB.NET sources for measuring edits across both languages."""
 
+CALL_SITES = {"Current/Limit1.cs", "Current/Limit4.cs", "Legacy/Limit2.vb", "Legacy/Limit3.vb"}
+CALLERS_TASK = """Find every C# and VB.NET call to Math.Min(value, 25) in the current
+project and change the limit to 80. Keep everything else unchanged including
+comments and string literals. Finish by running dotnet build --no-restore --nologo.
+Keep your final response brief.
+"""
+
 TASK = """In the current directory, edit the four files Current/Limit1.cs through
 Current/Limit4.cs and the four files Legacy/Limit1.vb through Legacy/Limit4.vb.
 In every file change Math.Min(value, 25) to Math.Min(value, 80) and
@@ -57,7 +64,7 @@ End Class
 """
 
 
-def seed(directory, project, counted=False, separate=False, between=False, members=False):
+def seed(directory, project, counted=False, separate=False, between=False, members=False, callers=False):
     project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
@@ -71,6 +78,15 @@ def seed(directory, project, counted=False, separate=False, between=False, membe
         for index in range(1, 5):
             path = f"{folder}/Limit{index}.{extension}"
             source = template.format(index=index)
+            if callers:
+                if path not in CALL_SITES:
+                    source = source.replace("Math.Min(value, 25)", "value")
+                    example = ('public const string Example = "Math.Min(value, 25)";' if extension == "cs"
+                               else 'Public Const Example As String = "Math.Min(value, 25)"')
+                    source = source.replace("Historical range 1 to 25", f"Math.Min(value, 25)\n    {example}")
+                (directory / path).write_text(source, encoding="utf-8")
+                expected[path] = source.replace("value, 25", "value, 80") if path in CALL_SITES else source
+                continue
             if members:
                 source = source.replace("Math.Max(value, 1)", "Math.Min(value, 25)")
                 (directory / path).write_text(source, encoding="utf-8")

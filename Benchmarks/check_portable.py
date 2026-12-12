@@ -14,7 +14,7 @@ from compare_extract_types import PROJECT, implementations
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLICES = ("Batch", "BuildDiagnostics", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "ImplementInterface")
+SLICES = ("Batch", "BuildDiagnostics", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface")
 CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
 
 
@@ -60,6 +60,9 @@ def check(folder):
     # Read and restore a real method using only the candidate executable.
     target = Path("FileEdits/FileContent.cs")
     before = snapshot(project)
+    callers = subprocess.check_output([exe, "callers", "Decode"], cwd=project, env=env, text=True)
+    if "Call EditSource/InspectSourceUseCase.cs:" not in callers.replace("\\", "/"):
+        raise RuntimeError("Missing call to Decode in InspectSourceUseCase")
     method = subprocess.check_output([exe, "inspect", target, "Matches"], cwd=project, env=env, text=True)
     if snapshot(project) != before or not method.startswith("public static bool Matches(") or " Encode(" in method:
         raise RuntimeError("Expected a read-only inspection of Matches alone")

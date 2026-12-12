@@ -1,6 +1,6 @@
 # EditBear
 
-EditBear is a portable Windows x64 CLI for mechanical C# and VB.NET changes. Give an agent the operation and the files. EditBear plans the changes, writes them and checks the resulting bytes.
+EditBear is a portable Windows x64 CLI for finding and editing C# and VB.NET code. It can locate candidate files, plan changes, write them and check the resulting bytes.
 
 ## Make EditBear the agent's first choice
 
@@ -11,6 +11,20 @@ EditBear is a portable Windows x64 CLI for mechanical C# and VB.NET changes. Giv
 This repository already includes the rule and skill. Here the executable lives at `.\bin\native\EditBear.exe`. The examples below assume `.\EditBear.exe` at the target project root.
 
 Keep source and diagnostics in the approved environment. The CLI runs locally. Your coding agent and build tools have their own data and network policies.
+
+## Locate unfamiliar code
+
+~~~powershell
+.\EditBear.exe find GetOrders
+.\EditBear.exe references GetOrders Services
+.\EditBear.exe callers GetOrders
+~~~
+
+Pass an unqualified name and optionally a directory or a single file. The default is the current directory. `find` lists definitions, calls and other uses by path and line. `references` leaves out recognized definitions. `callers` lists likely invocation sites and shows short source lines when available. Keep this output local when working with restricted code.
+
+These commands are read-only. They skip linked entries and `.git`, `.vs`, `bin`, `obj` and `node_modules` during traversal. A failed scan exits nonzero and earlier matches may be incomplete. A successful scan can return zero matches.
+
+Results are **name candidates**. C# uses syntax with default preprocessor settings. VB matches case-insensitively using single-line heuristics, so arrays can resemble calls and implicit calls can be missed. Neither language resolves overloads, receiver types or project references. Inspect ambiguous results before editing.
 
 ## Try a change
 
@@ -65,4 +79,4 @@ On a development machine with an authenticated Codex CLI, this runs one online t
 python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --discover edit
 ~~~
 
-Other discovery tasks are `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. For identical prompts with and without EditBear, see the [model overhead comparison](design.md#model-overhead-with-project-instructions). Each run uses model quota. Keep these benchmarks off restricted workstations.
+Other discovery tasks are `callers`, `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. See the paired results for [unknown file paths](design.md#finding-calls-before-editing) and [model overhead](design.md#model-overhead-with-project-instructions). Each run uses model quota. Keep these benchmarks off restricted workstations.

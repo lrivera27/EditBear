@@ -156,7 +156,8 @@ def replay(directory, args, workflow):
         shutil.copytree(root / skill, directory / skill)
         shutil.copyfile(root / "Properties/AGENTS.editbear.md", directory / "AGENTS.md")
     method_task = bool({"literal", "method"} & set(args.compare))
-    mixed_edits = method_task or bool({"edit", "patterns", "counted", "next", "between", "members"} & set(args.compare))
+    callers = "callers" in args.compare
+    mixed_edits = method_task or callers or bool({"edit", "patterns", "counted", "next", "between", "members"} & set(args.compare))
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
         expected = implementations.seed(directory, PROJECT)
@@ -164,6 +165,9 @@ def replay(directory, args, workflow):
     elif method_task:
         expected = seed_method(directory)
         task = METHOD_TASK
+    elif callers:
+        expected = source_edits.seed(directory, PROJECT, callers=True)
+        task = source_edits.CALLERS_TASK
     elif mixed_edits:
         counted = "counted" in args.compare
         separate = "next" in args.compare
@@ -196,6 +200,11 @@ def replay(directory, args, workflow):
         tool = (
             "Use one EditBear invocation. Read-only properties automatically get a constructor. Syntax:\n"
             f"{cli} implement IModel.cs Model.cs Other.vb --apply"
+        )
+    if workflow == "callers":
+        tool = (
+            f"Locate call candidates with {cli} callers Name using the unqualified name. "
+            f"Then use {cli} edit File.cs Other.vb ... --replace 'old' 'new' --apply."
         )
     if workflow == "edit":
         tool = (
@@ -275,7 +284,7 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
-    if workflow in ("edit", "patterns", "counted", "next", "between", "members", "literal", "method", "grouped", "verified"):
+    if workflow in ("edit", "patterns", "counted", "next", "between", "members", "callers", "literal", "method", "grouped", "verified"):
         tool += (
             "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
             "verification and successful build as evidence. Inspect source on failure or ambiguity."
@@ -369,6 +378,10 @@ def replay(directory, args, workflow):
     reported_both_sources = {"Changed Small/Models.cs", "Changed Large/Models.cs"} <= reported_paths
     if workflow != "ordinary" and (mixed_edits or implementation_task):
         outputs = implementations.OUTPUTS if implementation_task else expected
+        if callers:
+            outputs = source_edits.CALL_SITES
+            if not any(completed(f" {command} Min") for command in ("callers", "references", "find")):
+                raise failure("No successful lookup of Min.")
         required = {f"Changed {path}" for path in outputs}
         if implementation_task:
             required.add("Exact match for 2 files, 24 properties, 24 constructor assignments. Build and tests not run.")
@@ -450,10 +463,10 @@ def main():
     parser.add_argument("--project-rules", action="store_true",
                         help="Compare identical unhinted prompts. Only EditBear workspaces receive the portable guidance.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--discover", choices=["edit", "counted", "next", "between", "members", "method", "grouped", "implement"],
+    mode.add_argument("--discover", choices=["edit", "counted", "next", "between", "members", "callers", "method", "grouped", "implement"],
                       help="Run one task with project instructions and no tool hint in the prompt")
     mode.add_argument(
-        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "between", "members", "literal", "method", "implement", "verified"],
+        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "between", "members", "callers", "literal", "method", "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
@@ -476,7 +489,7 @@ def main():
         parser.error("Use ordinary, edit or patterns for the mixed C# and VB.NET task")
     if set(args.compare) & {"literal", "method"} and not set(args.compare) <= {"ordinary", "literal", "method"}:
         parser.error("Use ordinary, literal or method for the C# method task")
-    for task in ("counted", "next", "between", "members"):
+    for task in ("counted", "next", "between", "members", "callers"):
         if task in args.compare and set(args.compare) != {"ordinary", task}:
             parser.error(f"Use ordinary and {task} for this edit task")
 
