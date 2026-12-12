@@ -79,7 +79,7 @@ internal class BatchCommand
         return Report(result, batchDirectory, preview);
     }
 
-    internal static int Report(FileEditResult result, string batchDirectory, bool preview)
+    internal static int Report(FileEditResult result, string batchDirectory, bool preview, string verification = "")
     {
         var label = preview ? "Would change" : "Changed";
         foreach (var file in result.ChangedFilePaths)
@@ -93,6 +93,17 @@ internal class BatchCommand
             return 1;
         }
 
+        if (!preview)
+        {
+            Console.WriteLine(verification.Length > 0 ? verification : VerificationSummary(result.ChangedFilePaths.Count));
+        }
+
         return 0;
+    }
+
+    internal static string VerificationSummary(int count)
+    {
+        var noun = count == 1 ? "file" : "files";
+        return $"Verified {count} written {noun} against the plan.";
     }
 }

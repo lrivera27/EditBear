@@ -19,20 +19,20 @@ internal class BatchOrchestrator
             return result;
         }
 
-        if (request.Apply || !request.Verify)
+        if (request.Apply || request.Preview)
         {
             var files = plan.Sources.Select(output => PlanClassFilesUseCase.PlanFiles(
                 Path.GetDirectoryName(output.Key)!,
                 new Dictionary<string, string> { [Path.GetFileName(output.Key)] = output.Value }));
-            result.Files = ValidateAndApply(files, !request.Apply, rejectUnmappedDevicePaths: true, ApplyInOrder);
+            result.Files = ValidateAndApply(files, request.Preview, rejectUnmappedDevicePaths: true, ApplyInOrder);
         }
 
-        if (!request.Verify || !result.Files.Succeeded)
+        if (request.Preview || !result.Files.Succeeded)
         {
             return result;
         }
 
-        result.Files.Error = new VerifyImplementationsUseCase().Execute(request.ContractPath, plan);
+        result.Files.Error = new VerifyImplementationsUseCase().Execute(request, plan);
         if (result.Files.Succeeded)
         {
             result.VerifiedFiles = plan.Sources.Count;

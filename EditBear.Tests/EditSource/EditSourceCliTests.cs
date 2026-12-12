@@ -36,7 +36,8 @@ public class EditSourceCliTests
             ["edit", "A.cs", "B.vb", "--replace", "old", "new", "--replace", "\"new\"", "\"Café\"", mode], 0);
 
         var label = writes ? "Changed" : "Would change";
-        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo($"{label} A.cs\n{label} B.vb\n"));
+        var verification = writes ? "Verified 2 written files against the plan.\n" : string.Empty;
+        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo($"{label} A.cs\n{label} B.vb\n{verification}"));
         var expectedCs = writes ? csharp.Replace("old", "Café") : csharp;
         var expectedVb = writes ? vb.Replace("old", "Café") : vb;
         Assert.That(File.ReadAllBytes(csPath), Is.EqualTo(System.Text.Encoding.UTF8.GetBytes(expectedCs)));
@@ -91,6 +92,7 @@ public class EditSourceCliTests
         var output = await TestCli.Run(_directory, ["edit", cs, vb, "--replace", "aa", "bb", "--apply"], 1);
 
         Assert.That(output, Does.Contain(error));
+        Assert.That(output, Does.Not.Contain("Verified"));
         Assert.That(File.ReadAllText(cs), Is.EqualTo(first));
         Assert.That(File.ReadAllText(vb), Is.EqualTo(second));
     }

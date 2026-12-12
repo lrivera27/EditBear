@@ -142,14 +142,6 @@ def replay(directory, args, workflow):
             "Use one EditBear invocation. Read-only properties automatically get a constructor. Syntax:\n"
             f"{cli} implement IModel.cs Model.cs Other.vb --apply"
         )
-        if workflow == "verified":
-            tool += (
-                " --verify\nAn exact match confirms every output byte matches the generated plan. "
-                "Use that report and the successful build as evidence for this mechanical task. "
-                "Inspect source if either check fails or the request is ambiguous."
-            )
-    if "verified" in args.compare:
-        tool += "\nWhen possible, combine editing and the build in one shell call. Only build if editing succeeds."
     if workflow == "edit":
         tool = (
             "Use one EditBear invocation. Each exact match must occur once per file. Syntax:\n"
@@ -201,6 +193,13 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
+    if workflow in ("edit", "patterns", "grouped", "verified"):
+        tool += (
+            "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
+            "verification and successful build as evidence. Inspect source on failure or ambiguity."
+        )
+    if set(args.compare) & {"edit", "patterns", "grouped", "verified"}:
+        tool += "\nWhen possible, combine editing and the build in one shell call. Only build if editing succeeds."
     command = [
         "codex", "exec", "--json", "--ephemeral", "--ignore-user-config",
         "--skip-git-repo-check", "--color", "never", "-C", str(directory),
@@ -284,15 +283,16 @@ def replay(directory, args, workflow):
     if workflow in ("edit", "patterns", "implement", "verified"):
         outputs = implementations.OUTPUTS if implementation_task else expected
         required = {f"Changed {path}" for path in outputs}
-        if workflow == "verified":
+        if implementation_task:
             required.add("Exact match for 2 files, 24 properties, 24 constructor assignments. Build and tests not run.")
+        else:
+            required.add(f"Verified {len(outputs)} written files against the plan.")
         applied = [item for item in completed_commands if item.get("exit_code") == 0
                    and required <= set(item.get("aggregated_output", "").replace("\\", "/").splitlines())]
         if not applied:
             raise failure("No single command reported all EditBear changes.")
-        if implementation_task and not any(" implement " in item["command"]
-                                           and ("--verify" in item["command"]) == (workflow == "verified")
-                                           for item in applied):
+        operation = "implement" if implementation_task else "edit"
+        if not any(f" {operation} " in item["command"] and "--apply" in item["command"] for item in applied):
             raise failure("Could not verify the implementation command.")
         if workflow == "patterns" and not any(
             "Limit?.cs" in item["command"] and "Limit?.vb" in item["command"] for item in applied
@@ -301,7 +301,8 @@ def replay(directory, args, workflow):
     if workflow in ("inline", "grouped") and not (completed("extract-types") or reported_both_sources):
         raise failure("The agent did not run a successful extraction.")
     if workflow in ("grouped", "interactive"):
-        required = {"Changed Small/Models.cs", "Changed Large/Models.cs"}
+        required = {f"Changed {path}" for path in expected}
+        required.add(f"Verified {len(expected)} written files against the plan.")
         if workflow == "interactive":
             required.add("Applied")
         if not any(

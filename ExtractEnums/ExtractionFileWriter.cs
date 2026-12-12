@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using EditBear.FileEdits;
 
 namespace EditBear.ExtractEnums;
 
@@ -27,6 +28,15 @@ public class ExtractionFileWriter
 
     public SourceReplacementResult ReplaceSource(string stagedSource, string sourcePath, byte[] originalBytes)
     {
+        return ReplaceSource(stagedSource, sourcePath, originalBytes, File.ReadAllBytes(stagedSource));
+    }
+
+    public SourceReplacementResult ReplaceSource(
+        string stagedSource,
+        string sourcePath,
+        byte[] originalBytes,
+        byte[] expectedSource)
+    {
         var backupPath = SourceBackupPath(sourcePath);
         File.Move(sourcePath, backupPath);
 
@@ -49,8 +59,12 @@ public class ExtractionFileWriter
         var error = string.Empty;
         try
         {
-            var displacedBytes = File.ReadAllBytes(backupPath);
-            if (displacedBytes.AsSpan().SequenceEqual(originalBytes))
+            // Keep the original recoverable until the final path matches the planned bytes
+            if (!FileContent.Matches(sourcePath, expectedSource))
+            {
+                error = $"Verification failed for '{sourcePath}'. The original is at '{backupPath}'.";
+            }
+            else if (FileContent.Matches(backupPath, originalBytes))
             {
                 File.Delete(backupPath);
             }
@@ -96,10 +110,7 @@ public class ExtractionFileWriter
                 return $"A replacement link for '{path}' is preserved at '{recoveryPath}'.";
             }
 
-            var bytes = File.ReadAllBytes(recoveryPath);
-            var preamble = encoding.Preamble;
-            var originalBytes = encoding.GetBytes(originalText);
-            if (bytes.AsSpan().StartsWith(preamble) && bytes.AsSpan(preamble.Length).SequenceEqual(originalBytes))
+            if (FileContent.Matches(recoveryPath, FileContent.Encode(originalText, encoding)))
             {
                 File.Delete(recoveryPath);
                 return string.Empty;

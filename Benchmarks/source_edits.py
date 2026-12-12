@@ -33,6 +33,7 @@ End Class
 
 
 def seed(directory, project):
+    project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
     vb_items = '<ItemGroup><Compile Include="../Legacy/*.vb" /></ItemGroup>'

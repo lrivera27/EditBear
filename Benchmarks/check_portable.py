@@ -79,7 +79,7 @@ def check(folder):
     subprocess.run([*command, "--preview"], cwd=fixture, check=True, env=env)
     if implementations.snapshot(fixture) != original:
         raise RuntimeError("Implementation preview modified the project")
-    subprocess.run([*command, "--apply", "--verify"], cwd=fixture, check=True, env=env)
+    subprocess.run([*command, "--apply"], cwd=fixture, check=True, env=env)
     subprocess.run([*command, "--verify"], cwd=fixture, check=True, env=env)
     subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=fixture, check=True)
     implementations.verify(fixture, original)

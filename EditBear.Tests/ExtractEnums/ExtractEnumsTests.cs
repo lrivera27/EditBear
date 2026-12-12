@@ -243,6 +243,22 @@ public class ExtractEnumsTests
     }
 
     [Test]
+    public void ReplaceSource_WhenStagedBytesDifferFromPlan_PreservesBackupAndReportsFailure()
+    {
+        var original = File.ReadAllBytes(SourcePath);
+        var staged = Path.Combine(_directory, "different.tmp");
+        File.WriteAllText(staged, "unexpected content");
+        var expected = System.Text.Encoding.UTF8.GetBytes("expected content");
+
+        var result = new ExtractionFileWriter().ReplaceSource(staged, SourcePath, original, expected);
+
+        Assert.That(result.Applied, Is.True);
+        Assert.That(result.Error, Does.Contain("Verification failed"));
+        Assert.That(File.ReadAllBytes(ExtractionFileWriter.SourceBackupPath(SourcePath)), Is.EqualTo(original));
+        Assert.That(File.ReadAllText(SourcePath), Is.EqualTo("unexpected content"));
+    }
+
+    [Test]
     public void ReplaceSource_WithNewerSource_RestoresTheVersionItCaptured()
     {
         var originalBytes = File.ReadAllBytes(SourcePath);

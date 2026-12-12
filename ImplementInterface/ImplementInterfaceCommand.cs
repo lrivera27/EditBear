@@ -16,7 +16,7 @@ internal class ImplementInterfaceCommand
 
         if (outputs.Count == 0 || flags is not (["--preview"] or ["--apply"] or ["--verify"] or ["--apply", "--verify"]))
         {
-            Console.Error.WriteLine("Usage: implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview|--apply [--verify]|--verify");
+            Console.Error.WriteLine("Usage: implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview|--apply|--verify");
             return 1;
         }
 
@@ -26,15 +26,10 @@ internal class ImplementInterfaceCommand
             OutputPaths = outputs,
             Constructor = constructor,
             Apply = flags.Contains("--apply"),
-            Verify = flags.Contains("--verify"),
+            Preview = flags.Contains("--preview"),
         };
         var result = new BatchOrchestrator().Orchestrate(request);
-        var status = BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), flags[0] == "--preview");
-        if (result.VerifiedFiles > 0)
-        {
-            Console.WriteLine($"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.");
-        }
-
-        return status;
+        var report = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
+        return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
     }
 }
