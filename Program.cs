@@ -4,12 +4,14 @@ using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
 using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
+using EditBear.FindSymbol;
 using EditBear.ImplementInterface;
 
 var arguments = args.ToList();
 if (arguments.Count == 0)
 {
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
+    Console.Error.WriteLine("Run find|references|callers Name [directory|file] for C# and VB name candidates.");
     Console.Error.WriteLine("Run dotnet run -- inspect File.cs|File.vb [MethodName] for an outline or one method.");
     Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body MethodName Code or --properties 'Type Name' ... or --add-method Code or --inject Type or --in Method --replace Find Text|--rename Old New|--extract Name [--next File ... changes] --preview or --apply.");
     Console.Error.WriteLine("Run dotnet run -- implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview, --apply or --verify.");
@@ -25,6 +27,7 @@ if (arguments.Count == 0)
 
 return arguments[0] switch
 {
+    "find" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
     "inspect" => new InspectMethodCommand().Run(arguments),
     "diagnostics" => new DiagnosticsCommand().Run(arguments),
     "edit" => new EditSourceCommand().Run(arguments),

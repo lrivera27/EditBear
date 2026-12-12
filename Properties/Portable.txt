@@ -15,6 +15,18 @@ matched the planned bytes when read back, including the encoding preamble.
 If verification fails, stop and review the reported paths and recovery copy.
 Preview only lists the targets. It never writes files or verifies a write.
 
+Locate C# and VB.NET code without writing files
+
+    .\EditBear.exe find GetOrders
+    .\EditBear.exe references GetOrders Services
+    .\EditBear.exe callers GetOrders
+
+Use a bare name and an optional directory or file. Search starts in the
+current directory by default. References exclude recognized declarations.
+Callers shows likely calls and short source lines. Keep output local.
+Name matches can include unrelated types and overloads. VB matches use
+single-line heuristics. Inspect uncertain candidates before editing.
+
 Generate C# and VB.NET classes from an existing C# interface
 
     .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --preview

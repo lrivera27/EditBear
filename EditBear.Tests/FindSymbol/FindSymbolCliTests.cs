@@ -1,0 +1,129 @@
+using System.Text;
+using NUnit.Framework;
+
+namespace EditBear.Tests.FindSymbol;
+
+[TestFixture]
+public class FindSymbolCliTests
+{
+    private string _directory = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Directory.CreateTempSubdirectory("editbear-find-").FullName;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    [TestCase("find", 2, 2, 1)]
+    [TestCase("references", 0, 2, 1)]
+    [TestCase("callers", 0, 2, 0)]
+    public async Task Search_SeparatesDeclarationsInvocationsAndOtherUses(
+        string command,
+        int definitions,
+        int calls,
+        int uses)
+    {
+        const string source = """
+            partial class Stock
+            {
+                int Limit() => 10;
+                T Limit<T>(T value) => value;
+                string Text = "Limit()"; // Limit()
+                void Refresh(Stock item)
+                {
+                    var total = item?.Limit<int>(@Limit());
+                    var label = nameof(Limit);
+                    var unrelated = item.LimitOther() + limit();
+                }
+            }
+            """;
+        var path = Path.Combine(_directory, "Stock.cs");
+        File.WriteAllText(path, source);
+
+        var result = await TestCli.Run(_directory, [command, "Limit"], 0);
+        var lines = result.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.That(lines.Count(line => line.StartsWith("Definition ")), Is.EqualTo(definitions));
+        Assert.That(lines.Count(line => line.StartsWith("Call Stock.cs:8 in Refresh")), Is.EqualTo(calls));
+        Assert.That(lines.Count(line => line.StartsWith("Use ")), Is.EqualTo(uses));
+        Assert.That(lines, Has.Length.EqualTo(definitions + calls + uses + 1));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Search_MatchesBracketedAndMixedCaseVisualBasicWithoutCommentOrStringHits()
+    {
+        const string source = """
+            Partial Class Report
+                Public Sub [Render]()
+                End Sub
+                Sub Refresh()
+                    Dim example = "a ""Render()"" example" ' Render()
+                    REM Render()
+                    Me.RENDER()
+                    Call [Render]
+                    Dim handler = AddressOf Render
+                End Sub
+            End Class
+            """;
+        File.WriteAllText(Path.Combine(_directory, "Report.vb"), source, Encoding.Unicode);
+
+        var result = await TestCli.Run(_directory, ["find", "render", "Report.vb"], 0);
+
+        Assert.That(result, Does.StartWith(string.Join(Environment.NewLine,
+            "Definition Report.vb:2", "Call Report.vb:7 in Refresh", "Call Report.vb:8 in Refresh",
+            "Use Report.vb:9 in Refresh", "render name candidates: 4")));
+    }
+
+    [Test]
+    public async Task Search_RestrictsTraversalAndReportsRelativePathsInStableOrder()
+    {
+        foreach (var folder in new List<string> { "Other", "Src/Z", "Src/bin", "Src/OBJ", "Src/.git", "Src/A" })
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(_directory, folder));
+            File.WriteAllText(Path.Combine(directory.FullName, "Item.cs"), @"class \u0049tem {}");
+        }
+
+        var result = await TestCli.Run(_directory, ["find", "Item", "Src"], 0);
+
+        Assert.That(result.Replace('\\', '/'), Does.StartWith(string.Join(Environment.NewLine,
+            "Definition Src/A/Item.cs:1", "Definition Src/Z/Item.cs:1", "Item name candidates: 2")));
+    }
+
+    [TestCase("cs", "class A { void Run() { Load(25); } }", true)]
+    [TestCase("vb", "    Call Load(25)", true)]
+    [TestCase("cs", "class A { void Run() { Load(\"private\"); } }", false)]
+    [TestCase("vb", "    Call Load(25) ' private", false)]
+    public async Task Callers_ShowsShortLinesAndOmitsQuotedTextAndComments(
+        string extension,
+        string source,
+        bool showLine)
+    {
+        var file = $"A.{extension}";
+        File.WriteAllText(Path.Combine(_directory, file), source);
+
+        var result = await TestCli.Run(_directory, ["callers", "Load"], 0);
+
+        Assert.That(result, Does.StartWith($"Call {file}:1"));
+        Assert.That(result.Contains(source.Trim()), Is.EqualTo(showLine));
+        Assert.That(result, Does.Not.Contain("private"));
+    }
+
+    [TestCase("Missing", "NoSuchFolder")]
+    [TestCase("A.B", ".")]
+    [TestCase("Find", "bad.vb")]
+    public async Task Search_ReportsInvalidRequestsAndUnreadableSource(string name, string path)
+    {
+        File.WriteAllBytes(Path.Combine(_directory, "bad.vb"), [0xFE, 0xFE]);
+
+        var error = await TestCli.Run(_directory, ["find", name, path], 1);
+
+        Assert.That(error, Is.Not.Empty.And.Not.Contain("Unhandled exception"));
+    }
+}
