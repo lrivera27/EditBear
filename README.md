@@ -51,7 +51,7 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 
 Put file-wide changes before `--in`. Each scope lasts until the next `--in` or `--next`. Method names must be unique. Body edits replace internal comments too. Member generation targets a single simple class. Injection changes the constructor signature, so check its callers. String properties default to empty. VB accepts the same primitive property list or `'Name As String'`.
 
-C# structure-aware edits use the bundled syntax parser. VB support covers a conservative subset of single-line declarations and checks boundaries only. For directives, overloads, multiline literals or unsupported constructs, use exact edits. Rename and extraction are local to simple calculations. Use project-aware tools for broader refactoring.
+C# structure-aware edits use the bundled syntax parser. VB support covers a conservative subset of single-line declarations and checks boundaries only. Adding a member can hide an existing imported or inherited reference. EditBear rejects potential name conflicts within the target file, including some harmless matches. Review behavior across files separately. For directives, overloads, multiline literals or unsupported constructs, use exact edits. Rename and extraction are local to simple calculations. Use project-aware tools for broader refactoring.
 
 In `batch --interactive`, enter `:complete` after an edit's `from:` for an outline, then after `in: MethodName` for the method. Only `:apply` writes. Pipe plain English build output to `.\EditBear.exe diagnostics` for distinct warnings and errors. Keep the original build exit code and run behavior tests.
 
@@ -65,4 +65,4 @@ On a development machine with an authenticated Codex CLI, this runs one online t
 python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --discover edit
 ~~~
 
-Other discovery tasks are `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. Each run uses model quota. Keep these benchmarks off restricted workstations.
+Other discovery tasks are `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. For identical prompts with and without EditBear, see the [model overhead comparison](design.md#model-overhead-with-project-instructions). Each run uses model quota. Keep these benchmarks off restricted workstations.

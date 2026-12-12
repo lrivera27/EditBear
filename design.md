@@ -211,6 +211,26 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
 
+### Model overhead with project instructions
+
+Three [matched trials](work/overhead-trials.csv) compared the same eight-file task with three fresh agents each. Two triples used Terra and one used Sol. Each triple ran concurrently with its starting order rotated. The task text never mentioned EditBear. The ordinary workspace had no tool or EditBear instructions. Both tool workspaces had the same executable from `d3b90b2`. The `current` variant used the instructions from that commit. The `lean` variant put an apply-and-build example first and shortened the skill. All nine passed the source comparison and independent rebuild.
+
+| Totals over three runs | Ordinary | Previous guidance | Short guidance |
+| --- | ---: | ---: | ---: |
+| Seconds including agent build | 68.442 | 37.690 | 35.922 |
+| Shell calls | 11 | 7 | 6 |
+| Output tokens | 2,201 | 829 | 799 |
+| Uncached input tokens | 19,364 | 17,016 | 17,046 |
+| Total tokens including cached input | 173,501 | 159,797 | 142,133 |
+
+Short guidance finished faster than direct editing in every triple. Terra applied and built in one call both times. Sol tried an unsupported bracket range, retried with explicit paths, then ran a separate Git check. It used 83,977 total tokens versus 50,184 for direct editing. Across all three runs, shortening the original guidance saved 11.1% of total tokens and 4.7% of elapsed time. Uncached input grew by 30 tokens. Much of the aggregate gain came from avoiding a skill lookup in one Terra run. These trials do not establish a billing difference or a general speedup across operations.
+
+The packaged guidance also clarifies filename patterns after the Sol run. Member collision checks and property defaults were hardened after these measurements. Use this command on the development machine to compare the shipped guidance with direct editing using the same unhinted prompts.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary members --project-rules --pairs 3 --parallel
+~~~
+
 ### Adding properties and scoping a change
 
 The [agent trials](work/members-trials.csv) add three properties and change only Upper across eight synthetic C# and VB files. Lower has the same expression. The checker compares all eight files and independently rebuilds. Each pair ran concurrently.

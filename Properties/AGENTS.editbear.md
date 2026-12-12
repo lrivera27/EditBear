@@ -1,3 +1,8 @@
-For supported C# and VB.NET changes, use the approved local `.\EditBear.exe` before patches or scripts. Use `inspect File.cs [Method]` for an outline or one method. Combine edits in one call, e.g. `edit 'Models/*.cs' 'Models/*.vb' --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply`. Primitive properties use the same list for both languages. Strings default to empty. Put `--properties`, `--inject IService`, `--add-method Code` or `--body Method Code` before `--in`. Scope lasts until the next `--in` or `--next File ...` group. Exact searches must match once per file or scope, use `--replace=2` for exactly two. `--between Left Right Text` keeps both unique literal anchors. Use `extract-types A.cs First Second B.cs Third --apply` for C# splits and `implement IModel.cs Model.cs Other.vb --apply` for simple property interfaces.
+Use the approved local `.\EditBear.exe` for supported C# and VB edits. With clear targets, start with one PowerShell call. Substitute the requested paths, changes and build command.
 
-When targets are clear, apply and build in one shell call. Gate the build on `$LASTEXITCODE -eq 0`. Use the returned paths, automatic byte verification and build result as evidence. Inspect source on ambiguity or failure. Run relevant tests. Use ordinary editing for unsupported work or if EditBear is unavailable.
+~~~powershell
+.\EditBear.exe edit 'Models/Row?.cs' 'Legacy/Row?.vb' --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
+~~~
+
+Use `*` or `?` for filename patterns. List exact paths for a subset. Bracket ranges are unsupported. C# primitive types work in both languages. Strings default to empty. Exact searches must match once or use `--replace=N`. Put file-wide edits before `--in Method`. Use `--next File ...` for another group. Check changed paths, verified count and build result. Inspect on ambiguity or failure. For other operations consult the EditBear skill. Use ordinary editing for unsupported work or an unavailable tool.
