@@ -56,10 +56,11 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use a literal edit when you know the text to change. Put all files first. Each file gets the same changes in order, in memory, before a single write. File planning and writing are parallel for independent files. An empty search, unexpected match count, overlapping matches or a conflict prevents writes across the entire request.
+Use a literal edit when you know the text to change. Put each group's paths before its changes. Every file in that group gets the same changes in order, in memory, before a single write. Start a different set of paths and changes with `--next`. End the entire request with one `--preview` or `--apply`. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or a duplicate target across groups prevents writes across the entire request.
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace=2 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
 .\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
 .\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
@@ -181,6 +182,28 @@ Median times were 527 ms for separate launches, 122 ms for the interactive proce
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
+
+### Using EditBear to change EditBear
+
+The previous executable edited the command parser. After compiling that change, the new command updated its own CLI help and tests in one invocation. A separate replay on a temporary checkout of `13b485e` applied all three C# changes using one `edit` command with two `--next` separators. The resulting source text matched the working tree and the rebuilt test project passed all 159 tests. Across 21 alternating runs per method using the same prepared edits, the median fell from 127.86 ms for three launches to 50.38 ms for one. The portable check now restores two distinct namespaces in one grouped edit before splitting declarations and rebuilding.
+
+The [agent comparison](work/next-trials.csv) used synthetic files containing two expressions. Agents changed only the upper limit in four C# files and only the lower limit in four VB files. Independent checks verified the resulting source and rebuilt both projects. Both workflows used one shell call per run.
+
+| Three paired runs | Direct editing | EditBear |
+| --- | ---: | ---: |
+| Combined seconds through build | 49.867 | 31.210 |
+| Output tokens | 1,658 | 593 |
+| Uncached input tokens | 15,815 | 12,288 |
+| Cached input tokens | 72,576 | 75,520 |
+| Total tokens | 90,049 | 88,401 |
+
+All three pairs finished faster with EditBear. Combined time fell 37.4% and output tokens fell 64.2%. The reduction in total tokens was 1.8%. A separate discovery run chose `--next` from the project guidance without an explicit tool hint. Its numbers are excluded from the paired totals.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary next --pairs 2 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --compare ordinary next --pairs 1 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --discover next
+~~~
 
 ### Will the agent choose EditBear?
 

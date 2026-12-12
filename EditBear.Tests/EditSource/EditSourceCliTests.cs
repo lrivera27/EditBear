@@ -137,6 +137,57 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
     }
 
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Next_AppliesOnlyTheChangesForEachGroup(string mode, bool apply)
+    {
+        var first = Path.Combine(_directory, "First.cs");
+        var second = Path.Combine(_directory, "Second.cs");
+        var third = Path.Combine(_directory, "Legacy.vb");
+        File.WriteAllText(first, "old old");
+        File.WriteAllText(second, "old old");
+        File.WriteAllText(third, "--next");
+        File.WriteAllText(Path.Combine(_directory, "Extra.vb"), "start");
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "*.cs", "--replace=2", "old", "new", "--after", "new new", "done",
+                "--next", "Legacy.vb", "--replace", "--next", "ready",
+                "--next", "Extra.vb", "--replace", "start", "--next", mode], 0);
+
+        var expected = apply ? "new new\ndone" : "old old";
+        Assert.That(File.ReadAllText(first), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(third), Is.EqualTo(apply ? "ready" : "--next"));
+        Assert.That(File.ReadAllText(Path.Combine(_directory, "Extra.vb")), Is.EqualTo(apply ? "--next" : "start"));
+        var label = apply ? "Changed" : "Would change";
+        var lines = $"{label} First.cs\n{label} Second.cs\n{label} Legacy.vb\n{label} Extra.vb\n";
+        var verification = apply ? "Verified 4 written files against the plan.\n" : string.Empty;
+        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(lines + verification));
+    }
+
+    [TestCase("Legacy.vb --replace missing new", "no exact match")]
+    [TestCase("*.cs --replace old new", "multiple steps")]
+    [TestCase("Missing*.vb --replace old new", "No files matched")]
+    [TestCase("", "Usage")]
+    [TestCase("--next Legacy.vb --replace old new", "Usage")]
+    [TestCase("Legacy.vb --replace old", "Usage")]
+    [TestCase("Legacy.vb", "Usage")]
+    public async Task Next_InvalidGroupPreventsEveryWrite(string tail, string diagnostic)
+    {
+        var first = Path.Combine(_directory, "First.cs");
+        var second = Path.Combine(_directory, "Legacy.vb");
+        File.WriteAllText(first, "old");
+        File.WriteAllText(second, "old");
+        var group = tail.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "First.cs", "--replace", "old", "new", "--next", .. group, "--apply"], 1);
+
+        Assert.That(output, Does.Contain(diagnostic).And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo("old"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("old"));
+    }
+
     [TestCase("Dim aaa = 0", "more than once")]
     [TestCase("Dim other = 0", "no exact match")]
     public async Task Edit_WhenLaterMatchIsUnsafe_LeavesBothFilesUntouched(string second, string error)

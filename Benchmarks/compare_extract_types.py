@@ -120,15 +120,16 @@ def replay(directory, args, workflow):
         skill = Path(".agents/skills/editbear")
         shutil.copytree(root / skill, directory / skill)
         shutil.copyfile(root / "Properties/AGENTS.editbear.md", directory / "AGENTS.md")
-    mixed_edits = bool({"edit", "patterns", "counted"} & set(args.compare))
+    mixed_edits = bool({"edit", "patterns", "counted", "next"} & set(args.compare))
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
         expected = implementations.seed(directory, PROJECT)
         task = implementations.TASK
     elif mixed_edits:
         counted = "counted" in args.compare
-        expected = source_edits.seed(directory, PROJECT, counted)
-        task = source_edits.TASK
+        separate = "next" in args.compare
+        expected = source_edits.seed(directory, PROJECT, counted, separate)
+        task = source_edits.NEXT_TASK if separate else source_edits.TASK
         if counted:
             task += "Each expression occurs exactly twice per file. Change both occurrences of each.\n"
     else:
@@ -162,6 +163,11 @@ def replay(directory, args, workflow):
         tool = (
             f"Use one EditBear invocation with ? filename patterns. Each exact match must occur {count} per file. Syntax:\n"
             f"{cli} edit 'Folder/Name?.cs' 'Other/Name?.vb' {replace} 'old' 'new' {replace} 'old2' 'new2' --apply"
+        )
+    if workflow == "next":
+        tool = (
+            "Use one EditBear invocation. Separate independent file groups with --next. Syntax:\n"
+            f"{cli} edit 'Folder/Name?.cs' --replace 'old' 'new' --next 'Other/Name?.vb' --replace 'a' 'b' --apply"
         )
     if workflow == "inline":
         tool = (
@@ -204,7 +210,7 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
-    if workflow in ("edit", "patterns", "counted", "grouped", "verified"):
+    if workflow in ("edit", "patterns", "counted", "next", "grouped", "verified"):
         tool += (
             "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
             "verification and successful build as evidence. Inspect source on failure or ambiguity."
@@ -316,6 +322,8 @@ def replay(directory, args, workflow):
             raise failure("Could not verify both filename patterns in the apply command.")
         if workflow == "counted" and not any(item["command"].count("--replace=2") == 2 for item in applied):
             raise failure("Could not verify both counted replacements.")
+        if workflow == "next" and not any("--next" in item["command"] for item in applied):
+            raise failure("Could not verify the grouped edit.")
     if workflow in ("inline", "grouped") and not (completed("extract-types") or reported_both_sources):
         raise failure("The agent did not run a successful extraction.")
     if workflow in ("grouped", "interactive"):
@@ -366,10 +374,10 @@ def main():
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--parallel", action="store_true", help="Run up to three independent sessions concurrently for token comparisons")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--discover", choices=["edit", "counted", "grouped", "implement"],
+    mode.add_argument("--discover", choices=["edit", "counted", "next", "grouped", "implement"],
                       help="Run one task with project instructions and no tool hint in the prompt")
     mode.add_argument(
-        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "implement", "verified"],
+        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
@@ -388,8 +396,9 @@ def main():
         parser.error("Use ordinary, implement or verified for the interface task")
     if set(args.compare) & {"edit", "patterns"} and not set(args.compare) <= {"ordinary", "edit", "patterns"}:
         parser.error("Use ordinary, edit or patterns for the mixed C# and VB.NET task")
-    if "counted" in args.compare and set(args.compare) != {"ordinary", "counted"}:
-        parser.error("Use ordinary and counted for the repeated edit task")
+    for task in ("counted", "next"):
+        if task in args.compare and set(args.compare) != {"ordinary", task}:
+            parser.error(f"Use ordinary and {task} for this edit task")
 
     runs = []
     with ThreadPoolExecutor(max_workers=3 if args.parallel else 1) as pool:

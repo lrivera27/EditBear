@@ -33,8 +33,9 @@ def check(folder):
         shutil.copytree(ROOT / name, project / name)
 
     expected_paths = snapshot(project).keys()
-    # Recreate two pre-split files. Their matching types must stay in place.
+    # Repair two different namespaces in one edit before splitting the declarations.
     paths = []
+    edit = ["edit"]
     for host, moved in (("FileEditPlan", "FileEditResult"), ("FileExtractionRequest", "SourceEditContent")):
         path = project / "FileEdits" / (host + ".cs")
         other = path.with_name(moved + ".cs")
@@ -42,15 +43,19 @@ def check(folder):
         if not path.read_bytes().startswith(header + b";"):
             raise RuntimeError(f"Different namespaces in {host} and {moved}")
         combined = path.read_bytes().rstrip() + body
-        path.write_bytes(combined.replace(b"namespace EditBear.FileEdits;", b"namespace EditBear.Legacy;"))
+        old = f"namespace EditBear.{host};"
+        path.write_bytes(combined.replace(b"namespace EditBear.FileEdits;", old.encode()))
         other.unlink()
+        if paths:
+            edit.append("--next")
         paths.append(str(path.relative_to(project)))
+        edit.extend([paths[-1], "--replace", old, "namespace EditBear.FileEdits;"])
 
     system = os.environ["SystemRoot"]
     env = {"SystemRoot": system, "PATH": str(Path(system) / "System32"),
            "TEMP": str(folder), "TMP": str(folder), "DOTNET_ROOT": str(folder / "absent")}
     commands = [
-        ["edit", *paths, "--replace", "namespace EditBear.Legacy;", "namespace EditBear.FileEdits;"],
+        edit,
         ["extract-types", "--all", *paths],
     ]
     for command in commands:

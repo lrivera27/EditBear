@@ -8,6 +8,14 @@ comments and unrelated constants. Only edit those eight files. Finish by running
 dotnet build --no-restore --nologo. Keep your final response brief.
 """
 
+NEXT_TASK = """In Current/Limit1.cs through Current/Limit4.cs change only Math.Min(value, 25)
+to Math.Min(value, 80). In Legacy/Limit1.vb through Legacy/Limit4.vb change only
+Math.Max(value, 1) to Math.Max(value, 3). Both expressions exist in every file.
+Preserve everything else including the other expression in each file. Only edit
+those eight files. Finish by running dotnet build --no-restore --nologo.
+Keep your final response brief.
+"""
+
 CS = """using System;
 
 public class CurrentLimit{index}
@@ -32,7 +40,7 @@ End Class
 """
 
 
-def seed(directory, project, counted=False):
+def seed(directory, project, counted=False, separate=False):
     project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
@@ -54,6 +62,9 @@ def seed(directory, project, counted=False):
                 overloads = methods.replace("int", "long") if extension == "cs" else methods.replace("Integer", "Long")
                 source = source.removesuffix(end) + overloads + end
             (directory / path).write_text(source, encoding="utf-8")
-            expected[path] = source.replace("Math.Min(value, 25)", "Math.Min(value, 80)").replace(
-                "Math.Max(value, 1)", "Math.Max(value, 3)")
+            if not separate or extension == "cs":
+                source = source.replace("Math.Min(value, 25)", "Math.Min(value, 80)")
+            if not separate or extension == "vb":
+                source = source.replace("Math.Max(value, 1)", "Math.Max(value, 3)")
+            expected[path] = source
     return expected
