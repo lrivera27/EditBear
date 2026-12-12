@@ -65,10 +65,13 @@ public class ScopedCliTests
     }
 
     [TestCase("A.cs", "string Name = string.Empty", "string Name { get; set; } = string.Empty;")]
+    [TestCase("A.cs", "global::System.String Name", "global::System.String Name { get; set; } = string.Empty;")]
+    [TestCase("A.cs", "object Tag", "object Tag { get; set; } = new object();")]
+    [TestCase("B.vb", "object Tag", "Tag As Object = New Object()")]
     [TestCase("B.vb", "string Name", "Name As String = String.Empty")]
     [TestCase("B.vb", "int Id", "Id As Integer")]
     [TestCase("B.vb", "Name As String = String.Empty", "Name As String = String.Empty")]
-    public async Task Properties_AllowExplicitStringDefaults(string path, string declaration, string expected)
+    public async Task Properties_ApplyConsistentDefaults(string path, string declaration, string expected)
     {
         if (path.EndsWith(".vb"))
         {

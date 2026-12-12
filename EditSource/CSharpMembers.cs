@@ -30,9 +30,9 @@ internal static class CSharpMembers
             return Failure("Use an exact edit for multiline string literals.");
         }
 
-        if (MemberNames(target).Contains(method.Identifier.ValueText))
+        if (UsedNames(target).Contains(method.Identifier.ValueText))
         {
-            return Failure($"'{method.Identifier}' already exists in '{target.Identifier}'.");
+            return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'.");
         }
 
         return Append(source, target, code, newline);
@@ -50,7 +50,7 @@ internal static class CSharpMembers
             return Failure("Supply properties for a nonstatic class.");
         }
 
-        var names = MemberNames(target);
+        var names = UsedNames(target);
         var properties = new List<string>();
         foreach (var declaration in declarations)
         {
@@ -67,16 +67,27 @@ internal static class CSharpMembers
 
             if (!names.Add(property.Identifier.ValueText))
             {
-                return Failure($"'{property.Identifier}' already exists in '{target.Identifier}'.");
+                return Failure($"'{property.Identifier}' is already used in '{target.Identifier}'.");
             }
 
-            var isString = property.Type.ToString() is "string" or "System.String";
-            if (parts.Length == 2 && (!isString || parts[1] != "string.Empty"))
+            var type = property.Type.ToString();
+            if (type == "String")
+            {
+                return Failure("Use 'string' for a string property with an empty default.");
+            }
+
+            var initial = type switch
+            {
+                "string" or "System.String" or "global::System.String" => "string.Empty",
+                "object" or "System.Object" or "global::System.Object" => "new object()",
+                _ => string.Empty,
+            };
+            if (parts.Length == 2 && (initial.Length == 0 || parts[1] != initial))
             {
                 return Failure("Omit initializers. Strings default to string.Empty.");
             }
 
-            properties.Add(isString ? code + " = string.Empty;" : code);
+            properties.Add(initial.Length == 0 ? code : $"{code} = {initial};");
         }
 
         return Append(source, target, string.Join(newline, properties), newline);
@@ -168,27 +179,13 @@ internal static class CSharpMembers
         return node.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == name);
     }
 
-    private static HashSet<string> MemberNames(ClassDeclarationSyntax target)
+    private static HashSet<string> UsedNames(ClassDeclarationSyntax target)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal) { target.Identifier.ValueText };
-        if (target.TypeParameterList is { } typeParameters)
-        {
-            names.UnionWith(typeParameters.Parameters.Select(parameter => parameter.Identifier.ValueText));
-        }
-
-        foreach (var member in target.Members)
-        {
-            if (member is BaseFieldDeclarationSyntax field)
-            {
-                names.UnionWith(field.Declaration.Variables.Select(variable => variable.Identifier.ValueText));
-                continue;
-            }
-
-            names.UnionWith(member.ChildTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken))
-                .Select(token => token.ValueText));
-        }
-
-        return names;
+        // A new declaration could shadow an imported or inherited identifier
+        return target.DescendantTokens()
+            .Where(token => token.IsKind(SyntaxKind.IdentifierToken))
+            .Select(token => token.ValueText)
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private static SourceEditContent Append(string source, ClassDeclarationSyntax target, string code, string newline)
