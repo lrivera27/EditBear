@@ -50,6 +50,11 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [TEST-01] Use NUnit for EditBear tests - Keep test discovery and assertions consistent across the repo.
 - [TEST-02] Parameterize cases that exercise the same behavior. Use `[TestCase]` for short inline examples and `[TestCaseSource]` for larger inputs - Cover variations with one test body and give distinct behaviors their own tests.
 
+## Deployment
+
+- [DEPLOY-01] Keep the work-PC CLI portable and fully offline. Require no installation, administrator rights, runtime downloads, network calls, or account on the target machine - The workstation handles PHI and restricts software installation.
+- [DEPLOY-02] Keep development tools and online benchmarks out of the portable package. Use synthetic inputs for online benchmarks - Keep workstation data local and the runtime lightweight.
+
 
 ## Maintaining these rules
 

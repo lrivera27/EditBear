@@ -1,0 +1,80 @@
+EditBear for Windows x64
+
+Extract the archive into an approved folder and run EditBear.exe from there.
+The CLI needs no installation, account, network connection or separate .NET runtime.
+The executable is unsigned. Follow your organization's software approval process.
+
+Generate C# and VB.NET classes from an existing C# interface
+
+    .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --preview
+    .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --apply --verify
+    .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --verify
+
+With --apply --verify, EditBear checks each new file byte for byte against
+the generated source and rereads the interface. Counts describe that plan.
+With --verify alone, EditBear checks existing files without writing. Repeat
+the same --constructor choice. Even formatting changes fail an exact match.
+Verification failure returns a nonzero exit code and leaves files in place.
+Run a separate project build and relevant tests to check correctness.
+
+For coding agents
+
+When the contract and targets are clear, combine --apply --verify and the
+project build in one shell call. Build only after a zero exit code. Check
+the paths, counts and build result. Inspect source if a check fails or the
+request is ambiguous. Use behavior tests for the constructor mapping.
+
+Use one public interface in a namespace. Give each new file a distinct class
+name starting with an uppercase letter. Use simple built-in C# property types
+like int, bool, decimal and string, with get or get/set. A read-only property
+requires a constructor for all values in declaration order. For writable-only
+contracts add --constructor before the action flags to request one.
+Methods, generic types, inheritance and directives are unsupported.
+Outputs share the interface namespace. Existing files are never overwritten.
+
+Edit existing C# and VB.NET files in PowerShell
+
+    .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
+    .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
+    .\EditBear.exe edit Customer.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply
+
+Put file paths first. Repeat --replace, --before or --after with two arguments
+per change. Each search must match exactly once per file, including case.
+Quoted * and ? in filenames select files in one directory. Preview the list
+before applying. The command expands patterns again when applying.
+Matches can include comments and strings. Before and after add lines beside
+the matching line and copy its indentation. Use --preview to check the targets.
+
+Preview a split in PowerShell
+
+    .\EditBear.exe extract-types --all Orders.cs Invoices.cs --preview
+
+Move only named classes or records
+
+    .\EditBear.exe extract-types Orders.cs OrderLine OrderTotal Invoices.cs InvoiceLine --apply
+
+Each .cs path starts a new group. With --all, a class or record whose name
+matches the file stays in place. A source with no matching name can be left
+with only its header. Use a file-scoped namespace. Selected partial types,
+file-local types and preprocessor directives are unsupported.
+
+For multiple rounds of edits, run .\EditBear.exe batch --interactive
+and enter YAML lines with the indentation below. Paths start at the current
+directory. The CLI previews individual steps. Type :apply on its own line
+to check and apply the entire batch, or :reset to discard it. Start each
+new batch with steps:. Closing input discards any pending batch.
+
+steps:
+  - edit:
+      from: Customer.vb
+      find: 'Public Property Id As Integer'
+      after: 'Public Property Name As String'
+  - extract-types:
+      from: Orders.cs
+      names: [OrderLine, OrderTotal]
+:apply
+
+Preview lists affected paths without writing. Apply checks for conflicts
+before editing. An I/O failure can leave some completed changes.
+Review changes and build the edited project using your local tools.
+Keep paths, diagnostics and project contents within the approved environment.

@@ -1,20 +1,31 @@
 using EditBear.Batch;
 using EditBear.CreateClasses;
+using EditBear.EditSource;
 using EditBear.ExtractEnums;
+using EditBear.ExtractTypes;
+using EditBear.ImplementInterface;
 
 var arguments = args.ToList();
 if (arguments.Count == 0)
 {
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
+    Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace|--before|--after Find Text --preview or --apply.");
+    Console.Error.WriteLine("Run dotnet run -- implement IModel.cs Model.cs [Other.vb ...] [--constructor] --preview, --apply, --apply --verify or --verify.");
     Console.Error.WriteLine("Run dotnet run -- extract-enums Source.cs FirstEnum [NextEnum ...] to move enums.");
+    Console.Error.WriteLine("Run dotnet run -- extract-types Source.cs Type [Type ...] [Source.cs Type ...] --preview or --apply to move classes and records.");
+    Console.Error.WriteLine("Run dotnet run -- extract-types --all Source.cs [Source.cs ...] --preview or --apply to split files by type.");
     Console.Error.WriteLine("Run dotnet run -- batch edits.yaml --preview or --apply to run a YAML batch.");
+    Console.Error.WriteLine("Run dotnet run -- batch --interactive to preview YAML as you type. Use :apply or :reset.");
     Console.Error.WriteLine("Select visibility with --internal or --public and a modifier with --plain, --sealed, --abstract, or --static.");
     return 1;
 }
 
 return arguments[0] switch
 {
+    "edit" => new EditSourceCommand().Run(arguments),
+    "implement" => new ImplementInterfaceCommand().Run(arguments),
     "extract-enums" => new ExtractEnumsCommand().Run(arguments),
+    "extract-types" => new ExtractTypesCommand().Run(arguments),
     "batch" => new BatchCommand().Run(arguments),
     _ => new CreateClassesCommand().Run(arguments),
 };

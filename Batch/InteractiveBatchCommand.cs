@@ -1,0 +1,74 @@
+using EditBear.ExtractTypes;
+using EditBear.FileEdits;
+
+namespace EditBear.Batch;
+
+internal class InteractiveBatchCommand
+{
+    private readonly string _directory = Directory.GetCurrentDirectory();
+    private string? _lastLine;
+
+    public int Run()
+    {
+        var parser = new BatchYamlParser();
+        while (true)
+        {
+            var parsed = parser.TryParse(ReadYamlLine, out var steps, out var error, PreviewStep);
+            if (_lastLine is null)
+            {
+                return 0;
+            }
+
+            if (_lastLine == ":reset")
+            {
+                Console.WriteLine("Reset");
+                continue;
+            }
+
+            if (!parsed || _lastLine != ":apply")
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+
+            // Revalidate the whole batch against current files before writing
+            var status = BatchCommand.RunAndReport(steps, _directory, preview: false);
+            if (status != 0)
+            {
+                return status;
+            }
+
+            Console.WriteLine("Applied");
+        }
+    }
+
+    private string? ReadYamlLine()
+    {
+        _lastLine = Console.ReadLine();
+        if (_lastLine is ":apply" or ":reset")
+        {
+            return null;
+        }
+
+        return _lastLine;
+    }
+
+    private void PreviewStep(IFileEditRequest step)
+    {
+        var result = BatchCommand.RunSteps([step], _directory, preview: true);
+        if (!result.Succeeded)
+        {
+            Console.WriteLine($"Preview failed: {result.Error}");
+            return;
+        }
+
+        if (step is ExtractTypesRequest { ExtractAll: true })
+        {
+            var names = result.ChangedFilePaths.Skip(1).Select(Path.GetFileNameWithoutExtension);
+            Console.WriteLine($"Types: {string.Join(", ", names)}");
+            return;
+        }
+
+        Console.WriteLine($"Step ready: {result.ChangedFilePaths.Count} file(s)");
+    }
+}

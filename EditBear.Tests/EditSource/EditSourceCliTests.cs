@@ -1,0 +1,97 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests.EditSource;
+
+[TestFixture]
+public class EditSourceCliTests
+{
+    private string _directory = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Directory.CreateTempSubdirectory("editbear-edit-").FullName;
+        Directory.CreateDirectory(Path.Combine(_directory, "Orders"));
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Edit_WithMixedLanguages_PreservesEncodingAndAppliesChangesInOrder(string mode, bool writes)
+    {
+        const string csharp = "class A\n{\n    string Name = \"old\";\n}\n";
+        const string vb = "Class B\r\n\tDim Name As String = \"old\"\r\nEnd Class";
+        var csPath = Path.Combine(_directory, "A.cs");
+        var vbPath = Path.Combine(_directory, "B.vb");
+        var encoding = System.Text.Encoding.Unicode;
+        File.WriteAllText(csPath, csharp);
+        File.WriteAllText(vbPath, vb, encoding);
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "A.cs", "B.vb", "--replace", "old", "new", "--replace", "\"new\"", "\"Café\"", mode], 0);
+
+        var label = writes ? "Changed" : "Would change";
+        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo($"{label} A.cs\n{label} B.vb\n"));
+        var expectedCs = writes ? csharp.Replace("old", "Café") : csharp;
+        var expectedVb = writes ? vb.Replace("old", "Café") : vb;
+        Assert.That(File.ReadAllBytes(csPath), Is.EqualTo(System.Text.Encoding.UTF8.GetBytes(expectedCs)));
+        Assert.That(File.ReadAllBytes(vbPath), Is.EqualTo(encoding.GetPreamble().Concat(encoding.GetBytes(expectedVb))));
+    }
+
+    [TestCase("Notes?.vb", 0, "Changed Notes1.vb")]
+    [TestCase("Missing*.vb", 1, "No files matched")]
+    [TestCase("Order*.cs", 1, "affected by multiple steps")]
+    public async Task Edit_ExpandsOnlyMatchingFilenamesAndChecksAllPaths(string pattern, int exitCode, string diagnostic)
+    {
+        const string original = "Const Count = 25";
+        var files = new List<string> { "Orders.cs", "Notes1.vb", "Notes2.vb", "Notes10.vb", "Orders/Notes3.vb" };
+        foreach (var file in files)
+        {
+            File.WriteAllText(Path.Combine(_directory, file), original);
+        }
+
+        var output = await TestCli.Run(_directory, ["edit", "Orders.cs", pattern, "--replace", "25", "80", "--apply"], exitCode);
+
+        Assert.That(output, Does.Contain(diagnostic));
+        foreach (var file in files)
+        {
+            var changed = exitCode == 0 && file is "Orders.cs" or "Notes1.vb" or "Notes2.vb";
+            var expected = changed ? "Const Count = 80" : original;
+            Assert.That(File.ReadAllText(Path.Combine(_directory, file)), Is.EqualTo(expected), file);
+        }
+    }
+
+    [TestCase("--before", "    A()\r\n    B()\r\n    Call Run()")]
+    [TestCase("--after", "    Call Run()\r\n    A()\r\n    B()")]
+    public async Task Edit_InsertsIndentedLinesAndPreservesMissingFinalNewline(string operation, string expected)
+    {
+        var path = Path.Combine(_directory, "Sample.vb");
+        File.WriteAllText(path, "Sub Work()\r\n    Call Run()");
+
+        await TestCli.Run(_directory, ["edit", path, operation, "Run", "A()\nB()", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\r\n" + expected));
+    }
+
+    [TestCase("Dim aaa = 0", "more than once")]
+    [TestCase("Dim other = 0", "no exact match")]
+    public async Task Edit_WhenLaterMatchIsUnsafe_LeavesBothFilesUntouched(string second, string error)
+    {
+        var cs = Path.Combine(_directory, "First.cs");
+        var vb = Path.Combine(_directory, "Second.vb");
+        const string first = "int aa = 0;";
+        File.WriteAllText(cs, first);
+        File.WriteAllText(vb, second);
+
+        var output = await TestCli.Run(_directory, ["edit", cs, vb, "--replace", "aa", "bb", "--apply"], 1);
+
+        Assert.That(output, Does.Contain(error));
+        Assert.That(File.ReadAllText(cs), Is.EqualTo(first));
+        Assert.That(File.ReadAllText(vb), Is.EqualTo(second));
+    }
+}

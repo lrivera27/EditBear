@@ -2,15 +2,111 @@
 
 EditBear gives coding agents compact commands for repeatable source edits. The agent decides what to change, EditBear does the mechanical work, and the agent reviews the result.
 
+## Portable workflow
+
+On an approved Windows x64 workstation, extract `bin/EditBear-win-x64.zip` to an allowed folder. Run `EditBear.exe` directly. The native executable contains the .NET runtime code and Roslyn parser it needs. It requires no installation, network, account, SDK, or separately installed runtime. The build is unsigned and subject to the workstation's execution policy. Keep project data and reports local. The online benchmarks use synthetic inputs and belong on a development machine only.
+
+Each `.cs` argument starts a new group. When the paths and names are known, request the moves together, check the reported paths, then run the project's usual build. Inspect the affected declarations if a name or scope is uncertain. There is no need to reproduce their bodies in a prompt or patch.
+
+~~~powershell
+.\EditBear.exe extract-types Small/Models.cs OrderLine OrderTotal Large/Models.cs StockIndex WarehouseTotals --apply
+.\EditBear.exe extract-types --all Orders/Order.cs Billing/Invoice.cs --preview
+~~~
+
+`--all` selects top-level classes and records except those matching the filename, ignoring case. Other declarations stay put. Moving every declaration can leave a header-only file. A file with nothing to move or an unsupported selection fails validation for the whole request.
+
+Multiple sources are planned in parallel. The command checks all paths and takes the destination directory locks before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place. YAML batches retain their ordered writes.
+
+## Implementing a C# property interface
+
+When the interface already describes the values, pass its path and the new filenames. The CLI parses the contract once and uses the existing class-file checks before creating any files. Each output gets a public class in the interface namespace. The filename supplies the class name and language. VB uses `Global` to avoid adding the project's root namespace and brackets to escape identifiers.
+
+~~~powershell
+.\EditBear.exe implement Contracts/IStockItem.cs Current/StockItem.cs Legacy/LegacyItem.vb --preview
+.\EditBear.exe implement Contracts/IStockItem.cs Current/StockItem.cs Legacy/LegacyItem.vb --apply --verify
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
+~~~
+
+- Supply one public C# interface inside a block or file-scoped namespace. Use ASCII identifiers starting with a letter. Class names start with an uppercase letter and contain letters or digits. Names must be distinct ignoring case.
+- Supported properties have a getter and an optional setter. Use built-in scalar types such as `int`, `decimal`, `bool`, `string` and `object`. Methods, accessor bodies, inheritance, generics, nullable annotations and preprocessor directives are outside this command's scope.
+- A get-only property triggers a constructor taking every property in source order. With all properties writable, insert `--constructor` before the action flags to request one. Otherwise strings default to empty and objects get fresh instances.
+- Preview lists paths. Apply only creates new files. Review and build in the target project to check references and naming conflicts. EditBear does not load projects or run the build itself.
+
+### What verification proves
+
+~~~text
+Changed Current\StockItem.cs
+Changed Legacy\LegacyItem.vb
+Exact match for 2 files, 24 properties, 24 constructor assignments. Build and tests not run.
+~~~
+
+After creation, `--apply --verify` compares the on-disk bytes of each file with the generated UTF-8 source. It rereads the interface to check that its text still matches the input. The counts describe the matched plan. A mismatch or read error returns a nonzero exit code, identifies the affected path and leaves the files in place. The report contains no generated code.
+
+To recheck later, use `--verify` alone with the same paths and constructor choice. This regenerates the expected source in memory without creating files. Even a change in line endings fails the comparison. Use a build and targeted tests to assess intentional edits.
+
+For a clearly specified mechanical task, run generation, verification and the project's build together. Check the reported paths and counts against the request. Inspect the code if the request is ambiguous, the report differs from expectations or the build fails. Run relevant behavior tests to check the generator's assumptions. A generator defect can produce matching bytes and still assign the wrong value.
+
+## Editing existing C# and VB.NET files
+
+Use a literal edit when you know the text to change. Put all files first. Each file gets the same changes in order, in memory, before a single write. File planning and writing are parallel for independent files. An empty search, no match, multiple matches, or a conflict prevents writes across the entire request.
+
+~~~powershell
+.\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
+.\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
+~~~
+
+- Each search is case-sensitive, including in VB. It can match strings and comments. Include more context if a match is ambiguous. Build afterward to check language syntax and references.
+- Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
+- Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
+- Before and after take a unique fragment on one line and insert beside that entire line. New lines inherit the matched line's indentation plus any indentation supplied in the text. Repeating an insertion can add another copy.
+- The CLI accepts multiline replacement text. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
+
+~~~yaml
+steps:
+  - edit:
+      from: Limits.cs
+      find: 'Math.Min(value, 25)'
+      replace: 'Math.Min(value, 80)'
+  - edit:
+      from: Customer.vb
+      find: 'Public Property Id As Integer'
+      after: 'Public Property Name As String'
+~~~
+
+## Interactive batches
+
+Use `.\EditBear.exe batch --interactive` when the next edit depends on feedback. Send the existing YAML format over standard input, one line at a time. Paths are relative to the working directory. No YAML file, server or extra installation is required.
+
+~~~yaml
+steps:
+  - extract-types:
+      from: Orders/OrderModels.cs
+      names: [OrderLine, OrderSummary]
+~~~
+
+After `from`, the CLI previews an all-types split and lists the new filenames without extensions. If that preview fails, an explicit subset can still work. Only named types can be applied. Each complete step gets an individual preview. Send `:apply` on its own line to check the entire batch against current files, including conflicts between steps, and write in order. After `Applied` or `:reset`, start again with `steps:`. Closing input discards pending work. Invalid YAML and failed applies end the session with a nonzero exit code.
+
+Clients have to stream lines to the running process to receive feedback during editing. A client that submits the whole plan in one call should use grouped extraction or a regular batch.
+
 ## V1
 
-C# comes first. A UTF-8 YAML batch can extract named top-level enums from files with file-scoped namespaces into a sibling `Types` folder. Each enum gets its own file and keeps its namespace.
+A UTF-8 YAML batch supports literal edits in C# and VB.NET. In C# it can also extract top-level enums into a sibling `Types` folder, extract top-level classes and records into individual files, and scaffold empty classes.
 
 ~~~yaml
 steps:
   - extract-enums:
       from: Orders/Order.cs
       names: [OrderStatus, OrderPriority]
+  - extract-types:
+      from: Orders/OrderModels.cs
+      names: [OrderLine, OrderSummary]
+  - create-classes:
+      directory: Orders/Services
+      namespace: Sample.Orders.Services
+      names: [OrderService, ReceiptService]
+      accessibility: internal
+      modifier: sealed
 ~~~
 
 ~~~powershell
@@ -18,16 +114,27 @@ dotnet run -- batch .\edits.yaml --preview
 dotnet run -- batch .\edits.yaml --apply
 ~~~
 
-Paths are relative to the batch file. Preview lists affected paths without writing. Apply validates the whole batch and rejects overlapping edits before writing. It applies steps in order, so a write failure can leave earlier steps applied.
+`create-classes` writes one `Name.cs` file per class and creates the output folder if needed. Use an ASCII, dot-separated namespace such as `Sample.Orders`. Accessibility defaults to `public` and can be `internal`. The modifier defaults to `plain` and can be `sealed`, `abstract`, or `static`.
+
+`extract-types` moves named top-level classes and records, including record structs, into sibling `Name.cs` files. It preserves the namespace, imports, declaration comments and attributes, encoding, and declaration text. Global usings and assembly or module attributes stay in the original file. Use ASCII names and a source file with a file-scoped namespace. The command rejects ambiguous names, partial declarations selected for extraction, and files containing preprocessor directives or file-local types.
+
+Moving declarations can change caller file and line information and the order in which the compiler emits module initializers. Review and build the edited project after extraction.
+
+~~~powershell
+dotnet run -- extract-types Orders/OrderModels.cs OrderLine OrderSummary --preview
+dotnet run -- extract-types Orders/OrderModels.cs OrderLine OrderSummary --apply
+~~~
+
+Relative paths are resolved from the batch file. On Windows, batches that create classes accept drive-letter and UNC paths. Extended spellings must use names that are also valid in ordinary Windows paths. Preview validates the batch and lists affected paths without writing. Apply checks all steps for conflicts before writing, including any existing class destination or overlapping edit. It writes in step order. An I/O failure during apply can leave files that were already written.
 
 The standalone commands still support class previews and single-file enum extraction.
 
 ## Architecture
 
-- The CLI reads the supported YAML shape, resolves paths, and reports results. Direct and batch extraction share the same use case.
+- The CLI reads the supported YAML shape, resolves paths, and reports results. Direct and batch extraction use the same workflow. Type and enum extraction share filesystem planning and writes.
 - Each operation owns its vertical slice and exposes `Execute`. Add a thin `Orchestrate` boundary when distinct use cases need to coordinate.
-- Production uses the .NET standard library. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
+- Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
 
 ## Direction
 
-Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it. VB.NET and other languages can follow once the workflow proves useful.
+Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
