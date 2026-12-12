@@ -30,12 +30,24 @@ internal class PlanSourceChangesUseCase
                 return new SourceEditContent { Error = $"Change {number} found no exact match." };
             }
 
+            var replacement = change.Text.ReplaceLineEndings(newline);
+            if (change.Operation == EditOperation.Replace && change.ExpectedMatches > 1)
+            {
+                var error = ValidateMatchCount(text, find, start, change.ExpectedMatches);
+                if (error.Length > 0)
+                {
+                    return new SourceEditContent { Error = $"Change {number} {error}" };
+                }
+
+                text = text.Replace(find, replacement, StringComparison.Ordinal);
+                continue;
+            }
+
             if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
             {
                 return new SourceEditContent { Error = $"Change {number} matched more than once. Include more context." };
             }
 
-            var replacement = change.Text.ReplaceLineEndings(newline);
             if (change.Operation == EditOperation.Replace)
             {
                 text = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length));
@@ -56,6 +68,30 @@ internal class PlanSourceChangesUseCase
         }
 
         return new SourceEditContent { RemainingSource = text };
+    }
+
+    private static string ValidateMatchCount(string text, string find, int start, int expected)
+    {
+        var previous = start;
+        for (var count = 1; count < expected; count++)
+        {
+            var next = text.IndexOf(find, previous + 1, StringComparison.Ordinal);
+            if (next < 0)
+            {
+                return $"expected {expected} matches but found {count}.";
+            }
+
+            if (next < previous + find.Length)
+            {
+                return "found overlapping matches. Include more context.";
+            }
+
+            previous = next;
+        }
+
+        return text.IndexOf(find, previous + 1, StringComparison.Ordinal) < 0
+            ? string.Empty
+            : $"found more than {expected} matches.";
     }
 
     private static string GetLineBreak(string source)

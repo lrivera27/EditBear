@@ -32,7 +32,7 @@ End Class
 """
 
 
-def seed(directory, project):
+def seed(directory, project, counted=False):
     project = project.replace("<PropertyGroup>", "<PropertyGroup><BuildInParallel>false</BuildInParallel>")
     bindings = directory / "Bindings"
     bindings.mkdir()
@@ -46,6 +46,13 @@ def seed(directory, project):
         for index in range(1, 5):
             path = f"{folder}/Limit{index}.{extension}"
             source = template.format(index=index)
+            if counted:
+                # Add a second overload of each method, with the same expressions.
+                start = "    public int Upper" if extension == "cs" else "    Public Function Upper"
+                end = "}\n" if extension == "cs" else "End Class\n"
+                methods = source[source.index(start):-len(end)]
+                overloads = methods.replace("int", "long") if extension == "cs" else methods.replace("Integer", "Long")
+                source = source.removesuffix(end) + overloads + end
             (directory / path).write_text(source, encoding="utf-8")
             expected[path] = source.replace("Math.Min(value, 25)", "Math.Min(value, 80)").replace(
                 "Math.Max(value, 1)", "Math.Max(value, 3)")

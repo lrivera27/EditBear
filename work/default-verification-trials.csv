@@ -1,0 +1,11 @@
+model,pair,workflow,task,seconds,command_seconds,shell_commands,shell_output_chars,input_tokens,cached_input_tokens,uncached_input_tokens,output_tokens,total_tokens
+gpt-6.1-terra,1,ordinary,patterns,14.044,0.856,1,307,28573,24576,3997,407,28980
+gpt-6.1-terra,1,patterns,patterns,9.434,0.968,1,563,28605,24448,4157,193,28798
+gpt-6.2-sol,2,ordinary,patterns,18.504,0.983,3,4912,64742,58624,6118,457,65199
+gpt-6.2-sol,2,patterns,patterns,9.799,0.793,1,563,30757,26624,4133,185,30942
+gpt-6.1-terra,3,ordinary,patterns,11.525,0.831,1,307,28486,24576,3910,319,28805
+gpt-6.1-terra,3,patterns,patterns,8.804,0.757,1,563,28560,24448,4112,192,28752
+gpt-6.2-sol,4,ordinary,grouped,25.069,1.137,3,2143,63230,53504,9726,801,64031
+gpt-6.2-sol,4,grouped,grouped,9.63,0.698,1,407,30650,26624,4026,174,30824
+gpt-6.1-terra,5,ordinary,counted,16.615,0.886,1,7632,30263,24704,5559,509,30772
+gpt-6.1-terra,5,counted,counted,9.796,0.825,1,563,28646,24448,4198,219,28865

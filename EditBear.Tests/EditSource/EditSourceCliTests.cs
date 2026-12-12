@@ -79,6 +79,64 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\r\n" + expected));
     }
 
+    [TestCase("--preview", "Id Id")]
+    [TestCase("--apply", "Id2 Id2")]
+    public async Task CountedReplace_ExpandsOncePerOriginalMatchAcrossLanguages(string mode, string expected)
+    {
+        var files = new List<string> { "Current.cs", "Legacy.vb" };
+        foreach (var file in files)
+        {
+            File.WriteAllText(Path.Combine(_directory, file), "Id Id");
+        }
+
+        await TestCli.Run(_directory, ["edit", .. files, "--replace=2", "Id", "Id2", mode], 0);
+        foreach (var file in files)
+        {
+            Assert.That(File.ReadAllText(Path.Combine(_directory, file)), Is.EqualTo(expected));
+        }
+    }
+
+    [TestCase("aa", "--replace=2", "found 1")]
+    [TestCase("aa aa aa", "--replace=2", "more than 2")]
+    [TestCase("aaa", "--replace=2", "overlapping")]
+    [TestCase("aa aa", "--replace=0", "positive count")]
+    [TestCase("aa aa", "--replace=-2", "positive count")]
+    [TestCase("aa aa", "--replace=2147483648", "positive count")]
+    public async Task CountedReplace_RejectsUnsafeCountsBeforeWriting(string source, string option, string diagnostic)
+    {
+        var cs = Path.Combine(_directory, "A.cs");
+        var vb = Path.Combine(_directory, "B.vb");
+        File.WriteAllText(cs, "aa aa");
+        File.WriteAllText(vb, source);
+
+        var output = await TestCli.Run(_directory, ["edit", cs, vb, option, "aa", "x", "--apply"], 1);
+
+        Assert.That(output, Does.Contain(diagnostic));
+        Assert.That(File.ReadAllText(cs), Is.EqualTo("aa aa"));
+        Assert.That(File.ReadAllText(vb), Is.EqualTo(source));
+    }
+
+    [TestCase("replace", "2", 0, "new new")]
+    [TestCase("replace", "0", 1, "old old")]
+    [TestCase("before", "2", 1, "old old")]
+    public async Task InteractiveBatch_CountSurvivesPreview(string operation, string count, int exitCode, string expected)
+    {
+        var path = Path.Combine(_directory, "Item.vb");
+        File.WriteAllText(path, "old old");
+        var yaml = $"""
+            steps:
+              - edit:
+                  from: Item.vb
+                  count: {count}
+                  find: 'old'
+                  {operation}: 'new'
+            :apply
+            """;
+
+        await TestCli.Run(_directory, ["batch", "--interactive"], exitCode, yaml);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
     [TestCase("Dim aaa = 0", "more than once")]
     [TestCase("Dim other = 0", "no exact match")]
     public async Task Edit_WhenLaterMatchIsUnsafe_LeavesBothFilesUntouched(string second, string error)

@@ -56,15 +56,17 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use a literal edit when you know the text to change. Put all files first. Each file gets the same changes in order, in memory, before a single write. File planning and writing are parallel for independent files. An empty search, no match, multiple matches, or a conflict prevents writes across the entire request.
+Use a literal edit when you know the text to change. Put all files first. Each file gets the same changes in order, in memory, before a single write. File planning and writing are parallel for independent files. An empty search, unexpected match count, overlapping matches or a conflict prevents writes across the entire request.
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
+.\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace=2 'Math.Min(value, 25)' 'Math.Min(value, 80)' --apply
 .\EditBear.exe edit Customer.cs --after 'public int Id { get; set; }' 'public string Name { get; set; } = string.Empty;' --apply
 .\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
 ~~~
 
 - Each search is case-sensitive, including in VB. It can match strings and comments. Include more context if a match is ambiguous. Build afterward to check language syntax and references.
+- By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
 - Before and after take a unique fragment on one line and insert beside that entire line. New lines inherit the matched line's indentation plus any indentation supplied in the text. Repeating an insertion can add another copy.
@@ -179,6 +181,29 @@ Median times were 527 ms for separate launches, 122 ms for the interactive proce
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
+
+### Default verification for edits and extraction
+
+The [ten runs](work/default-verification-trials.csv) used five matched pairs, two fresh sessions at a time. Every pair received the same task and guidance to combine editing and building when possible. The EditBear session also received command syntax and instructions to use the paths, verification report and build result, inspecting source on failure or ambiguity. The benchmark required the reported changes and verification count, a successful agent build, an independent source comparison and a rebuild. All ten runs passed.
+
+| Task | Pairs | Combined seconds, direct / EditBear | Output tokens, direct / EditBear | Total tokens, direct / EditBear |
+| --- | ---: | ---: | ---: | ---: |
+| Two literal replacements per file across eight C# and VB files | 3 | 44.073 / 28.037 | 1,183 / 570 | 122,984 / 88,492 |
+| Extract four C# types from two files | 1 | 25.069 / 9.630 | 801 / 174 | 64,031 / 30,824 |
+| Replace two expressions twice each across eight C# and VB files | 1 | 16.615 / 9.796 | 509 / 219 | 30,772 / 28,865 |
+
+The first three pairs repeated the earlier wildcard task. All three EditBear runs used one shell call. Time fell 36.4% and output tokens fell 51.8%. Total tokens fell 28.0%, driven mainly by the Sol pair where direct editing used three shell calls. The two Terra pairs together saved just 235 total tokens (0.4%) and consumed 362 more uncached input tokens. These results measure the command and agent guidance together. They do not establish consistent billing savings. The two single-pair tasks are exploratory.
+
+The repeated edit added an overload to each method. The original unique-match command correctly rejected the request without writes. Using `--replace=2` for both expressions made 32 replacements. A separate local run checked the resulting bytes against the two requested substitutions. The default verification runs used `a3c1d5f`, followed by the counted replacement build for the final pair.
+
+With the full patch already prepared, the local patch process was faster. Alternating the two processes for 21 timed runs each gave median times of 18.73 ms for the patch and 41.88 ms for EditBear on the original task. For the repeated task the medians were 18.87 ms and 41.76 ms. Agent timings above include generating the changes and running the build.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --pairs 2 --compare ordinary patterns --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --pairs 1 --compare ordinary patterns --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --pairs 1 --compare ordinary grouped --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --pairs 1 --compare ordinary counted --parallel
+~~~
 
 ### Checking generated files with a compact report
 

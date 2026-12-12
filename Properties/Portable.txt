@@ -40,10 +40,14 @@ Edit existing C# and VB.NET files in PowerShell
 
     .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
     .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
+    .\EditBear.exe edit Limit.cs Limit.vb --replace=2 'Math.Min(n, 25)' 'Math.Min(n, 80)' --apply
     .\EditBear.exe edit Customer.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply
 
 Put file paths first. Repeat --replace, --before or --after with two arguments
-per change. Each search must match exactly once per file, including case.
+per change. Each search matches once per file by default, including case.
+Use --replace=2 or another positive count to replace exactly that many
+non-overlapping matches per file. In a YAML edit, use count: 2 alongside
+replace. A count mismatch in any file stops the request before writing.
 Quoted * and ? in filenames select files in one directory. Preview the list
 before applying. The command expands patterns again when applying.
 Matches can include comments and strings. Before and after add lines beside

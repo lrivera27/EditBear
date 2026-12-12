@@ -114,14 +114,17 @@ def replay(directory, args, workflow):
         owner = subprocess.check_output(["whoami"], text=True).strip()
         subprocess.run(["icacls", str(directory), "/grant", f"{owner}:(OI)(CI)M"],
                        check=True, stdout=subprocess.PIPE)
-    mixed_edits = "edit" in args.compare or "patterns" in args.compare
+    mixed_edits = bool({"edit", "patterns", "counted"} & set(args.compare))
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
         expected = implementations.seed(directory, PROJECT)
         task = implementations.TASK
     elif mixed_edits:
-        expected = source_edits.seed(directory, PROJECT)
+        counted = "counted" in args.compare
+        expected = source_edits.seed(directory, PROJECT, counted)
         task = source_edits.TASK
+        if counted:
+            task += "Each expression occurs exactly twice per file. Change both occurrences of each.\n"
     else:
         expected = seed_fixture(directory)
         task = TASK
@@ -147,10 +150,12 @@ def replay(directory, args, workflow):
             "Use one EditBear invocation. Each exact match must occur once per file. Syntax:\n"
             f"{cli} edit File.cs File.vb ... --replace 'old' 'new' --replace 'old2' 'new2' --apply"
         )
-    if workflow == "patterns":
+    if workflow in ("patterns", "counted"):
+        replace = "--replace=2" if workflow == "counted" else "--replace"
+        count = "twice" if workflow == "counted" else "once"
         tool = (
-            "Use one EditBear invocation with ? filename patterns. Each exact match must occur once per file. Syntax:\n"
-            f"{cli} edit 'Folder/Name?.cs' 'Other/Name?.vb' --replace 'old' 'new' --replace 'old2' 'new2' --apply"
+            f"Use one EditBear invocation with ? filename patterns. Each exact match must occur {count} per file. Syntax:\n"
+            f"{cli} edit 'Folder/Name?.cs' 'Other/Name?.vb' {replace} 'old' 'new' {replace} 'old2' 'new2' --apply"
         )
     if workflow == "inline":
         tool = (
@@ -193,12 +198,12 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
-    if workflow in ("edit", "patterns", "grouped", "verified"):
+    if workflow in ("edit", "patterns", "counted", "grouped", "verified"):
         tool += (
             "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
             "verification and successful build as evidence. Inspect source on failure or ambiguity."
         )
-    if set(args.compare) & {"edit", "patterns", "grouped", "verified"}:
+    if mixed_edits or set(args.compare) & {"grouped", "verified"}:
         tool += "\nWhen possible, combine editing and the build in one shell call. Only build if editing succeeds."
     command = [
         "codex", "exec", "--json", "--ephemeral", "--ignore-user-config",
@@ -280,7 +285,7 @@ def replay(directory, args, workflow):
         if line.startswith("Changed ")
     }
     reported_both_sources = {"Changed Small/Models.cs", "Changed Large/Models.cs"} <= reported_paths
-    if workflow in ("edit", "patterns", "implement", "verified"):
+    if workflow != "ordinary" and (mixed_edits or implementation_task):
         outputs = implementations.OUTPUTS if implementation_task else expected
         required = {f"Changed {path}" for path in outputs}
         if implementation_task:
@@ -294,10 +299,12 @@ def replay(directory, args, workflow):
         operation = "implement" if implementation_task else "edit"
         if not any(f" {operation} " in item["command"] and "--apply" in item["command"] for item in applied):
             raise failure("Could not verify the implementation command.")
-        if workflow == "patterns" and not any(
+        if workflow in ("patterns", "counted") and not any(
             "Limit?.cs" in item["command"] and "Limit?.vb" in item["command"] for item in applied
         ):
             raise failure("Could not verify both filename patterns in the apply command.")
+        if workflow == "counted" and not any(item["command"].count("--replace=2") == 2 for item in applied):
+            raise failure("Could not verify both counted replacements.")
     if workflow in ("inline", "grouped") and not (completed("extract-types") or reported_both_sources):
         raise failure("The agent did not run a successful extraction.")
     if workflow in ("grouped", "interactive"):
@@ -348,7 +355,7 @@ def main():
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--parallel", action="store_true", help="Run up to three independent sessions concurrently for token comparisons")
     parser.add_argument(
-        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "implement", "verified"],
+        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
@@ -361,6 +368,8 @@ def main():
         parser.error("Use ordinary, implement or verified for the interface task")
     if set(args.compare) & {"edit", "patterns"} and not set(args.compare) <= {"ordinary", "edit", "patterns"}:
         parser.error("Use ordinary, edit or patterns for the mixed C# and VB.NET task")
+    if "counted" in args.compare and set(args.compare) != {"ordinary", "counted"}:
+        parser.error("Use ordinary and counted for the repeated edit task")
 
     runs = []
     with ThreadPoolExecutor(max_workers=3 if args.parallel else 1) as pool:
