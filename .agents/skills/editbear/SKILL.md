@@ -10,13 +10,10 @@ dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.vb --properties 'int Rank'
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
-- `find Name [path]`, `references Name`, `callers Name`, `map`, `inspect A.cs --outline 'Score(int)' Load B.vb`.
-- Put file edits before `--in` (body only). Scoped replacements skip comments and string contents. Match once or specify counts in file order with `--replace=1,2`. Preview patterns first.
-- Use `COMMAND --help` for examples. Commands include edit, move-method, rename, change-calls, change-signature, add-dependency, propagate, implement, extract-interface, extract-types, batch and diagnostics. **extract-enums writes immediately.**
-- Check paths and verified file count. Build and test separately. Inspect conflicts. Report unsupported edits. Stop on access or encryption errors. Keep sensitive text out of prompts and commands.
+- `find Name [path]`, `references Name`, `callers Name`. Outline with `inspect A.cs` or focus with `inspect A.cs 'Score(int)' --around total`.
+- Put file edits before `--in` (body only). Scoped replacements skip comments and string contents. Match once or specify per-file counts with `--replace=1,2`.
+- `--between Left Right Text` replaces everything between unique literal anchors. `--body Method Code` replaces a body. Preview patterns first.
+- Check paths and verified counts. Report unsupported edits. Test separately. Stop on access or encryption errors. Keep sensitive text out of commands and prompts.
+- `--help` lists commands. Try `edit --help replace` or `COMMAND --help`. **extract-enums writes immediately.**
 
-## Setup
-
-With .NET 10 SDK, extract the [source ZIP](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip), run `dotnet build`, then use `dotnet ./bin/Debug/net10.0/EditBear.dll`. For offline builds set `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true`.
-
-Only if installing for Claude, build into a fresh folder with `dotnet build -c Release -o "$HOME/.claude/skills/editbear"`. Start a new session.
+Setup is in `.agents/skills/editbear/references/commands.txt` in the [source ZIP](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip).

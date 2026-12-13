@@ -52,7 +52,7 @@ internal static class VisualBasicRefactor
 
             // Skip comments and preserve the original line endings
             var pattern = @"'[^\r\n\u0085\u2028\u2029]*|\b" + Regex.Escape(change.Find) + @"\b";
-            return VisualBasicSource.Scope(source, change.Scope, code => new SourceEditContent
+            return VisualBasicSource.Scope(source, change.Scope, (code, _) => new SourceEditContent
             {
                 RemainingSource = Regex.Replace(code, pattern, match => match.Value.StartsWith('\'') ? match.Value : name, IgnoreCase),
             });

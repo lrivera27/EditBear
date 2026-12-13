@@ -40,16 +40,20 @@ internal class PlanSourceChangesUseCase
         {
             if (change.Scope.Length == 0)
             {
-                return Literal(text, change, newline);
+                return Literal(text, change, newline, (first, second) => Positions(text, first, second));
             }
 
             var alignLines = change.Operation == EditOperation.Replace
                 && change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
                 && (isVisualBasic || !ContainsMultilineString(change.Text));
-            SourceEditContent EditBody(string body, Func<TextSpan, bool> isCode) =>
-                Literal(body, change, newline, isCode, alignLines);
+            SourceEditContent EditBody(string body, int offset, Func<TextSpan, bool> isCode)
+            {
+                string Locate(int first, int second) => Positions(text, offset + first, offset + second);
+                return Literal(body, change, newline, Locate, isCode, alignLines);
+            }
+
             return isVisualBasic
-                ? VisualBasicSource.Scope(text, change.Scope, body => EditBody(body, VisualBasicSource.CodeFilter(body)))
+                ? VisualBasicSource.Scope(text, change.Scope, (body, start) => EditBody(body, start, VisualBasicSource.CodeFilter(body)))
                 : CSharpMethod.Scope(text, change.Scope, EditBody);
         }
 
@@ -78,10 +82,19 @@ internal class PlanSourceChangesUseCase
         };
     }
 
+    private static string Positions(string source, int first, int second)
+    {
+        var lines = SourceText.From(source).Lines;
+        var left = lines.GetLinePosition(first);
+        var right = lines.GetLinePosition(second);
+        return $"{left.Line + 1}:{left.Character + 1}, {right.Line + 1}:{right.Character + 1}";
+    }
+
     private static SourceEditContent Literal(
         string text,
         SourceChange change,
         string newline,
+        Func<int, int, string> locate,
         Func<TextSpan, bool>? isCode = null,
         bool alignLines = false)
     {
@@ -101,12 +114,13 @@ internal class PlanSourceChangesUseCase
         var replacement = change.Text.ReplaceLineEndings(newline);
         if (change.Operation == EditOperation.Replace && (isCode != null || change.ExpectedMatches > 1))
         {
-            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, isCode, alignLines);
+            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, locate, isCode, alignLines);
         }
 
-        if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
+        var next = text.IndexOf(find, start + 1, StringComparison.Ordinal);
+        if (next >= 0)
         {
-            return new SourceEditContent { Error = "matched more than once. Include more context." };
+            return new SourceEditContent { Error = $"matched more than once at {locate(start, next)}. Include more context." };
         }
 
         if (change.Operation == EditOperation.Between)
@@ -123,9 +137,10 @@ internal class PlanSourceChangesUseCase
                 return new SourceEditContent { Error = "found no exact end anchor. Check the literal and retry." };
             }
 
-            if (text.IndexOf(end, stop + 1, StringComparison.Ordinal) >= 0)
+            var nextEnd = text.IndexOf(end, stop + 1, StringComparison.Ordinal);
+            if (nextEnd >= 0)
             {
-                return new SourceEditContent { Error = "matched the end anchor more than once. Retry with a longer, unique anchor." };
+                return new SourceEditContent { Error = $"matched the end anchor more than once at {locate(stop, nextEnd)}. Extend the anchor." };
             }
 
             var contentStart = start + find.Length;
@@ -160,6 +175,7 @@ internal class PlanSourceChangesUseCase
         string find,
         string replacement,
         int expected,
+        Func<int, int, string> locate,
         Func<TextSpan, bool>? isCode,
         bool alignLines)
     {
@@ -178,8 +194,9 @@ internal class PlanSourceChangesUseCase
 
             if (count == expected)
             {
-                var message = expected == 1 ? "matched more than once. Include more context." : $"found more than {expected} matches.";
-                return new SourceEditContent { Error = message };
+                var message = expected == 1 ? "matched more than once" : $"found more than {expected} matches";
+                var matches = locate(copied - find.Length, match.Start);
+                return new SourceEditContent { Error = $"{message} at {matches}. Include more context." };
             }
 
             if (match.Start < copied)

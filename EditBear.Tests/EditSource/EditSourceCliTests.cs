@@ -20,6 +20,56 @@ public class EditSourceCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("A.cs", "class A {\n    void Work() {\n        // Run\n        Run();\n        Run();\n    }\n}", "4:9, 5:9")]
+    [TestCase("B.vb", "Class B\r\n    Sub Work()\r\n        Dim label = \"Run\"\r\n        Run()\r\n        Run()\r\n    End Sub\r\nEnd Class", "4:9, 5:9")]
+    [TestCase("A.cs", "class A { void Work() { Run(); Run(); } }", "1:25, 1:32")]
+    public async Task ScopedAmbiguity_ReportsOnlyEditablePositions(string file, string source, string positions)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", file, "--in", "Work", "--replace", "Run", "Log", "--apply"], 1);
+
+        Assert.That(error, Does.Contain(positions).And.Not.Contain("label"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("--replace", "Run", "Done", "2:3, 3:3")]
+    [TestCase("--before", "Run", "Done", "2:3, 3:3")]
+    [TestCase("--after", "Run", "Done", "2:3, 3:3")]
+    [TestCase("--between", "Start", "Run", "2:3, 3:3")]
+    public async Task AmbiguousAnchor_ReportsFilePositions(string operation, string left, string right, string positions)
+    {
+        const string source = "Start\n  Run()\n  Run()";
+        var path = Path.Combine(_directory, "A.vb");
+        File.WriteAllText(path, source);
+        var command = new List<string> { "edit", "A.vb", operation, left, right };
+        if (operation == "--between")
+        {
+            command.Add("Done");
+        }
+
+        command.Add("--preview");
+        var error = await TestCli.Run(_directory, command, 1);
+
+        Assert.That(error, Does.Contain(positions));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task ExcessMatches_ReportTheConflictingPairAfterPriorEdits()
+    {
+        const string source = "class A {\n    void Run() {\n        Go();\n        Go();\n        Go();\n    }\n}";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", "A.cs", "--before", "void Run", "// Note",
+            "--in", "Run", "--replace=2", "Go", "Log", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("more than 2 matches at 5:9, 6:9"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [TestCase("--preview", false, "utf-16")]
     [TestCase("--apply", true, "utf-16")]
     [TestCase("--apply", true, "utf-16BE")]

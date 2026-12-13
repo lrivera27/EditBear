@@ -16,6 +16,11 @@ using EditBear.Propagate;
 using EditBear.Setup;
 
 var arguments = args.ToList();
+if (arguments is ["edit", "--help", var operation])
+{
+    return new HelpCommand().Run("edit", operation);
+}
+
 if (arguments is [var topic, "--help"])
 {
     return new HelpCommand().Run(topic);

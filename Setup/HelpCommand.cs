@@ -2,7 +2,7 @@ namespace EditBear.Setup;
 
 internal class HelpCommand
 {
-    public int Run(string topic)
+    public int Run(string topic, string? operation = null)
     {
         using var stream = typeof(HelpCommand).Assembly.GetManifestResourceStream("commands.txt");
         if (stream is null)
@@ -12,17 +12,35 @@ internal class HelpCommand
         }
 
         using var reader = new StreamReader(stream);
+        var inTopic = false;
         var found = false;
         while (reader.ReadLine() is { } line)
         {
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {
+                if (inTopic)
+                {
+                    break;
+                }
+
+                inTopic = line[3..].Split(' ').Contains(topic);
+                found = inTopic && operation == null;
+                continue;
+            }
+
+            if (inTopic && line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                if (operation == null)
+                {
+                    continue;
+                }
+
                 if (found)
                 {
                     break;
                 }
 
-                found = line[3..].Split(' ').Contains(topic);
+                found = line[4..].Split(' ').Contains(operation.TrimStart('-'));
                 continue;
             }
 
@@ -34,7 +52,9 @@ internal class HelpCommand
 
         if (!found)
         {
-            Console.Error.WriteLine("Unknown command. Use --help to list commands.");
+            Console.Error.WriteLine(operation == null
+                ? "Unknown command. Use --help to list commands."
+                : "Unknown edit operation. Use edit --help.");
             return 1;
         }
 
