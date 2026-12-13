@@ -27,7 +27,9 @@ All commands that write files reread each final path and compare its bytes with 
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
-For a precisely specified change, run the apply and project build together in one shell call, checking the exit code before building. Review the paths, verification report and build result. Inspect source if any check fails or the requested change is ambiguous. Use targeted tests for behavior.
+When the files, scope and change are clear, skip the preliminary inspection and preview. In one shell call, apply the edit with `--summary` and run the build only if the edit succeeds. Review the paths, verified count and build result. Use targeted tests for behavior.
+
+If context is missing, group independent lookups and command help in one shell call. Include declared parameter types for overloads. Preview wildcards with `--preview` and review the matches before applying. Check each command's result because a later success can hide an earlier error.
 
 ### Sharing the result
 
@@ -98,11 +100,11 @@ When changing one method, select its original overload once. This command change
 
 `--replace-argument` and `--rename-method` are optional after a parameter change. The one-based position refers to the original declaration even for reordered or named arguments. A missing match or a replacement on the removed parameter blocks the entire edit. To keep the signature, append `--rename-method Fetch` to `change-calls`. Use `--rename` for the parameter itself.
 
-Use `refactor` to apply several operations to the same source. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths.
+For related C# changes in one project, use one `refactor` command and build once. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths. For text edits alone, group paths and replacements with `edit ... --next ...`.
 
 ~~~powershell
-.\EditBear.exe --summary refactor change-calls 'Sales.Store.Load(int)' --argument 1 --replace 25 50 --then change-signature 'Sales.Store.Load(int)' --add 'bool active' --argument false --then rename 'Sales.Store.Load(int,bool)' Fetch --preview
-.\EditBear.exe --summary refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --preview
+.\EditBear.exe --summary refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
 ~~~
 
 Supported steps are `edit` (C#), `rename`, `change-calls`, `change-signature`, `add-dependency` and `extract-interface`. The planner reuses compiler references and replaces changed syntax trees in memory. It compares compiler errors against the original project, then submits the final text of each changed file once. A failed step or a new compiler error prevents every write. An I/O failure can still leave completed writes on disk.

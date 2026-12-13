@@ -5,8 +5,8 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 ## Editing workflow
 
 - [EDIT-01] Use the approved local `.\bin\native\EditBear.exe` first for supported C# and VB changes. For example, `edit 'Models/Row?.cs' 'Legacy/Row?.vb' --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply`. Filename patterns use only `*` and `?`. Use `inspect File.cs [Method]` for missing context. See the EditBear skill for other commands. Use ordinary edits for unsupported work or if the tool is unavailable - Group related changes and verify all writes in one call.
-- [EDIT-02] When targets are clear, start with apply and the project build in one PowerShell call. Gate the build on `$LASTEXITCODE -eq 0`. Check the reported paths, verified count and build status. Inspect on ambiguity or failure. Run relevant tests - Check behavior without rereading each file.
-- [EDIT-03] When C# or VB targets are unknown, use `find Name`, `references Name` or `callers Name` with an optional file or directory. Check ambiguous candidates before editing - Name matches can span unrelated symbols.
+- [EDIT-02] For clear, explicit targets, start with `--apply` and the project build in one PowerShell call. Gate the build on `$LASTEXITCODE -eq 0`. Preview wildcards first with `--preview`. Check the reported paths, verified count and build status. Inspect on ambiguity or failure. Run relevant tests - Check behavior without rereading each file.
+- [EDIT-03] For unknown C# or VB targets, use `find Name`, `references Name` or `callers Name` with an optional file or directory. Group independent lookups, help and wildcard previews in one shell call. Check each result before editing and resolve ambiguous matches, using declared types for overloads - A later success can hide an earlier lookup failure.
 - [EDIT-04] Run each agent from its own worktree when available. In a shared checkout assign disjoint files and keep the scope of a project refactor stable - File locks protect writes, while project scans depend on the sources present during discovery.
 - [EDIT-05] When testing EditBear on its own code, report unsupported operations and failed attempts before using a fallback - Track missing capabilities and the cost of retries.
 - [EDIT-06] Prefix writes with `--summary` and end the final reply with one 🐻 EditBear line describing the verified changes, count and measured time. Combine successful writes and keep builds and tests separate - Give the reader one accurate recap without another command.
@@ -66,6 +66,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 
 - [TEST-01] Use NUnit for EditBear tests - Keep test discovery and assertions consistent across the repo.
 - [TEST-02] Parameterize cases that exercise the same behavior. Use `[TestCase]` for short inline examples and `[TestCaseSource]` for larger inputs - Cover variations with one test body and give distinct behaviors their own tests.
+- [TEST-03] Compare the same commands on the previous and new builds. Measure batching separately and check the managed CLI as well as the native build - Distinguish implementation gains from fewer launches and measure what the source download delivers.
 
 ## Deployment
 

@@ -104,7 +104,7 @@ edits still reject directives. VB inspect and body edits accept a preceding
 interface and Class X : Implements I with single-line declarations.
 
 ## refactor
-refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --preview
+refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
 
 refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --rename sum total --apply
 

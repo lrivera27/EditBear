@@ -166,6 +166,20 @@ public class FindSymbolCliTests
         Assert.That(output.Contains(call), Is.EqualTo(showLine));
     }
 
+    [Test]
+    public async Task Search_ReportsMatchesBeforeTheFirstUnreadableFileOnly()
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class Widget { }");
+        File.WriteAllBytes(Path.Combine(_directory, "B.vb"), [0xff, 0x80]);
+        File.WriteAllBytes(Path.Combine(_directory, "C.cs"), [0xff, 0x80]);
+        File.WriteAllText(Path.Combine(_directory, "D.cs"), "class Widget { }");
+
+        var output = await TestCli.Run(_directory, ["definitions", "Widget"], 1);
+
+        Assert.That(output, Does.Contain("Definition A.cs:1").And.Contain("Unsupported encoding").And.Contain("B.vb"));
+        Assert.That(output, Does.Not.Contain("C.cs").And.Not.Contain("D.cs").And.Not.Contain("name candidates"));
+    }
+
     [TestCase("Missing", "NoSuchFolder")]
     [TestCase("A.B", ".")]
     [TestCase("Find", "bad.vb")]

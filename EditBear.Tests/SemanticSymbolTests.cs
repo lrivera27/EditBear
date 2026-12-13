@@ -57,6 +57,23 @@ public class SemanticSymbolTests
         return path;
     }
 
+    [TestCase("A.cs", "Z.cs", "Fix the C# syntax error first")]
+    [TestCase("Z.cs", "A.cs", "Unsupported encoding")]
+    public async Task ProjectRead_ReportsFirstFailureInSourceOrderAndDoesNotWrite(
+        string brokenSource,
+        string invalidEncoding,
+        string expected)
+    {
+        Write("Store.cs", Store);
+        Write(brokenSource, "class Broken { int Read() => ; }");
+        File.WriteAllBytes(Path.Combine(_directory, invalidEncoding), [0xff, 0x80]);
+
+        var output = await TestCli.Run(_directory, ["rename", "Stock.Store.Load(int)", "Fetch", "--apply"], 1);
+
+        Assert.That(output, Does.Contain(expected).And.Contain("A.cs").And.Not.Contain("Z.cs"));
+        Assert.That(File.ReadAllText(Path.Combine(_directory, "Store.cs")), Is.EqualTo(Store));
+    }
+
     [Test]
     public async Task QualifiedLookup_ReportsFilesAndFirstUnresolvedUseInSourceOrder()
     {

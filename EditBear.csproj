@@ -10,6 +10,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(PublishProfile)' != 'Native'">
     <UseAppHost>false</UseAppHost>
+    <!-- Short CLI commands finish before dynamic profiling pays for itself -->
+    <TieredPGO>false</TieredPGO>
     <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
