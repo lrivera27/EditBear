@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using EditBear.Batch;
 
 namespace EditBear.FileEdits;
 
@@ -18,7 +17,7 @@ internal class ApplySourceEditUseCase
         try
         {
             var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
-            var identity = new BatchPathIdentity(rejectUnmappedDevicePaths: false);
+            var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
             foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
             {
                 var gate = new Mutex(false, GetMutexName(path));

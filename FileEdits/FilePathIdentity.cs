@@ -1,11 +1,11 @@
-namespace EditBear.Batch;
+namespace EditBear.FileEdits;
 
-internal class BatchPathIdentity
+internal class FilePathIdentity
 {
     private readonly Dictionary<string, string> _directories = new(StringComparer.Ordinal);
     private readonly bool _rejectUnmappedDevicePaths;
 
-    public BatchPathIdentity(bool rejectUnmappedDevicePaths)
+    public FilePathIdentity(bool rejectUnmappedDevicePaths)
     {
         _rejectUnmappedDevicePaths = rejectUnmappedDevicePaths;
     }

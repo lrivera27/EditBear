@@ -1,4 +1,3 @@
-using EditBear.Batch;
 using EditBear.CreateClasses;
 
 namespace EditBear.FileEdits;
@@ -40,7 +39,7 @@ internal class ApplyFileEditsUseCase
         bool rejectUnmappedDevicePaths,
         Func<IReadOnlyList<TPlan>, FileEditResult> apply) where TPlan : FileEditPlan
     {
-        var pathIdentity = new BatchPathIdentity(rejectUnmappedDevicePaths);
+        var pathIdentity = new FilePathIdentity(rejectUnmappedDevicePaths);
         var affectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var validated = new List<TPlan>();
         foreach (var plan in plans)
@@ -101,7 +100,7 @@ internal class ApplyFileEditsUseCase
         };
     }
 
-    private static string ReservePaths(FileEditPlan plan, BatchPathIdentity identity, HashSet<string> affectedPaths)
+    private static string ReservePaths(FileEditPlan plan, FilePathIdentity identity, HashSet<string> affectedPaths)
     {
         try
         {
