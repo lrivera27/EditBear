@@ -1,6 +1,4 @@
-using EditBear.Refactor;
-
-namespace EditBear.ChangeSignature;
+namespace EditBear.Refactor;
 
 internal class ChangeSignatureRequest : IRefactorStep
 {

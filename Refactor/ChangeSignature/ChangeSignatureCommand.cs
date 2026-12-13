@@ -1,7 +1,7 @@
 using EditBear.Batch;
 using EditBear.EditSource;
 
-namespace EditBear.ChangeSignature;
+namespace EditBear.Refactor;
 
 internal static class ChangeSignatureCommand
 {

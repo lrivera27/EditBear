@@ -1,7 +1,6 @@
 using EditBear.Batch;
-using EditBear.Refactor;
 
-namespace EditBear.Rename;
+namespace EditBear.Refactor;
 
 internal static class RenameCommand
 {

@@ -1,6 +1,4 @@
-using EditBear.Refactor;
-
-namespace EditBear.ExtractInterface;
+namespace EditBear.Refactor;
 
 internal class ExtractInterfaceRequest : IRefactorStep
 {

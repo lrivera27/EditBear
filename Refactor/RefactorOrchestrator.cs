@@ -1,9 +1,6 @@
-using EditBear.ChangeSignature;
 using EditBear.EditSource;
-using EditBear.ExtractInterface;
 using EditBear.FileEdits;
 using EditBear.FindSymbol;
-using EditBear.Rename;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 

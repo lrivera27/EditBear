@@ -1,11 +1,10 @@
 using EditBear.EditSource;
-using EditBear.Refactor;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.Rename;
+namespace EditBear.Refactor;
 
 internal class RenameUseCase
 {

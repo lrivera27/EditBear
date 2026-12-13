@@ -1,6 +1,4 @@
-using EditBear.Refactor;
-
-namespace EditBear.Rename;
+namespace EditBear.Refactor;
 
 internal class RenameRequest : IRefactorStep
 {

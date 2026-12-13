@@ -1,4 +1,3 @@
-using EditBear.ChangeSignature;
 using EditBear.EditSource;
 
 namespace EditBear.Refactor;

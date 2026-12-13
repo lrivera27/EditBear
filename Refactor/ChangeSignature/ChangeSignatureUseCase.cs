@@ -1,5 +1,4 @@
 using EditBear.EditSource;
-using EditBear.Refactor;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -7,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
-namespace EditBear.ChangeSignature;
+namespace EditBear.Refactor;
 
 internal class ChangeSignatureUseCase
 {
