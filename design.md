@@ -70,7 +70,16 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads. Indented matches belong to the preceding path.
+Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads.
+
+Consecutive matches of the same kind in the same named member can share a heading. Indented paths belong to that heading. A hit without a path belongs to the preceding file. Each line number represents one match, so `10,10,17` means two on line 10 and one on line 17. The total counts matches. `callers` keeps one row per call with its original snippet when available.
+
+~~~text
+Call in Read
+ Catalog.cs:10,10,17
+ Orders.cs:29
+Store.Load(int) bound references: 4
+~~~
 
 For several names, run the same lookup once with `--next`. For example, `definitions GetOrders Services --next SaveOrder` searches `Services` for both names. Give the path only after the first name. Each name gets its own report in request order. A failure or incomplete search stops the command with exit code 1. Bare searches stream matches separately. Qualified C# lookups share one compilation and its semantic models until the command exits.
 

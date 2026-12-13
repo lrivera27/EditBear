@@ -87,7 +87,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
             if (!IsQualified(command, selector))
             {
                 var matches = search.Execute(selector, path);
-                Report(command, selector, matches, "name candidates");
+                SymbolReport.Print(command, selector, matches, "name candidates");
                 continue;
             }
 
@@ -130,7 +130,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
             match.Path = Path.GetRelativePath(Environment.CurrentDirectory, token.SyntaxTree!.FilePath);
             return match;
         });
-        Report(command, selector, matches, "bound references");
+        SymbolReport.Print(command, selector, matches, "bound references");
         if (resolved.Incomplete.Length > 0)
         {
             Console.Error.WriteLine($"Search incomplete. {resolved.Incomplete}");
@@ -138,55 +138,5 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         }
 
         return 0;
-    }
-
-    private static void Report(string command, string selector, IEnumerable<SymbolMatch> matches, string label)
-    {
-        var previousPath = string.Empty;
-        var count = 0;
-        foreach (var match in matches)
-        {
-            if (!Includes(command, match.Kind))
-            {
-                continue;
-            }
-
-            var context = match.Member.Length == 0 ? string.Empty : $" in {match.Member}";
-            var example = command == "callers" ? CallLine(match) : string.Empty;
-            var location = match.Path == previousPath ? $"  {match.Kind} " : $"{match.Kind} {match.Path}:";
-            Console.WriteLine($"{location}{match.Line.LineNumber + 1}{context}{example}");
-            previousPath = match.Path;
-            count++;
-        }
-
-        Console.WriteLine($"{selector} {label}: {count}");
-    }
-
-    private static bool Includes(string command, MatchKind kind)
-    {
-        return command switch
-        {
-            "definitions" => kind == MatchKind.Definition,
-            "references" => kind != MatchKind.Definition,
-            "callers" => kind == MatchKind.Call,
-            _ => true,
-        };
-    }
-
-    private static string CallLine(SymbolMatch match)
-    {
-        const int maxLineLength = 100;
-        if (match.Line.Span.Length > maxLineLength)
-        {
-            return string.Empty;
-        }
-
-        var text = match.Line.ToString().Trim();
-        if (text.Contains('"') || text.Contains('\'') || text.Contains("//") || text.Contains("/*") || text.Contains("*/"))
-        {
-            return string.Empty;
-        }
-
-        return $"  {text}";
     }
 }

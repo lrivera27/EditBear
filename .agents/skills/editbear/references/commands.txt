@@ -71,7 +71,9 @@ callers 'Sales.Store.Load(int)' Services --next Sales.Store.Save
 Give the optional directory or file after the first name. It applies to
 every --next name. The default is the current directory. Results follow
 request order and stop at the first failure or incomplete search.
-Indented hits share the preceding path.
+Comma-separated numbers are lines. A repeated number means another hit
+on that line. Indented paths share the heading above them. Indented
+hits without a path reuse the previous file.
 Use find for all name matches, definitions for recognized declarations,
 references for other uses and callers for likely calls with short source
 lines. Matches can include unrelated types or overloads.

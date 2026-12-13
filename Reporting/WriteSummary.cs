@@ -42,12 +42,26 @@ internal class WriteSummary
 
     public static string DescribeEdits(IReadOnlyList<EditSourceRequest> requests)
     {
+        if (requests is not [{ Changes: [var change] }])
+        {
+            return DescribeGroup(requests);
+        }
+
+        var count = ChangeCount(change);
+        var action = Describe(change.Operation, count);
+        var scope = ChangeScope(change);
+        var extraction = change.Operation is EditOperation.Extract or EditOperation.ExtractLines;
+        var helper = extraction ? change.Text : string.Empty;
+        return InScope(action, scope, helper);
+    }
+
+    private static string DescribeGroup(IReadOnlyList<EditSourceRequest> requests)
+    {
         var edits = new Dictionary<EditOperation, long>();
         var scope = (string?)null;
-        var helper = string.Empty;
         foreach (var change in requests.SelectMany(edit => edit.Changes))
         {
-            var selector = change.Operation == EditOperation.Body ? change.Find : change.Scope;
+            var selector = ChangeScope(change);
             scope ??= selector;
             if (scope != selector)
             {
@@ -55,18 +69,7 @@ internal class WriteSummary
             }
 
             var operation = change.Operation == EditOperation.After ? EditOperation.Before : change.Operation;
-            if (operation is EditOperation.Extract or EditOperation.ExtractLines)
-            {
-                helper = change.Text;
-            }
-
-            var count = operation switch
-            {
-                EditOperation.Replace => change.ExpectedMatches,
-                EditOperation.Properties => change.Properties.Count,
-                _ => 1,
-            };
-            edits[operation] = edits.GetValueOrDefault(operation) + count;
+            edits[operation] = edits.GetValueOrDefault(operation) + ChangeCount(change);
         }
 
         var actions = edits.Select(edit => Describe(edit.Key, edit.Value)).ToList();
@@ -77,6 +80,26 @@ internal class WriteSummary
             2 => $"{actions[0]} and {actions[1]}",
             _ => JoinActions(actions),
         };
+        return InScope(action, scope);
+    }
+
+    private static int ChangeCount(SourceChange change)
+    {
+        return change.Operation switch
+        {
+            EditOperation.Replace => change.ExpectedMatches,
+            EditOperation.Properties => change.Properties.Count,
+            _ => 1,
+        };
+    }
+
+    private static string ChangeScope(SourceChange change)
+    {
+        return change.Operation == EditOperation.Body ? change.Find : change.Scope;
+    }
+
+    private static string InScope(string action, string? scope, string helper = "")
+    {
         if (string.IsNullOrEmpty(scope))
         {
             return action;
@@ -88,7 +111,7 @@ internal class WriteSummary
             return action;
         }
 
-        return edits.Count == 1 && edits.Values.Single() == 1 && SyntaxFacts.IsValidIdentifier(helper)
+        return helper.Length > 0 && SyntaxFacts.IsValidIdentifier(helper)
             ? $"extracted {helper} from {method}"
             : $"{action} in {method}";
     }
