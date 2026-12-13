@@ -219,6 +219,28 @@ Using local o200k_base counts with LF line endings, the skill fell from 802 to 4
 
 A separate replay against `24e9e8d` searched for a method, inspected three outlines and three methods, then added four shared properties and changed two method bodies. Grouped results preserved all 11 search hits, and the edited files were byte-identical. Using the same counting method, command text fell from 165 to 136 tokens and output from 429 to 365. The skill stayed at 414 tokens. Median time was 227 ms versus 223 ms with six wins in 11 alternating pairs, too close to establish a speedup.
 
+### Agent trials for focused inspection
+
+Three synthetic cap changes used fresh GPT-6.1 Terra sessions. Each round ran direct editing, `213c54d` and `4689c08` concurrently, once each. Agents inspected the named overload, changed the branch for code 500 and ran a .NET 10 build. Direct editing allowed scripts. Each EditBear session received its build's skill in the prompt and used the DLL for inspection and writing. No prompt required `--around`. Every result matched the expected source after normalizing line endings and the UTF-8 preamble, including the untouched comment, overload and archive method. Independent rebuilds passed.
+
+Build seconds run from session launch to the successful build command returning. Turn seconds include the final answer. Calls count shell commands, including failed attempts. Token counts come from the completed turn and include cached input.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C# | Direct | 13.098 | 16.213 | 3 | 7,342 | 57,088 | 439 | 64,869 |
+| C# | `213c54d` | 15.911 | 18.892 | 4 | 6,613 | 72,960 | 525 | 80,098 |
+| C# | `4689c08` | 14.776 | 17.859 | 4 | 5,033 | 68,352 | 414 | 73,799 |
+| VB | Direct | 15.443 | 18.793 | 3 | 6,616 | 55,936 | 509 | 63,061 |
+| VB | `213c54d` | 17.412 | 20.775 | 4 | 6,496 | 72,960 | 535 | 79,991 |
+| VB | `4689c08` | 15.442 | 19.097 | 4 | 6,335 | 72,064 | 426 | 78,825 |
+| 3 C# + 3 VB | Direct | 21.795 | 24.483 | 5 | 10,657 | 76,032 | 691 | 87,380 |
+| 3 C# + 3 VB | `213c54d` | 23.430 | 26.764 | 6 | 14,413 | 126,080 | 755 | 141,248 |
+| 3 C# + 3 VB | `4689c08` | 29.603 | 32.748 | 19 | 6,803 | 117,120 | 860 | 124,783 |
+
+Across the three tasks, `4689c08` took 59.821 seconds through build versus 50.336 direct. It used 28.8% more total tokens and 26.2% fewer uncached input tokens. Applying [standard Terra API rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra) of $1 per million uncached input, $0.05 cached and $5 output gives estimates of $0.03955 for `4689c08`, $0.05020 for `213c54d` and $0.04226 direct. No cache writes were reported. Subscription charges were unavailable. All three direct runs incurred a failed Git diff in the sandbox, so the small estimated cost advantage may depend on the environment.
+
+Both EditBear versions omitted the required mode initially on both single-file tasks. On the mixed task the `4689c08` agent copied the example search term and tried C# parameter names in VB. A separate tenth session repeated only that mixed task with the same DLL and revised instructions for grouped inspection, literal search terms, declared types and required edit modes. It passed in 15.915 seconds through build and 18.234 seconds through the turn, using three calls, 5,310 uncached input, 54,784 cached input and 545 output tokens. This single follow-up ran alone and is excluded from all paired totals.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
