@@ -95,9 +95,14 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
         var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var text = source;
         var newline = FileContent.GetLineBreak(source);
+        var literals = new LiteralEdits(newline, isVisualBasic);
         for (var index = start; index < end; index++)
         {
-            var result = ApplyChange(text, request.Changes[index], newline, isVisualBasic);
+            var change = request.Changes[index];
+            var literal = change.Operation is EditOperation.Replace or EditOperation.Between or EditOperation.Before or EditOperation.After;
+            var result = literal
+                ? literals.Apply(text, change)
+                : ApplyStructuralChange(text, change, newline, isVisualBasic);
             if (result.Error.Length > 0)
             {
                 return new SourceEditContent { Error = $"Change {index + 1} {result.Error}" };
@@ -109,13 +114,8 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
         return new SourceEditContent { RemainingSource = text };
     }
 
-    private static SourceEditContent ApplyChange(string text, SourceChange change, string newline, bool isVisualBasic)
+    private static SourceEditContent ApplyStructuralChange(string text, SourceChange change, string newline, bool isVisualBasic)
     {
-        if (change.Operation is EditOperation.Replace or EditOperation.Between or EditOperation.Before or EditOperation.After)
-        {
-            return LiteralEdits.Apply(text, change, newline, isVisualBasic);
-        }
-
         if (isVisualBasic)
         {
             return change.Operation switch

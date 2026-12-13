@@ -11,12 +11,6 @@ internal class ResolveSymbolUseCase
     private static readonly SymbolDisplayFormat QualifiedType = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
-    public SymbolLookup Execute(string selector, string path, List<string> references)
-    {
-        var load = RefactorProject.Load(path, references);
-        return load.Project == null ? new SymbolLookup { Error = load.Error } : Execute(selector, load.Project);
-    }
-
     public SymbolLookup Execute(string selector, RefactorProject project)
     {
         var request = new MethodSelector(selector);
