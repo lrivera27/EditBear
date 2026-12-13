@@ -17,13 +17,13 @@ internal static class FileContent
         return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : source[firstBreak].ToString();
     }
 
-    public static string Decode(ReadOnlySpan<byte> bytes, out Encoding encoding)
+    public static string Decode(ReadOnlySpan<byte> bytes, Encoding? encoding = null)
     {
-        encoding = GetSourceEncoding(bytes);
+        encoding ??= GetSourceEncoding(bytes);
         return encoding.GetString(bytes[encoding.Preamble.Length..]);
     }
 
-    private static Encoding GetSourceEncoding(ReadOnlySpan<byte> bytes)
+    internal static Encoding GetSourceEncoding(ReadOnlySpan<byte> bytes)
     {
         if (bytes.StartsWith<byte>([0xEF, 0xBB, 0xBF]))
         {

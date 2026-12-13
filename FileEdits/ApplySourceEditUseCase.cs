@@ -16,46 +16,13 @@ internal class ApplySourceEditUseCase
         var gates = new List<Mutex>();
         try
         {
-            var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
-            var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
-            foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
+            var lockError = LockTargets(plans, gates);
+            if (lockError.Length > 0)
             {
-                var gate = new Mutex(false, GetMutexName(path));
-                if (!TryEnter(gate))
-                {
-                    gate.Dispose();
-                    return Failure($"Another edit is writing to '{path}'. Retry from the latest version.");
-                }
-
-                gates.Add(gate);
+                return Failure(lockError);
             }
 
-            if (plans.Count == 1)
-            {
-                var error = Validate(plans[0]);
-                return error.Length > 0 ? Failure(error) : ApplyPlan(plans[0]);
-            }
-
-            // A stale target must stop the whole group before any other file is changed
-            var conflicts = new string[plans.Count];
-            Parallel.For(0, plans.Count, index => conflicts[index] = Validate(plans[index]));
-            var conflict = conflicts.FirstOrDefault(error => error.Length > 0);
-            if (conflict is not null)
-            {
-                return Failure(conflict);
-            }
-
-            var results = new FileEditResult[plans.Count];
-            Parallel.For(0, plans.Count, index => results[index] = ApplyPlan(plans[index]));
-
-            // Report every completed edit in request order, including after an I/O failure
-            var errors = results.Where(result => !result.Succeeded).Select(result => result.Error);
-            return new FileEditResult
-            {
-                FilePaths = results.SelectMany(result => result.FilePaths).ToList(),
-                ChangedFilePaths = results.SelectMany(result => result.ChangedFilePaths).ToList(),
-                Error = string.Join(Environment.NewLine, errors),
-            };
+            return ValidateAndApply(plans);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -69,6 +36,55 @@ internal class ApplySourceEditUseCase
                 gate.Dispose();
             }
         }
+    }
+
+    private static string LockTargets(IReadOnlyList<PlannedSourceEdit> plans, List<Mutex> gates)
+    {
+        var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
+        var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
+        foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
+        {
+            var gate = new Mutex(false, GetMutexName(path));
+            if (!TryEnter(gate))
+            {
+                gate.Dispose();
+                return $"Another edit is writing to '{path}'. Retry from the latest version.";
+            }
+
+            gates.Add(gate);
+        }
+
+        return string.Empty;
+    }
+
+    private static FileEditResult ValidateAndApply(IReadOnlyList<PlannedSourceEdit> plans)
+    {
+        if (plans.Count == 1)
+        {
+            var error = Validate(plans[0]);
+            return error.Length > 0 ? Failure(error) : ApplyPlan(plans[0]);
+        }
+
+        // A stale target must stop the whole group before any other file is changed
+        var conflicts = new string[plans.Count];
+        Parallel.For(0, plans.Count, index => conflicts[index] = Validate(plans[index]));
+        var conflict = conflicts.FirstOrDefault(error => error.Length > 0);
+        if (conflict is not null)
+        {
+            return Failure(conflict);
+        }
+
+        var results = new FileEditResult[plans.Count];
+        Parallel.For(0, plans.Count, index => results[index] = ApplyPlan(plans[index]));
+
+        // Report every completed edit in request order, including after an I/O failure
+        var errors = results.Where(result => !result.Succeeded).Select(result => result.Error);
+        return new FileEditResult
+        {
+            FilePaths = results.SelectMany(result => result.FilePaths).ToList(),
+            ChangedFilePaths = results.SelectMany(result => result.ChangedFilePaths).ToList(),
+            Error = string.Join(Environment.NewLine, errors),
+        };
     }
 
     private static string Validate(PlannedSourceEdit plan)

@@ -39,7 +39,7 @@ internal static class SourceFiles
     {
         try
         {
-            return FileContent.Decode(File.ReadAllBytes(path), out _);
+            return FileContent.Decode(File.ReadAllBytes(path));
         }
         catch (System.Text.DecoderFallbackException)
         {

@@ -26,34 +26,39 @@ internal class InspectSourceUseCase
 
         try
         {
-            var source = FileContent.Decode(File.ReadAllBytes(path), out _);
+            var source = FileContent.Decode(File.ReadAllBytes(path));
             var results = extension == ".cs"
                 ? CSharpOutline.Inspect(source, selectors)
                 : VisualBasicSource.Inspect(source, selectors).Sections;
 
-            var sections = new List<string>();
-            foreach (var result in results)
-            {
-                if (result.Error.Length > 0)
-                {
-                    result.RemainingSource = string.Join(Environment.NewLine, sections);
-                    return result;
-                }
-
-                if (around != null)
-                {
-                    return Excerpt(result, around);
-                }
-
-                sections.Add(result.RemainingSource);
-            }
-
-            return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, sections) };
+            return CollectSections(results, around);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return new SourceEditContent { Error = $"Could not inspect '{path}'. {exception.Message}" };
         }
+    }
+
+    private static SourceEditContent CollectSections(IEnumerable<SourceEditContent> results, string? around)
+    {
+        var sections = new List<string>();
+        foreach (var result in results)
+        {
+            if (result.Error.Length > 0)
+            {
+                result.RemainingSource = string.Join(Environment.NewLine, sections);
+                return result;
+            }
+
+            if (around != null)
+            {
+                return Excerpt(result, around);
+            }
+
+            sections.Add(result.RemainingSource);
+        }
+
+        return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, sections) };
     }
 
     private static SourceEditContent Excerpt(SourceEditContent method, string text)
