@@ -22,6 +22,27 @@ public class SetupCliTests
         Directory.Delete(_root, recursive: true);
     }
 
+    [TestCase("edit", "--properties")]
+    [TestCase("callers", "callers GetOrders")]
+    [TestCase("inspect", "inspect Order.cs Legacy.vb")]
+    [TestCase("extract-enums", "Writes immediately")]
+    public async Task Help_ShowsOnlyTheRequestedTopic(string command, string example)
+    {
+        var help = await TestCli.Run(_project, [command, "--help"], 0);
+
+        Assert.That(help, Does.Contain(example).And.Not.Contain("steps:").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsAnUnknownCommand()
+    {
+        var output = await TestCli.Run(_project, ["unknown", "--help"], 1);
+
+        Assert.That(output, Does.Contain("Unknown command"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
     [TestCase("--preview")]
     [TestCase("--help")]
     public async Task Setup_ReadOnlyModesCreateNoFiles(string mode)

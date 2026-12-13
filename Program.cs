@@ -13,12 +13,9 @@ using EditBear.Propagate;
 using EditBear.Setup;
 
 var arguments = args.ToList();
-if (arguments is ["--help"] or ["setup", "--help"])
+if (arguments is [var topic, "--help"])
 {
-    Console.WriteLine("dotnet EditBear.dll setup [project-folder] --preview|--apply");
-    Console.WriteLine("Install the skill in .agents/skills/editbear. Use --preview to check the project first.");
-    Console.WriteLine("Use find Name, inspect File.cs or edit File.cs --replace Old New --preview to get started.");
-    return 0;
+    return new HelpCommand().Run(topic);
 }
 
 if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
@@ -26,17 +23,19 @@ if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedir
     return new SetupCommand().Prompt();
 }
 
-if (arguments.Count == 0)
+if (arguments.Count == 0 || arguments is ["--help"])
 {
-    Console.Error.WriteLine("""
-        Choose a command. See the EditBear skill for examples.
+    var missingCommand = arguments.Count == 0;
+    var output = missingCommand ? Console.Error : Console.Out;
+    output.WriteLine("""
+        Use COMMAND --help for examples.
         Inspect    map, find, references, callers, inspect, diagnostics
         Edit       edit, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
         Batch      batch edits.yaml --preview|--apply or batch --interactive
         Setup      setup [project-folder] --preview|--apply
         """);
-    return 1;
+    return missingCommand ? 1 : 0;
 }
 
 return arguments[0] switch

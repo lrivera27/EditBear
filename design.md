@@ -58,6 +58,8 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 
+Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs 'Read(int)' Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Multiple results carry path labels. Single-line outline entries show one line number, longer entries show a range.
+
 Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
 
 `MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.

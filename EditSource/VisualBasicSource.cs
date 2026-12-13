@@ -41,7 +41,12 @@ internal static class VisualBasicSource
         if (name is null)
         {
             var outline = members.Select(member =>
-                $"{member.Start.LineNumber + 1}-{member.End.LineNumber + 1} {member.Signature}");
+            {
+                var start = member.Start.LineNumber + 1;
+                var end = member.End.LineNumber + 1;
+                return start == end ? $"{start} {member.Signature}" : $"{start}-{end} {member.Signature}";
+            });
+
             return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
         }
 

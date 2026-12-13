@@ -1,23 +1,40 @@
+using EditBear.FileEdits;
+
 namespace EditBear.EditSource;
 
 internal class InspectMethodCommand
 {
     public int Run(IReadOnlyList<string> arguments)
     {
-        if (arguments.Count is < 2 or > 3)
+        if (arguments.Count < 2)
         {
-            Console.Error.WriteLine("Usage: inspect File.cs|File.vb [MethodName]");
+            Console.Error.WriteLine("Usage: inspect File.cs [Method] [Other.vb [Method] ...]");
             return 1;
         }
 
-        var result = new InspectSourceUseCase().Execute(arguments[1], arguments.Count == 3 ? arguments[2] : null);
-        if (result.Error.Length > 0)
+        var inspect = new InspectSourceUseCase();
+        var index = 1;
+        while (index < arguments.Count)
         {
-            Console.Error.WriteLine(result.Error);
-            return 1;
+            var first = index == 1;
+            var path = arguments[index++];
+            var hasMethod = index < arguments.Count && !SourceFiles.IsSource(arguments[index]);
+            var method = hasMethod ? arguments[index++] : null;
+            var result = inspect.Execute(path, method);
+            if (result.Error.Length > 0)
+            {
+                Console.Error.WriteLine($"{path}: {result.Error}");
+                return 1;
+            }
+
+            if (!first || index < arguments.Count)
+            {
+                Console.WriteLine(path);
+            }
+
+            Console.WriteLine(result.RemainingSource);
         }
 
-        Console.WriteLine(result.RemainingSource);
         return 0;
     }
 }

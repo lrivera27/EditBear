@@ -84,7 +84,8 @@ internal class PlanSourceChangesUseCase
         var start = text.IndexOf(find, StringComparison.Ordinal);
         if (start < 0)
         {
-            return new SourceEditContent { Error = "found no exact match." };
+            var scope = change.Scope.Length == 0 ? string.Empty : " in the method body (--in excludes the signature)";
+            return new SourceEditContent { Error = $"found no exact match{scope}." };
         }
 
         var replacement = change.Text.ReplaceLineEndings(newline);
