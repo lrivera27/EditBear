@@ -11,9 +11,15 @@ During inspection request examples only for needed commands, e.g. `--help change
 
 ~~~powershell
 dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' inspect A.cs B.cs --in 'Read(int)' --around TEXT --next C.vb --in 'Read(Integer)' --around TEXT
+$timer = [Diagnostics.Stopwatch]::StartNew()
 dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.cs --in 'Read(int)' --replace OLD NEW --next C.vb --in 'Read(Integer)' --replace OLD NEW --apply
-if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
+if ($LASTEXITCODE -eq 0) {
+    "EditBear took $($timer.ElapsedMilliseconds) ms"
+    dotnet build --no-restore --nologo
+}
 ~~~
+
+Time only the EditBear write command. After verified writes, include one line in your reply like “🐻 EditBear created and verified 3 files in 84 ms.” Use the actual action, count and measured time. Omit missing timing. Report builds and tests separately.
 
 - Use the new `--in` signature after `change-signature`. `add-dependency` updates callers. `implement` generates classes. `propagate` before `extract-interface`.
 - Resolve ambiguity with `find Name [path]`, `references Name`, `callers Name`, `inspect A.cs`.
