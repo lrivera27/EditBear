@@ -1,7 +1,8 @@
 EditBear for the .NET 10 SDK
 
 Use the invocation from SKILL.md followed by a command below.
-For help on one command, run it with --help. For one edit, use edit --help replace.
+Get examples with --help change-calls rename. For details use COMMAND --help
+or edit --help replace.
 
 ## install
 Extract the source ZIP. In the project root with the .NET 10 SDK, run
@@ -124,14 +125,13 @@ separately. Build both projects. The destination is verified first.
 If the source write fails, both files can contain the method.
 
 ## rename
-rename Service.Load Fetch --root Services --preview
+rename 'Service.Load(int)' Fetch --apply
 
 Rename a C# method to an unused identifier. Include all callers in the
 current directory or --root. Use a simple class method, optional direct
 interface and explicit same-namespace calls. Check external, implicit and
 generated callers separately. For simple overloads supply 'Service.Load(int)'.
-Possible VB references block the edit. Use
---apply to write.
+Possible VB references block the edit. Use --preview for paths only.
 
 ## change-calls
 change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
@@ -143,7 +143,7 @@ specific C# signature and explicit same-namespace calls. Possible VB references
 block the edit. Check external, implicit and generated calls separately.
 
 ## change-signature
-change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
+change-signature 'Service.Load(int)' --add 'bool active' --argument false --apply
 
 Append a required bool, int or string parameter and pass a matching
 literal to direct C# calls. For a simple class without a base list, overloads
@@ -155,30 +155,32 @@ callers in the current directory or add --root Directory before --apply
 or --preview. An unrelated simple VB method declaration alone is fine.
 Possible VB references block the edit. Check the declaration
 and call counts. Review external, implicit and generated callers separately.
+To change the body next, select the updated signature with --in 'Load(int,bool)'.
 
 ## add-dependency
-add-dependency Service IClock --argument clock --root Services --preview
+add-dependency Service IClock --argument clock --apply
 
 Add a field and a constructor parameter. Forward the supplied typed
 parameter at direct new Service(...) calls. Use one concrete C# class
 with at most one simple constructor and explicit same-namespace calls.
-Include all callers in the current directory or --root. Use --apply to
-write. For a class-only edit use edit File.cs --add-dependency IClock --apply.
+Include all callers in the current directory or --root. Use --preview for
+paths only. For a class-only edit use edit File.cs --add-dependency IClock --apply.
 
 ## propagate
-propagate 'string Title' Item.cs ItemDto.cs --map Mapper.cs --preview
+propagate 'string Title' Item.cs ItemDto.cs --map ToDto.cs FromDto.cs --apply
 
-Use --apply to add a property to both classes and update direct projections
+Add a property to both classes and update direct projections
 such as ItemDto Convert(Item item) => new ItemDto { Id = item.Id }.
 Both directions are supported. Include all mapping files after --map.
 Use one simple C# class per file in the same namespace. Include an initializer
-if wanted, e.g. 'string Title = ""'.
+if wanted, e.g. 'string Title = ""'. Use --preview for paths only.
 
 ## extract-interface
-extract-interface Item.cs IItem.cs --preview
+extract-interface Item.cs IItem.cs --apply
 
-Use --apply to create a sibling interface and attach it to one public
-C# class without inheritance. Pass a filename for the new interface.
+Create a sibling interface and attach it to one public C# class without
+inheritance. Supply a filename or a path in the class's own directory.
+Use --preview for paths only.
 Covers public instance primitive auto-properties with get or get/set.
 
 ## implement
@@ -215,7 +217,6 @@ types, file-local types and preprocessor directives are unsupported.
 
 ## extract-enums
 extract-enums Orders.cs Status
-
 Writes immediately. Use the batch command for a preview.
 
 ## batch

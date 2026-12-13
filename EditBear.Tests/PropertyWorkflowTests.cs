@@ -134,14 +134,52 @@ public class PropertyWorkflowTests
         Assert.That(Read("Map.cs"), Is.EqualTo(Map));
     }
 
-    [Test]
-    public async Task ExtractInterface_ConflictingDestinationLeavesSourceUntouched()
+    [TestCase("IModel.cs")]
+    [TestCase("./IModel.cs")]
+    public async Task ExtractInterface_ConflictingDestinationLeavesSourceUntouched(string contract)
     {
         const string original = "// existing";
         Write("IModel.cs", original);
-        await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--apply"], 1);
+        await TestCli.Run(_root, ["extract-interface", "Model.cs", contract, "--apply"], 1);
         Assert.That(Read("IModel.cs"), Is.EqualTo(original));
         AssertOriginals();
+    }
+
+    [TestCase("IModel.cs")]
+    [TestCase("Orders/IModel.cs")]
+    [TestCase("./Orders/IModel.cs")]
+    public async Task ExtractInterface_AcceptsOnlyTheSourceSibling(string contract)
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Orders"));
+        const string source = "Orders/Model.cs";
+        const string sibling = "Orders/IModel.cs";
+        Write(source, Model);
+
+        var preview = await TestCli.Run(_root, ["extract-interface", source, contract, "--preview"], 0);
+        Assert.That(preview, Does.Contain(Path.Combine("Orders", "IModel.cs")));
+        Assert.That(Read(source), Is.EqualTo(Model));
+        Assert.That(File.Exists(Path.Combine(_root, sibling)), Is.False);
+
+        var result = await TestCli.Run(_root, ["extract-interface", source, contract, "--apply"], 0);
+        Assert.That(result, Does.Contain("Verified 2 written files"));
+        Assert.That(Read(source), Does.Contain("class Model : IModel"));
+        Assert.That(Read(sibling), Does.Contain("interface IModel"));
+        Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
+    }
+
+    [TestCase("Other/IModel.cs")]
+    [TestCase("Orders/../Orders/IModel.cs")]
+    [TestCase("Orders/IModel.vb")]
+    public async Task ExtractInterface_RejectsInvalidDestinationsWithoutWriting(string contract)
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Orders"));
+        Directory.CreateDirectory(Path.Combine(_root, "Other"));
+        Write("Orders/Model.cs", Model);
+
+        await TestCli.Run(_root, ["extract-interface", "Orders/Model.cs", contract, "--apply"], 1);
+
+        Assert.That(Read("Orders/Model.cs"), Is.EqualTo(Model));
+        Assert.That(Directory.GetFiles(_root, "IModel.*", SearchOption.AllDirectories), Is.Empty);
     }
 
     private void AssertOriginals()
