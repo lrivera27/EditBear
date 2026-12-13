@@ -326,6 +326,29 @@ EditBear finished the build first in four pairs and cost less in three. Total bu
 
 Both higher-cost runs read the full command reference. The signature agent then looked up the specific help too. The mapping agent retried `extract-interface` with a filename after passing a path to the same directory. The rename agent retried a search that returned no matches. These observations suggest testing focused command help before adding more operations.
 
+### Refactor rerun with focused help
+
+Ten fresh Terra sessions repeated the five pairs above with `ebb6f89`. The same task prompts named the commands without supplying their syntax. Four EditBear agents used `--help COMMAND ...` and one used detailed `implement --help`. None opened the full reference or previewed. The skill grew from 381 to 430 tokens using `o200k_base`. The five compact lookups returned 12 to 32 tokens each. The mapping agent passed `Orders/IShipment.cs` and succeeded on the first try.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Implement | Direct | 24.103 | 27.525 | 3 | 4,575 | 52,864 | 1,056 | 58,495 | $0.012498 |
+| Implement | EditBear | 9.001 | 12.678 | 2 | 5,007 | 39,552 | 301 | 44,860 | $0.008490 |
+| Rename and calls | Direct | 16.069 | 19.040 | 4 | 19,854 | 54,656 | 533 | 75,043 | $0.025252 |
+| Rename and calls | EditBear | 20.419 | 23.961 | 5 | 6,010 | 86,272 | 760 | 93,042 | $0.014124 |
+| Signature | Direct | 21.044 | 24.237 | 3 | 5,304 | 68,736 | 586 | 74,626 | $0.011671 |
+| Signature | EditBear | 16.440 | 19.156 | 4 | 5,385 | 69,760 | 517 | 75,662 | $0.011458 |
+| Dependency | Direct | 17.812 | 20.281 | 4 | 5,023 | 68,480 | 610 | 74,113 | $0.011497 |
+| Dependency | EditBear | 19.503 | 22.289 | 5 | 6,694 | 88,192 | 587 | 95,473 | $0.014039 |
+| Mappings and interface | Direct | 23.790 | 26.906 | 4 | 8,925 | 79,488 | 642 | 89,055 | $0.016109 |
+| Mappings and interface | EditBear | 15.041 | 17.609 | 4 | 10,070 | 65,920 | 445 | 76,435 | $0.015591 |
+
+All ten independent rebuilds, scope checks and hidden behavior checks passed. EditBear verified all 25 affected files. Calls count shell commands. Direct editing also used one patch each on the signature and mapping tasks. The estimates use the [same Terra rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra) and completed-turn counts, with no cache writes.
+
+- Against direct, time through build fell 21.8% and estimated cost fell 17.3%. Generated tokens fell 23.8%, while total tokens rose 3.8%.
+- Cache reuse affected the cost comparison. The direct rename trial had 19,854 uncached input tokens versus 6,010 for EditBear. Excluding that pair, the estimated savings fell to 4.2%. Applying the pooled cache-hit rate to each workflow's total input as a sensitivity check gives 2.6% savings.
+- Compared with the previous EditBear runs, time through build moved from 80.794 s to 80.404 s and estimated cost rose from $0.06218 to $0.06370. Single runs per task provide limited evidence of a change. The signature workflow improved from 24.891 s to 16.440 s. The rename agent tried to update the interface separately after the class command covered it. The dependency agent passed a directory to `inspect` and appended `--help` after command arguments. Those two workflows took longer than direct.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
