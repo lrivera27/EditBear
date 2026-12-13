@@ -3,6 +3,7 @@
 /.gitignore export-ignore
 /AGENTS.md export-ignore
 /CLAUDE.md export-ignore
+/README.md export-ignore
 /design.md export-ignore
 /EditBear.Tests export-ignore
 /Properties export-ignore
