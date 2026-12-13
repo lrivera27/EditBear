@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ResolveAssemblyReferencesFindRelatedSatellites>false</ResolveAssemblyReferencesFindRelatedSatellites>
     <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;eng/**;**/bin/**;**/obj/**</DefaultItemExcludes>

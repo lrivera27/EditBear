@@ -28,7 +28,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 
 - [EF-01] Validate inputs up front with explicit guards and check for expected absence before dereferencing - Keep the main path clear and operate on valid inputs.
 - [EF-02] Return expected failures as values. Keep the result check beside the call and guard failures before using the data - Make recovery visible in ordinary control flow.
-- [EF-03] Normalize external nulls at the boundary when the contract defines a safe default. Use `string.Empty` in C#, `String.Empty` in VB, and empty collections where appropriate - Let internal code rely on valid values.
+- [EF-03] Use `null` or VB `Nothing` for meaningful absence. Use a named result when callers need the reason. Normalize external nulls to empty strings or collections only when the contract treats them as equivalent - Preserve the distinction between missing and empty values.
 - [EF-04] Name meaningful conditions and transformations. Use block branches when a decision needs multiple steps - Make decisions and their consequences easy to follow.
 - [EF-05] Name fixed rules and values that carry domain meaning, and name units where needed - Make values understandable at the point of use.
 - [EF-06] Keep statements that perform the same step together. Put one blank line between distinct logic stages and consecutive guard blocks - Make the flow easy to scan.
@@ -54,6 +54,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [DN-12] Use named types for grouped values throughout C# and VB.NET. Keep tuple syntax out of the codebase - Make data contracts and defaults explicit.
 - [DN-13] Use lists for string collections. Convert framework-provided arrays at the entry point - Give workflow steps a consistent collection shape.
 - [DN-14] Prefer returning a value directly. For multiple outputs, reuse or define a named result. Avoid by-reference parameters such as C# `ref`, `out` and `in` or VB `ByRef` in our own signatures - Let callers see the full outcome in one place.
+- [DN-15] Annotate optional C# references with `?` and guard them before use. Treat nullable warnings as errors in the CLI and tests. Fix the contract or control flow instead of adding `!` or a placeholder object to silence a warning - Keep missing values visible to the compiler and callers.
 
 
 ## Code generation
