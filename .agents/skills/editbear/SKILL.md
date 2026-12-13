@@ -1,12 +1,24 @@
 ---
 name: editbear
-description: Local C# and VB.NET edits, type extraction and interface implementation with EditBear.
+description: Use EditBear on Windows x64 to find C# or VB.NET callers, edit methods, change signatures, generate members and apply verified edits across files.
 ---
 
-Use the approved executable in the project instructions. In the EditBear source repo use `.\bin\native\EditBear.exe`. Use one apply and the requested build in a single shell call when targets are clear. Inspect only for missing context or failures. Check the written paths, verification count and build. Run relevant behavior tests.
+# EditBear
+
+## Install in Claude Code
+
+Download **editbear.zip** from the latest GitHub release. Verify its SHA-256 against the release. Extract the single `editbear` folder into `~/.claude/skills/` for personal use or `.claude/skills/` for one project. Keep `SKILL.md` and `EditBear.exe` together. Start a new session and try `/editbear find the callers of GetOrders`.
+
+The CLI runs offline without an installer or .NET download. It is unsigned. Use only an approved copy. If blocked, stop and ask IT for review. Keep restricted data within approved tools and environments.
+
+## Use
+
+From the project root, run the bundled `EditBear.exe` in Claude Code. In Bash use `"${CLAUDE_SKILL_DIR}/EditBear.exe"`. In PowerShell use the example below. If the skill came from project setup instead, use the executable path in the project instructions. In EditBear's own source tree use `.\bin\native\EditBear.exe`.
+
+When targets are clear, combine one apply and the requested build in one shell call. Inspect on ambiguity or failure. Check written paths, verified count and build status. Verification checks bytes. Run relevant behavior tests separately.
 
 ~~~powershell
-.\EditBear.exe edit A.cs B.vb --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
+& '${CLAUDE_SKILL_DIR}/EditBear.exe' edit A.cs B.vb --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
@@ -17,3 +29,5 @@ if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 - Use `--replace[=N] Old New`, `--before Anchor Text`, `--after Anchor Text` or `--between Left Right Text`. Anchors must match once, including in strings and comments. Between keeps the anchors. In simple calculations, `--rename Old New` targets a local and `--extract Helper` moves a single return calculation.
 - `extract-types A.cs First Second B.cs Third --apply` splits C# types. `implement IModel.cs Model.cs Other.vb --apply` creates classes from a simple C# property interface.
 - `extract-enums A.cs Status` writes immediately. For a preview use a YAML batch. Use `--preview` for uncertain targets. Review recovery files after failed writes. Use ordinary editing for unsupported work or an unavailable tool. Respect explicit user choices.
+
+See `references/commands.txt` in the release for more examples, including YAML batches. Keep the working directory at the project root and substitute the bundled executable path in those examples.

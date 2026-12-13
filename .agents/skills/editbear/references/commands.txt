@@ -4,7 +4,10 @@ Extract the archive into an approved folder and run EditBear.exe from there.
 The CLI needs no installation, account, network connection or separate .NET runtime.
 The executable is unsigned. Follow your organization's software approval process.
 
-Quick start for coding agents
+Optional project setup for clients that use AGENTS.md
+
+Skip this section if you installed the Claude Code skill. For the command
+examples below, replace .\EditBear.exe with the approved executable path.
 
 1. Double-click EditBear.exe and paste the project folder when prompted.
 2. Review the proposed files and type y to confirm.
