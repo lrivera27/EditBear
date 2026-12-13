@@ -58,7 +58,9 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. Multi-file results carry path labels. In `find`, `references` and `callers`, indented matches belong to the preceding path.
+Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. These commands match names across types and overloads. Indented matches belong to the preceding path.
+
+Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. EditBear parses each file group once and reports the requested sections in order. Multi-file results carry path labels.
 
 Use `inspect Item.cs 'Read(int)' --around limit` for a focused excerpt. Supply one method per file and a case-sensitive, single-line literal. The first two matching lines each get up to four lines of context on either side, clipped to the method. Overlapping excerpts merge. Headers give one-based file lines. Inspection includes comments and string contents. Check the full method when control flow outside the excerpt matters.
 
@@ -218,6 +220,32 @@ Compared with `8aa1d61`, a local .NET 10 Release replay inspected three syntheti
 Using local o200k_base counts with LF line endings, the skill fell from 802 to 414 tokens. With `dotnet $cli` as the invocation, command text fell from 107 to 87 and CLI output grew from 117 to 134 with path labels. The combined total fell from 1,026 to 635 when loading the skill once, or 224 to 221 with the skill already loaded. For 50 single-line properties, outline output fell from 456 to 356 tokens in C# and 507 to 407 in VB. These measurements exclude agent reasoning, tool envelopes, build time and billing.
 
 A separate replay against `24e9e8d` searched for a method, inspected three outlines and three methods, then added four shared properties and changed two method bodies. Grouped results preserved all 11 search hits, and the edited files were byte-identical. Using the same counting method, command text fell from 165 to 136 tokens and output from 429 to 365. The skill stayed at 414 tokens. Median time was 227 ms versus 223 ms with six wins in 11 alternating pairs, too close to establish a speedup.
+
+### Declaration lookups and grouped inspection
+
+The baseline (A) was `eb69e16`. The updated CLI (B) added `definitions`. Both searched the same baseline source export using the 104 C# filenames other than Program as query names, without extensions. For declaration lookups, B's `definitions Name` returned all 108 declaration locations from A's `find Name` in the original order, omitting 702 uses and calls. Combined command and output text fell from 10,496 to 3,086 tokens (70.6%). The median per lookup fell from 60.5 to 28 tokens. Lookup times were similar. Use `find` when the other hits matter.
+
+Counts use `o200k_base` on LF-normalized text with `dotnet $cli` as the invocation. The skill grew from 513 to 520 tokens and is counted separately. These local replays exclude model reasoning, shell wrappers and billing.
+
+The timing comparison used .NET 10 Release and Windows x64 Native AOT builds. A second run rebuilt both versions in a fresh directory. Each run included two warm-up pairs and 30 measured pairs per workload with alternating launch order. Times are medians across both runs, from process launch through exit including output capture. For the workloads below, both versions returned identical output and left the expected file bytes on disk.
+
+| Workload | .NET A → B (ms) | B faster | Native A → B (ms) | B faster |
+| --- | ---: | ---: | ---: | ---: |
+| One C# method | 63.10 → 63.18 | 28/60 | 44.92 → 43.04 | 32/60 |
+| C# outline and one method | 66.08 → 64.54 | 42/60 | 42.65 → 43.59 | 23/60 |
+| Six C# methods | 69.31 → 62.93 | 60/60 | 45.62 → 42.17 | 52/60 |
+| One VB method | 59.91 → 60.06 | 26/60 | 56.13 → 56.87 | 29/60 |
+| VB outline and one method | 63.35 → 60.05 | 51/60 | 58.43 → 56.85 | 38/60 |
+| Six VB methods | 72.39 → 60.20 | 60/60 | 66.71 → 55.97 | 56/60 |
+| EditBear outline and four methods | 84.40 → 79.43 | 52/60 | 54.05 → 51.06 | 50/60 |
+| One scoped VB replacement | 75.26 → 75.80 | 31/60 | 40.28 → 39.96 | 34/60 |
+| 100 scoped VB replacements | 77.07 → 76.05 | 37/60 | 40.74 → 40.89 | 34/60 |
+| 500 scoped VB replacements | 84.81 → 78.84 | 55/60 | 62.92 → 58.56 | 48/60 |
+| 1,500 scoped VB replacements | 138.12 → 84.98 | 60/60 | 104.08 → 73.23 | 60/60 |
+
+The synthetic inspections selected one or six methods from a single 160-method file. The repository replay used `--outline Inspect CodeFilter EditBody FindMethod` on a copy of the baseline's `EditSource/VisualBasicSource.cs`. The VB stress tests replaced `25` with `80` using `--in Total --replace=N` and left a second `25` in each line's comment untouched. Parsing once per group and scanning comments and strings in order helped most on the larger workloads. Single-method and single-replacement cases showed no consistent change.
+
+A separate C# and VB program checked two fixes. B found both declarations and calls of `Load` spelled with an embedded U+200C. Its grouped edit changed the intended C# overload and four VB values after Unicode line breaks or a bracketed `[Rem]` identifier. Both projects rebuilt and ran with the expected values. Checking for hidden characters has a cost. Across 72 pairs searching 200 C# files with multilingual comments on every method, the .NET median for absent names with common prefixes rose from 62.22 to 63.30 ms for `PriceWithoutTax` and from 61.97 to 64.10 ms for `valueWithoutTax`.
 
 ### Agent trials for focused inspection
 

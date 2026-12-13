@@ -22,7 +22,7 @@ if ($LASTEXITCODE -eq 0) {
 Time only the EditBear write command. After verified writes, include one line in your reply like “🐻 EditBear created and verified 3 files in 84 ms.” Use the actual action, count and measured time. Omit missing timing. Report builds and tests separately.
 
 - Use the new `--in` signature after `change-signature`. `add-dependency` updates callers. `implement` generates classes. `propagate` before `extract-interface`.
-- Resolve ambiguity with `find Name [path]`, `references Name`, `callers Name`, `inspect A.cs`.
+- `definitions Name [path]` lists declarations. `find` includes uses. See also `references`, `callers` and `inspect A.cs`.
 - `--in` skips comments and string contents. Match once or set per-file counts `--replace=1,2`.
 - `--between Left Right Text` replaces text between unique anchors. `--body Method Code` replaces a body.
 - Check paths and verified counts. Report unsupported edits. Stop on access or encryption errors. Keep sensitive text out of commands and prompts.

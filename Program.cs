@@ -44,7 +44,7 @@ if (arguments.Count == 0 || arguments is ["--help"])
     var output = missingCommand ? Console.Error : Console.Out;
     output.WriteLine("""
         Use --help COMMAND ... for examples or COMMAND --help for details.
-        Inspect    map, find, references, callers, inspect, diagnostics
+        Inspect    map, find, definitions, references, callers, inspect, diagnostics
         Edit       edit, move-method, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
         Batch      batch edits.yaml --preview|--apply or batch --interactive
@@ -58,7 +58,7 @@ return arguments[0] switch
     "map" => new ProjectMapCommand().Run(arguments),
     "setup" => new SetupCommand().Run(arguments),
     "rename" or "change-calls" or "change-signature" => new ChangeSignatureCommand().Run(arguments),
-    "find" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
+    "find" or "definitions" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
     "inspect" => new InspectMethodCommand().Run(arguments),
     "diagnostics" => new DiagnosticsCommand().Run(arguments),
     "edit" => new EditSourceCommand().Run(arguments),

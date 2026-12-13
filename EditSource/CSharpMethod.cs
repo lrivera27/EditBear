@@ -9,6 +9,8 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMethod
 {
+    internal const string MissingName = "Choose a nonblank method name.";
+
     internal static bool TryParse(
         string source,
         out CompilationUnitSyntax root,
@@ -39,21 +41,30 @@ internal static class CSharpMethod
         string source,
         string name,
         [NotNullWhen(true)] out MethodDeclarationSyntax? method,
-        out string error,
-        bool forInspection = false)
+        out string error)
     {
         method = null;
         if (string.IsNullOrWhiteSpace(name))
         {
-            error = "Choose a nonblank method name.";
+            error = MissingName;
             return false;
         }
 
-        if (!TryParse(source, out var root, out error, forInspection: forInspection))
+        if (!TryParse(source, out var root, out error))
         {
             return false;
         }
 
+        return TryFind(root, name, out method, out error);
+    }
+
+    internal static bool TryFind(
+        CompilationUnitSyntax root,
+        string name,
+        [NotNullWhen(true)] out MethodDeclarationSyntax? method,
+        out string error)
+    {
+        method = null;
         var selector = new MethodSelector(name);
         var candidates = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
             .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner

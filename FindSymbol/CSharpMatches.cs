@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,8 +10,9 @@ internal static class CSharpMatches
 {
     internal static IEnumerable<SymbolMatch> Find(string source, string name)
     {
-        // Escaped identifiers can spell the name without containing the literal text
-        if (!source.Contains(name) && !source.Contains(@"\u") && !source.Contains(@"\U"))
+        // Roslyn decodes escapes and drops formatting characters from identifier values
+        if (!source.Contains(name) && !source.Contains(@"\u") && !source.Contains(@"\U")
+            && !HasFormattedPrefix(source, name))
         {
             yield break;
         }
@@ -32,6 +35,35 @@ internal static class CSharpMatches
                 Member = member?.Identifier.ValueText ?? string.Empty,
             };
         }
+    }
+
+    private static bool HasFormattedPrefix(ReadOnlySpan<char> source, string name)
+    {
+        if (Ascii.IsValid(source))
+        {
+            return false;
+        }
+
+        // A hidden formatting character must follow a literal prefix of the requested name
+        while (!source.IsEmpty)
+        {
+            var start = source.IndexOf(name[0]);
+            if (start < 0)
+            {
+                return false;
+            }
+
+            var candidate = source[start..];
+            var prefix = candidate.CommonPrefixLength(name.AsSpan());
+            if (prefix < candidate.Length && char.GetUnicodeCategory(candidate[prefix]) == UnicodeCategory.Format)
+            {
+                return true;
+            }
+
+            source = candidate[1..];
+        }
+
+        return false;
     }
 
     private static MatchKind Classify(SyntaxNode node)

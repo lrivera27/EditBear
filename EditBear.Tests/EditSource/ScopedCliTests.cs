@@ -118,6 +118,35 @@ public class ScopedCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("25 + 25", "80 + 80")));
     }
 
+    [TestCase("' 25\u0085Return ")]
+    [TestCase("REM 25\u2028Return ")]
+    [TestCase("' 25\u2029Return ")]
+    [TestCase("Dim [Rem] = 0\nReturn [Rem] + ")]
+    public async Task Scope_DoesNotExtendVbCommentsIntoCode(string prefix)
+    {
+        var path = Path.Combine(_directory, "A.vb");
+        var source = $"Class A\nFunction Read() As Integer\n{prefix}25 ' 25\nEnd Function\nEnd Class";
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.vb", "--in", "Read", "--replace", "25", "80", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("25 ' 25", "80 ' 25")));
+    }
+
+    [Test]
+    public async Task Scope_AllowsWholeVbStringsAndPreservesCommentsAcrossMatches()
+    {
+        const string expression = "\"a\"\"b\" & \"c\"";
+        var line = $"        value &= {expression} ' {expression}\n";
+        var source = $"Class A\n    Sub Read()\n        Dim value = \"\"\n{line}{line}    End Sub\nEnd Class";
+        var path = Path.Combine(_directory, "A.vb");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.vb", "--in", "Read", "--replace=2", expression, "\"new\"", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace($"value &= {expression}", "value &= \"new\"")));
+    }
+
     [Test]
     public async Task Scope_AllowsAnExplicitQuotedLiteral()
     {

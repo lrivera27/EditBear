@@ -20,7 +20,7 @@ internal static class VisualBasicRefactor
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var inspection = VisualBasicSource.Inspect(source, change.Scope, out var isModule);
+        var inspection = VisualBasicSource.Inspect(source, [change.Scope], out var isModule).Single();
         if (inspection.Error.Length > 0)
         {
             return inspection;

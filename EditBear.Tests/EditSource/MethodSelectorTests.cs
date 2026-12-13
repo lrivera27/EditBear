@@ -65,6 +65,37 @@ public class MethodSelectorTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(original.Remove(position, 2).Insert(position, "80")));
     }
 
+    [TestCase("inspect", "Stock.cs", " ")]
+    [TestCase("edit", "Stock.cs", "--body", " ", "return;", "--apply")]
+    public async Task BlankSelector_IsReportedBeforeInvalidCSharpSyntax(params string[] arguments)
+    {
+        var path = Path.Combine(_directory, "Stock.cs");
+        const string source = "class Stock { void Load( }";
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, arguments.ToList(), 1);
+
+        Assert.That(output, Does.Contain("nonblank method name"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("Stock.cs", "Stock.Load(int)", "int Load(int x)")]
+    [TestCase("Stock.vb", "stock.load(integer)", "Load(ByVal x As Integer)")]
+    public async Task Inspect_RepeatsRequestedOverloadsAndStopsAtTheFirstMissingMethod(
+        string file,
+        string selector,
+        string signature)
+    {
+        var path = Path.Combine(_directory, file);
+        var original = File.ReadAllBytes(path);
+
+        var output = await TestCli.Run(_directory, ["inspect", file, selector, selector, "Missing", "Load()"], 1);
+
+        Assert.That(output.Split(signature), Has.Length.EqualTo(3));
+        Assert.That(output, Does.Contain("Missing").And.Not.Contain("Load()"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+    }
+
     [TestCase("Stock.cs", "Stock.Load")]
     [TestCase("Stock.cs", "Load(int)")]
     [TestCase("Stock.cs", "Stock.Load(string)")]
