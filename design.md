@@ -272,6 +272,27 @@ All ten independent rebuilds passed after both sessions in each pair finished. A
 - The six-file edit was faster and cheaper in all three repeats. Combined time through build fell 12.2% and estimated cost fell 23.2%. Single-file C# was effectively tied on build time.
 - Across all five pairs, EditBear took 69.144 s versus 77.332 s through build and cost an estimated $0.05070 versus $0.06191. This weights the mixed task three times. The last direct agent retried a search after using brace expansion in PowerShell. Excluding that pair, time fell 7.75% and estimated cost fell 13.1%, while total tokens rose 0.5%.
 
+### Two-call Terra rerun
+
+The same five pairs ran again with ten fresh sessions. Only `SKILL.md` changed in the source archive. The updated skill tells agents to skip preview for clear, explicit paths and to combine apply and build. Wildcards still warrant preview. The task prompts, direct workflow, fixture order and [Terra API cost calculation](https://developers.openai.com/api/docs/models/gpt-6.1-terra) stayed the same. Neither workflow had a failed shell command.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C# | Direct | 12.036 | 14.932 | 2 | 5,514 | 40,064 | 422 | 46,000 | $0.009627 |
+| C# | EditBear | 9.688 | 12.525 | 2 | 4,692 | 39,296 | 316 | 44,304 | $0.008237 |
+| VB | Direct | 11.414 | 13.859 | 2 | 8,256 | 35,456 | 382 | 44,094 | $0.011939 |
+| VB | EditBear | 9.267 | 12.056 | 2 | 4,674 | 39,296 | 261 | 44,231 | $0.007944 |
+| Mixed 1 | Direct | 14.628 | 16.613 | 3 | 7,251 | 58,624 | 446 | 66,321 | $0.012412 |
+| Mixed 1 | EditBear | 17.842 | 21.424 | 2 | 5,238 | 40,064 | 328 | 45,630 | $0.008881 |
+| Mixed 2 | Direct | 14.919 | 17.220 | 3 | 8,852 | 61,696 | 469 | 71,017 | $0.014282 |
+| Mixed 2 | EditBear | 11.419 | 13.774 | 2 | 5,251 | 40,064 | 341 | 45,656 | $0.008959 |
+| Mixed 3 | Direct | 19.295 | 21.716 | 3 | 7,275 | 59,008 | 660 | 66,943 | $0.013525 |
+| Mixed 3 | EditBear | 10.888 | 14.357 | 2 | 5,244 | 40,064 | 331 | 45,639 | $0.008902 |
+
+All five EditBear sessions used exactly two shell calls. Each inspected once, then ran `edit --apply` and a build gated on success. The previous five all previewed separately. All 58 source and project files matched the expected bytes and all ten independent rebuilds passed.
+
+Across five pairs, EditBear took 59.104 s through build versus 72.292 s direct, used 225,460 tokens versus 294,375 and cost an estimated $0.04292 versus $0.06179. It cost less in every pair and finished the build first in four. The first mixed run took 3.214 s longer than direct. Counting each task once using the first three pairs, build time fell 3.4%, full turn time rose 1.3% and estimated cost fell 26.2%. These synthetic tasks give stronger evidence for fewer calls and lower cost than for a consistent time saving.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
