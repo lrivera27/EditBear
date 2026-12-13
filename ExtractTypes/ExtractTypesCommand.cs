@@ -1,5 +1,5 @@
-using EditBear.Batch;
 using EditBear.FileEdits;
+using EditBear.Reporting;
 
 namespace EditBear.ExtractTypes;
 
@@ -44,6 +44,6 @@ internal class ExtractTypesCommand
         var preview = arguments[^1] == "--preview";
         var result = new ApplyFileEditsUseCase().Execute(requests, preview, new PlanTypeExtractionUseCase().Execute);
         var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "type")}");
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
+        return FileEditReport.Print(result, Directory.GetCurrentDirectory(), preview, report);
     }
 }

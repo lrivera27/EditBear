@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.Setup;
 
@@ -28,7 +28,7 @@ internal class SetupCommand
         }
 
         var report = summary?.Format(result, "installed the project skill");
-        var status = BatchCommand.Report(result, project, preview, report);
+        var status = FileEditReport.Print(result, project, preview, report);
         if (status == 0 && !preview && summary == null)
         {
             Console.WriteLine("Ready. Start a new agent session in this project. Use $editbear in clients that support skills.");

@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.ImplementInterface;
 
@@ -38,6 +38,6 @@ internal class ImplementInterfaceCommand
             report = summary.Format(result.Files, $"created {classes} with {properties}");
         }
 
-        return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report, verification);
+        return FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), request.Preview, report, verification);
     }
 }

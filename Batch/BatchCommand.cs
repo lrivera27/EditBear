@@ -1,5 +1,6 @@
 using System.Text;
 using EditBear.FileEdits;
+using EditBear.Reporting;
 
 namespace EditBear.Batch;
 
@@ -49,45 +50,6 @@ internal class BatchCommand
         WriteSummary? summary)
     {
         var result = new BatchOrchestrator().Orchestrate(steps, preview, batchDirectory);
-        return Report(result, batchDirectory, preview, summary?.FormatSteps(result, steps));
-    }
-
-    internal static int Report(
-        FileEditResult result,
-        string batchDirectory,
-        bool preview,
-        string? summary = null,
-        string? verification = null)
-    {
-        var label = preview ? "Would change" : "Changed";
-        var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(batchDirectory, file));
-        if (!preview && summary != null)
-        {
-            paths = WriteSummary.GroupPaths(paths);
-        }
-
-        foreach (var path in paths)
-        {
-            Console.WriteLine($"{label} {path}");
-        }
-
-        if (!result.Succeeded)
-        {
-            Console.Error.WriteLine(result.Error);
-            return 1;
-        }
-
-        if (!preview)
-        {
-            Console.WriteLine(summary ?? verification ?? VerificationSummary(result.ChangedFilePaths.Count));
-        }
-
-        return 0;
-    }
-
-    internal static string VerificationSummary(int count)
-    {
-        var noun = count == 1 ? "file" : "files";
-        return $"Verified {count} written {noun} against the plan.";
+        return FileEditReport.Print(result, batchDirectory, preview, summary?.FormatSteps(result, steps));
     }
 }

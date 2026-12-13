@@ -1,5 +1,5 @@
-using EditBear.Batch;
 using EditBear.EditSource;
+using EditBear.Reporting;
 
 namespace EditBear.MoveMethod;
 
@@ -27,6 +27,6 @@ internal class MoveMethodCommand
         };
         var result = new MoveMethodOrchestrator().Orchestrate(request);
         var report = summary?.Format(result, $"moved method {new MethodSelector(request.Selector).Method}");
-        return BatchCommand.Report(result, Environment.CurrentDirectory, request.Preview, report);
+        return FileEditReport.Print(result, Environment.CurrentDirectory, request.Preview, report);
     }
 }

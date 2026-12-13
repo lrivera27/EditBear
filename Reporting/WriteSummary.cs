@@ -6,11 +6,10 @@ using EditBear.ExtractTypes;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace EditBear.Batch;
+namespace EditBear.Reporting;
 
 internal class WriteSummary
 {
-    private const int MinimumGroupSize = 3;
     private readonly long _start = Stopwatch.GetTimestamp();
 
     public string? Format(FileEditResult result, string action)
@@ -24,67 +23,6 @@ internal class WriteSummary
         var milliseconds = (long)Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
         var elapsed = milliseconds == 0 ? "<1 ms" : $"{milliseconds} ms";
         return $"🐻 EditBear {action}. Verified {Count(files, "file")} in {elapsed}.";
-    }
-
-    // Print the directory and extension once. Never imply that an unlisted file was changed
-    public static IEnumerable<string> GroupPaths(IEnumerable<string> paths)
-    {
-        foreach (var directory in paths.GroupBy(path => Path.GetDirectoryName(path)))
-        {
-            var location = string.IsNullOrEmpty(directory.Key) ? string.Empty : $" in {directory.Key}";
-            foreach (var group in directory.GroupBy(path => Path.GetExtension(path)))
-            {
-                var names = group.Select(path => Path.GetFileNameWithoutExtension(path)).ToList();
-                if (names.Count < MinimumGroupSize || group.Key is not (".cs" or ".vb")
-                    || names.Any(name => name.Length == 0 || name.Any(c => char.IsWhiteSpace(c) || c is '{' or '}')))
-                {
-                    foreach (var path in group)
-                    {
-                        yield return path;
-                    }
-
-                    continue;
-                }
-
-                var labels = names.GroupBy(SeriesPrefix).Select(FormatSeries);
-                yield return $"{group.Key} files{location}{Environment.NewLine}  {string.Join(" ", labels)}";
-            }
-        }
-    }
-
-    private static string SeriesPrefix(string name)
-    {
-        var end = name.Length;
-        while (end > 0 && char.IsAsciiDigit(name[end - 1]))
-        {
-            end--;
-        }
-
-        return name[..end];
-    }
-
-    private static string FormatSeries(IGrouping<string, string> files)
-    {
-        var prefix = files.Key;
-        if (prefix.Length == 0 || files.Count() < MinimumGroupSize)
-        {
-            return string.Join(" ", files);
-        }
-
-        // Only compress an exact, unpadded sequence. Discovery order can put Item10 before Item2
-        var numbers = new HashSet<int>();
-        foreach (var name in files)
-        {
-            var digits = name.AsSpan(prefix.Length);
-            if (digits.Length > 1 && digits[0] == '0' || !int.TryParse(digits, out var number) || !numbers.Add(number))
-            {
-                return string.Join(" ", files);
-            }
-        }
-
-        var first = numbers.Min();
-        var last = numbers.Max();
-        return last - first == numbers.Count - 1 ? $"{prefix}{{{first}..{last}}}" : string.Join(" ", files);
     }
 
     public static string Count(long count, string noun, string plural = "")

@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.Propagate;
 
@@ -22,6 +22,6 @@ internal class PropagateCommand
         };
         var result = new PropagateOrchestrator().Orchestrate(request, out var propertyName);
         var report = summary?.Format(result, $"propagated {propertyName} through the model, DTO and {WriteSummary.Count(request.Mappings.Count, "mapping file")}");
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), request.Preview, report);
+        return FileEditReport.Print(result, Directory.GetCurrentDirectory(), request.Preview, report);
     }
 }
