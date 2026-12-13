@@ -4,7 +4,7 @@ using EditBear.InspectSource;
 
 namespace EditBear.Batch;
 
-internal class InteractiveBatchCommand
+internal class InteractiveBatchSession
 {
     private readonly string _directory = Directory.GetCurrentDirectory();
     private string? _lastLine;

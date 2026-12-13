@@ -18,7 +18,7 @@ internal class BatchCommand
         {
             if (interactive)
             {
-                return new InteractiveBatchCommand().Run(summary != null);
+                return new InteractiveBatchSession().Run(summary != null);
             }
 
             var batchPath = Path.GetFullPath(arguments[1]);
