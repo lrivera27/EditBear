@@ -1,7 +1,16 @@
 EditBear for the .NET 10 SDK
 
 Use the invocation from SKILL.md followed by a command below.
-For help on one command, run it with --help alone.
+For help on one command, run it with --help. For one edit, use edit --help replace.
+
+## install
+Extract the source ZIP. In the project root with the .NET 10 SDK, run
+dotnet build and use dotnet ./bin/Debug/net10.0/EditBear.dll.
+For offline builds set DOTNET_CLI_TELEMETRY_OPTOUT=1 and
+DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true in the environment.
+
+For Claude, build into a fresh folder and start a new session.
+dotnet build -c Release -o "$HOME/.claude/skills/editbear"
 
 ## setup
 setup 'D:\Projects\My App' --preview
@@ -11,7 +20,7 @@ For clients using .agents/skills, install the skill into the given folder
 or the current project. Skip this if using the Claude skill. Project
 instructions stay untouched. Conflicting skill files stop setup before writes.
 Keep the build in place. Check the path in the skill before sharing it.
-For Claude, use the build instructions in SKILL.md. For a project-only
+For Claude, see install --help. For a project-only
 skill, use the project's absolute .claude/skills/editbear path for -o.
 
 ## map
@@ -40,6 +49,11 @@ types or overloads. VB uses single-line heuristics. Inspect uncertain matches.
 ## inspect
 inspect Order.cs Legacy.vb
 inspect Stock.cs --outline 'Stock.Load(int)' Save App.cs Run Item.vb
+inspect Stock.cs 'Stock.Load(int)' --around quantity
+
+Use --around after one method per file for up to four lines on either
+side of the first two matching lines. Search text is literal, case-sensitive
+and single-line. Ranges are file line numbers. Comments and strings count.
 
 List methods after each path. With no methods you get the outline.
 Use --outline before methods to include the outline too.
@@ -52,41 +66,49 @@ interface and Class X : Implements I with single-line declarations.
 
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
+
+### apply preview next
+List files once per group before edits. --next starts a new group.
+Groups see earlier edits. Each file is written once. Preview * and ?
+patterns first. Apply expands them again.
+End with --preview (paths only) or --apply (verified bytes).
+All groups are checked before writes. I/O failures may leave earlier writes.
+No backups. Avoid concurrent saves. Build and test separately.
+
+### replace
 edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
-edit A.cs --body Get 'return count;' --next B.vb --replace '25' '80' --apply
-edit A.cs --add-dependency IClock --add-method 'public int Year() => _clock.Year;' --apply
+--replace Old New expects one exact match per file. Use =N for N matches
+or --replace=1,2 in expanded path order. --in skips comments and string
+contents. Match whole quoted literals. At a line's first token use relative
+indentation for new blocks. File-wide edits are literal.
 
-List each file once per group, before changes. Use --next to change targets.
-Repeated files see earlier groups' changes and are written once.
-End with --preview (paths only) or --apply (verified writes).
-Preview * and ? in filenames first. Apply expands patterns again.
+### before after
+--before Anchor Text and --after Anchor Text copy the first or last
+nonblank line's indent. Supply one unique, case-sensitive literal anchor.
 
---replace[=N] Old New matches exactly N times per file, once by default.
-edit A.cs B.vb --replace=1,2 Old New --apply expects one match in A.cs
-and two in B.vb. Counts follow expanded path order within the group.
---before Anchor Text and --after Anchor Text insert beside a single or
-multiline match, copying the first or last nonblank line's indent.
---between Left Right Text keeps both anchors and replaces everything inside.
-Anchors must be unique. Match case. File-wide edits and anchors are literal.
-With --in, --replace skips comments and string contents. Match a whole
-quoted literal to change it. A comment-only replacement fails in preview too.
-At the first token on a line, supply multiline --in replacements with
-relative indentation. Keep the old text exact. File-wide edits stay literal.
---add-method follows nearby blank-line spacing.
+### between
+edit A.cs --in Load --between '/*start*/' '/*end*/' ' Read(); ' --apply
+--between Left Right Text keeps both unique literal anchors and replaces
+everything inside. Include indentation. Use --replace to check old text.
 
-Put file edits before --in Method. That scope covers the body only until
-another --in or --next. For --body supply statements without enclosing
-braces, or only the expression for =>. For simple calculations use
+### in body rename extract
+--in Method scopes edits to the body until another --in or --next.
+Use --body Get 'return count;' without braces, or only the expression for =>.
+For simple calculations use
 --in Total --rename sum subtotal or --in Total --extract ComputeTotal.
 
+### add-method
+edit A.cs --add-method 'public int Year() => _clock.Year;' --apply
+Supply one complete method. Add it before inserting calls to its name
+in the same batch. Spacing follows nearby methods.
+
+### property properties
 Use --property or --properties in one class. Initializers are optional.
 C# accepts a single expression. VB accepts quoted strings, integers, True,
 False, Nothing, String.Empty or New Object(). Check nullable settings.
---add-dependency updates one class only. Update callers separately.
 
-All groups are checked before writing. Apply compares each file to the
-planned bytes, including any encoding preamble. An I/O failure may leave
-earlier writes. No backups. Avoid concurrent saves. Build and test separately.
+### add-dependency
+--add-dependency updates one class only. Update callers separately.
 
 ## move-method
 move-method Source.cs 'Source.Load(int)' Target.cs --before Save --preview

@@ -58,7 +58,9 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. Multi-file results carry path labels. In `find`, `references` and `callers`, indented matches belong to the preceding path.
+Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. Multi-file results carry path labels. In `find`, `references` and `callers`, indented matches belong to the preceding path.
+
+Use `inspect Item.cs 'Read(int)' --around limit` for a focused excerpt. Supply one method per file and a case-sensitive, single-line literal. The first two matching lines each get up to four lines of context on either side, clipped to the method. Overlapping excerpts merge. Headers give one-based file lines. Inspection includes comments and string contents. Check the full method when control flow outside the excerpt matters.
 
 Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection follows active branches with file-defined symbols only. A method's source includes any directives inside it. VB inspection and body edits accept a simple interface before the class and an inline `Class X : Implements I` header. Declarations must fit on one line. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid VB directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
 
@@ -91,6 +93,7 @@ Put each group's paths before its changes. Use `--next` to refine a selection or
 ~~~
 
 - Each search is case-sensitive, including in VB. File-wide searches and insertion anchors are literal. With `--in`, replacements skip comments and string contents. Match an entire quoted literal to replace it. A successful write verifies bytes. Build and run behavior tests separately.
+- Ambiguous literal edits show two one-based line and column positions in the current plan, including earlier changes. For excess matches the pair identifies the last allowed match and the first extra one. No source text is printed in this error.
 - Use `edit First.cs Second.vb --replace=1,2 Old New --apply` for different exact counts. Supply one positive count per expanded path in group order. Any mismatch prevents writes.
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets within a group fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
@@ -207,6 +210,8 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
 
 ### Model overhead
+
+Against `213c54d`, the skill fell from 408 to 319 o200k_base tokens. Full edit help fell from 521 to 443, with 90 for `edit --help replace`. On the saved Spectre.Console and CompactGUI replays, inspecting `ShowAsync` around `if (!AllowEmpty)` and `GetUpdatedJSONAsync()` around `Dim stagedPath` returned 64 and 97 tokens including range headers. Full methods returned 550 and 379. Counts use LF and exclude model reasoning, shell wrappers and billing. The excerpts answer narrower questions.
 
 Compared with `8aa1d61`, a local .NET 10 Release replay inspected three synthetic C# and VB files, read two method bodies and applied one grouped edit. Combining five lookups into one reduced CLI launches from six to two. Across 11 alternating pairs after warmup, median CLI time fell from 374 ms to 158 ms. Both versions verified the same three writes and produced identical source text.
 

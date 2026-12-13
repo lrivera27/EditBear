@@ -1,5 +1,6 @@
 using EditBear.EditSource;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.InspectSource;
 
@@ -10,12 +11,17 @@ internal class InspectSourceUseCase
         return Execute(path, [name]);
     }
 
-    public SourceEditContent Execute(string path, List<string?> selectors)
+    public SourceEditContent Execute(string path, List<string?> selectors, string? around = null)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is not (".cs" or ".vb"))
         {
             return new SourceEditContent { Error = "Choose a .cs or .vb source file." };
+        }
+
+        if (around != null && (string.IsNullOrWhiteSpace(around) || around.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0))
+        {
+            return new SourceEditContent { Error = "Use one nonblank line of text with --around." };
         }
 
         try
@@ -33,6 +39,11 @@ internal class InspectSourceUseCase
                     return result;
                 }
 
+                if (around != null)
+                {
+                    return Excerpt(result, around);
+                }
+
                 sections.Add(result.RemainingSource);
             }
 
@@ -41,6 +52,52 @@ internal class InspectSourceUseCase
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return new SourceEditContent { Error = $"Could not inspect '{path}'. {exception.Message}" };
+        }
+    }
+
+    private static SourceEditContent Excerpt(SourceEditContent method, string text)
+    {
+        const int contextLines = 4;
+        const int maxHits = 2;
+        var source = method.RemainingSource;
+        var lines = SourceText.From(source).Lines;
+        var hits = lines
+            .Where(line => source.AsSpan(line.Start, line.Span.Length).Contains(text, StringComparison.Ordinal))
+            .Select(line => line.LineNumber)
+            .Take(maxHits + 1)
+            .ToList();
+        if (hits.Count == 0)
+        {
+            return new SourceEditContent { Error = "No exact --around match in this method. Check case and spacing." };
+        }
+
+        var sections = new List<string>();
+        var first = Math.Max(0, hits[0] - contextLines);
+        var last = 0;
+        for (var index = 0; index < Math.Min(hits.Count, maxHits); index++)
+        {
+            var start = Math.Max(0, hits[index] - contextLines);
+            if (index > 0 && start > last + 1)
+            {
+                sections.Add(Window(first, last));
+                first = start;
+            }
+
+            last = Math.Min(lines.Count - 1, hits[index] + contextLines);
+        }
+
+        sections.Add(Window(first, last));
+        if (hits.Count > maxHits)
+        {
+            sections.Add("More matches. Narrow --around.");
+        }
+
+        return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, sections) };
+
+        string Window(int start, int end)
+        {
+            var block = source[lines[start].Start..lines[end].End];
+            return $"L{method.FirstLine + start}-{method.FirstLine + end}{Environment.NewLine}{block}";
         }
     }
 }

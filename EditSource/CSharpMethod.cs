@@ -114,7 +114,7 @@ internal static class CSharpMethod
     internal static SourceEditContent Scope(
         string source,
         string name,
-        Func<string, Func<TextSpan, bool>, SourceEditContent> edit)
+        Func<string, int, Func<TextSpan, bool>, SourceEditContent> edit)
     {
         if (!TryFind(source, name, out var method, out var error))
         {
@@ -123,7 +123,7 @@ internal static class CSharpMethod
 
         var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
         var end = method.Body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
-        var result = edit(source[start..end], match => IsCode(method, new TextSpan(start + match.Start, match.Length)));
+        var result = edit(source[start..end], start, match => IsCode(method, new TextSpan(start + match.Start, match.Length)));
         if (result.Error.Length > 0)
         {
             return result;

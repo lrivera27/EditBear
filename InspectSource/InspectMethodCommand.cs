@@ -8,7 +8,7 @@ internal class InspectMethodCommand
     {
         if (arguments.Count < 2)
         {
-            Console.Error.WriteLine("Usage: inspect File.cs [--outline] [Method ...] [Other.vb ...]");
+            Console.Error.WriteLine("Usage: inspect File.cs [--outline] [Method ...] [--around Text] [Other.vb ...]");
             return 1;
         }
 
@@ -25,12 +25,26 @@ internal class InspectMethodCommand
                 index++;
             }
 
-            while (index < arguments.Count && !SourceFiles.IsSource(arguments[index]))
+            while (index < arguments.Count && !SourceFiles.IsSource(arguments[index]) && arguments[index] != "--around")
             {
                 selectors.Add(arguments[index++]);
             }
 
-            var result = inspect.Execute(path, selectors);
+            string? around = null;
+            if (index < arguments.Count && arguments[index] == "--around")
+            {
+                index++;
+                var extraValue = index + 1 < arguments.Count && !SourceFiles.IsSource(arguments[index + 1]);
+                if (selectors is not [not null] || index == arguments.Count || extraValue)
+                {
+                    Console.Error.WriteLine("Use inspect File.cs Method --around Text.");
+                    return 1;
+                }
+
+                around = arguments[index++];
+            }
+
+            var result = inspect.Execute(path, selectors, around);
             if (result.RemainingSource.Length > 0)
             {
                 if (!first || index < arguments.Count)

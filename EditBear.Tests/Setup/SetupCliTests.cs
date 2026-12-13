@@ -22,6 +22,28 @@ public class SetupCliTests
         Directory.Delete(_root, recursive: true);
     }
 
+    [TestCase("replace", "--replace=1,2")]
+    [TestCase("--between", "--between Left Right Text")]
+    [TestCase("before", "--before Anchor Text")]
+    [TestCase("add-method", "--add-method")]
+    [TestCase("body", "--body")]
+    public async Task Help_EditOperationPrintsOnlyItsSection(string operation, string expected)
+    {
+        var output = await TestCli.Run(_project, ["edit", "--help", operation], 0);
+
+        Assert.That(output, Does.Contain(expected).And.Not.Contain("--properties").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsUnknownEditOperations()
+    {
+        var output = await TestCli.Run(_project, ["edit", "--help", "unknown"], 1);
+
+        Assert.That(output, Does.Contain("edit --help").And.Not.Contain("--properties"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
     [TestCase("edit", "--properties")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("inspect", "inspect Order.cs Legacy.vb")]

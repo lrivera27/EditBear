@@ -22,6 +22,73 @@ public class MethodCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("A.cs", "class A\n{\n    void Read()\n    {", "    }\n    void Other() { Target(); }\n}")]
+    [TestCase("A.vb", "Class A\n    Sub Read()", "    End Sub\n    Sub Other()\n        Target()\n    End Sub\nEnd Class")]
+    public async Task InspectAround_ShowsOnlyNineLinesWithinTheMethod(string file, string head, string tail)
+    {
+        var path = Path.Combine(_directory, file);
+        var lines = Enumerable.Range(1, 13).Select(number => number == 7 ? "        Target()" : $"        Step{number}()");
+        var body = string.Join("\n", lines.Select(line => file.EndsWith(".cs") ? line + ";" : line));
+        var source = $"{head}\n{body}\n{tail}".ReplaceLineEndings("\r\n");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["inspect", file, "Read()", "--around", "Target"], 0);
+
+        var first = head.Split('\n').Length + 3;
+        var excerpt = string.Join("\n", source.ReplaceLineEndings("\n").Split('\n').Skip(first - 1).Take(9));
+        Assert.That(output.ReplaceLineEndings("\n").TrimEnd(), Is.EqualTo($"L{first}-{first + 8}\n{excerpt}"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task InspectAround_MergesNearbyHitsAndKeepsEachFileSeparate()
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class A\n{\n    void Read() {\n        Run();\n        Run();\n    }\n}");
+        File.WriteAllText(Path.Combine(_directory, "B.vb"), "Class B\n    Sub Read()\n        Log()\n    End Sub\nEnd Class");
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "Read", "--around", "Run", "B.vb", "Read", "--around", "Log"], 0);
+
+        Assert.That(output, Does.Contain("A.cs").And.Contain("L3-6").And.Contain("B.vb").And.Contain("L2-4"));
+        Assert.That(output.Split("Run();"), Has.Length.EqualTo(3));
+        Assert.That(output, Does.Not.Contain("End Class"));
+    }
+
+    [Test]
+    public async Task InspectAround_LimitsSeparateWindowsAndReportsMoreHits()
+    {
+        var gap = string.Concat(Enumerable.Repeat("    Next();\n", 11));
+        var body = $"    Hit(1);\n{gap}    Hit(2);\n{gap}    Hit(3);";
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), $"class A {{\nvoid Read() {{\n{body}\n}}\n}}");
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "Read", "--around", "Hit"], 0);
+
+        Assert.That(output, Does.Contain("L2-7").And.Contain("L11-19").And.Contain("More matches").And.Not.Contain("Hit(3)"));
+    }
+
+    [TestCase("--around Run")]
+    [TestCase("Read --around")]
+    [TestCase("Read Other --around Run")]
+    [TestCase("Read --around Run Other")]
+    public async Task InspectAround_RequiresOneMethodAndOneValue(string arguments)
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), Block);
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", .. arguments.Split(' ')], 1);
+
+        Assert.That(output, Does.Contain("Method --around Text"));
+    }
+
+    [TestCase("missing")]
+    [TestCase("target")]
+    [TestCase(" ")]
+    [TestCase("Target\nRun")]
+    public async Task InspectAround_RejectsMissingOrInvalidTextWithoutDumpingTheBody(string text)
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class A { void Read() { Target(); } }");
+        var error = await TestCli.Run(_directory, ["inspect", "A.cs", "Read", "--around", text], 1);
+
+        Assert.That(error, Does.Contain("--around").And.Not.Contain("Target();"));
+    }
+
     [TestCase("--before")]
     [TestCase("--after")]
     public async Task MoveMethod_PlacesNextToTheSelectedOverloadWithComments(string placement)

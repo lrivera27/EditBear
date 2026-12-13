@@ -17,7 +17,11 @@ internal static class CSharpOutline
         if (name is not null)
         {
             return CSharpMethod.TryFind(source, name, out var method, out var message, forInspection: true)
-                ? new SourceEditContent { RemainingSource = method.ToString() }
+                ? new SourceEditContent
+                {
+                    RemainingSource = method.ToString(),
+                    FirstLine = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
+                }
                 : new SourceEditContent { Error = message };
         }
 

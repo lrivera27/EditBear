@@ -53,7 +53,11 @@ internal static class VisualBasicSource
         var method = FindMethod(members, name);
         return method is null
             ? MethodError(name)
-            : new SourceEditContent { RemainingSource = source[method.Start.Start..method.End.End].TrimStart() };
+            : new SourceEditContent
+            {
+                RemainingSource = source[method.Start.Start..method.End.End].TrimStart(),
+                FirstLine = method.Start.LineNumber + 1,
+            };
     }
 
     internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
@@ -82,9 +86,13 @@ internal static class VisualBasicSource
         });
     }
 
-    internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
+    internal static SourceEditContent Scope(string source, string name, Func<string, int, SourceEditContent> edit)
     {
-        return EditBody(source, name, method => edit(source[method.Start.EndIncludingLineBreak..method.End.Start]));
+        return EditBody(source, name, method =>
+        {
+            var start = method.Start.EndIncludingLineBreak;
+            return edit(source[start..method.End.Start], start);
+        });
     }
 
     private static SourceEditContent EditBody(
