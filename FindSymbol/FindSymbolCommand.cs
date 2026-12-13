@@ -21,6 +21,7 @@ internal class FindSymbolCommand
         }
 
         var search = new FindSymbolUseCase();
+        var previousPath = string.Empty;
         var count = 0;
         try
         {
@@ -34,7 +35,9 @@ internal class FindSymbolCommand
 
                 var context = match.Member.Length == 0 ? string.Empty : $" in {match.Member}";
                 var example = arguments[0] == "callers" ? CallLine(match) : string.Empty;
-                Console.WriteLine($"{match.Kind} {match.Path}:{match.Line.LineNumber + 1}{context}{example}");
+                var location = match.Path == previousPath ? $"  {match.Kind} " : $"{match.Kind} {match.Path}:";
+                Console.WriteLine($"{location}{match.Line.LineNumber + 1}{context}{example}");
+                previousPath = match.Path;
                 count++;
             }
         }

@@ -67,6 +67,26 @@ public class ChangeSignatureCliTests
         Assert.That(File.ReadAllText(file), Is.EqualTo($"class Job {{ static int Read({parameter}) => 1; int Run() => Job.Read({value}) + Read({value}); }}"));
     }
 
+    [TestCase("Public Function Apply(amount As Integer) As Integer\nReturn amount - 2\nEnd Function")]
+    [TestCase("Private Sub [APPLY]()\nEnd Sub")]
+    public async Task Change_IgnoresUnrelatedVisualBasicMethodDeclarations(string member)
+    {
+        const string discount = "class Discount { public int Apply(int amount) => amount - 2; }";
+        const string invoice = "class Invoice { int Total(Discount discount, int subtotal) => discount.Apply(subtotal); }";
+        var source = Write("Discount.cs", discount);
+        var caller = Write("Invoice.cs", invoice);
+        var legacy = Write("LegacyDiscount.vb", $"Public Class LegacyDiscount\n{member}\nEnd Class");
+        var before = File.ReadAllBytes(legacy);
+
+        var output = await TestCli.Run(_directory,
+            ["change-signature", "Discount.Apply(int)", "--add", "int reduction", "--argument", "5", "--apply"], 0);
+
+        Assert.That(output, Does.Contain("Verified 2 written files"));
+        Assert.That(File.ReadAllText(source), Is.EqualTo(discount.Replace("amount)", "amount, int reduction)")));
+        Assert.That(File.ReadAllText(caller), Is.EqualTo(invoice.Replace("subtotal);", "subtotal, 5);")));
+        Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(before));
+    }
+
     [TestCase("class Other { int Load(int x) => x; }")]
     [TestCase("class Other { int Run(dynamic obj) => obj.Load(3); }")]
     [TestCase("class Other { int Run(IStore s, int id) => s.Load(ref id); }")]
@@ -83,6 +103,13 @@ public class ChangeSignatureCliTests
     [TestCase("abstract class Different : IStore {}")]
     [TestCase("class Other { int Run(dynamic s) => s.Lo\u200cad(42); }")]
     [TestCase("Return store.LOAD(42)", "Legacy.vb")]
+    [TestCase("Class Other\nSub Run()\nstore.LOAD(42)\nEnd Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nSub Load()\nstore.LOAD(42)\nEnd Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nSub Load() : store.Load(1) : End Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nSub Load()\nDim f = AddressOf store.Load\nEnd Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nSub Load()\nDim s = \"Load\"\nEnd Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nOverrides Sub Load()\nEnd Sub\nEnd Class", "Legacy.vb")]
+    [TestCase("Class Other\nSub Load() Implements IStore.Load\nEnd Sub\nEnd Class", "Legacy.vb")]
     public async Task Change_RefusesAmbiguityBeforeWritingAnyFile(string source, string file = "Other.cs")
     {
         var contract = Write("IStore.cs", Contract);

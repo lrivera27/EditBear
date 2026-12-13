@@ -46,14 +46,40 @@ public class ScopedCliTests
         Assert.That(File.ReadAllText(legacy), Is.EqualTo(vb));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Inspect_SharesAPathAcrossMethodSelectors(bool outline)
+    {
+        const string vb = "Class B\nFunction Load() As Integer\nReturn 1\nEnd Function\nEnd Class";
+        File.WriteAllText(Path.Combine(_directory, "B.vb"), vb);
+        var arguments = new List<string> { "inspect", "A.cs" };
+        if (outline)
+        {
+            arguments.Add("--outline");
+        }
+
+        arguments.AddRange(["Upper(int)", "Lower", "B.vb", "--outline", "Load"]);
+        var output = await TestCli.Run(_directory, arguments, 0);
+
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        Assert.That(lines, Has.Exactly(1).EqualTo("A.cs"));
+        Assert.That(lines.Contains("1-6 class A"), Is.EqualTo(outline));
+        Assert.That(lines, Does.Contain("int Upper(int n) => n + 25;"));
+        Assert.That(lines, Does.Contain("int Lower(int n) { return n + 25; }"));
+        Assert.That(lines, Has.Exactly(1).EqualTo("B.vb"));
+        Assert.That(lines, Does.Contain("1-5 Class B"));
+        Assert.That(lines, Does.Contain("Return 1"));
+    }
+
     [Test]
     public async Task Inspect_ReportsTheFailingFile()
     {
         File.WriteAllText(Path.Combine(_directory, "B.cs"), Source);
 
-        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "B.cs", "Missing"], 1);
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "Upper", "B.cs", "--outline", "Lower", "Missing"], 1);
 
-        Assert.That(output, Does.Contain("A.cs").And.Contain("B.cs:"));
+        Assert.That(output, Does.Contain("A.cs").And.Contain("B.cs:").And.Contain("Missing"));
+        Assert.That(output, Does.Contain("1-6 class A").And.Contain("int Lower(int n) { return n + 25; }"));
     }
 
     [Test]

@@ -382,4 +382,23 @@ internal static class VisualBasicSource
 
         return closed;
     }
+
+    internal static bool MayReferenceMethod(string source, string name)
+    {
+        if (!source.Contains(name, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var code = source.ToUpperInvariant();
+        if (!TryRead(source, out var members) || Regex.IsMatch(code, @"\b(?:INHERITS|IMPLEMENTS|OVERRIDES|HANDLES)\b"))
+        {
+            return true;
+        }
+
+        // Every matching declaration accounts for one occurrence. Keep even strings and comments as possible uses
+        var method = name.ToUpperInvariant();
+        var declarations = members.Count(member => member.IsMethod && member.Name == method);
+        return declarations == 0 || code.AsSpan().Count(method.AsSpan()) != declarations;
+    }
 }

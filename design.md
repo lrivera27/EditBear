@@ -58,7 +58,7 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs 'Read(int)' Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Multiple results carry path labels. Single-line outline entries show one line number, longer entries show a range.
+Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. Multi-file results carry path labels. In `find`, `references` and `callers`, indented matches belong to the preceding path.
 
 Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
 
@@ -79,7 +79,7 @@ For a C# method, read the declaration alone and send only the new body. The spel
 
 For a block, supply statements without outer braces. The new content replaces everything between the braces, including comments. For an expression body supply only the expression, such as `'items.Count'`. Use exact edits for multiline string literals or ambiguous signatures. The CLI checks syntax, then uses the existing planner, preview and write verification. Build and run behavior tests separately.
 
-Use a literal edit when you know the text to change. Put each group's paths before its changes. Every file in that group gets the same changes in order, in memory, before a single write. Start a different set of paths and changes with `--next`. End the entire request with one `--preview` or `--apply`. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or a duplicate target across groups prevents writes across the entire request.
+Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
@@ -92,10 +92,10 @@ Use a literal edit when you know the text to change. Put each group's paths befo
 
 - Each search is case-sensitive, including in VB. It can match strings and comments. Include more context if a match is ambiguous. Build afterward to check language syntax and references.
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
-- Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
+- Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets within a group fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
 - `--between Start End Text` keeps both literal anchors. Each must occur exactly once in the file, in order and without overlap. The replacement covers every character inside, including comments and line breaks. Supply indentation explicitly. An empty string clears the span and adjacent anchors allow insertion. Use `--replace` when you need to validate the old contents. This option is specific to the edit CLI.
-- Before and after take a unique fragment on one line and insert beside that entire line. New lines inherit the matched line's indentation plus any indentation supplied in the text. Repeating an insertion can add another copy.
+- Before and after take a unique fragment spanning one or more lines. They insert beside the first or last nonblank line of the match and inherit its indentation. Repeating an insertion can add another copy.
 - The CLI accepts multiline replacement text. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
 
 ~~~yaml
@@ -202,6 +202,8 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 Compared with `8aa1d61`, a local .NET 10 Release replay inspected three synthetic C# and VB files, read two method bodies and applied one grouped edit. Combining five lookups into one reduced CLI launches from six to two. Across 11 alternating pairs after warmup, median CLI time fell from 374 ms to 158 ms. Both versions verified the same three writes and produced identical source text.
 
 Using local o200k_base counts with LF line endings, the skill fell from 802 to 414 tokens. With `dotnet $cli` as the invocation, command text fell from 107 to 87 and CLI output grew from 117 to 134 with path labels. The combined total fell from 1,026 to 635 when loading the skill once, or 224 to 221 with the skill already loaded. For 50 single-line properties, outline output fell from 456 to 356 tokens in C# and 507 to 407 in VB. These measurements exclude agent reasoning, tool envelopes, build time and billing.
+
+A separate replay against `24e9e8d` searched for a method, inspected three outlines and three methods, then added four shared properties and changed two method bodies. Grouped results preserved all 11 search hits, and the edited files were byte-identical. Using the same counting method, command text fell from 165 to 136 tokens and output from 429 to 365. The skill stayed at 414 tokens. Median time was 227 ms versus 223 ms with six wins in 11 alternating pairs, too close to establish a speedup.
 
 ### Project edits and concurrent writers
 

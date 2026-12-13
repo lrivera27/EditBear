@@ -14,7 +14,7 @@ internal class EditSourceCommand
             return 1;
         }
 
-        var requests = new List<EditSourceRequest>();
+        var requests = new OrderedDictionary<string, EditSourceRequest>(StringComparer.Ordinal);
         var modeIndex = arguments.Count - 1;
         var index = 1;
         while (true)
@@ -78,7 +78,25 @@ internal class EditSourceCommand
                 return 1;
             }
 
-            requests.AddRange(files.Select(path => new EditSourceRequest { SourcePath = path, Changes = changes }));
+            // --next can refine an earlier selection. Never apply a single group twice.
+            var groupPaths = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var path in files)
+            {
+                if (!groupPaths.Add(path))
+                {
+                    Console.Error.WriteLine($"'{path}' is affected by multiple steps in the same group.");
+                    return 1;
+                }
+
+                if (!requests.TryGetValue(path, out var request))
+                {
+                    request = new EditSourceRequest { SourcePath = path };
+                    requests.Add(path, request);
+                }
+
+                request.Changes.AddRange(changes);
+            }
+
             if (index == modeIndex)
             {
                 break;
@@ -88,7 +106,7 @@ internal class EditSourceCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = new BatchOrchestrator().Orchestrate(requests, preview);
+        var result = new BatchOrchestrator().Orchestrate(requests.Values.ToList(), preview);
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 
@@ -189,7 +207,7 @@ internal class EditSourceCommand
                 var pattern = Path.GetFileName(path);
                 if (!pattern.Contains('*') && !pattern.Contains('?'))
                 {
-                    files.Add(path);
+                    files.Add(Path.GetFullPath(path));
                     continue;
                 }
 

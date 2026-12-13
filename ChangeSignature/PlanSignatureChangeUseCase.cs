@@ -155,7 +155,7 @@ internal class PlanSignatureChangeUseCase
             var source = SourceFiles.Read(file.FullName);
             if (file.Extension.Equals(".vb", StringComparison.OrdinalIgnoreCase))
             {
-                if (source.Contains(selector.Method, StringComparison.OrdinalIgnoreCase))
+                if (VisualBasicSource.MayReferenceMethod(source, selector.Method))
                 {
                     return $"Review possible VB reference in '{file.FullName}'. Method edits require C# callers.";
                 }
