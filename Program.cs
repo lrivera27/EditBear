@@ -5,6 +5,7 @@ using EditBear.EditSource;
 using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
 using EditBear.FindSymbol;
+using EditBear.Help;
 using EditBear.ImplementInterface;
 using EditBear.InspectSource;
 using EditBear.MoveMethod;
@@ -59,19 +60,7 @@ if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedir
 
 if (arguments.Count == 0 || arguments is ["--help"])
 {
-    var missingCommand = arguments.Count == 0;
-    var output = missingCommand ? Console.Error : Console.Out;
-    output.WriteLine("""
-        Use --help COMMAND ... for examples or COMMAND --help for details.
-        Prefix a write command with --summary for a timed, shareable result.
-        Add --reference Library.dll before a semantic command for local metadata.
-        Inspect    map, find, definitions, references, callers, inspect, diagnostics
-        Edit       edit, refactor, move-method, rename, change-calls, change-signature, add-dependency, propagate
-        Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
-        Batch      batch edits.yaml --preview|--apply or batch --interactive
-        Setup      setup [project-folder] --preview|--apply
-        """);
-    return missingCommand ? 1 : 0;
+    return new HelpCommand().Overview(missingCommand: arguments.Count == 0);
 }
 
 var summary = includeSummary && arguments[^1] != "--preview" ? new WriteSummary() : null;
