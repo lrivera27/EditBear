@@ -56,13 +56,8 @@ internal static class BlockExtraction
             return "Review control flow. Only a final return can leave the selected statements.";
         }
 
-        var inputs = flow.DataFlowsIn.Where(item => item is not IParameterSymbol { IsThis: true }).ToList();
         var output = flow.DataFlowsOut.FirstOrDefault();
-        if (output != null && !flow.AlwaysAssigned.Contains(output, SymbolEqualityComparer.Default) && !inputs.Contains(output, SymbolEqualityComparer.Default))
-        {
-            inputs.Add(output);
-        }
-
+        var inputs = HelperInputs(flow, output);
         var parameters = new List<string>();
         var arguments = new List<string>();
         foreach (var input in inputs)
@@ -98,18 +93,8 @@ internal static class BlockExtraction
         var newline = FileContent.GetLineBreak(source.ToString());
         var indent = SourceIndentation.Leading(source.Lines.GetLineFromPosition(method.SpanStart));
         var bodyIndent = indent + SourceIndentation.Unit(indent);
-        var selectionIndent = SourceIndentation.Leading(source.Lines.GetLineFromPosition(first.SpanStart));
         var span = TextSpan.FromBounds(first.SpanStart, last.Span.End);
-        var code = source.ToString(span);
-        var lines = code.ReplaceLineEndings("\n").Split('\n').ToList();
-        for (var index = 1; index < lines.Count; index++)
-        {
-            if (lines[index].StartsWith(selectionIndent, StringComparison.Ordinal))
-            {
-                lines[index] = lines[index][selectionIndent.Length..];
-            }
-        }
-
+        var lines = SelectedLines(source, span);
         if (extraReturn.Length > 0)
         {
             lines.Add(extraReturn);
@@ -125,6 +110,35 @@ internal static class BlockExtraction
         changes.Add(tree, span, replacement);
         changes.Insert(tree, position, gap + helper);
         return project.Change(changes);
+    }
+
+    private static List<ISymbol> HelperInputs(DataFlowAnalysis flow, ISymbol? output)
+    {
+        var inputs = flow.DataFlowsIn.Where(item => item is not IParameterSymbol { IsThis: true }).ToList();
+
+        // A conditional assignment must retain the caller's value on paths that skip it
+        if (output != null && !flow.AlwaysAssigned.Contains(output, SymbolEqualityComparer.Default)
+            && !inputs.Contains(output, SymbolEqualityComparer.Default))
+        {
+            inputs.Add(output);
+        }
+
+        return inputs;
+    }
+
+    private static List<string> SelectedLines(SourceText source, TextSpan span)
+    {
+        var indent = SourceIndentation.Leading(source.Lines.GetLineFromPosition(span.Start));
+        var lines = source.ToString(span).ReplaceLineEndings("\n").Split('\n').ToList();
+        for (var index = 1; index < lines.Count; index++)
+        {
+            if (lines[index].StartsWith(indent, StringComparison.Ordinal))
+            {
+                lines[index] = lines[index][indent.Length..];
+            }
+        }
+
+        return lines;
     }
 
     private static List<StatementSyntax>? SelectStatements(BlockSyntax body, SourceText source, string range)

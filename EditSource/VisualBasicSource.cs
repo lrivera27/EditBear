@@ -500,28 +500,17 @@ internal static class VisualBasicSource
                 continue;
             }
 
-            var header = Regex.Match(code, Header);
-            var kind = header.Groups[1].Value;
-            var rest = header.Groups[3].Value.Trim();
-            var container = kind is "CLASS" or "MODULE";
-            var name = header.Groups[2].Value;
-            var constructor = kind == "SUB" && name == "NEW";
-            if (closed || !header.Success || container != (members.Count == 0)
-                || (!constructor && (IsReserved(name) || name == "_"))
-                || (container && rest.Length > 0)
-                || (kind is "SUB" or "FUNCTION" && !CompleteSignature(rest))
-                || (!container && kind is not ("SUB" or "FUNCTION") && !IsSingleDeclaration(rest, bodyOnly)))
+            if (closed)
             {
                 return null;
             }
 
-            var member = new VisualBasicMember
+            var member = ReadHeader(code, line, members.Count == 0, bodyOnly);
+            if (member == null)
             {
-                Kind = kind,
-                Name = name.Trim('[', ']'),
-                Start = line,
-                End = line,
-            };
+                return null;
+            }
+
             members.Add(member);
             if (member.IsMethod)
             {
@@ -530,6 +519,36 @@ internal static class VisualBasicSource
         }
 
         return closed ? members : null;
+    }
+
+    private static VisualBasicMember? ReadHeader(string code, TextLine line, bool expectContainer, bool bodyOnly)
+    {
+        var header = Regex.Match(code, Header);
+        if (!header.Success)
+        {
+            return null;
+        }
+
+        var kind = header.Groups[1].Value;
+        var name = header.Groups[2].Value;
+        var rest = header.Groups[3].Value.Trim();
+        var container = kind is "CLASS" or "MODULE";
+        var constructor = kind == "SUB" && name == "NEW";
+        if (container != expectContainer || !constructor && (IsReserved(name) || name == "_")
+            || container && rest.Length > 0
+            || kind is "SUB" or "FUNCTION" && !CompleteSignature(rest)
+            || !container && kind is not ("SUB" or "FUNCTION") && !IsSingleDeclaration(rest, bodyOnly))
+        {
+            return null;
+        }
+
+        return new VisualBasicMember
+        {
+            Kind = kind,
+            Name = name.Trim('[', ']'),
+            Start = line,
+            End = line,
+        };
     }
 
     internal static bool MayReferenceMethod(string source, string name)

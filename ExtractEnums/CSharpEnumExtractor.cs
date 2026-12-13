@@ -64,13 +64,22 @@ public class CSharpEnumExtractor
             }
         }
 
+        return SplitSource(source, header.Length, enumNames, ranges);
+    }
+
+    private static SourceEditContent SplitSource(
+        string source,
+        int headerLength,
+        IReadOnlyList<string> enumNames,
+        Dictionary<string, Range> ranges)
+    {
         var lineBreak = "\n";
         if (source.Contains("\r\n", StringComparison.Ordinal))
         {
             lineBreak = "\r\n";
         }
 
-        var preamble = source[..header.Length].TrimEnd();
+        var preamble = source[..headerLength].TrimEnd();
         var enumSources = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in enumNames)
         {
