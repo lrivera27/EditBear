@@ -1,0 +1,111 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests.Help;
+
+[TestFixture]
+public class HelpCliTests
+{
+    private string _project = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _project = Directory.CreateTempSubdirectory("editbear-help-").FullName;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_project, recursive: true);
+    }
+
+    [TestCase("replace", "--replace=1,2")]
+    [TestCase("--between", "--between Left Right Text")]
+    [TestCase("before", "--before Anchor Text")]
+    [TestCase("add-method", "--add-method")]
+    [TestCase("body", "--body")]
+    public async Task Help_EditOperationPrintsOnlyItsSection(string operation, string expected)
+    {
+        var output = await TestCli.Run(_project, ["edit", "--help", operation], 0);
+
+        Assert.That(output, Does.Contain(expected).And.Not.Contain("--properties").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsUnknownEditOperations()
+    {
+        var output = await TestCli.Run(_project, ["edit", "--help", "unknown"], 1);
+
+        Assert.That(output, Does.Contain("edit --help").And.Not.Contain("--properties"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("edit", "--properties")]
+    [TestCase("definitions", "definitions GetOrders Services")]
+    [TestCase("callers", "callers GetOrders")]
+    [TestCase("inspect", "inspect Order.cs Legacy.vb")]
+    [TestCase("extract-enums", "Writes immediately")]
+    public async Task Help_ShowsOnlyTheRequestedTopic(string command, string example)
+    {
+        var help = await TestCli.Run(_project, [command, "--help"], 0);
+
+        Assert.That(help, Does.Contain(example).And.Not.Contain("steps:").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("add-dependency Service IClock")]
+    [TestCase("rename Service.Load Fetch --apply")]
+    [TestCase("extract-enums Orders.cs Status")]
+    public async Task Help_AfterArgumentsShowsDetailsWithoutRunningTheCommand(string command)
+    {
+        var arguments = command.Split(' ').ToList();
+        var expected = await TestCli.Run(_project, [arguments[0], "--help"], 0);
+        var output = await TestCli.Run(_project, [.. arguments, "--help"], 0);
+
+        Assert.That(output, Is.EqualTo(expected));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsAnUnknownCommand()
+    {
+        var output = await TestCli.Run(_project, ["unknown", "--help"], 1);
+
+        Assert.That(output, Does.Contain("Unknown command"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_ExamplesFollowRequestedOrderWithoutDetails()
+    {
+        var help = await TestCli.Run(_project, ["--help", "change-calls", "rename"], 0);
+
+        var lines = help.ReplaceLineEndings("\n").TrimEnd().Split('\n');
+        Assert.That(lines, Has.Length.EqualTo(2));
+        Assert.That(lines[0], Does.StartWith("change-calls ").And.Contain("--argument").And.Contain("interface calls"));
+        Assert.That(lines[1], Does.StartWith("rename ").And.Contain("once on the class"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("change-signature", "--add")]
+    [TestCase("definitions", "definitions GetOrders Services")]
+    [TestCase("callers", "callers GetOrders")]
+    [TestCase("extract-enums", "Writes immediately")]
+    public async Task Help_CompactExamplesKeepWarningsAndFilterSharedTopics(string topic, string expected)
+    {
+        var help = await TestCli.Run(_project, ["--help", topic], 0);
+
+        Assert.That(help, Does.Contain(expected).And.Not.Contain("find GetOrders").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsUnknownExamplesWithoutInvokingCommands()
+    {
+        var output = await TestCli.Run(_project, ["--help", "rename", "Missing"], 1);
+
+        Assert.That(output, Does.Contain("Unknown command"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+}

@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace EditBear.Tests.EditSource;
+namespace EditBear.Tests.EditSource.PlanSourceChanges;
 
 [TestFixture]
 public class RefactorCliTests
