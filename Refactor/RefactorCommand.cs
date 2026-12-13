@@ -1,9 +1,11 @@
 using EditBear.EditSource;
+using EditBear.FileEdits;
 using EditBear.Reporting;
+using EditBear.ResolveSymbol;
 
 namespace EditBear.Refactor;
 
-internal class RefactorCommand
+internal class RefactorCommand(RefactorOrchestrator workflow)
 {
     public int Run(List<string> arguments, WriteSummary? summary, List<string> references)
     {
@@ -38,7 +40,7 @@ internal class RefactorCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = new RefactorOrchestrator().Orchestrate(steps, root, preview, references);
+        var result = workflow.Orchestrate(steps, root, preview, references);
         if (result.Files.Succeeded && summary == null)
         {
             result.Outcomes.ForEach(PrintPlan);
@@ -59,6 +61,30 @@ internal class RefactorCommand
         var actions = string.Join(", then ", descriptions);
         var report = summary.Format(result.Files, actions);
         return FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
+    }
+
+    public static RefactorCommand Create()
+    {
+        var resolveTargets = new ResolveEditTargetsUseCase();
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var resolveSymbol = new ResolveSymbolUseCase();
+        var extractInterface = new ExtractInterfaceUseCase();
+        var addDependency = new AddDependencyUseCase();
+        var changeSignature = new ChangeSignatureUseCase();
+        var rename = new RenameUseCase();
+        var applyEdits = ApplyFileEditsUseCase.Create();
+
+        var workflow = new RefactorOrchestrator(
+            resolveTargets,
+            planChanges,
+            resolveSymbol,
+            extractInterface,
+            addDependency,
+            changeSignature,
+            rename,
+            applyEdits);
+        return new RefactorCommand(workflow);
     }
 
     private static void PrintPlan(RefactorOutcome outcome)

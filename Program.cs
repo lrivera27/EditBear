@@ -55,7 +55,8 @@ if (arguments is [var topic, .., "--help"] &&
 
 if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
 {
-    return new SetupCommand().Prompt();
+    var setup = new SetupProjectUseCase();
+    return new SetupCommand(setup).Prompt();
 }
 
 if (arguments.Count == 0 || arguments is ["--help"])
@@ -64,21 +65,40 @@ if (arguments.Count == 0 || arguments is ["--help"])
 }
 
 var summary = includeSummary && arguments[^1] != "--preview" ? new WriteSummary() : null;
-return arguments[0] switch
+switch (arguments[0])
 {
-    "map" => new ProjectMapCommand().Run(arguments),
-    "setup" => new SetupCommand().Run(arguments, summary),
-    "refactor" or "rename" or "change-signature" or "change-calls" or "add-dependency" or "inject" or "extract-interface"
-        => new RefactorCommand().Run(arguments, summary, references),
-    "find" or "definitions" or "references" or "callers" => new FindSymbolCommand().Run(arguments, references),
-    "inspect" => new InspectMethodCommand().Run(arguments),
-    "diagnostics" => new DiagnosticsCommand().Run(arguments),
-    "edit" => new EditSourceCommand().Run(arguments, summary, references),
-    "move-method" => new MoveMethodCommand().Run(arguments, summary),
-    "propagate" => new PropagateCommand().Run(arguments, summary),
-    "implement" => new ImplementInterfaceCommand().Run(arguments, summary),
-    "extract-enums" => new ExtractEnumsCommand().Run(arguments, summary),
-    "extract-types" => new ExtractTypesCommand().Run(arguments, summary),
-    "batch" => new BatchCommand().Run(arguments, summary),
-    _ => new CreateClassesCommand().Run(arguments),
-};
+    case "map":
+        var inspectProjects = new InspectProjectsUseCase();
+        return new ProjectMapCommand(inspectProjects).Run(arguments);
+    case "setup":
+        var setup = new SetupProjectUseCase();
+        return new SetupCommand(setup).Run(arguments, summary);
+    case "refactor" or "rename" or "change-signature" or "change-calls" or "add-dependency" or "inject" or "extract-interface":
+        return RefactorCommand.Create().Run(arguments, summary, references);
+    case "find" or "definitions" or "references" or "callers":
+        return FindSymbolCommand.Create().Run(arguments, references);
+    case "inspect":
+        var inspect = new InspectSourceUseCase();
+        return new InspectMethodCommand(inspect).Run(arguments);
+    case "diagnostics":
+        var summarizeBuild = new SummarizeBuildUseCase();
+        return new DiagnosticsCommand(summarizeBuild).Run(arguments);
+    case "edit":
+        return EditSourceCommand.Create().Run(arguments, summary, references);
+    case "move-method":
+        return MoveMethodCommand.Create().Run(arguments, summary);
+    case "propagate":
+        return PropagateCommand.Create().Run(arguments, summary);
+    case "implement":
+        return ImplementInterfaceCommand.Create().Run(arguments, summary);
+    case "extract-enums":
+        var extractEnums = new ExtractEnumsUseCase();
+        return new ExtractEnumsCommand(extractEnums).Run(arguments, summary);
+    case "extract-types":
+        return ExtractTypesCommand.Create().Run(arguments, summary);
+    case "batch":
+        return BatchCommand.Create().Run(arguments, summary);
+    default:
+        var createClasses = new CreateClassesUseCase();
+        return new CreateClassesCommand(createClasses).Run(arguments);
+}

@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.CreateClasses;
 
-internal class PlanClassFilesUseCase
+internal class PlanClassFilesUseCase(CreateClassesUseCase createClasses)
 {
     private const int MaximumPathComponentLength = 255;
 
@@ -20,7 +20,6 @@ internal class PlanClassFilesUseCase
             return Failure($"'{request.Namespace}' is not a supported C# namespace. Use dot-separated ASCII identifiers.");
         }
 
-        var createClasses = new CreateClassesUseCase();
         var generated = createClasses.Execute(request.Classes);
         if (!generated.Succeeded)
         {

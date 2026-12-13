@@ -2,7 +2,7 @@ using EditBear.Reporting;
 
 namespace EditBear.ExtractEnums;
 
-internal class ExtractEnumsCommand
+internal class ExtractEnumsCommand(ExtractEnumsUseCase extractEnums)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -18,8 +18,7 @@ internal class ExtractEnumsCommand
             SourcePath = arguments[1],
             EnumNames = enumNames,
         };
-        var useCase = new ExtractEnumsUseCase();
-        var result = useCase.Execute(request);
+        var result = extractEnums.Execute(request);
         if (!result.Succeeded)
         {
             Console.Error.WriteLine(result.Error);

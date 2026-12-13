@@ -4,7 +4,15 @@ using EditBear.ResolveSymbol;
 
 namespace EditBear.Refactor;
 
-internal class RefactorOrchestrator
+internal class RefactorOrchestrator(
+    ResolveEditTargetsUseCase resolveTargets,
+    PlanSourceChangesUseCase planChanges,
+    ResolveSymbolUseCase resolveSymbol,
+    ExtractInterfaceUseCase extractInterface,
+    AddDependencyUseCase addDependency,
+    ChangeSignatureUseCase changeSignature,
+    RenameUseCase rename,
+    ApplyFileEditsUseCase applyEdits)
 {
     public RefactorResult Orchestrate(
         List<IRefactorStep> steps,
@@ -47,7 +55,7 @@ internal class RefactorOrchestrator
                 return result;
             }
 
-            result.Files = new ApplyFileEditsUseCase().Execute(plans, preview);
+            result.Files = applyEdits.Execute(plans, preview);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -57,14 +65,14 @@ internal class RefactorOrchestrator
         return result;
     }
 
-    private static string PlanSteps(RefactorProject project, List<IRefactorStep> steps, List<RefactorOutcome> outcomes)
+    private string PlanSteps(RefactorProject project, List<IRefactorStep> steps, List<RefactorOutcome> outcomes)
     {
         foreach (var step in steps)
         {
             var outcome = new RefactorOutcome(step);
             var error = step switch
             {
-                ExtractInterfaceRequest contract => new ExtractInterfaceUseCase().Execute(project, contract),
+                ExtractInterfaceRequest contract => extractInterface.Execute(project, contract),
                 ProjectEditRequest edit => PlanEdits(project, edit, outcome),
                 _ => PlanSymbolChange(project, outcome),
             };
@@ -79,24 +87,24 @@ internal class RefactorOrchestrator
         return string.Empty;
     }
 
-    private static string PlanEdits(RefactorProject project, ProjectEditRequest edit, RefactorOutcome outcome)
+    private string PlanEdits(RefactorProject project, ProjectEditRequest edit, RefactorOutcome outcome)
     {
         foreach (var group in edit.Groups)
         {
             group.Paths = group.Paths.Select(path => Path.GetFullPath(path, project.Root)).ToList();
         }
 
-        var targets = new ResolveEditTargetsUseCase().Execute(edit.Groups);
+        var targets = resolveTargets.Execute(edit.Groups);
         if (targets.Error.Length > 0)
         {
             return targets.Error;
         }
 
         outcome.Edits = targets.Requests;
-        return new PlanSourceChangesUseCase().Execute(project, targets.Requests);
+        return planChanges.Execute(project, targets.Requests);
     }
 
-    private static string PlanSymbolChange(RefactorProject project, RefactorOutcome outcome)
+    private string PlanSymbolChange(RefactorProject project, RefactorOutcome outcome)
     {
         var step = outcome.Step;
         var selector = step switch
@@ -106,7 +114,7 @@ internal class RefactorOrchestrator
             ChangeSignatureRequest signature => signature.Selector,
             _ => string.Empty,
         };
-        var lookup = new ResolveSymbolUseCase().Execute(selector, project);
+        var lookup = resolveSymbol.Execute(selector, project);
         if (lookup.Resolution is not { } resolution)
         {
             return lookup.Error;
@@ -124,14 +132,14 @@ internal class RefactorOrchestrator
 
         if (step is AddDependencyRequest injection)
         {
-            outcome.Plan = new AddDependencyUseCase().Execute(project, resolution, injection);
+            outcome.Plan = addDependency.Execute(project, resolution, injection);
             return outcome.Plan.Error;
         }
 
         return PlanSignatureAndRename(project, resolution, outcome);
     }
 
-    private static string PlanSignatureAndRename(
+    private string PlanSignatureAndRename(
         RefactorProject project,
         SymbolResolution resolution,
         RefactorOutcome outcome)
@@ -144,7 +152,7 @@ internal class RefactorOrchestrator
         var newName = (step as RenameRequest)?.NewName;
         if (step is ChangeSignatureRequest method)
         {
-            outcome.Plan = new ChangeSignatureUseCase().Execute(resolution, method, changes);
+            outcome.Plan = changeSignature.Execute(resolution, method, changes);
             if (outcome.Plan.Error.Length > 0)
             {
                 return outcome.Plan.Error;
@@ -155,7 +163,7 @@ internal class RefactorOrchestrator
 
         if (newName != null)
         {
-            var error = new RenameUseCase().Execute(resolution, newName, changes);
+            var error = rename.Execute(resolution, newName, changes);
             if (error.Length > 0)
             {
                 return error;

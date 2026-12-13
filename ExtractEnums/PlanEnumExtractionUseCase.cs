@@ -2,7 +2,9 @@ using EditBear.FileEdits;
 
 namespace EditBear.ExtractEnums;
 
-internal class PlanEnumExtractionUseCase
+internal class PlanEnumExtractionUseCase(
+    PlanFileExtractionUseCase planExtraction,
+    CSharpEnumExtractor extractor)
 {
     public PlannedSourceEdit Execute(ExtractEnumsRequest request)
     {
@@ -13,7 +15,6 @@ internal class PlanEnumExtractionUseCase
             DestinationSubdirectory = "Types",
             DeclarationKind = "enum",
         };
-        var extractor = new CSharpEnumExtractor();
-        return new PlanFileExtractionUseCase().Execute(extraction, source => extractor.Plan(source, request.EnumNames));
+        return planExtraction.Execute(extraction, source => extractor.Plan(source, request.EnumNames));
     }
 }

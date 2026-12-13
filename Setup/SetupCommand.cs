@@ -3,7 +3,7 @@ using EditBear.Reporting;
 
 namespace EditBear.Setup;
 
-internal class SetupCommand
+internal class SetupCommand(SetupProjectUseCase setup)
 {
     public int Run(List<string> arguments, WriteSummary? summary)
     {
@@ -16,7 +16,7 @@ internal class SetupCommand
 
         var project = arguments.Count == 3 ? arguments[1] : ".";
         var preview = arguments[^1] == "--preview";
-        var result = new SetupProjectUseCase().Execute(project, preview);
+        var result = setup.Execute(project, preview);
         return Report(result, project, preview, summary);
     }
 
@@ -31,7 +31,6 @@ internal class SetupCommand
             return 0;
         }
 
-        var setup = new SetupProjectUseCase();
         var preview = setup.Execute(project, preview: true);
         var status = Report(preview, project, preview: true);
         if (preview.Succeeded && preview.ChangedFilePaths.Count > 0 && ConfirmSetup())

@@ -1,9 +1,10 @@
 using EditBear.EditSource;
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.MoveMethod;
 
-internal class MoveMethodCommand
+internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -25,7 +26,7 @@ internal class MoveMethodCommand
             Before = arguments[4] == "--before",
             Preview = arguments[^1] == "--preview",
         };
-        var result = new MoveMethodOrchestrator().Orchestrate(request);
+        var result = workflow.Orchestrate(request);
         string? report = null;
         if (summary != null)
         {
@@ -34,5 +35,14 @@ internal class MoveMethodCommand
         }
 
         return FileEditReport.Print(result, Environment.CurrentDirectory, request.Preview, report);
+    }
+
+    public static MoveMethodCommand Create()
+    {
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planRemoval = new PlanMethodRemovalUseCase(planSourceEdit);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var workflow = new MoveMethodOrchestrator(planRemoval, planSourceEdit, applyEdits);
+        return new MoveMethodCommand(workflow);
     }
 }

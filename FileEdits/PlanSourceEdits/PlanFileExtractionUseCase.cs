@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace EditBear.FileEdits;
 
-internal class PlanFileExtractionUseCase
+internal class PlanFileExtractionUseCase(PlanSourceEditUseCase planSourceEdit)
 {
     private const int MaximumFileNameLength = 255;
     private const string SourceExtension = ".cs";
@@ -35,7 +35,7 @@ internal class PlanFileExtractionUseCase
                 return planned;
             }
 
-            planned = new PlanSourceEditUseCase().Execute(sourcePath, planContent);
+            planned = planSourceEdit.Execute(sourcePath, planContent);
             if (planned.Error.Length > 0)
             {
                 return planned;

@@ -5,14 +5,16 @@ using EditBear.Reporting;
 
 namespace EditBear.Batch;
 
-internal class InteractiveBatchSession
+internal class InteractiveBatchSession(
+    BatchOrchestrator workflow,
+    BatchYamlParser parser,
+    InspectSourceUseCase inspectSource)
 {
     private readonly string _directory = Directory.GetCurrentDirectory();
     private string? _lastLine;
 
     public int Run(bool includeSummary)
     {
-        var parser = new BatchYamlParser();
         while (true)
         {
             var batch = parser.Parse(ReadYamlLine, PreviewStep, CompleteEdit);
@@ -45,7 +47,7 @@ internal class InteractiveBatchSession
     {
         // Revalidate the whole batch against current files before writing
         var summary = includeSummary ? new WriteSummary() : null;
-        var status = BatchCommand.RunAndReport(steps, _directory, preview: false, summary);
+        var status = BatchCommand.RunAndReport(workflow, steps, _directory, preview: false, summary);
         if (status == 0 && !includeSummary)
         {
             Console.WriteLine("Applied");
@@ -65,7 +67,7 @@ internal class InteractiveBatchSession
         return _lastLine;
     }
 
-    private static void CompleteEdit(string path, string scope)
+    private void CompleteEdit(string path, string scope)
     {
         if (path.Length == 0)
         {
@@ -73,7 +75,7 @@ internal class InteractiveBatchSession
             return;
         }
 
-        var result = new InspectSourceUseCase().Execute(path, scope.Length == 0 ? null : scope);
+        var result = inspectSource.Execute(path, scope.Length == 0 ? null : scope);
         if (result.Error.Length > 0)
         {
             Console.WriteLine(result.Error);
@@ -86,7 +88,7 @@ internal class InteractiveBatchSession
 
     private void PreviewStep(IFileEditRequest step)
     {
-        var result = new BatchOrchestrator().Orchestrate([step], preview: true, batchDirectory: _directory);
+        var result = workflow.Orchestrate([step], preview: true, batchDirectory: _directory);
         if (!result.Succeeded)
         {
             Console.WriteLine($"Preview failed: {result.Error}");

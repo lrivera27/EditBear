@@ -6,12 +6,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.MoveMethod;
 
-internal class PlanMethodRemovalUseCase
+internal class PlanMethodRemovalUseCase(PlanSourceEditUseCase planSourceEdit)
 {
     public MethodRemovalPlan Execute(string path, string selector)
     {
         var declaration = string.Empty;
-        var edit = new PlanSourceEditUseCase().Execute(path, source =>
+        var edit = planSourceEdit.Execute(path, source =>
         {
             var lookup = CSharpMethod.Find(source, selector);
             if (lookup.Node is not { } method)

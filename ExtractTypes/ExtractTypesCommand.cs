@@ -3,7 +3,7 @@ using EditBear.Reporting;
 
 namespace EditBear.ExtractTypes;
 
-internal class ExtractTypesCommand
+internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFileEditsUseCase applyEdits)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -43,8 +43,7 @@ internal class ExtractTypesCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var planner = new PlanTypeExtractionUseCase();
-        var result = new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);
+        var result = applyEdits.Execute(requests, preview, planTypes.Execute);
         string? report = null;
         if (summary != null)
         {
@@ -53,5 +52,15 @@ internal class ExtractTypesCommand
         }
 
         return FileEditReport.Print(result, Environment.CurrentDirectory, preview, report);
+    }
+
+    public static ExtractTypesCommand Create()
+    {
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
+        var extractor = new CSharpTypeExtractor();
+        var planTypes = new PlanTypeExtractionUseCase(planExtraction, extractor);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        return new ExtractTypesCommand(planTypes, applyEdits);
     }
 }
