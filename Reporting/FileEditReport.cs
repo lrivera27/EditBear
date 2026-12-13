@@ -33,7 +33,8 @@ internal static class FileEditReport
 
         if (!preview)
         {
-            Console.WriteLine(summary ?? verification ?? VerificationSummary(result.ChangedFilePaths.Count));
+            var message = summary ?? verification ?? VerificationSummary(result.ChangedFilePaths.Count);
+            Console.WriteLine(message);
         }
 
         return 0;

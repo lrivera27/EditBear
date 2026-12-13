@@ -253,6 +253,8 @@ Shared file checks and writes live in [FileEdits](FileEdits/). [Reporting](Repor
 
 Keep each method at one level of detail. A session shows when work happens, an orchestrator shows which operations depend on each other, and `Execute` shows the steps of one operation. Keep guards and simple expressions visible. Give a substantial step a private method when its name makes the caller easier to read.
 
+Name the value you are passing. In `ImplementInterfaceOrchestrator`, assigning `PlanFiles(plan)` to `files` before passing it to the writer makes the plans visible and preserves lazy enumeration. Apply the same rule to framework calls such as `File.ReadAllBytes`. Simple formatting such as `string.Join(", ", names)` can stay inline.
+
 For example, [CreateClassesUseCase](CreateClasses/CreateClassesUseCase.cs) calls `ValidateDefinitions`, returns early on failure, then uses `GenerateClass` for each definition. Its caller receives one [CreateClassesResult](CreateClasses/CreateClassesResult.cs) with `Succeeded`, `Error` and `Classes`.
 
 Return a single value directly. Group related outputs in a named result and keep tuples out of the code. Prefer ordinary parameters over by-reference parameters in our own methods. Calls to framework APIs such as `TryGetValue` can use `out` directly without a wrapper.

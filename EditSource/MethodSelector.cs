@@ -32,7 +32,8 @@ internal class MethodSelector
     private static string Normalize(string signature)
     {
         // Keep spaces within a type or modifier, such as "ref int"
-        return string.Join(",", signature.Split(',', StringSplitOptions.TrimEntries));
+        var parameters = signature.Split(',', StringSplitOptions.TrimEntries);
+        return string.Join(",", parameters);
     }
 
     public static string Suggestions(IEnumerable<string> candidates)

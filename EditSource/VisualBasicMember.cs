@@ -23,7 +23,8 @@ internal class VisualBasicMember
 
     public string ParameterSignature()
     {
-        var list = Regex.Match(Signature.ToUpperInvariant(), @"^[^(]*\(([^()]*)\)");
+        var normalized = Signature.ToUpperInvariant();
+        var list = Regex.Match(normalized, @"^[^(]*\(([^()]*)\)");
         if (!list.Success)
         {
             return string.Empty;

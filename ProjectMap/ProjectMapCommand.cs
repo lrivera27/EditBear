@@ -15,7 +15,8 @@ internal class ProjectMapCommand
 
         try
         {
-            var projects = new InspectProjectsUseCase().Execute(new DirectoryInfo(root));
+            var directory = new DirectoryInfo(root);
+            var projects = new InspectProjectsUseCase().Execute(directory);
             foreach (var line in projects)
             {
                 Console.WriteLine(line);

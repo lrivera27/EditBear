@@ -19,7 +19,9 @@ internal class FilePathIdentity
             return fullPath;
         }
 
-        return Path.Combine(GetDirectoryPath(directory), Path.GetFileName(fullPath));
+        var resolvedDirectory = GetDirectoryPath(directory);
+        var fileName = Path.GetFileName(fullPath);
+        return Path.Combine(resolvedDirectory, fileName);
     }
 
     private string GetDirectoryPath(string path)
@@ -35,14 +37,17 @@ internal class FilePathIdentity
             return path;
         }
 
-        var directoryPath = Path.Combine(GetDirectoryPath(parent), Path.GetFileName(path));
+        var resolvedParent = GetDirectoryPath(parent);
+        var directoryName = Path.GetFileName(path);
+        var directoryPath = Path.Combine(resolvedParent, directoryName);
         var directory = new DirectoryInfo(directoryPath);
         // Restricted workspaces may allow traversal but deny opening an ordinary ancestor
         if (directory.Exists
             && directory.Attributes.HasFlag(FileAttributes.ReparsePoint)
             && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
         {
-            directoryPath = GetDirectoryPath(NormalizeDevicePath(target.FullName));
+            var targetPath = NormalizeDevicePath(target.FullName);
+            directoryPath = GetDirectoryPath(targetPath);
         }
 
         _directories.Add(path, directoryPath);

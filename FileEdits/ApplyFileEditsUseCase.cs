@@ -11,7 +11,8 @@ internal class ApplyFileEditsUseCase
     {
         if (requests.Count == 1)
         {
-            return Execute([plan(requests[0])], preview);
+            var single = plan(requests[0]);
+            return Execute([single], preview);
         }
 
         var plans = new PlannedSourceEdit[requests.Count];
@@ -25,7 +26,8 @@ internal class ApplyFileEditsUseCase
 
     public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans, bool preview)
     {
-        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, new ApplySourceEditUseCase().Execute);
+        var writer = new ApplySourceEditUseCase();
+        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, writer.Execute);
     }
 
     public FileEditResult Execute(IEnumerable<FileEditPlan> plans, bool preview, bool rejectUnmappedDevicePaths = true)
@@ -92,26 +94,35 @@ internal class ApplyFileEditsUseCase
 
     private static FileEditResult Apply(FileEditPlan plan)
     {
-        return plan switch
+        switch (plan)
         {
-            PlannedSourceEdit extraction => new ApplySourceEditUseCase().Execute(extraction),
-            PlannedClassFiles creation => new WriteClassFilesUseCase().Execute(creation),
-            _ => throw new InvalidOperationException($"Unsupported batch plan '{plan.GetType().Name}'."),
-        };
+            case PlannedSourceEdit extraction:
+                return new ApplySourceEditUseCase().Execute(extraction);
+            case PlannedClassFiles creation:
+                return new WriteClassFilesUseCase().Execute(creation);
+            default:
+                var planType = plan.GetType().Name;
+                throw new InvalidOperationException($"Unsupported batch plan '{planType}'.");
+        }
     }
 
     private static string ReservePaths(FileEditPlan plan, FilePathIdentity identity, HashSet<string> affectedPaths)
     {
         try
         {
-            if (plan.SourcePath.Length > 0 && !affectedPaths.Add(identity.GetFilePath(plan.SourcePath)))
+            if (plan.SourcePath.Length > 0)
             {
-                return $"'{plan.SourcePath}' is affected by multiple steps. Use one step per source file.";
+                var source = identity.GetFilePath(plan.SourcePath);
+                if (!affectedPaths.Add(source))
+                {
+                    return $"'{plan.SourcePath}' is affected by multiple steps. Use one step per source file.";
+                }
             }
 
             foreach (var path in plan.Destinations)
             {
-                if (!affectedPaths.Add(identity.GetFilePath(path)))
+                var destination = identity.GetFilePath(path);
+                if (!affectedPaths.Add(destination))
                 {
                     return $"'{path}' is affected by multiple steps.";
                 }

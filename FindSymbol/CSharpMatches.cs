@@ -48,6 +48,7 @@ internal static class CSharpMatches
         }
 
         // A hidden formatting character must follow a literal prefix of the requested name
+        var searchText = name.AsSpan();
         while (!source.IsEmpty)
         {
             var start = source.IndexOf(name[0]);
@@ -57,7 +58,7 @@ internal static class CSharpMatches
             }
 
             var candidate = source[start..];
-            var prefix = candidate.CommonPrefixLength(name.AsSpan());
+            var prefix = candidate.CommonPrefixLength(searchText);
             if (prefix < candidate.Length && char.GetUnicodeCategory(candidate[prefix]) == UnicodeCategory.Format)
             {
                 return true;

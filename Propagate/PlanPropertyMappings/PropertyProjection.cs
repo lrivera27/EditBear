@@ -52,7 +52,8 @@ internal class PropertyProjection(string model, string dto, string scope, string
             }
 
             var assignment = $"{name} = {parameter.Identifier}.{name}";
-            changes.Add(InsertAssignment(text, initializer, assignment));
+            var insertion = InsertAssignment(text, initializer, assignment);
+            changes.Add(insertion);
         }
 
         if (changes.Count == 0)
@@ -84,7 +85,8 @@ internal class PropertyProjection(string model, string dto, string scope, string
         var newline = end.GetTrailingTrivia().LastOrDefault();
         if (!newline.IsKind(SyntaxKind.EndOfLineTrivia))
         {
-            return new TextChange(new TextSpan(last.Span.End, 0), ", " + assignment);
+            var insertion = new TextSpan(last.Span.End, 0);
+            return new TextChange(insertion, ", " + assignment);
         }
 
         // Keep trailing comments with the original assignment and preserve the trailing comma style
@@ -93,6 +95,7 @@ internal class PropertyProjection(string model, string dto, string scope, string
         var trailing = text.ToString(span);
         var next = SourceIndentation.Leading(line) + assignment;
         var replacement = end.IsToken ? trailing + next + "," : "," + trailing + next;
-        return new TextChange(span, replacement + newline.ToString());
+        var lineBreak = newline.ToString();
+        return new TextChange(span, replacement + lineBreak);
     }
 }

@@ -65,6 +65,7 @@ internal static class FileWriter
     public static string TemporaryPath(string path)
     {
         var directory = Path.GetDirectoryName(path)!;
-        return Path.Combine(directory, ".editbear-" + Guid.NewGuid().ToString("N") + ".tmp");
+        var temporaryName = ".editbear-" + Guid.NewGuid().ToString("N") + ".tmp";
+        return Path.Combine(directory, temporaryName);
     }
 }

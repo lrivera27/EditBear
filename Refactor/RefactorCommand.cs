@@ -55,7 +55,8 @@ internal class RefactorCommand
             Console.WriteLine($"Scope includes {string.Join(", ", contracts)} callers.");
         }
 
-        var actions = string.Join(", then ", result.Outcomes.Select(Describe));
+        var descriptions = result.Outcomes.Select(Describe);
+        var actions = string.Join(", then ", descriptions);
         var report = summary.Format(result.Files, actions);
         return FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
     }

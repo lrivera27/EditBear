@@ -15,7 +15,8 @@ internal static class PropertyTypes
 
     internal static bool SupportsInterfaceProperty(PropertyDeclarationSyntax property)
     {
-        if (!VisualBasicTypes.ContainsKey(property.Type.ToString()) || property.Modifiers.Count != 0
+        var typeName = property.Type.ToString();
+        if (!VisualBasicTypes.ContainsKey(typeName) || property.Modifiers.Count != 0
             || property.ExplicitInterfaceSpecifier != null || property.Initializer != null
             || property.AccessorList is not { Accessors: var accessors })
         {

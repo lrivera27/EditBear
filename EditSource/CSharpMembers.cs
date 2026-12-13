@@ -53,7 +53,7 @@ internal static class CSharpMembers
         var selector = new MethodSelector(anchorName);
         var anchors = target.Members.OfType<MethodDeclarationSyntax>()
             .Where(member => selector.MatchesName(target.Identifier.ValueText, member.Identifier.ValueText))
-            .Where(member => !selector.HasSignature || selector.MatchesSignature(CSharpMethod.Signature(member)))
+            .Where(member => CSharpMethod.MatchesSignature(selector, member))
             .Take(2).ToList();
         if (anchors is not [var anchor])
         {
@@ -73,9 +73,13 @@ internal static class CSharpMembers
             {
                 block = newline + block;
             }
-            else if (!StartsWithBlankLine(anchor.GetLeadingTrivia()))
+            else
             {
-                block += newline;
+                var leadingTrivia = anchor.GetLeadingTrivia();
+                if (!StartsWithBlankLine(leadingTrivia))
+                {
+                    block += newline;
+                }
             }
         }
 
@@ -85,7 +89,8 @@ internal static class CSharpMembers
             block = newline + block + followingIndent;
         }
 
-        return Validate(source.Insert(position, block));
+        var updated = source.Insert(position, block);
+        return Validate(updated);
     }
 
     private static bool UsesBlankLines(ClassDeclarationSyntax target, int insertionIndex)
@@ -97,7 +102,8 @@ internal static class CSharpMembers
 
         // At either end of the class, copy the nearest gap between two members
         var next = Math.Clamp(insertionIndex, 1, target.Members.Count - 1);
-        return StartsWithBlankLine(target.Members[next].GetLeadingTrivia());
+        var leadingTrivia = target.Members[next].GetLeadingTrivia();
+        return StartsWithBlankLine(leadingTrivia);
     }
 
     private static bool StartsWithBlankLine(SyntaxTriviaList trivia)
@@ -161,7 +167,8 @@ internal static class CSharpMembers
             return Failure("Use a simple dependency name and a nonstatic class without a primary constructor.");
         }
 
-        return InsertDependency(source, target, type, DependencyParameter(type), newline);
+        var parameter = DependencyParameter(type);
+        return InsertDependency(source, target, type, parameter, newline);
     }
 
     internal static string DependencyParameter(string type)
@@ -194,7 +201,8 @@ internal static class CSharpMembers
         var assignment = $"{field} = {parameter};";
         var argument = $"{type} {parameter}";
         var indent = MemberIndent(target);
-        var unit = indent[Indent(target.Keyword).Length..];
+        var classIndent = Indent(target.Keyword);
+        var unit = indent[classIndent.Length..];
         if (constructors.Count == 0)
         {
             var constructor = $"public {target.Identifier}({argument}){newline}{{{newline}{unit}{assignment}{newline}}}";
@@ -265,10 +273,13 @@ internal static class CSharpMembers
         var line = close.SyntaxTree!.GetText().Lines.GetLineFromPosition(close.SpanStart);
         if (source.AsSpan(line.Start, close.SpanStart - line.Start).IsWhiteSpace())
         {
-            return Validate(source.Insert(line.Start, block + newline));
+            var appended = source.Insert(line.Start, block + newline);
+            return Validate(appended);
         }
 
-        return Validate(source.Insert(close.SpanStart, newline + block + newline + Indent(target.Keyword)));
+        var closingIndent = Indent(target.Keyword);
+        var updated = source.Insert(close.SpanStart, newline + block + newline + closingIndent);
+        return Validate(updated);
     }
 
     private static string InsertFirst(string source, SyntaxToken open, string indent, string code, string newline)
@@ -285,7 +296,13 @@ internal static class CSharpMembers
     private static string MemberIndent(ClassDeclarationSyntax target)
     {
         var indent = Indent(target.Keyword);
-        var existing = target.Members.Count == 0 ? string.Empty : Indent(target.Members[0].GetFirstToken());
+        if (target.Members.Count == 0)
+        {
+            return indent + SourceIndentation.Unit(indent);
+        }
+
+        var firstToken = target.Members[0].GetFirstToken();
+        var existing = Indent(firstToken);
         return existing.Length > indent.Length ? existing : indent + SourceIndentation.Unit(indent);
     }
 

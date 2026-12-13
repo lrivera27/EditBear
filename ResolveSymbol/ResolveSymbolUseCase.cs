@@ -30,7 +30,16 @@ internal class ResolveSymbolUseCase
         var compilation = project.Snapshot.Compilation;
         var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
         var candidates = Candidates(types, request, selector);
-        var matches = candidates.Where(member => !request.HasSignature || request.MatchesSignature(Signature(member))).ToList();
+        var matches = candidates;
+        if (request.HasSignature)
+        {
+            matches = candidates.Where(member =>
+            {
+                var signature = Signature(member);
+                return request.MatchesSignature(signature);
+            }).ToList();
+        }
+
         if (matches is not [var target])
         {
             return new SymbolLookup { Error = SelectionError(selector, candidates, matches) };
@@ -66,7 +75,8 @@ internal class ResolveSymbolUseCase
 
         foreach (var file in visualBasicFiles)
         {
-            if (VisualBasicSource.MayReferenceMethod(SourceFiles.Read(file), method))
+            var source = SourceFiles.Read(file);
+            if (VisualBasicSource.MayReferenceMethod(source, method))
             {
                 return $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
             }
@@ -85,8 +95,9 @@ internal class ResolveSymbolUseCase
             .ToList();
         if (!request.HasSignature)
         {
-            candidates.AddRange(types.Where(type => !type.IsImplicitlyDeclared
-                && (type.Name == selector || type.ToDisplayString(QualifiedType) == selector)));
+            var matchingTypes = types.Where(type => !type.IsImplicitlyDeclared
+                && (type.Name == selector || type.ToDisplayString(QualifiedType) == selector));
+            candidates.AddRange(matchingTypes);
         }
 
         return candidates;
@@ -229,7 +240,8 @@ internal class ResolveSymbolUseCase
                 continue;
             }
 
-            result.Declarations.Add(identifier, MemberFamily.Definition(member));
+            var definition = MemberFamily.Definition(member);
+            result.Declarations.Add(identifier, definition);
         }
     }
 
@@ -276,7 +288,7 @@ internal class ResolveSymbolUseCase
 
                 var info = model.GetSymbolInfo(name);
                 if (info.CandidateReason == CandidateReason.MemberGroup
-                    && !info.CandidateSymbols.Any(candidate => family.Contains(MemberFamily.Definition(candidate))))
+                    && !info.CandidateSymbols.Select(MemberFamily.Definition).Any(family.Contains))
                 {
                     continue;
                 }
@@ -293,7 +305,8 @@ internal class ResolveSymbolUseCase
                     continue;
                 }
 
-                if (family.Contains(MemberFamily.Definition(symbol)))
+                var definition = MemberFamily.Definition(symbol);
+                if (family.Contains(definition))
                 {
                     file.Tokens.Add(name.Identifier);
                 }

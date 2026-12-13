@@ -27,8 +27,10 @@ internal static class ExtractInterfaceCommand
 
         try
         {
-            var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(source));
-            var contractDirectory = Path.GetDirectoryName(Path.GetFullPath(contract));
+            var sourcePath = Path.GetFullPath(source);
+            var sourceDirectory = Path.GetDirectoryName(sourcePath);
+            var contractPath = Path.GetFullPath(contract);
+            var contractDirectory = Path.GetDirectoryName(contractPath);
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             return string.Equals(sourceDirectory, contractDirectory, comparison);
         }

@@ -75,7 +75,7 @@ internal static class SourceCompilation
 
         if (implicitUsings)
         {
-            trees.Add(CSharpSyntaxTree.ParseText("""
+            var globalUsings = CSharpSyntaxTree.ParseText("""
                 global using System;
                 global using System.Collections.Generic;
                 global using System.IO;
@@ -83,7 +83,8 @@ internal static class SourceCompilation
                 global using System.Net.Http;
                 global using System.Threading;
                 global using System.Threading.Tasks;
-                """));
+                """);
+            trees.Add(globalUsings);
         }
 
         return Compile(trees, usesCompilerApi, visualBasicFiles, incomplete);
@@ -111,7 +112,8 @@ internal static class SourceCompilation
     private static bool HasImplicitUsings(FileInfo project)
     {
         using var stream = project.OpenRead();
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        using var reader = XmlReader.Create(stream, settings);
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "ImplicitUsings")
@@ -123,8 +125,9 @@ internal static class SourceCompilation
         return false;
     }
 
-    private static bool IsCompilerLibrary(string name)
+    private static bool IsCompilerLibrary(string path)
     {
+        var name = Path.GetFileName(path);
         return name is "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll";
     }
 
@@ -139,7 +142,7 @@ internal static class SourceCompilation
         {
             var libraries = paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
                 .Distinct()
-                .Where(path => usesCompilerApi || !IsCompilerLibrary(Path.GetFileName(path)))
+                .Where(path => usesCompilerApi || !IsCompilerLibrary(path))
                 .ToList();
             var loaded = new MetadataReference[libraries.Count];
             var failures = SourceFiles.AnalyzeInParallel(libraries.Count, index =>
@@ -167,7 +170,8 @@ internal static class SourceCompilation
         // Top-level statements need an executable target even in a loose source snapshot
         var topLevel = trees.Any(tree => tree.GetCompilationUnitRoot().Members.Any(member => member is GlobalStatementSyntax));
         var output = topLevel ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
-        var compilation = CSharpCompilation.Create("EditBearAnalysis", trees, references, new CSharpCompilationOptions(output, allowUnsafe: true));
+        var options = new CSharpCompilationOptions(output, allowUnsafe: true);
+        var compilation = CSharpCompilation.Create("EditBearAnalysis", trees, references, options);
         return new CompilationLoad { Compilation = compilation, VisualBasicFiles = visualBasicFiles, Incomplete = incomplete };
     }
 

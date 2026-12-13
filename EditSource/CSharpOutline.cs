@@ -38,6 +38,12 @@ internal static class CSharpOutline
         }
     }
 
+    private static string FieldSignature(BaseFieldDeclarationSyntax field)
+    {
+        var names = field.Declaration.Variables.Select(variable => variable.Identifier.Text);
+        return $"{field.Declaration.Type} {string.Join(", ", names)}";
+    }
+
     private static SourceEditContent Inspect(CompilationUnitSyntax root, string? name)
     {
         if (name is not null)
@@ -62,7 +68,7 @@ internal static class CSharpOutline
                 MethodDeclarationSyntax method => $"{method.ReturnType} {method.Identifier}{method.TypeParameterList}{method.ParameterList}",
                 ConstructorDeclarationSyntax constructor => $"{constructor.Identifier}{constructor.ParameterList}",
                 PropertyDeclarationSyntax property => $"{property.Type} {property.Identifier}",
-                BaseFieldDeclarationSyntax field => $"{field.Declaration.Type} {string.Join(", ", field.Declaration.Variables.Select(variable => variable.Identifier.Text))}",
+                BaseFieldDeclarationSyntax field => FieldSignature(field),
                 _ => string.Empty,
             };
             if (signature.Length == 0)
@@ -72,11 +78,13 @@ internal static class CSharpOutline
 
             var span = member.GetLocation().GetLineSpan();
             var depth = member.Ancestors().OfType<TypeDeclarationSyntax>().Count();
-            var compact = string.Join(" ", signature.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries));
+            var signatureLines = signature.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries);
+            var compact = string.Join(" ", signatureLines);
             var start = span.StartLinePosition.Line + 1;
             var end = span.EndLinePosition.Line + 1;
             var range = start == end ? start.ToString() : $"{start}-{end}";
-            lines.Add($"{new string(' ', depth * 2)}{range} {compact}");
+            var indent = new string(' ', depth * 2);
+            lines.Add($"{indent}{range} {compact}");
         }
 
         return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, lines) };

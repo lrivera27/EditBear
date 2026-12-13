@@ -26,7 +26,8 @@ internal class InspectSourceUseCase
 
         try
         {
-            var source = FileContent.Decode(File.ReadAllBytes(path));
+            var bytes = File.ReadAllBytes(path);
+            var source = FileContent.Decode(bytes);
             var results = extension == ".cs"
                 ? CSharpOutline.Inspect(source, selectors)
                 : VisualBasicSource.Inspect(source, selectors).Sections;
@@ -89,14 +90,16 @@ internal class InspectSourceUseCase
             var start = Math.Max(0, hits[index] - contextLines);
             if (index > 0 && start > last + 1)
             {
-                sections.Add(Window(first, last));
+                var window = Window(first, last);
+                sections.Add(window);
                 first = start;
             }
 
             last = Math.Min(lines.Count - 1, hits[index] + contextLines);
         }
 
-        sections.Add(Window(first, last));
+        var lastWindow = Window(first, last);
+        sections.Add(lastWindow);
         if (hits.Count > maxHits)
         {
             sections.Add("More matches. Narrow --around.");

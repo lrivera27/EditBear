@@ -48,7 +48,7 @@ internal static class CSharpMethod
             .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
                 && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText));
         var matches = candidates
-            .Where(candidate => !selector.HasSignature || selector.MatchesSignature(Signature(candidate)))
+            .Where(candidate => MatchesSignature(selector, candidate))
             .Take(2)
             .ToList();
         if (matches.Count == 0)
@@ -56,7 +56,8 @@ internal static class CSharpMethod
             var error = $"Could not find a method named '{name}'.";
             if (selector.HasSignature)
             {
-                error += MethodSelector.Suggestions(candidates.Select(QualifiedName));
+                var alternatives = candidates.Select(QualifiedName);
+                error += MethodSelector.Suggestions(alternatives);
             }
 
             if (root.ContainsDirectives && root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
@@ -91,6 +92,17 @@ internal static class CSharpMethod
         return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{Signature(method)}";
     }
 
+    internal static bool MatchesSignature(MethodSelector selector, MethodDeclarationSyntax method)
+    {
+        if (!selector.HasSignature)
+        {
+            return true;
+        }
+
+        var signature = Signature(method);
+        return selector.MatchesSignature(signature);
+    }
+
     internal static string Signature(MethodDeclarationSyntax method)
     {
         var types = method.ParameterList.Parameters.Select(parameter =>
@@ -98,7 +110,9 @@ internal static class CSharpMethod
             var modifiers = parameter.Modifiers
                 .Where(token => token.Kind() is SyntaxKind.RefKeyword or SyntaxKind.InKeyword or SyntaxKind.OutKeyword or SyntaxKind.ReadOnlyKeyword)
                 .Select(token => token.Text);
-            return string.Join(" ", modifiers.Append(parameter.Type?.ToString() ?? parameter.ToString()));
+            var type = parameter.Type?.ToString() ?? parameter.ToString();
+            var parts = modifiers.Append(type);
+            return string.Join(" ", parts);
         });
         return $"({string.Join(", ", types)})";
     }
@@ -116,14 +130,20 @@ internal static class CSharpMethod
 
         var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
         var end = method.Body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
-        var result = edit(source[start..end], start, match => IsCode(method, new TextSpan(start + match.Start, match.Length)));
+        var result = edit(source[start..end], start, match =>
+        {
+            var sourceSpan = new TextSpan(start + match.Start, match.Length);
+            return IsCode(method, sourceSpan);
+        });
         if (result.Error.Length > 0)
         {
             return result;
         }
 
         // Keep the original closing brace or semicolon at the end of the same declaration
-        var edited = string.Concat(source.AsSpan(0, start), result.RemainingSource, source.AsSpan(end));
+        var prefix = source.AsSpan(0, start);
+        var suffix = source.AsSpan(end);
+        var edited = string.Concat(prefix, result.RemainingSource, suffix);
         var revised = Find(edited, name);
         if (revised.Node is not { } updated)
         {
@@ -207,7 +227,9 @@ internal static class CSharpMethod
             return new SourceEditContent { Error = "Use an exact replacement for multiline string literals." };
         }
 
-        return new SourceEditContent { RemainingSource = string.Concat(source.AsSpan(0, start), replacement, source.AsSpan(end)) };
+        var prefix = source.AsSpan(0, start);
+        var suffix = source.AsSpan(end);
+        return new SourceEditContent { RemainingSource = string.Concat(prefix, replacement, suffix) };
     }
 
     private static string FormatStatements(BlockSyntax body, string text, string newline)
@@ -223,7 +245,8 @@ internal static class CSharpMethod
         var statementIndent = indent + SourceIndentation.Unit(indent);
         if (body.Statements.Count > 0 && body.Statements[0].SpanStart > opening.End)
         {
-            statementIndent = SourceIndentation.Leading(lines.GetLineFromPosition(body.Statements[0].SpanStart));
+            var firstStatement = lines.GetLineFromPosition(body.Statements[0].SpanStart);
+            statementIndent = SourceIndentation.Leading(firstStatement);
         }
 
         return newline + SourceIndentation.Apply(text, statementIndent, newline) + newline + indent;

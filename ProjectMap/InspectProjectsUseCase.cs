@@ -16,7 +16,8 @@ internal class InspectProjectsUseCase
 
             // Read declarations only. Never evaluate MSBuild, follow imports or resolve external entities
             using var stream = file.OpenRead();
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            using var reader = XmlReader.Create(stream, settings);
             while (reader.Read())
             {
                 if (reader.NodeType != XmlNodeType.Element || reader.GetAttribute("Include") is not { Length: > 0 } name)
@@ -34,8 +35,10 @@ internal class InspectProjectsUseCase
                 }
             }
 
-            var dependencies = references.Count == 0 ? string.Empty : $" -> {string.Join(", ", references.Distinct())}";
-            var libraries = packages.Count == 0 ? string.Empty : $" | packages: {string.Join(", ", packages.Distinct())}";
+            var projectNames = references.Distinct();
+            var packageNames = packages.Distinct();
+            var dependencies = references.Count == 0 ? string.Empty : $" -> {string.Join(", ", projectNames)}";
+            var libraries = packages.Count == 0 ? string.Empty : $" | packages: {string.Join(", ", packageNames)}";
             projects.Add(path + dependencies + libraries);
         }
 

@@ -22,7 +22,8 @@ internal class ExtractTypesCommand
             var argument = arguments[index];
             if (argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                requests.Add(new ExtractTypesRequest { SourcePath = argument, ExtractAll = extractAll });
+                var request = new ExtractTypesRequest { SourcePath = argument, ExtractAll = extractAll };
+                requests.Add(request);
                 continue;
             }
 
@@ -42,8 +43,15 @@ internal class ExtractTypesCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = new ApplyFileEditsUseCase().Execute(requests, preview, new PlanTypeExtractionUseCase().Execute);
-        var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "type")}");
-        return FileEditReport.Print(result, Directory.GetCurrentDirectory(), preview, report);
+        var planner = new PlanTypeExtractionUseCase();
+        var result = new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);
+        string? report = null;
+        if (summary != null)
+        {
+            var types = WriteSummary.Count(result.FilePaths.Count, "type");
+            report = summary.Format(result, $"extracted {types}");
+        }
+
+        return FileEditReport.Print(result, Environment.CurrentDirectory, preview, report);
     }
 }

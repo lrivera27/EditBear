@@ -37,6 +37,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EF-09] Keep each method at one level of detail. Write session loops, `Orchestrate` and `Execute` as a sequence of named steps with visible guards. Put the details of each substantial step in a private method - Let readers follow the workflow before exploring how each step works.
 - [EF-10] Keep `if` blocks flat and use guard clauses to return, continue, or break early - Keep the main path easy to follow.
 - [EF-11] Expose `Succeeded` only when the result accounts for every required check and item in the operation. When a later step validates individual items, name the earlier check precisely, such as `ProjectionError`, and leave ordered validation with its owner - Prevent callers from treating an unchecked plan as a successful outcome.
+- [EF-12] In production code, assign calls to private helpers, use cases and framework methods to meaningful locals before passing their results as arguments. Keep the work in the branch or callback where it belongs. Obvious values such as `string.Empty` and simple formatting such as `string.Join` can stay inline. Keep NUnit assertions idiomatic - Let readers see what each argument represents without tracing nested calls.
 
 ## .NET conventions
 

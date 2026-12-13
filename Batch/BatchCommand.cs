@@ -61,6 +61,7 @@ internal class BatchCommand
         WriteSummary? summary)
     {
         var result = new BatchOrchestrator().Orchestrate(steps, preview, batchDirectory);
-        return FileEditReport.Print(result, batchDirectory, preview, summary?.FormatSteps(result, steps));
+        var report = summary?.FormatSteps(result, steps);
+        return FileEditReport.Print(result, batchDirectory, preview, report);
     }
 }

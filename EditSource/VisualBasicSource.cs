@@ -78,7 +78,8 @@ internal static class VisualBasicSource
         return EditBody(source, name, method =>
         {
             var indent = ChildIndent(method);
-            var code = SourceIndentation.Apply(text.Trim(), indent, newline);
+            var statements = text.Trim();
+            var code = SourceIndentation.Apply(statements, indent, newline);
             return new SourceEditContent { RemainingSource = code + newline };
         });
     }
@@ -99,7 +100,8 @@ internal static class VisualBasicSource
 
             for (var token = first; token.Success && token.Index < span.End; token = token.NextMatch())
             {
-                if (body[token.Index] != '"' || !span.Contains(new TextSpan(token.Index, token.Length)))
+                var tokenSpan = new TextSpan(token.Index, token.Length);
+                if (body[token.Index] != '"' || !span.Contains(tokenSpan))
                 {
                     return false;
                 }
@@ -143,7 +145,9 @@ internal static class VisualBasicSource
 
         // Keep the original End Sub/Function on its own line, even for literal edits
         var start = method.Start.EndIncludingLineBreak;
-        var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
+        var prefix = source.AsSpan(0, start);
+        var suffix = source.AsSpan(method.End.Start);
+        var result = string.Concat(prefix, change.RemainingSource, suffix);
         var edited = ReadMembers(result, bodyOnly: true);
         if (edited == null || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
         {
@@ -155,11 +159,19 @@ internal static class VisualBasicSource
 
     private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
     {
-        var selector = new MethodSelector(name.ToUpperInvariant());
-        var matches = MethodCandidates(members, selector)
-            .Where(member => !selector.HasSignature || selector.MatchesSignature(member.ParameterSignature()))
-            .Take(2)
-            .ToList();
+        var normalized = name.ToUpperInvariant();
+        var selector = new MethodSelector(normalized);
+        var candidates = MethodCandidates(members, selector);
+        if (selector.HasSignature)
+        {
+            candidates = candidates.Where(member =>
+            {
+                var signature = member.ParameterSignature();
+                return selector.MatchesSignature(signature);
+            });
+        }
+
+        var matches = candidates.Take(2).ToList();
         return matches.Count == 1 ? matches[0] : null;
     }
 
@@ -170,7 +182,8 @@ internal static class VisualBasicSource
 
     private static SourceEditContent MethodError(List<VisualBasicMember> members, string name)
     {
-        var selector = new MethodSelector(name.ToUpperInvariant());
+        var normalized = name.ToUpperInvariant();
+        var selector = new MethodSelector(normalized);
         var signatures = MethodCandidates(members, selector)
             .Select(member => member.ParameterSignature())
             .Where(signature => signature.Length > 0)
@@ -255,7 +268,8 @@ internal static class VisualBasicSource
         else
         {
             var constructor = constructors[0];
-            var signature = Regex.Match(constructor.Start.ToString(),
+            var declaration = constructor.Start.ToString();
+            var signature = Regex.Match(declaration,
                 @"^\s*(?:(?:PUBLIC|PRIVATE|PROTECTED|FRIEND)\s+)*SUB\s+NEW\s*\(([^()]*)\)\s*(?:'.*)?$", ignoreCase);
             var parameters = signature.Groups[1];
             var body = source[constructor.Start.EndIncludingLineBreak..constructor.End.Start];
@@ -279,7 +293,8 @@ internal static class VisualBasicSource
 
     internal static SourceEditContent Add(string source, string code, string newline)
     {
-        return Insert(source, code.Trim(), newline, 1, true);
+        var method = code.Trim();
+        return Insert(source, method, newline, 1, true);
     }
 
     private static SourceEditContent Insert(
@@ -314,7 +329,8 @@ internal static class VisualBasicSource
             return new SourceEditContent { Error = "Supply only a single VB method." };
         }
 
-        names.UnionWith(members.Select(member => member.Name));
+        var memberNames = members.Select(member => member.Name);
+        names.UnionWith(memberNames);
         foreach (var property in members.Where(member => member.Kind == "PROPERTY"))
         {
             names.Add("_" + property.Name);
@@ -341,9 +357,14 @@ internal static class VisualBasicSource
             return false;
         }
 
-        var previousGap = text.Lines[members[^2].End.LineNumber + 1];
-        var trailingGap = text.Lines[members[^1].End.LineNumber + 1];
-        return string.IsNullOrWhiteSpace(previousGap.ToString()) && !string.IsNullOrWhiteSpace(trailingGap.ToString());
+        var previousGap = text.Lines[members[^2].End.LineNumber + 1].ToString();
+        if (!string.IsNullOrWhiteSpace(previousGap))
+        {
+            return false;
+        }
+
+        var trailingGap = text.Lines[members[^1].End.LineNumber + 1].ToString();
+        return !string.IsNullOrWhiteSpace(trailingGap);
     }
 
     private static string ChildIndent(VisualBasicMember member)
@@ -469,7 +490,8 @@ internal static class VisualBasicSource
             // Imported or inherited members can be used without a local declaration
             if (usedNames != null && (method != null || code.Contains('=')))
             {
-                usedNames.UnionWith(Regex.Matches(code, @"[A-Z_]\w*").Select(match => match.Value));
+                var identifiers = Regex.Matches(code, @"[A-Z_]\w*").Select(match => match.Value);
+                usedNames.UnionWith(identifiers);
             }
 
             if (method is not null)
@@ -568,6 +590,12 @@ internal static class VisualBasicSource
         // Every matching declaration accounts for one occurrence. Keep even strings and comments as possible uses
         var method = name.ToUpperInvariant();
         var declarations = members.Count(member => member.IsMethod && member.Name == method);
-        return declarations == 0 || code.AsSpan().Count(method.AsSpan()) != declarations;
+        if (declarations == 0)
+        {
+            return true;
+        }
+
+        var methodName = method.AsSpan();
+        return code.AsSpan().Count(methodName) != declarations;
     }
 }

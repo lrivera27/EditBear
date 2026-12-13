@@ -44,7 +44,8 @@ internal class ApplySourceEditUseCase
         var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
         foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
         {
-            var gate = new Mutex(false, GetMutexName(path));
+            var mutexName = GetMutexName(path);
+            var gate = new Mutex(false, mutexName);
             if (!TryEnter(gate))
             {
                 gate.Dispose();
@@ -218,7 +219,8 @@ internal class ApplySourceEditUseCase
             key = path.ToUpperInvariant();
         }
 
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        var keyBytes = Encoding.UTF8.GetBytes(key);
+        var hash = SHA256.HashData(keyBytes);
         return "EditBear.FileExtraction." + Convert.ToHexString(hash);
     }
 

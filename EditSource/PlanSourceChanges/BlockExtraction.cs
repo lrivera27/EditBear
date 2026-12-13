@@ -12,7 +12,8 @@ internal static class BlockExtraction
 {
     public static string Plan(RefactorProject project, SyntaxTree tree, SourceChange change)
     {
-        var lookup = CSharpMethod.Find(tree.GetCompilationUnitRoot(), change.Scope);
+        var root = tree.GetCompilationUnitRoot();
+        var lookup = CSharpMethod.Find(root, change.Scope);
         if (lookup.Node is not { } method)
         {
             return lookup.Error;
@@ -20,7 +21,7 @@ internal static class BlockExtraction
 
         if (method.Body == null || method.Parent is not ClassDeclarationSyntax owner || method.TypeParameterList != null
             || method.Modifiers.Any(SyntaxKind.AsyncKeyword) || owner.Modifiers.Any(SyntaxKind.PartialKeyword)
-            || !CSharpRefactor.IsUnusedName(tree.GetRoot(), change.Text))
+            || !CSharpRefactor.IsUnusedName(root, change.Text))
         {
             return "Choose a block method and an unused helper name in a nonpartial class.";
         }
@@ -68,8 +69,9 @@ internal static class BlockExtraction
                 return "Cannot safely pass an input to the extracted helper.";
             }
 
-            parameters.Add($"{type} {Identifier(input)}");
-            arguments.Add(Identifier(input));
+            var name = Identifier(input);
+            parameters.Add($"{type} {name}");
+            arguments.Add(name);
         }
 
         var returnType = returns ? method.ReturnType.ToString() : "void";
@@ -86,12 +88,15 @@ internal static class BlockExtraction
 
             returnType = type;
             var declare = flow.VariablesDeclared.Contains(output, SymbolEqualityComparer.Default) ? "var " : string.Empty;
-            replacement = $"{declare}{Identifier(output)} = {call};";
-            extraReturn = $"return {Identifier(output)};";
+            var outputName = Identifier(output);
+            replacement = $"{declare}{outputName} = {call};";
+            extraReturn = $"return {outputName};";
         }
 
-        var newline = FileContent.GetLineBreak(source.ToString());
-        var indent = SourceIndentation.Leading(source.Lines.GetLineFromPosition(method.SpanStart));
+        var originalText = source.ToString();
+        var newline = FileContent.GetLineBreak(originalText);
+        var methodLine = source.Lines.GetLineFromPosition(method.SpanStart);
+        var indent = SourceIndentation.Leading(methodLine);
         var bodyIndent = indent + SourceIndentation.Unit(indent);
         var span = TextSpan.FromBounds(first.SpanStart, last.Span.End);
         var lines = SelectedLines(source, span);
@@ -128,7 +133,8 @@ internal static class BlockExtraction
 
     private static List<string> SelectedLines(SourceText source, TextSpan span)
     {
-        var indent = SourceIndentation.Leading(source.Lines.GetLineFromPosition(span.Start));
+        var firstLine = source.Lines.GetLineFromPosition(span.Start);
+        var indent = SourceIndentation.Leading(firstLine);
         var lines = source.ToString(span).ReplaceLineEndings("\n").Split('\n').ToList();
         for (var index = 1; index < lines.Count; index++)
         {
@@ -153,15 +159,26 @@ internal static class BlockExtraction
         foreach (var block in body.DescendantNodesAndSelf().OfType<BlockSyntax>())
         {
             var selected = block.Statements.Where(item => span.Contains(item.Span)).ToList();
-            if (selected.Count > 0
-                && string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(span.Start, selected[0].SpanStart)))
-                && string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(selected[^1].Span.End, span.End))))
+            if (selected.Count == 0)
+            {
+                continue;
+            }
+
+            if (IsWhitespace(source, span.Start, selected[0].SpanStart)
+                && IsWhitespace(source, selected[^1].Span.End, span.End))
             {
                 return selected;
             }
         }
 
         return null;
+    }
+
+    private static bool IsWhitespace(SourceText source, int start, int end)
+    {
+        var span = TextSpan.FromBounds(start, end);
+        var gap = source.ToString(span);
+        return string.IsNullOrWhiteSpace(gap);
     }
 
     private static bool Unsupported(SyntaxNode node, SemanticModel model)
