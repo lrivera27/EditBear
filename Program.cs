@@ -30,7 +30,7 @@ if (arguments.Count == 0 || arguments is ["--help"])
     output.WriteLine("""
         Use COMMAND --help for examples.
         Inspect    map, find, references, callers, inspect, diagnostics
-        Edit       edit, rename, change-calls, change-signature, add-dependency, propagate
+        Edit       edit, move-method, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
         Batch      batch edits.yaml --preview|--apply or batch --interactive
         Setup      setup [project-folder] --preview|--apply
@@ -47,6 +47,7 @@ return arguments[0] switch
     "inspect" => new InspectMethodCommand().Run(arguments),
     "diagnostics" => new DiagnosticsCommand().Run(arguments),
     "edit" => new EditSourceCommand().Run(arguments),
+    "move-method" => new MoveMethodCommand().Run(arguments),
     "propagate" => new PropagateCommand().Run(arguments),
     "add-dependency" or "inject" => new AddDependencyCommand().Run(arguments),
     "extract-interface" => new ExtractInterfaceCommand().Run(arguments),

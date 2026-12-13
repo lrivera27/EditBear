@@ -21,6 +21,61 @@ public class MethodCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task MoveMethod_MovesOnlyTheSelectedOverloadWithItsComments(string mode, bool apply)
+    {
+        const string first = "class A\n{\n    int Get() => 1;\n";
+        const string method = "\n    // Retain this\n    public static int Get(int n)\n    {\n        return n;\n    } // end\n";
+        const string target = "class B\r\n{\r\n}\r\n";
+        var source = Path.Combine(_directory, "A.cs");
+        var destination = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(source, first + method + "}\n");
+        File.WriteAllText(destination, target, System.Text.Encoding.Unicode);
+
+        var output = await TestCli.Run(_directory, ["move-method", "A.cs", "Get(int)", "B.cs", mode], 0);
+
+        var expected = apply ? target.Replace("}", method.TrimStart('\n').ReplaceLineEndings("\r\n") + "}") : target;
+        Assert.That(File.ReadAllText(source), Is.EqualTo(first + (apply ? string.Empty : method) + "}\n"));
+        var encoding = System.Text.Encoding.Unicode;
+        Assert.That(File.ReadAllBytes(destination), Is.EqualTo(encoding.GetPreamble().Concat(encoding.GetBytes(expected))));
+        Assert.That(output.Contains("Verified 2 written files"), Is.EqualTo(apply));
+    }
+
+    [TestCase(Overloads, "Get", "class B {}")]
+    [TestCase(Block, "Get", "class B { int Get() => 2; }")]
+    [TestCase(Block, "Get", "static class B {}")]
+    [TestCase(Block, "Get", "class B {")]
+    [TestCase("class A { string Get() => @\"a\nb\"; }", "Get", "class B {}")]
+    public async Task MoveMethod_InvalidMoveLeavesBothFilesUntouched(string source, string name, string target)
+    {
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(first, source);
+        File.WriteAllText(second, target);
+
+        await TestCli.Run(_directory, ["move-method", "A.cs", name, "B.cs", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(first), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(target));
+    }
+
+    [Test]
+    [Platform("Win")]
+    public async Task MoveMethod_DestinationWriteFailureKeepsOriginalMethod()
+    {
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(first, Block);
+        File.WriteAllText(second, "class B {}");
+        using var locked = File.OpenRead(second);
+
+        await TestCli.Run(_directory, ["move-method", "A.cs", "Get", "B.cs", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(first), Is.EqualTo(Block));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("class B {}"));
+    }
+
     [TestCase("public int Get() { return 1; }")]
     [TestCase("public int Get() => 1;")]
     public async Task Inspect_PrintsOnlyTheMethodAndLeavesSourceUnchanged(string method)

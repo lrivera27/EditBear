@@ -75,7 +75,7 @@ internal class InteractiveBatchCommand
 
     private void PreviewStep(IFileEditRequest step)
     {
-        var result = BatchCommand.RunSteps([step], _directory, preview: true);
+        var result = new BatchOrchestrator().Orchestrate([step], preview: true, batchDirectory: _directory);
         if (!result.Succeeded)
         {
             Console.WriteLine($"Preview failed: {result.Error}");

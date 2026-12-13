@@ -12,9 +12,15 @@ internal class PropagateCommand
             return 1;
         }
 
-        var preview = arguments[^1] == "--preview";
-        var plans = new PlanPropagationUseCase().Execute(property, model, dto, arguments[5..^1]);
-        var result = new BatchOrchestrator().Orchestrate(plans, preview);
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
+        var request = new PropagateRequest
+        {
+            Property = property,
+            Model = model,
+            Dto = dto,
+            Mappings = arguments[5..^1],
+            Preview = arguments[^1] == "--preview",
+        };
+        var result = new PropagateOrchestrator().Orchestrate(request);
+        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), request.Preview);
     }
 }

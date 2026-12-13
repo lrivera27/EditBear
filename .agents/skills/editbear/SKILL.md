@@ -12,7 +12,7 @@ if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 
 - Locate with `find Name [path]`, `references Name`, `callers Name` or `map`. Read outlines or selected methods with `inspect A.cs --outline 'Score(int)' Load B.vb`.
 - `--next` groups run in order per file. Put file edits before `--in` (body only). Match once by default. Use `--preview` for filename patterns.
-- Use `COMMAND --help` for examples. Commands include edit, rename, change-calls, change-signature, add-dependency, propagate, implement, extract-interface, extract-types, batch and diagnostics. **extract-enums writes immediately.**
+- Use `COMMAND --help` for examples. Commands include edit, move-method, rename, change-calls, change-signature, add-dependency, propagate, implement, extract-interface, extract-types, batch and diagnostics. **extract-enums writes immediately.**
 - Check paths and verified file count. Build and test separately. Inspect conflicts. Report unsupported edits. Stop on access or encryption errors. Keep sensitive text out of prompts and commands.
 
 ## Setup

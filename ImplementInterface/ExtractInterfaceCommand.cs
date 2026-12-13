@@ -14,8 +14,8 @@ internal class ExtractInterfaceCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var plan = new PlanInterfaceExtractionUseCase().Execute(source, Path.GetFileNameWithoutExtension(contract));
-        var result = new BatchOrchestrator().Orchestrate([plan], preview);
+        var name = Path.GetFileNameWithoutExtension(contract);
+        var result = new ExtractInterfaceOrchestrator().Orchestrate(source, name, preview);
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 }

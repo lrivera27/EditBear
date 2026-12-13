@@ -1,8 +1,4 @@
 using System.Text;
-using EditBear.CreateClasses;
-using EditBear.EditSource;
-using EditBear.ExtractEnums;
-using EditBear.ExtractTypes;
 using EditBear.FileEdits;
 
 namespace EditBear.Batch;
@@ -46,36 +42,9 @@ internal class BatchCommand
         }
     }
 
-    internal static FileEditResult RunSteps(
-        IReadOnlyList<IFileEditRequest> steps,
-        string batchDirectory,
-        bool preview)
-    {
-        foreach (var step in steps)
-        {
-            switch (step)
-            {
-                case EditSourceRequest edit:
-                    edit.SourcePath = Path.GetFullPath(edit.SourcePath, batchDirectory);
-                    break;
-                case ExtractEnumsRequest extraction:
-                    extraction.SourcePath = Path.GetFullPath(extraction.SourcePath, batchDirectory);
-                    break;
-                case ExtractTypesRequest extraction:
-                    extraction.SourcePath = Path.GetFullPath(extraction.SourcePath, batchDirectory);
-                    break;
-                case CreateClassFilesRequest creation:
-                    creation.DirectoryPath = Path.GetFullPath(creation.DirectoryPath, batchDirectory);
-                    break;
-            }
-        }
-
-        return new BatchOrchestrator().Orchestrate(steps, preview);
-    }
-
     internal static int RunAndReport(IReadOnlyList<IFileEditRequest> steps, string batchDirectory, bool preview)
     {
-        var result = RunSteps(steps, batchDirectory, preview);
+        var result = new BatchOrchestrator().Orchestrate(steps, preview, batchDirectory);
         return Report(result, batchDirectory, preview);
     }
 

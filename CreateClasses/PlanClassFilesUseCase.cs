@@ -38,10 +38,10 @@ internal class PlanClassFilesUseCase
             }
         }
 
-        return PlanFiles(request.DirectoryPath, sources);
+        return Execute(request.DirectoryPath, sources);
     }
 
-    internal static PlannedClassFiles PlanFiles(string directoryPath, Dictionary<string, string> sources)
+    internal PlannedClassFiles Execute(string directoryPath, Dictionary<string, string> sources)
     {
         try
         {
