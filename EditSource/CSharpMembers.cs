@@ -12,7 +12,8 @@ internal static class CSharpMembers
         string source,
         string code,
         string newline,
-        MoveMethodRequest? move = null)
+        string anchorName = "",
+        bool before = false)
     {
         if (!TryTarget(source, out var target, out var error))
         {
@@ -39,23 +40,23 @@ internal static class CSharpMembers
             return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'.");
         }
 
-        if (move == null || move.Anchor.Length == 0)
+        if (anchorName.Length == 0)
         {
             return Append(source, target, code, newline);
         }
 
-        var selector = new MethodSelector(move.Anchor);
+        var selector = new MethodSelector(anchorName);
         var anchors = target.Members.OfType<MethodDeclarationSyntax>()
             .Where(member => selector.MatchesName(target.Identifier.ValueText, member.Identifier.ValueText))
             .Where(member => !selector.HasSignature || selector.MatchesSignature(CSharpMethod.Signature(member)))
             .Take(2).ToList();
         if (anchors is not [var anchor])
         {
-            return Failure($"Choose one destination method for '{move.Anchor}'. Include parameter types for overloads.");
+            return Failure($"Choose one destination method for '{anchorName}'. Include parameter types for overloads.");
         }
 
         // Keep documentation and trailing comments with their original method
-        var position = move.Before ? anchor.FullSpan.Start : anchor.FullSpan.End;
+        var position = before ? anchor.FullSpan.Start : anchor.FullSpan.End;
         var indent = MemberIndent(target);
         var line = anchor.SyntaxTree.GetText().Lines.GetLineFromPosition(position);
         var block = SourceIndentation.Apply(code, indent, newline) + newline;

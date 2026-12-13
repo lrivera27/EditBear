@@ -6,8 +6,6 @@ namespace EditBear.EditSource;
 
 internal class PlanSourceChangesUseCase
 {
-    private const string LineBreakCharacters = "\r\n\u0085\u2028\u2029";
-
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
         var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
@@ -18,7 +16,7 @@ internal class PlanSourceChangesUseCase
     private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes, bool isVisualBasic)
     {
         var text = source;
-        var newline = GetLineBreak(source);
+        var newline = FileContent.GetLineBreak(source);
         for (var index = 0; index < changes.Count; index++)
         {
             var result = ApplyChange(text, changes[index], newline, isVisualBasic);
@@ -201,17 +199,6 @@ internal class PlanSourceChangesUseCase
         return new SourceEditContent { RemainingSource = result.ToString() };
     }
 
-    internal static string GetLineBreak(string source)
-    {
-        var firstBreak = source.AsSpan().IndexOfAny(LineBreakCharacters);
-        if (firstBreak < 0 || source[firstBreak] == '\n')
-        {
-            return "\n";
-        }
-
-        return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : source[firstBreak].ToString();
-    }
-
     private static string InsertLines(
         string text,
         int start,
@@ -220,7 +207,7 @@ internal class PlanSourceChangesUseCase
         string newline)
     {
         // Insert beside the entire line, even when the anchor only names part of it
-        var lineStart = text.AsSpan(0, start).LastIndexOfAny(LineBreakCharacters) + 1;
+        var lineStart = text.AsSpan(0, start).LastIndexOfAny(FileContent.LineBreakCharacters) + 1;
         var indentEnd = lineStart;
         while (indentEnd < text.Length && text[indentEnd] is ' ' or '\t')
         {
@@ -234,7 +221,7 @@ internal class PlanSourceChangesUseCase
             return text.Insert(lineStart, block + newline);
         }
 
-        var breakOffset = text.AsSpan(start).IndexOfAny(LineBreakCharacters);
+        var breakOffset = text.AsSpan(start).IndexOfAny(FileContent.LineBreakCharacters);
         if (breakOffset < 0)
         {
             return text + newline + block;

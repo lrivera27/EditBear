@@ -7,9 +7,15 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.AddDependency;
 
-internal class PlanAddDependencyUseCase
+internal class AddDependencyUseCase
 {
-    public List<PlannedSourceEdit> Execute(AddDependencyRequest request, out int calls)
+    public FileEditResult Execute(AddDependencyRequest request, out int calls)
+    {
+        var plans = Plan(request, out calls);
+        return new ApplyFileEditsUseCase().Execute(plans, request.Preview);
+    }
+
+    private static List<PlannedSourceEdit> Plan(AddDependencyRequest request, out int calls)
     {
         calls = 0;
         if (!IsName(request.Target) || !IsName(request.Dependency) || !IsName(request.Argument)
@@ -59,7 +65,7 @@ internal class PlanAddDependencyUseCase
         calls = 0;
         SourceEditContent AddDependency(string source)
         {
-            var newline = PlanSourceChangesUseCase.GetLineBreak(source);
+            var newline = FileContent.GetLineBreak(source);
             return CSharpMembers.AddDependency(source, request.Dependency, newline);
         }
 

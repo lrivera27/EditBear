@@ -1,6 +1,7 @@
+using EditBear.EditSource;
 using EditBear.FileEdits;
 
-namespace EditBear.EditSource;
+namespace EditBear.InspectSource;
 
 internal class InspectSourceUseCase
 {

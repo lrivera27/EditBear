@@ -5,11 +5,11 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.ImplementInterface;
+namespace EditBear.ExtractInterface;
 
-internal class PlanInterfaceExtractionUseCase
+internal class ExtractInterfaceUseCase
 {
-    public PlannedSourceEdit Execute(string sourcePath, string name)
+    public FileEditResult Execute(string sourcePath, string name, bool preview)
     {
         var request = new FileExtractionRequest
         {
@@ -17,7 +17,8 @@ internal class PlanInterfaceExtractionUseCase
             DeclarationKind = "interface",
             Names = [name],
         };
-        return new PlanFileExtractionUseCase().Execute(request, source => Extract(source, name));
+        var plan = new PlanFileExtractionUseCase().Execute(request, source => Extract(source, name));
+        return new ApplyFileEditsUseCase().Execute([plan], preview);
     }
 
     private static SourceEditContent Extract(string source, string name)
@@ -48,7 +49,7 @@ internal class PlanInterfaceExtractionUseCase
         foreach (var property in properties)
         {
             var contract = property.WithModifiers(default).WithInitializer(null);
-            if (!Implementation.Supports(contract) || !names.Add(property.Identifier.ValueText)
+            if (!PropertyTypes.SupportsInterfaceProperty(contract) || !names.Add(property.Identifier.ValueText)
                 || !Regex.IsMatch(property.Identifier.Text, @"\A@?[A-Za-z][A-Za-z0-9_]*\z"))
             {
                 return new SourceEditContent { Error = "Use distinct public primitive auto-properties with get or get/set only." };
@@ -63,7 +64,7 @@ internal class PlanInterfaceExtractionUseCase
             return new SourceEditContent { Error = "Choose a class with public instance properties." };
         }
 
-        var newline = PlanSourceChangesUseCase.GetLineBreak(source);
+        var newline = FileContent.GetLineBreak(source);
         var space = string.Concat(scope.Name.DescendantTokens().Select(token => token.Text));
         var lines = new List<string> { $"namespace {space};", string.Empty, $"public interface {name}", "{" };
         lines.AddRange(declarations);

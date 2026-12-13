@@ -7,9 +7,20 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.ChangeSignature;
 
-internal class PlanSignatureChangeUseCase
+internal class ChangeSignatureUseCase
 {
-    public SignaturePlan Execute(ChangeSignatureRequest request)
+    public FileEditResult Execute(ChangeSignatureRequest request, out SignaturePlan plan)
+    {
+        plan = Plan(request);
+        if (plan.Error.Length > 0)
+        {
+            return new FileEditResult { Error = plan.Error };
+        }
+
+        return new ApplyFileEditsUseCase().Execute(plan.Files, request.Preview);
+    }
+
+    private static SignaturePlan Plan(ChangeSignatureRequest request)
     {
         var selector = request.Selector;
         if (string.IsNullOrEmpty(selector.Owner) || !SyntaxFacts.IsValidIdentifier(selector.Method)

@@ -1,4 +1,4 @@
-namespace EditBear.EditSource;
+namespace EditBear.MoveMethod;
 
 internal class MoveMethodRequest
 {
