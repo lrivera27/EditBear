@@ -1,6 +1,4 @@
-using EditBear.Refactor;
-
-namespace EditBear.AddDependency;
+namespace EditBear.Refactor;
 
 internal class AddDependencyRequest : IRefactorStep
 {

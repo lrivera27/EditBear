@@ -1,12 +1,11 @@
 using EditBear.EditSource;
 using EditBear.FileEdits;
-using EditBear.Refactor;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.AddDependency;
+namespace EditBear.Refactor;
 
 internal class AddDependencyUseCase
 {
