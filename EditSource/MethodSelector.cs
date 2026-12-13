@@ -34,4 +34,15 @@ internal class MethodSelector
         // Keep spaces within a type or modifier, such as "ref int"
         return string.Join(",", signature.Split(',', StringSplitOptions.TrimEntries));
     }
+
+    public static string Suggestions(IEnumerable<string> candidates)
+    {
+        var choices = candidates.Take(2).ToList();
+        return choices switch
+        {
+            [var first, var second] when first != second => $" Try '{first}' or '{second}'.",
+            [var only] => $" Try '{only}'.",
+            _ => string.Empty,
+        };
+    }
 }

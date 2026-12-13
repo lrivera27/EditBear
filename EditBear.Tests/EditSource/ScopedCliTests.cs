@@ -238,4 +238,41 @@ public class ScopedCliTests
             Assert.That(output.Split(diagnostic), Has.Length.EqualTo(2));
         }
     }
+
+    [Test]
+    public async Task Inspect_SharesTheEditScopeAcrossPathsUntilNext()
+    {
+        File.WriteAllText(Path.Combine(_directory, "B.cs"), Source);
+        File.WriteAllText(Path.Combine(_directory, "C.vb"), "Class C\nSub Read(n As Integer)\nLog(n)\nEnd Sub\nEnd Class");
+
+        var output = await TestCli.Run(_directory,
+            ["inspect", "A.cs", "B.cs", "--in", "Upper(int)", "--around", "25",
+                "--next", "C.vb", "--in", "Read(Integer)", "--around", "Log"], 0);
+
+        Assert.That(output, Does.Contain("A.cs").And.Contain("B.cs").And.Contain("C.vb"));
+        Assert.That(output.Split("n + 25"), Has.Length.EqualTo(3));
+        Assert.That(output, Does.Contain("Log(n)").And.Not.Contain("Lower"));
+    }
+
+    [TestCase("A.cs --in")]
+    [TestCase("A.cs --in --around 25")]
+    [TestCase("A.cs --in Upper --next")]
+    [TestCase("A.cs --in Upper --next --in Lower")]
+    public async Task Inspect_RejectsIncompleteGroups(string arguments)
+    {
+        var output = await TestCli.Run(_directory, ["inspect", .. arguments.Split(' ')], 1);
+
+        Assert.That(output, Does.Contain("--in").And.Not.Contain("n + 25"));
+    }
+
+    [Test]
+    public async Task Inspect_WithoutInStillAppliesMethodsToTheLastPathOnly()
+    {
+        File.WriteAllText(Path.Combine(_directory, "B.cs"), Source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "B.cs", "Upper", "--around", "25"], 0);
+
+        Assert.That(output, Does.Contain("1-6 class A").And.Contain("Lower").And.Contain("B.cs"));
+        Assert.That(output.Split("n + 25"), Has.Length.EqualTo(2));
+    }
 }

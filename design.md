@@ -241,6 +241,12 @@ Across the three tasks, `4689c08` took 59.821 seconds through build versus 50.33
 
 Both EditBear versions omitted the required mode initially on both single-file tasks. On the mixed task the `4689c08` agent copied the example search term and tried C# parameter names in VB. A separate tenth session repeated only that mixed task with the same DLL and revised instructions for grouped inspection, literal search terms, declared types and required edit modes. It passed in 15.915 seconds through build and 18.234 seconds through the turn, using three calls, 5,310 uncached input, 54,784 cached input and 545 output tokens. This single follow-up ran alone and is excluded from all paired totals.
 
+### Replaying the agent mistakes
+
+Using the same synthetic projects, I replayed commands against the pilot build and the grouped `inspect --in` syntax. The six-file inspection dropped from 107 to 73 command tokens. Both returned the same 648 tokens of excerpts and took a median 85 ms each over 12 alternating pairs. For one file, `--in` costs two extra tokens and remains optional. The skill dropped from 366 to 354 tokens.
+
+Omitting the mode on a complete `edit` now previews and exits 1. All three previews left the files byte-identical. On the two single-file tasks, the old usage error, repeated command with `--preview` and preview output totaled 140 and 142 tokens. The combined responses took 26 and 27. This assumes the model skips the redundant preview. Counts use `o200k_base` on command and response text, excluding shell wrappers and the unchanged initial edit and final apply. All three applied results matched the original successful edits and built. These were local replays without new model sessions or billing measurements.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.

@@ -4,18 +4,19 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count[,count...]]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --add-dependency Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See edit --help.";
 
     public int Run(IReadOnlyList<string> arguments)
     {
-        if (arguments.Count < 2 || arguments[^1] is not ("--preview" or "--apply"))
+        if (arguments.Count < 2)
         {
             Console.Error.WriteLine(Usage);
             return 1;
         }
 
+        var hasMode = arguments[^1] is "--preview" or "--apply";
+        var modeIndex = hasMode ? arguments.Count - 1 : arguments.Count;
         var groups = new List<EditSourceGroup>();
-        var modeIndex = arguments.Count - 1;
         var index = 1;
         while (true)
         {
@@ -42,7 +43,7 @@ internal class EditSourceCommand
                     index += 2;
                 }
 
-                var change = ParseChange(arguments, index, out var argumentsPerChange);
+                var change = ParseChange(arguments, index, modeIndex - index, out var argumentsPerChange);
                 if (change == null)
                 {
                     return 1;
@@ -82,15 +83,25 @@ internal class EditSourceCommand
             index++;
         }
 
-        var preview = arguments[^1] == "--preview";
+        var preview = arguments[^1] != "--apply";
         var result = new EditSourceOrchestrator().Orchestrate(groups, preview);
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
+        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
+        if (!hasMode)
+        {
+            Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
+            return 1;
+        }
+
+        return status;
     }
 
-    private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, out int length)
+    private static SourceChange? ParseChange(
+        IReadOnlyList<string> arguments,
+        int index,
+        int remaining,
+        out int length)
     {
         var option = arguments[index] == "--inject" ? "--add-dependency" : arguments[index];
-        var remaining = arguments.Count - 1 - index;
         length = option switch
         {
             "--between" => 4,
