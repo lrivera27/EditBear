@@ -394,7 +394,7 @@ python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --mo
 
 The [discovery runs](work/discovery-trials.csv) gave fresh sessions a synthetic project, a local executable, the portable project rule and the repository skill. The prompts described only the task and the required build. All four agents chose EditBear. The ordinary edit took one shell call. Counted replacement, grouped extraction and interface generation each took two. Each run required a successful EditBear apply with the expected verification report, a successful agent build and independent checks. The counted task accepts either explicit filenames or patterns. The interface check also exercises both constructors.
 
-In an earlier exploratory edit, an agent given the skill alone used a script. That is why the [setup instructions](README.md#make-editbear-the-agents-first-choice) put a compact rule in the project's normal instruction file. These runs test tool selection. They do not isolate the skill's effect or establish savings across models.
+In an earlier exploratory edit, an agent given the skill alone used a script. That is why the [project setup instructions](.agents/skills/editbear/references/commands.txt) put a compact rule in the project's normal instruction file. These runs test tool selection. They do not isolate the skill's effect or establish savings across models.
 
 ### Default verification for edits and extraction
 

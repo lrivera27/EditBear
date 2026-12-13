@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from compare_extract_types import PROJECT, implementations
 
@@ -240,9 +240,8 @@ def package(exe):
     skill = Path(".agents/skills/editbear")
     with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
         bundle.write(exe, "EditBear.exe")
-        bundle.write(ROOT / "Properties/Portable.txt", "README.txt")
         bundle.write(ROOT / "Properties/AGENTS.editbear.md", "AGENTS.editbear.md")
-        for resource in ("SKILL.md", "agents/openai.yaml"):
+        for resource in ("SKILL.md", "agents/openai.yaml", "references/commands.txt"):
             bundle.write(ROOT / skill / resource, (skill / resource).as_posix())
         bundle.write(runtime / "LICENSE.TXT", "Notices/DotNetLicense.txt")
         bundle.write(runtime / "THIRD-PARTY-NOTICES.TXT", "Notices/DotNetNotices.txt")
@@ -259,6 +258,26 @@ def package(exe):
             raise RuntimeError("Archive verification failed")
         for name in bundle.namelist():
             check_privacy(name, bundle.read(name))
+        package_claude_skill(bundle, skill)
+    print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
+
+
+def package_claude_skill(portable, skill):
+    archive = ROOT / "bin/editbear.zip"
+    files = {name: name for name in portable.namelist() if name.startswith("Notices/")}
+    files["EditBear.exe"] = "EditBear.exe"
+    for name in ("SKILL.md", "references/commands.txt"):
+        files[name] = (skill / name).as_posix()
+
+    # Use a fixed timestamp and a single folder ready for extraction into .claude/skills.
+    with ZipFile(archive, "w") as bundle:
+        for path, source in sorted(files.items()):
+            bundle.writestr(ZipInfo("editbear/" + path), portable.read(source), ZIP_DEFLATED, compresslevel=9)
+
+    with ZipFile(archive) as bundle:
+        for path, source in files.items():
+            if bundle.read("editbear/" + path) != portable.read(source):
+                raise RuntimeError(f"Claude skill verification failed for {path}")
     print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
 
 
