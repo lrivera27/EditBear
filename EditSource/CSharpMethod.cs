@@ -3,7 +3,6 @@ using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
@@ -47,8 +46,11 @@ internal static class CSharpMethod
             return false;
         }
 
-        var matches = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(candidate => candidate.Identifier.ValueText == name)
+        var selector = new MethodSelector(name);
+        var matches = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
+            .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
+                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText))
+            .Where(candidate => !selector.HasSignature || selector.MatchesSignature(Signature(candidate)))
             .Take(2)
             .ToList();
         if (matches.Count == 0)
@@ -59,7 +61,11 @@ internal static class CSharpMethod
 
         if (matches.Count > 1)
         {
-            error = $"'{name}' is ambiguous. More than one method has that name.";
+            var first = QualifiedName(matches[0]);
+            var second = QualifiedName(matches[1]);
+            error = first == second
+                ? $"'{name}' is ambiguous even with parameter types. Inspect the file and use an exact edit."
+                : $"'{name}' is ambiguous. Try '{first}' or '{second}'.";
             return false;
         }
 
@@ -72,6 +78,24 @@ internal static class CSharpMethod
         method = matches[0];
         error = string.Empty;
         return true;
+    }
+
+    private static string QualifiedName(MethodDeclarationSyntax method)
+    {
+        var owner = (TypeDeclarationSyntax)method.Parent!;
+        return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{Signature(method)}";
+    }
+
+    private static string Signature(MethodDeclarationSyntax method)
+    {
+        var types = method.ParameterList.Parameters.Select(parameter =>
+        {
+            var modifiers = parameter.Modifiers
+                .Where(token => token.Kind() is SyntaxKind.RefKeyword or SyntaxKind.InKeyword or SyntaxKind.OutKeyword or SyntaxKind.ReadOnlyKeyword)
+                .Select(token => token.Text);
+            return string.Join(" ", modifiers.Append(parameter.Type?.ToString() ?? parameter.ToString()));
+        });
+        return $"({string.Join(", ", types)})";
     }
 
     internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
@@ -155,19 +179,13 @@ internal static class CSharpMethod
             return $" {text} ";
         }
 
-        var indent = Indentation(opening);
-        var statementIndent = indent + (indent.Contains('\t') ? "\t" : "    ");
+        var indent = SourceIndentation.Leading(opening);
+        var statementIndent = indent + SourceIndentation.Unit(indent);
         if (body.Statements.Count > 0 && body.Statements[0].SpanStart > opening.End)
         {
-            statementIndent = Indentation(lines.GetLineFromPosition(body.Statements[0].SpanStart));
+            statementIndent = SourceIndentation.Leading(lines.GetLineFromPosition(body.Statements[0].SpanStart));
         }
 
         return newline + SourceIndentation.Apply(text, statementIndent, newline) + newline + indent;
-    }
-
-    private static string Indentation(TextLine line)
-    {
-        var text = line.ToString();
-        return text[..(text.Length - text.TrimStart().Length)];
     }
 }

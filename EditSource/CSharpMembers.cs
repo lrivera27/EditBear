@@ -217,13 +217,13 @@ internal static class CSharpMembers
     {
         var indent = Indent(target.Keyword);
         var existing = target.Members.Count == 0 ? string.Empty : Indent(target.Members[0].GetFirstToken());
-        return existing.Length > indent.Length ? existing : indent + (indent.Contains('\t') ? "\t" : "    ");
+        return existing.Length > indent.Length ? existing : indent + SourceIndentation.Unit(indent);
     }
 
     private static string Indent(SyntaxToken token)
     {
-        var text = token.SyntaxTree!.GetText().Lines.GetLineFromPosition(token.SpanStart).ToString();
-        return text[..(text.Length - text.TrimStart().Length)];
+        var line = token.SyntaxTree!.GetText().Lines.GetLineFromPosition(token.SpanStart);
+        return SourceIndentation.Leading(line);
     }
 
     private static SourceEditContent Validate(string source)

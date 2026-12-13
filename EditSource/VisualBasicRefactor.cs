@@ -27,7 +27,7 @@ internal static class VisualBasicRefactor
         }
 
         var lines = inspection.RemainingSource.ReplaceLineEndings("\n").Split('\n').ToList();
-        var signature = Regex.Match(lines[0], @"^(?:(?:Public|Private|Friend|Protected|Shared)\s+)*Function\s+" +
+        var signature = Regex.Match(lines[0], @"^(?:(?:Public|Private|Friend|Protected|Shared|Overloads)\s+)*Function\s+" +
             Name + @"\((" + Parameter + @"(?:\s*,\s*" + Parameter + @")*)\)\s+As\s+(" + Number + @")\s*$", IgnoreCase);
         if (!signature.Success)
         {

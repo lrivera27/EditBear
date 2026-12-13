@@ -56,7 +56,9 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 
-Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a unique method name for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
+Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
+
+`MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.
 
 Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Strings default to empty. `--add-method` takes a complete method. `--inject IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
 
@@ -64,14 +66,14 @@ Within a scope, `--rename old new` targets one ordinary local in a simple calcul
 
 The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
 
-For a C# method with a unique name, read the declaration alone and send only the new body. The spelling and case must match. Both commands use the existing Roslyn parser and reject syntax errors, directives, ambiguous names and declarations without bodies. They do not load a solution or resolve symbols.
+For a C# method, read the declaration alone and send only the new body. The spelling and case must match. Both commands use the existing Roslyn parser and reject syntax errors, directives, ambiguous selectors and declarations without bodies. They do not load a solution or resolve symbols.
 
 ~~~powershell
 .\EditBear.exe inspect Item.cs GetCount
 .\EditBear.exe edit Item.cs --body GetCount 'return items.Count;' --apply
 ~~~
 
-For a block, supply statements without outer braces. The new content replaces everything between the braces, including comments. For an expression body supply only the expression, such as `'items.Count'`. Use exact edits for multiline string literals or an overloaded method. The CLI checks syntax, then uses the existing planner, preview and write verification. Build and run behavior tests separately.
+For a block, supply statements without outer braces. The new content replaces everything between the braces, including comments. For an expression body supply only the expression, such as `'items.Count'`. Use exact edits for multiline string literals or ambiguous signatures. The CLI checks syntax, then uses the existing planner, preview and write verification. Build and run behavior tests separately.
 
 Use a literal edit when you know the text to change. Put each group's paths before its changes. Every file in that group gets the same changes in order, in memory, before a single write. Start a different set of paths and changes with `--next`. End the entire request with one `--preview` or `--apply`. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or a duplicate target across groups prevents writes across the entire request.
 
@@ -106,7 +108,7 @@ steps:
 
 ## Interactive batches
 
-An edit step accepts an optional `in: MethodName`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.
+An edit step accepts an optional `in: MethodName` or a quoted selector such as `in: 'Stock.Load(Integer)'`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.
 
 Use `.\EditBear.exe batch --interactive` when the next edit depends on feedback. Send the existing YAML format over standard input, one line at a time. Paths are relative to the working directory. No YAML file, server or extra installation is required.
 

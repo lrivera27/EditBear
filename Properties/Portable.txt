@@ -64,12 +64,15 @@ Inspect and edit C# and VB.NET members
     .\EditBear.exe edit Item.vb --in Total --rename sum subtotal --apply
     .\EditBear.exe edit Item.cs --in Scale --extract ComputeScale --apply
 
-Omit the method name to list declarations with line ranges. Use unique
-method names without directives. VB supports a single simple Class or
-Module with single-line declarations. VB checks structure only.
+Omit the method name to list declarations with line ranges. For overloads
+use the declared types with inspect, --in or --body. Examples include
+'Stock.Load(int)' in C#, 'Load(Integer)' in VB and 'Load()' for no arguments.
+Choose the partial class file containing the body. Each selector must be
+unique within that file. VB supports one simple Class or Module with
+single-line declarations. VB checks structure only.
 Supply statements without braces. For an expression body (=>), supply only
 the expression, e.g. 'items.Count'. Keep any needed comments in your new
-body. Use exact edits for overloads and multiline string literals.
+body. Use exact edits for unsupported signatures and multiline literals.
 
 Put file-level edits before --in. That scope applies to the method body
 until another --in or --next. Literal edits still include comments and
@@ -140,7 +143,7 @@ directory. The CLI previews individual steps. Type :apply on its own line
 to check and apply the entire batch, or :reset to discard it. Start each
 new batch with steps:. Closing input discards any pending batch.
 
-An edit can include in: MethodName to scope the literal to a method body.
+An edit can include in: MethodName or in: 'Stock.Load(int)' to scope the literal to a method body.
 Enter :complete on its own line after from: for an outline or after in:
 for a method and the next field. Completion is optional and interactive only.
 

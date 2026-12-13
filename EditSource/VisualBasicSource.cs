@@ -31,7 +31,7 @@ internal static class VisualBasicSource
 
     internal static SourceEditContent Inspect(string source, string? name)
     {
-        if (!TryRead(source, out var members))
+        if (!TryRead(source, out var members, allowPartialClass: true))
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -45,7 +45,7 @@ internal static class VisualBasicSource
 
         var method = FindMethod(members, name);
         return method is null
-            ? new SourceEditContent { Error = $"Choose one unique VB method named '{name}'." }
+            ? MethodError(name)
             : new SourceEditContent { RemainingSource = source[method.Start.Start..method.End.End].TrimStart() };
     }
 
@@ -74,7 +74,7 @@ internal static class VisualBasicSource
         string name,
         Func<VisualBasicMember, SourceEditContent> edit)
     {
-        if (!TryRead(source, out var members))
+        if (!TryRead(source, out var members, allowPartialClass: true))
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -82,7 +82,7 @@ internal static class VisualBasicSource
         var method = FindMethod(members, name);
         if (method is null)
         {
-            return new SourceEditContent { Error = $"Choose one unique VB method named '{name}'." };
+            return MethodError(name);
         }
 
         var change = edit(method);
@@ -94,7 +94,7 @@ internal static class VisualBasicSource
         // Keep the original End Sub/Function on its own line, even for literal edits
         var start = method.Start.EndIncludingLineBreak;
         var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
-        if (!TryRead(result, out var edited)
+        if (!TryRead(result, out var edited, allowPartialClass: true)
             || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
         {
             return new SourceEditContent { Error = Unsupported };
@@ -103,9 +103,18 @@ internal static class VisualBasicSource
         return new SourceEditContent { RemainingSource = result };
     }
 
+    private static SourceEditContent MethodError(string name)
+    {
+        return new SourceEditContent { Error = $"Choose one unique VB method for '{name}'. Try Class.Method(Integer) or inspect the file." };
+    }
+
     private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
     {
-        var matches = members.Where(member => member.IsMethod && member.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var selector = new MethodSelector(name.ToUpperInvariant());
+        var matches = members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name))
+            .Where(member => !selector.HasSignature || selector.MatchesSignature(member.ParameterSignature()))
+            .Take(2)
+            .ToList();
         return matches.Count == 1 ? matches[0] : null;
     }
 
@@ -169,7 +178,7 @@ internal static class VisualBasicSource
 
         var target = members[0];
         var indent = members.Count > 1 ? members[1].Indent : ChildIndent(target);
-        var unit = indent.Contains('\t') ? "\t" : "    ";
+        var unit = SourceIndentation.Unit(indent);
         var field = $"{indent}Private ReadOnly _{parameter} As {type}{newline}";
         var argument = $"{parameter} As {type}";
         var assignment = $"{indent}{unit}Me._{parameter} = {parameter}{newline}";
@@ -256,7 +265,8 @@ internal static class VisualBasicSource
 
     private static string ChildIndent(VisualBasicMember member)
     {
-        return member.Indent + (member.Indent.Contains('\t') ? "\t" : "    ");
+        var indent = member.Indent;
+        return indent + SourceIndentation.Unit(indent);
     }
 
     private static bool CompleteSignature(string rest)
@@ -270,7 +280,8 @@ internal static class VisualBasicSource
     private static bool TryRead(
         string source,
         out List<VisualBasicMember> members,
-        HashSet<string>? usedNames = null)
+        HashSet<string>? usedNames = null,
+        bool allowPartialClass = false)
     {
         members = [];
         VisualBasicMember? method = null;
@@ -282,6 +293,12 @@ internal static class VisualBasicSource
             if (code.Length == 0 || code.StartsWith("REM ") || code == "REM")
             {
                 continue;
+            }
+
+            // Body edits stay inside this file. New members could conflict with another part
+            if (allowPartialClass && members.Count == 0 && code.Contains("PARTIAL"))
+            {
+                code = Regex.Replace(code, @"^(?:(?:PUBLIC|FRIEND)\s+)?PARTIAL\s+(?:(?:PUBLIC|FRIEND)\s+)?CLASS\s+", "CLASS ");
             }
 
             if (code.EndsWith('_') || text.Contains('＂')
