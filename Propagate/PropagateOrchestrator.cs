@@ -4,23 +4,23 @@ namespace EditBear.Propagate;
 
 internal class PropagateOrchestrator
 {
-    public FileEditResult Orchestrate(PropagateRequest request, out string propertyName)
+    public PropagateResult Orchestrate(PropagateRequest request)
     {
-        var properties = new PlanPropertiesUseCase().Execute(request, out var error);
-        propertyName = properties?.Name ?? string.Empty;
-        if (properties == null)
+        var properties = new PlanPropertiesUseCase().Execute(request);
+        if (!properties.Succeeded)
         {
-            return new FileEditResult { Error = error };
+            return PropagateResult.Failure(properties.Error);
         }
 
-        var mappings = new PlanPropertyMappingsUseCase().Execute(properties, request.Mappings, out error);
-        if (error.Length > 0)
+        var mappings = new PlanPropertyMappingsUseCase().Execute(properties, request.Mappings);
+        if (!mappings.Succeeded)
         {
-            return new FileEditResult { Error = error };
+            return PropagateResult.Failure(mappings.Error);
         }
 
         var edits = new List<PlannedSourceEdit> { properties.Model, properties.Dto };
-        edits.AddRange(mappings);
-        return new ApplyFileEditsUseCase().Execute(edits, request.Preview);
+        edits.AddRange(mappings.Edits);
+        var files = new ApplyFileEditsUseCase().Execute(edits, request.Preview);
+        return new PropagateResult { PropertyName = properties.Name, Files = files };
     }
 }

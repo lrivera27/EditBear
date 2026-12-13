@@ -6,39 +6,50 @@ namespace EditBear.Propagate;
 
 internal class PlanPropertiesUseCase
 {
-    public PropertyPlan? Execute(PropagateRequest request, out string error)
+    public PropertyPlan Execute(PropagateRequest request)
     {
-        var declaration = request.Property.Split('=', 2)[0];
-        if (declaration.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var type, var name]
-            || !PropertyTypes.VisualBasicTypes.ContainsKey(type) || !SyntaxFacts.IsValidIdentifier(name))
+        var name = ReadPropertyName(request.Property);
+        if (name.Length == 0)
         {
-            error = "Supply one primitive property such as 'string Title'.";
-            return null;
+            return new PropertyPlan { Error = "Supply one primitive property such as 'string Title'." };
         }
 
-        if (request.Mappings.Count == 0 || request.Mappings.Append(request.Model).Append(request.Dto)
-            .Any(path => !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
+        if (!HasCSharpTargets(request))
         {
-            error = "Supply two C# classes and at least one C# mapping file.";
-            return null;
+            return new PropertyPlan { Error = "Supply two C# classes and at least one C# mapping file." };
         }
 
         var model = AddProperty(request.Model, request.Property);
         if (model.Error.Length > 0)
         {
-            error = model.Error;
-            return null;
+            return new PropertyPlan { Error = model.Error };
         }
 
         var dto = AddProperty(request.Dto, request.Property);
         if (dto.Error.Length > 0)
         {
-            error = dto.Error;
-            return null;
+            return new PropertyPlan { Error = dto.Error };
         }
 
-        error = string.Empty;
         return new PropertyPlan { Name = name, Model = model, Dto = dto };
+    }
+
+    private static string ReadPropertyName(string property)
+    {
+        var declaration = property.Split('=', 2)[0];
+        if (declaration.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var type, var name]
+            || !PropertyTypes.VisualBasicTypes.ContainsKey(type) || !SyntaxFacts.IsValidIdentifier(name))
+        {
+            return string.Empty;
+        }
+
+        return name;
+    }
+
+    private static bool HasCSharpTargets(PropagateRequest request)
+    {
+        return request.Mappings.Count > 0 && request.Mappings.Append(request.Model).Append(request.Dto)
+            .All(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
     }
 
     private static PlannedSourceEdit AddProperty(string path, string property)
