@@ -11,10 +11,10 @@ namespace EditBear.ResolveSymbol;
 internal static class SourceCompilation
 {
     // Inspect source only. Do not run MSBuild, load target assemblies or execute generators
-    public static CSharpCompilation? Create(string path, List<string> visualBasicFiles, out string error, out string incomplete)
+    public static CompilationLoad Create(string path)
     {
-        error = string.Empty;
-        incomplete = string.Empty;
+        var visualBasicFiles = new List<string>();
+        var incomplete = string.Empty;
         var trees = new List<SyntaxTree>();
         var implicitUsings = false;
         var usesCompilerApi = false;
@@ -48,8 +48,7 @@ internal static class SourceCompilation
 
             if (failures[index] is { } failure)
             {
-                error = $"Search incomplete. {failure.Message}";
-                return null;
+                return new CompilationLoad { Error = $"Search incomplete. {failure.Message}" };
             }
 
             var tree = parsed[index];
@@ -62,8 +61,7 @@ internal static class SourceCompilation
                 var syntaxError = root.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
                 if (syntaxError != null)
                 {
-                    error = $"Fix the C# syntax error first. {syntaxError}";
-                    return null;
+                    return new CompilationLoad { Error = $"Fix the C# syntax error first. {syntaxError}" };
                 }
             }
 
@@ -88,22 +86,7 @@ internal static class SourceCompilation
                 """));
         }
 
-        var references = FrameworkReferences(usesCompilerApi, out error);
-        if (error.Length > 0)
-        {
-            return null;
-        }
-
-        if (references.Count == 0)
-        {
-            error = "Missing offline framework metadata. Rebuild EditBear with the .NET SDK.";
-            return null;
-        }
-
-        // Top-level statements need an executable target even in a loose source snapshot
-        var topLevel = trees.Any(tree => tree.GetCompilationUnitRoot().Members.Any(member => member is GlobalStatementSyntax));
-        var output = topLevel ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
-        return CSharpCompilation.Create("EditBearAnalysis", trees, references, new CSharpCompilationOptions(output, allowUnsafe: true));
+        return Compile(trees, usesCompilerApi, visualBasicFiles, incomplete);
     }
 
     public static IReadOnlyList<T> AnalyzeFiles<T>(this CSharpCompilation compilation, Func<SyntaxTree, T> analyze)
@@ -145,30 +128,51 @@ internal static class SourceCompilation
         return name is "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll";
     }
 
-    private static IReadOnlyList<MetadataReference> FrameworkReferences(bool usesCompilerApi, out string error)
+    private static CompilationLoad Compile(
+        List<SyntaxTree> trees,
+        bool usesCompilerApi,
+        List<string> visualBasicFiles,
+        string incomplete)
     {
-        error = string.Empty;
+        IReadOnlyList<MetadataReference> references;
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string paths && paths.Length > 0)
         {
             var libraries = paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
                 .Distinct()
                 .Where(path => usesCompilerApi || !IsCompilerLibrary(Path.GetFileName(path)))
                 .ToList();
-            var references = new MetadataReference[libraries.Count];
+            var loaded = new MetadataReference[libraries.Count];
             var failures = SourceFiles.AnalyzeInParallel(libraries.Count, index =>
             {
-                references[index] = MetadataReference.CreateFromFile(libraries[index]);
+                loaded[index] = MetadataReference.CreateFromFile(libraries[index]);
             });
 
             if (failures.FirstOrDefault(item => item != null) is { } failure)
             {
-                error = $"Search incomplete. {failure.Message}";
-                return [];
+                return new CompilationLoad { Error = $"Search incomplete. {failure.Message}" };
             }
 
-            return references;
+            references = loaded;
+        }
+        else
+        {
+            references = EmbeddedReferences(usesCompilerApi);
         }
 
+        if (references.Count == 0)
+        {
+            return new CompilationLoad { Error = "Missing offline framework metadata. Rebuild EditBear with the .NET SDK." };
+        }
+
+        // Top-level statements need an executable target even in a loose source snapshot
+        var topLevel = trees.Any(tree => tree.GetCompilationUnitRoot().Members.Any(member => member is GlobalStatementSyntax));
+        var output = topLevel ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;
+        var compilation = CSharpCompilation.Create("EditBearAnalysis", trees, references, new CSharpCompilationOptions(output, allowUnsafe: true));
+        return new CompilationLoad { Compilation = compilation, VisualBasicFiles = visualBasicFiles, Incomplete = incomplete };
+    }
+
+    private static IReadOnlyList<MetadataReference> EmbeddedReferences(bool usesCompilerApi)
+    {
         // Native AOT has no managed runtime assemblies on disk
         using var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("metadata.zip");
         if (stream == null)

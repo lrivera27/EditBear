@@ -1,8 +1,6 @@
 using EditBear.EditSource;
 using EditBear.FileEdits;
-using EditBear.FindSymbol;
 using EditBear.ResolveSymbol;
-using Microsoft.CodeAnalysis;
 
 namespace EditBear.Refactor;
 
@@ -21,30 +19,23 @@ internal class RefactorOrchestrator
             return result;
         }
 
-        var project = RefactorProject.Load(root, references, out var error);
-        if (project == null)
+        var load = RefactorProject.Load(root, references);
+        if (load.Project is not { } project)
         {
-            result.Files.Error = error;
+            result.Files.Error = load.Error;
             return result;
         }
 
         try
         {
-            foreach (var step in steps)
+            result.Files.Error = PlanSteps(project, steps, result.Outcomes);
+            if (result.Files.Error.Length > 0)
             {
-                var outcome = new RefactorOutcome(step);
-                error = Plan(project, outcome);
-                if (error.Length > 0)
-                {
-                    result.Files.Error = error;
-                    return result;
-                }
-
-                result.Outcomes.Add(outcome);
+                return result;
             }
 
             result.Files.Error = project.Validate();
-            if (!result.Files.Succeeded)
+            if (result.Files.Error.Length > 0)
             {
                 return result;
             }
@@ -66,31 +57,48 @@ internal class RefactorOrchestrator
         return result;
     }
 
-    private static string Plan(RefactorProject project, RefactorOutcome outcome)
+    private static string PlanSteps(RefactorProject project, List<IRefactorStep> steps, List<RefactorOutcome> outcomes)
+    {
+        foreach (var step in steps)
+        {
+            var outcome = new RefactorOutcome(step);
+            var error = step switch
+            {
+                ExtractInterfaceRequest contract => new ExtractInterfaceUseCase().Execute(project, contract),
+                ProjectEditRequest edit => PlanEdits(project, edit, outcome),
+                _ => PlanSymbolChange(project, outcome),
+            };
+            if (error.Length > 0)
+            {
+                return error;
+            }
+
+            outcomes.Add(outcome);
+        }
+
+        return string.Empty;
+    }
+
+    private static string PlanEdits(RefactorProject project, ProjectEditRequest edit, RefactorOutcome outcome)
+    {
+        foreach (var group in edit.Groups)
+        {
+            group.Paths = group.Paths.Select(path => Path.GetFullPath(path, project.Root)).ToList();
+        }
+
+        var targets = new ResolveEditTargetsUseCase().Execute(edit.Groups);
+        if (targets.Error.Length > 0)
+        {
+            return targets.Error;
+        }
+
+        outcome.Edits = targets.Requests;
+        return new PlanSourceChangesUseCase().Execute(project, targets.Requests);
+    }
+
+    private static string PlanSymbolChange(RefactorProject project, RefactorOutcome outcome)
     {
         var step = outcome.Step;
-        if (step is ExtractInterfaceRequest contract)
-        {
-            return new ExtractInterfaceUseCase().Execute(project, contract);
-        }
-
-        if (step is ProjectEditRequest edit)
-        {
-            foreach (var group in edit.Groups)
-            {
-                group.Paths = group.Paths.Select(path => Path.GetFullPath(path, project.Root)).ToList();
-            }
-
-            var targets = new ResolveEditTargetsUseCase().Execute(edit.Groups);
-            if (targets.Error.Length > 0)
-            {
-                return targets.Error;
-            }
-
-            outcome.Edits = targets.Requests;
-            return new PlanSourceChangesUseCase().Execute(project, targets.Requests);
-        }
-
         var selector = step switch
         {
             AddDependencyRequest dependency => dependency.Target,
@@ -98,10 +106,10 @@ internal class RefactorOrchestrator
             ChangeSignatureRequest signature => signature.Selector,
             _ => string.Empty,
         };
-        var resolution = new ResolveSymbolUseCase().Execute(selector, project, out var error);
-        if (resolution == null)
+        var lookup = new ResolveSymbolUseCase().Execute(selector, project);
+        if (lookup.Resolution is not { } resolution)
         {
-            return error;
+            return lookup.Error;
         }
 
         if (resolution.Incomplete.Length > 0)
@@ -116,10 +124,19 @@ internal class RefactorOrchestrator
 
         if (step is AddDependencyRequest injection)
         {
-            error = new AddDependencyUseCase().Execute(project, resolution, injection, out var calls);
-            outcome.Plan.Calls = calls;
-            return error;
+            outcome.Plan = new AddDependencyUseCase().Execute(project, resolution, injection);
+            return outcome.Plan.Error;
         }
+
+        return PlanSignatureAndRename(project, resolution, outcome);
+    }
+
+    private static string PlanSignatureAndRename(
+        RefactorProject project,
+        SymbolResolution resolution,
+        RefactorOutcome outcome)
+    {
+        var step = outcome.Step;
 
         // A signature change and a rename can share the original symbols, spans and binding check
         var changes = new SourceChanges();
@@ -138,35 +155,22 @@ internal class RefactorOrchestrator
 
         if (newName != null)
         {
-            error = new RenameUseCase().Execute(resolution, newName, changes);
+            var error = new RenameUseCase().Execute(resolution, newName, changes);
             if (error.Length > 0)
             {
                 return error;
             }
 
             names.Add(newName);
-            RecordRename(outcome, resolution);
+            outcome.RecordRename(resolution);
         }
 
-        error = project.Change(changes);
-        if (error.Length > 0)
+        var changeError = project.Change(changes);
+        if (changeError.Length > 0)
         {
-            return error;
+            return changeError;
         }
 
         return BindingCheck.Verify(resolution.Snapshot, project, changes, names);
-    }
-
-    private static void RecordRename(RefactorOutcome outcome, SymbolResolution resolution)
-    {
-        outcome.Name = resolution.Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-        outcome.Plan.Declarations = resolution.Declarations.Count;
-        outcome.Plan.InterfaceName = string.Join(", ", resolution.Interfaces);
-        if (resolution.Target is IMethodSymbol)
-        {
-            outcome.Plan.Calls = resolution.References.Count(token => CSharpMatches.Classify(token.Parent!) == MatchKind.Call);
-        }
-
-        outcome.OtherUses = resolution.References.Count - outcome.Plan.Calls;
     }
 }

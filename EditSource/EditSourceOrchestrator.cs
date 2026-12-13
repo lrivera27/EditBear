@@ -49,14 +49,14 @@ internal class EditSourceOrchestrator
         List<string> references,
         bool preview)
     {
-        var project = RefactorProject.Load(".", references, out var error);
-        if (project == null)
+        var load = RefactorProject.Load(".", references);
+        if (load.Project is not { } project)
         {
-            return new FileEditResult { Error = error };
+            return new FileEditResult { Error = load.Error };
         }
 
         var planner = new PlanSourceChangesUseCase();
-        error = planner.Execute(project, csharp);
+        var error = planner.Execute(project, csharp);
         if (error.Length > 0)
         {
             return new FileEditResult { Error = error };

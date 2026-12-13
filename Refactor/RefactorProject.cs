@@ -28,15 +28,14 @@ internal class RefactorProject
             .ToDictionary(tree => tree.FilePath, StringComparer.OrdinalIgnoreCase);
     }
 
-    public static RefactorProject? Load(string path, List<string> references, out string error)
+    public static ProjectLoadResult Load(string path, List<string> references)
     {
         try
         {
-            var legacy = new List<string>();
-            var compilation = SourceCompilation.Create(path, legacy, out error, out var incomplete);
-            if (compilation == null)
+            var load = SourceCompilation.Create(path);
+            if (load.Compilation is not { } compilation)
             {
-                return null;
+                return new ProjectLoadResult { Error = load.Error };
             }
 
             foreach (var reference in references.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -45,8 +44,7 @@ internal class RefactorProject
                 if (local.StartsWith(@"\\", StringComparison.Ordinal) || !local.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
                     || !File.Exists(local))
                 {
-                    error = $"Choose an existing local assembly for --reference. Review '{reference}'.";
-                    return null;
+                    return new ProjectLoadResult { Error = $"Choose an existing local assembly for --reference. Review '{reference}'." };
                 }
 
                 // Read the assembly metadata without executing code from the target project
@@ -54,18 +52,17 @@ internal class RefactorProject
                 compilation = compilation.AddReferences(metadata);
                 if (compilation.GetAssemblyOrModuleSymbol(metadata) is not IAssemblySymbol)
                 {
-                    error = $"Cannot resolve managed assembly '{reference}'.";
-                    return null;
+                    return new ProjectLoadResult { Error = $"Cannot resolve managed assembly '{reference}'." };
                 }
             }
 
-            return new RefactorProject(compilation, Path.GetFullPath(path), incomplete, legacy);
+            var project = new RefactorProject(compilation, Path.GetFullPath(path), load.Incomplete, load.VisualBasicFiles);
+            return new ProjectLoadResult { Project = project };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or BadImageFormatException or XmlException)
         {
-            error = $"Search incomplete. {exception.Message}";
-            return null;
+            return new ProjectLoadResult { Error = $"Search incomplete. {exception.Message}" };
         }
     }
 

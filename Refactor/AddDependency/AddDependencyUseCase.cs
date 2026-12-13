@@ -9,19 +9,17 @@ namespace EditBear.Refactor;
 
 internal class AddDependencyUseCase
 {
-    public string Execute(
+    public SignaturePlan Execute(
         RefactorProject project,
         SymbolResolution resolution,
-        AddDependencyRequest request,
-        out int calls)
+        AddDependencyRequest request)
     {
-        calls = 0;
         if (resolution.Target is not INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false } type
             || type.DeclaringSyntaxReferences is not [var declaration] || declaration.GetSyntax() is not ClassDeclarationSyntax target
             || target.Modifiers.Any(SyntaxKind.PartialKeyword) || type.IsFileLocal || type.ContainingType != null
             || !IsName(request.Argument))
         {
-            return "Choose one concrete, nonpartial class and one existing argument name.";
+            return new SignaturePlan { Error = "Choose one concrete, nonpartial class and one existing argument name." };
         }
 
         var snapshot = project.Snapshot;
@@ -29,7 +27,7 @@ internal class AddDependencyUseCase
         var requested = SyntaxFactory.ParseTypeName(request.Dependency);
         if (requested.ContainsDiagnostics || requested is not NameSyntax)
         {
-            return "Choose a named dependency type.";
+            return new SignaturePlan { Error = "Choose a named dependency type." };
         }
 
         var dependency = model.GetSpeculativeTypeInfo(target.OpenBraceToken.Span.End,
@@ -39,11 +37,37 @@ internal class AddDependencyUseCase
             || SymbolEqualityComparer.Default.Equals(type, contract)
             || type.InstanceConstructors.Any(ctor => ctor.Parameters.Any(parameter => SymbolEqualityComparer.Default.Equals(parameter.Type, contract))))
         {
-            return "Use a distinct dependency type visible to the target, qualifying the namespace when needed.";
+            return new SignaturePlan { Error = "Use a distinct dependency type visible to the target, qualifying the namespace when needed." };
         }
 
         var parameter = CSharpMembers.DependencyParameter(contract.Name);
         var edits = new SourceChanges();
+        var plan = PlanCalls(snapshot, type, contract, request.Argument, parameter, edits);
+        if (plan.Error.Length > 0)
+        {
+            return plan;
+        }
+
+        plan.Error = project.Change(edits);
+        if (plan.Error.Length > 0)
+        {
+            return plan;
+        }
+
+        var writtenType = contract.ToMinimalDisplayString(model, target.OpenBraceToken.Span.End);
+        plan.Error = AddConstructorParameter(project, target.SyntaxTree.FilePath, type.Name, writtenType, parameter);
+        return plan;
+    }
+
+    private static SignaturePlan PlanCalls(
+        CompilationSnapshot snapshot,
+        INamedTypeSymbol type,
+        INamedTypeSymbol contract,
+        string argument,
+        string parameter,
+        SourceChanges edits)
+    {
+        var plan = new SignaturePlan();
         foreach (var tree in snapshot.Compilation.SyntaxTrees)
         {
             var caller = snapshot.GetSemanticModel(tree);
@@ -56,43 +80,52 @@ internal class AddDependencyUseCase
                 }
 
                 if (caller.GetSymbolInfo(creation).Symbol is not IMethodSymbol
-                    || !CanForward(caller, creation, contract, request.Argument))
+                    || !CanForward(caller, creation, contract, argument))
                 {
                     var line = creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    return $"Cannot forward '{request.Argument}' to '{type.Name}' at {tree.FilePath}:{line}.";
+                    plan.Error = $"Cannot forward '{argument}' to '{type.Name}' at {tree.FilePath}:{line}.";
+                    return plan;
                 }
 
                 if (creation.ArgumentList is { } list)
                 {
-                    var name = list.Arguments.Any(argument => argument.NameColon != null) ? parameter + ": " : string.Empty;
+                    var name = list.Arguments.Any(item => item.NameColon != null) ? parameter + ": " : string.Empty;
                     var separator = list.Arguments.Count == 0 ? string.Empty : ", ";
-                    edits.Insert(tree, list.CloseParenToken.GetPreviousToken().Span.End, separator + name + request.Argument);
+                    edits.Insert(tree, list.CloseParenToken.GetPreviousToken().Span.End, separator + name + argument);
                 }
                 else if (creation is ObjectCreationExpressionSyntax explicitCreation)
                 {
-                    edits.Insert(tree, explicitCreation.Type.Span.End, $"({request.Argument})");
+                    edits.Insert(tree, explicitCreation.Type.Span.End, $"({argument})");
                 }
 
-                calls++;
+                plan.Calls++;
             }
         }
 
-        var error = project.Change(edits);
-        if (error.Length > 0)
+        return plan;
+    }
+
+    private static string AddConstructorParameter(
+        RefactorProject project,
+        string path,
+        string className,
+        string writtenType,
+        string parameter)
+    {
+        var treeWithCalls = project.Find(path);
+        if (treeWithCalls == null)
         {
-            return error;
+            return "Choose a single top-level declaration in the target file.";
         }
 
-        var treeWithCalls = project.Find(target.SyntaxTree.FilePath)!;
         var updatedTargets = treeWithCalls.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
-            .Where(item => item.Identifier.ValueText == type.Name && item.Parent is BaseNamespaceDeclarationSyntax or CompilationUnitSyntax).ToList();
+            .Where(item => item.Identifier.ValueText == className && item.Parent is BaseNamespaceDeclarationSyntax or CompilationUnitSyntax).ToList();
         if (updatedTargets is not [var updatedTarget])
         {
             return "Choose a single top-level declaration in the target file.";
         }
 
         var source = treeWithCalls.GetText().ToString();
-        var writtenType = contract.ToMinimalDisplayString(model, target.OpenBraceToken.Span.End);
         var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, FileContent.GetLineBreak(source));
         if (content.Error.Length > 0)
         {

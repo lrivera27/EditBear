@@ -25,33 +25,7 @@ internal class FindSymbolCommand
 
         if (qualified)
         {
-            var resolved = new ResolveSymbolUseCase().Execute(arguments[1], path, references, out var error);
-            if (resolved == null)
-            {
-                Console.Error.WriteLine(error);
-                return 1;
-            }
-
-            if (arguments[0] == "callers" && resolved.Target is not IMethodSymbol)
-            {
-                Console.Error.WriteLine("Choose a C# method for callers. Use references for other symbols.");
-                return 1;
-            }
-
-            var matches = resolved.References.Select(token =>
-            {
-                var match = CSharpMatches.Describe(token);
-                match.Path = Path.GetRelativePath(Environment.CurrentDirectory, token.SyntaxTree!.FilePath);
-                return match;
-            });
-            Report(arguments, matches, "bound references");
-            if (resolved.Incomplete.Length > 0)
-            {
-                Console.Error.WriteLine($"Search incomplete. {resolved.Incomplete}");
-                return 1;
-            }
-
-            return 0;
+            return ReportQualified(arguments, path, references);
         }
 
         var search = new FindSymbolUseCase();
@@ -65,6 +39,37 @@ internal class FindSymbolCommand
             Console.Error.WriteLine($"Search incomplete. {error.Message}");
             return 1;
         }
+    }
+
+    private static int ReportQualified(List<string> arguments, string path, List<string> references)
+    {
+        var lookup = new ResolveSymbolUseCase().Execute(arguments[1], path, references);
+        if (lookup.Resolution is not { } resolved)
+        {
+            Console.Error.WriteLine(lookup.Error);
+            return 1;
+        }
+
+        if (arguments[0] == "callers" && resolved.Target is not IMethodSymbol)
+        {
+            Console.Error.WriteLine("Choose a C# method for callers. Use references for other symbols.");
+            return 1;
+        }
+
+        var matches = resolved.References.Select(token =>
+        {
+            var match = CSharpMatches.Describe(token);
+            match.Path = Path.GetRelativePath(Environment.CurrentDirectory, token.SyntaxTree!.FilePath);
+            return match;
+        });
+        Report(arguments, matches, "bound references");
+        if (resolved.Incomplete.Length > 0)
+        {
+            Console.Error.WriteLine($"Search incomplete. {resolved.Incomplete}");
+            return 1;
+        }
+
+        return 0;
     }
 
     private static void Report(List<string> arguments, IEnumerable<SymbolMatch> matches, string label)
