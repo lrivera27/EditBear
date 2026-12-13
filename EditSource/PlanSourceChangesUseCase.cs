@@ -138,12 +138,17 @@ internal class PlanSourceChangesUseCase
             return new SourceEditContent { RemainingSource = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length)) };
         }
 
-        if (find.Contains(newline) || replacement.Length == 0)
+        if (replacement.Length == 0)
         {
-            return new SourceEditContent { Error = "needs a single-line anchor and text to insert." };
+            return new SourceEditContent { Error = "needs text to insert." };
         }
 
-        return new SourceEditContent { RemainingSource = InsertLines(text, start, change.Operation, replacement, newline) };
+        // Match the full anchor, but ignore surrounding whitespace when choosing the adjacent line
+        var anchor = find.AsSpan();
+        var offset = change.Operation == EditOperation.Before
+            ? anchor.Length - anchor.TrimStart().Length
+            : anchor.TrimEnd().Length - 1;
+        return new SourceEditContent { RemainingSource = InsertLines(text, start + offset, change.Operation, replacement, newline) };
     }
 
     private static string ValidateMatchCount(string text, string find, int start, int expected)

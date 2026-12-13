@@ -6,12 +6,12 @@ description: Inspect and edit C# and VB.NET across files on Windows with EditBea
 Follow project conventions. From the target worktree, group clear edits in one PowerShell call.
 
 ~~~powershell
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.vb --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.vb --properties 'int Rank' 'string Title' --next A.cs --in Score --replace '10' '20' --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
-- Need context? Use `find Name [path]`, `references Name`, `callers Name`, `map` or `inspect A.cs 'Score(int)' B.vb` (omit methods for outlines).
-- Use each file once. Put file edits before `--in` (body only). Use `--next File ...` for different edits. Exact matches default to one. Preview filename patterns with `--preview`.
+- Locate with `find Name [path]`, `references Name`, `callers Name` or `map`. Read outlines or selected methods with `inspect A.cs --outline 'Score(int)' Load B.vb`.
+- `--next` groups run in order per file. Put file edits before `--in` (body only). Match once by default. Use `--preview` for filename patterns.
 - Use `COMMAND --help` for examples. Commands include edit, rename, change-calls, change-signature, add-dependency, propagate, implement, extract-interface, extract-types, batch and diagnostics. **extract-enums writes immediately.**
 - Check paths and verified file count. Build and test separately. Inspect conflicts. Report unsupported edits. Stop on access or encryption errors. Keep sensitive text out of prompts and commands.
 

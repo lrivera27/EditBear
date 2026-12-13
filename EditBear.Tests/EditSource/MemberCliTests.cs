@@ -24,6 +24,52 @@ public class MemberCliTests
 
     [TestCase("--preview", false)]
     [TestCase("--apply", true)]
+    public async Task Next_ComposesChangesInOrderAndReportsEachFileOnce(string mode, bool apply)
+    {
+        const string source = "class Order\n{\n    int Price() => 25;\n}";
+        const string legacy = "Public Class Legacy\nEnd Class";
+        var other = Path.Combine(_directory, "Legacy.vb");
+        File.WriteAllText(_path, source);
+        File.WriteAllText(other, legacy);
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "*.cs", "Legacy.vb", "--properties", "int Rank", "string Title",
+                "--next", "./Order.cs", "--in", "Price", "--replace", "25", "30",
+                "--next", "Order.cs", "--replace", "30", "40", mode], 0);
+
+        var label = apply ? "Changed" : "Would change";
+        var summary = apply ? "Verified 2 written files against the plan.\n" : string.Empty;
+        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo($"{label} Order.cs\n{label} Legacy.vb\n{summary}"));
+        var order = File.ReadAllText(_path);
+        var vb = File.ReadAllText(other);
+        if (!apply)
+        {
+            Assert.That(order, Is.EqualTo(source));
+            Assert.That(vb, Is.EqualTo(legacy));
+            return;
+        }
+
+        Assert.That(order, Does.Contain("Price() => 40").And.Contain("int Rank").And.Contain("string Title"));
+        Assert.That(vb, Does.Contain("Rank As Integer").And.Contain("Title As String"));
+    }
+
+    [Test]
+    public async Task Next_InvalidFollowupLeavesAllSharedTargetsUntouched()
+    {
+        var other = Path.Combine(_directory, "Other.cs");
+        File.WriteAllText(_path, Empty);
+        File.WriteAllText(other, "class Other {}");
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "*.cs", "--property", "int Rank", "--next", "Order.cs", "--property", "int Rank", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("Change 2").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Empty));
+        Assert.That(File.ReadAllText(other), Is.EqualTo("class Other {}"));
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
     public async Task AddMembers_PreservesCommentsIndentationAndNewlines(string mode, bool apply)
     {
         const string source = "namespace Shop;\r\nclass Order\r\n{\r\n\tint Count; // keep\r\n} // end";

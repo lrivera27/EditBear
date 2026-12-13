@@ -67,6 +67,44 @@ public class EditSourceCliTests
         }
     }
 
+    [TestCase("--before", "    Log();\r\n    if (ready)\r\n        Run();")]
+    [TestCase("--after", "    if (ready)\r\n        Run();\r\n        Log();")]
+    public async Task Edit_InsertsBesideTheFirstOrLastMatchedLine(string operation, string expected)
+    {
+        var path = Path.Combine(_directory, "Work.cs");
+        File.WriteAllText(path, "    if (ready)\r\n        Run();");
+
+        await TestCli.Run(_directory, ["edit", path, operation, "ready)\n        Run", "Log();", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Edit_UsesSurroundingNewlinesForMatchingOnly()
+    {
+        var path = Path.Combine(_directory, "Work.vb");
+        File.WriteAllText(path, "Sub Work()\n\tRun()\nEnd Sub");
+
+        await TestCli.Run(_directory,
+            ["edit", path, "--before", "\r\n\tRun()\r\n", "Start()", "--after", "\n\tRun()\n", "StopWork()", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\n\tStart()\n\tRun()\n\tStopWork()\nEnd Sub"));
+    }
+
+    [TestCase("--before")]
+    [TestCase("--after")]
+    public async Task Edit_RejectsRepeatedMultilineAnchors(string operation)
+    {
+        var path = Path.Combine(_directory, "Work.cs");
+        const string source = "Run();\nLog();\nRun();\nLog();";
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", path, operation, "Run();\nLog();", "Extra();", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("matched more than once"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [TestCase("--before", "    A()\r\n    B()\r\n    Call Run()")]
     [TestCase("--after", "    Call Run()\r\n    A()\r\n    B()")]
     public async Task Edit_InsertsIndentedLinesAndPreservesMissingFinalNewline(string operation, string expected)
@@ -186,7 +224,7 @@ public class EditSourceCliTests
     }
 
     [TestCase("Legacy.vb --replace missing new", "no exact match")]
-    [TestCase("*.cs --replace old new", "multiple steps")]
+    [TestCase("*.cs --replace old new", "no exact match")]
     [TestCase("Missing*.vb --replace old new", "No files matched")]
     [TestCase("", "Usage")]
     [TestCase("--next Legacy.vb --replace old new", "Usage")]

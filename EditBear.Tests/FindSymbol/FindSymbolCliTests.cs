@@ -49,9 +49,11 @@ public class FindSymbolCliTests
         var result = await TestCli.Run(_directory, [command, "Limit"], 0);
         var lines = result.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
-        Assert.That(lines.Count(line => line.StartsWith("Definition ")), Is.EqualTo(definitions));
-        Assert.That(lines.Count(line => line.StartsWith("Call Stock.cs:8 in Refresh")), Is.EqualTo(calls));
-        Assert.That(lines.Count(line => line.StartsWith("Use ")), Is.EqualTo(uses));
+        Assert.That(lines.Count(line => line.TrimStart().StartsWith("Definition ")), Is.EqualTo(definitions));
+        Assert.That(lines.Count(line => line.Contains("Stock.cs:")), Is.EqualTo(1));
+        Assert.That(lines.Count(line => line.TrimStart().StartsWith("Call ") && line.Contains("8 in Refresh")), Is.EqualTo(calls));
+        Assert.That(lines.Count(line => line.StartsWith("  Use ")), Is.EqualTo(uses));
+        Assert.That(lines[^1], Is.EqualTo($"Limit name candidates: {definitions + calls + uses}"));
         Assert.That(lines, Has.Length.EqualTo(definitions + calls + uses + 1));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
@@ -77,8 +79,8 @@ public class FindSymbolCliTests
         var result = await TestCli.Run(_directory, ["find", "render", "Report.vb"], 0);
 
         Assert.That(result, Does.StartWith(string.Join(Environment.NewLine,
-            "Definition Report.vb:2", "Call Report.vb:7 in Refresh", "Call Report.vb:8 in Refresh",
-            "Use Report.vb:9 in Refresh", "render name candidates: 4")));
+            "Definition Report.vb:2", "  Call 7 in Refresh", "  Call 8 in Refresh",
+            "  Use 9 in Refresh", "render name candidates: 4")));
     }
 
     [Test]
@@ -87,13 +89,13 @@ public class FindSymbolCliTests
         foreach (var folder in new List<string> { "Other", "Src/Z", "Src/bin", "Src/OBJ", "Src/.git", "Src/A" })
         {
             var directory = Directory.CreateDirectory(Path.Combine(_directory, folder));
-            File.WriteAllText(Path.Combine(directory.FullName, "Item.cs"), @"class \u0049tem {}");
+            File.WriteAllText(Path.Combine(directory.FullName, "Item.cs"), @"class \u0049tem { Item value; }");
         }
 
         var result = await TestCli.Run(_directory, ["find", "Item", "Src"], 0);
 
         Assert.That(result.Replace('\\', '/'), Does.StartWith(string.Join(Environment.NewLine,
-            "Definition Src/A/Item.cs:1", "Definition Src/Z/Item.cs:1", "Item name candidates: 2")));
+            "Definition Src/A/Item.cs:1", "  Use 1", "Definition Src/Z/Item.cs:1", "  Use 1", "Item name candidates: 4")));
     }
 
     [TestCase("cs", "class A { void Run() { Load(25); } }", true)]
