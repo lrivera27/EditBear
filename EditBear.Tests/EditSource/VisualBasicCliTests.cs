@@ -184,11 +184,11 @@ public class VisualBasicCliTests
     [TestCase("", "\n    Public Sub New(logger As ILogger)\n        Me._logger = logger\n    End Sub\n")]
     [TestCase("    Public Sub New(id As Integer) ' keep\n        Save(id)\n    End Sub\n",
         "    Public Sub New(id As Integer, logger As ILogger) ' keep\n        Me._logger = logger\n        Save(id)\n    End Sub\n")]
-    public async Task Inject_AddsAFieldAndInitializesItInTheOnlyConstructor(string original, string expected)
+    public async Task AddDependency_AddsAFieldAndInitializesItInTheOnlyConstructor(string original, string expected)
     {
         File.WriteAllText(_path, "Class Item\n" + original + "End Class");
 
-        await TestCli.Run(_directory, ["edit", "Item.vb", "--inject", "ILogger", "--apply"], 0);
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--add-dependency", "ILogger", "--apply"], 0);
 
         Assert.That(File.ReadAllText(_path), Is.EqualTo("Class Item\n    Private ReadOnly _logger As ILogger\n" + expected + "End Class"));
     }
@@ -204,12 +204,12 @@ public class VisualBasicCliTests
     [TestCase("Public Property Logger As String", "ILogger")]
     [TestCase("", "IEnd")]
     [TestCase("", "ILogger : End Class")]
-    public async Task Inject_RejectsAmbiguousConstructorsAndUnsafeNames(string members, string type)
+    public async Task AddDependency_RejectsAmbiguousConstructorsAndUnsafeNames(string members, string type)
     {
         var source = $"Class Item\n{members}\nEnd Class";
         File.WriteAllText(_path, source);
 
-        await TestCli.Run(_directory, ["edit", "Item.vb", "--inject", type, "--apply"], 1);
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--add-dependency", type, "--apply"], 1);
 
         Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
     }

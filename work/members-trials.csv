@@ -1,8 +1,0 @@
-pair,model,workflow,seconds,command_seconds,shell_commands,shell_output_chars,input_tokens,cached_input_tokens,uncached_input_tokens,output_tokens,total_tokens,result
-1,gpt-6.1-terra,ordinary,26.286,1.446,4,3712,74021,68608,5413,746,74767,pass
-1,gpt-6.1-terra,members,20.832,3.289,4,1591,58552,49280,9272,535,59087,pass
-2,gpt-6.2-sol,members,,,,,,,,,,rejected explicit default before build
-2,gpt-6.2-sol,ordinary,24.336,1.083,2,2870,48001,43136,4865,779,48780,pass
-3,gpt-6.1-terra,ordinary,22.607,1.007,2,2799,44541,39808,4733,852,45393,pass
-3,gpt-6.1-terra,members,33.306,1.304,8,2045,121052,115200,5852,1161,122213,pass
-discovery,gpt-6.2-sol,members,15.228,1.046,3,9039,67306,59904,7402,297,67603,pass after shared property list

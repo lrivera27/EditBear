@@ -55,7 +55,7 @@ internal class PlanSourceChangesUseCase
                 EditOperation.Body => VisualBasicSource.ReplaceBody(text, change.Find, change.Text, newline),
                 EditOperation.AddMethod => VisualBasicSource.Add(text, change.Text, newline),
                 EditOperation.Properties => VisualBasicSource.Properties(text, change.Properties, newline),
-                EditOperation.Inject => VisualBasicSource.Inject(text, change.Text, newline),
+                EditOperation.AddDependency => VisualBasicSource.AddDependency(text, change.Text, newline),
                 EditOperation.Rename or EditOperation.Extract => VisualBasicRefactor.Execute(text, change, newline),
                 _ => new SourceEditContent { Error = "Unknown edit operation." },
             };
@@ -66,7 +66,7 @@ internal class PlanSourceChangesUseCase
             EditOperation.Body => CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline),
             EditOperation.AddMethod => CSharpMembers.Add(text, change.Text, newline),
             EditOperation.Properties => CSharpMembers.Properties(text, change.Properties, newline),
-            EditOperation.Inject => CSharpMembers.Inject(text, change.Text, newline),
+            EditOperation.AddDependency => CSharpMembers.AddDependency(text, change.Text, newline),
             EditOperation.Rename => CSharpRefactor.Rename(text, change.Scope, change.Find, change.Text),
             EditOperation.Extract => CSharpRefactor.Extract(text, change.Scope, change.Text, newline),
             _ => new SourceEditContent { Error = "Unknown edit operation." },

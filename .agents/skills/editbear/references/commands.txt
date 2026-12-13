@@ -60,15 +60,15 @@ Update C# methods and constructors across a source tree
 
     dotnet $cli rename Service.Load Fetch --preview
     dotnet $cli change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
-    dotnet $cli inject Service IClock --argument clock --root Services --preview
+    dotnet $cli add-dependency Service IClock --argument clock --root Services --preview
 
 These are independent examples. Rename requires an unused destination
 identifier. Change-calls replaces an exact bool, int or string literal at
-the one-based position. Keep C# quotes in string arguments. Injection
+the one-based position. Keep C# quotes in string arguments. Add-dependency
 adds a field and a constructor parameter. It forwards the supplied typed
 parameter at direct new Service(...) calls. Use one concrete class with
 at most one simple constructor and explicit same-namespace calls. Use
-edit --inject for a class-only change. The scope limits below also apply.
+edit --add-dependency for a class-only change. The scope limits below also apply.
 
 Append a required parameter and forward a literal to direct C# calls
 
@@ -127,7 +127,7 @@ Inspect and edit C# and VB.NET members
     dotnet $cli inspect Item.cs GetCount
     dotnet $cli edit Item.cs --body GetCount 'return items.Count;' --apply
     dotnet $cli edit Item.cs Legacy.vb --properties 'int Id' 'string Name' --in Upper --replace '25' '80' --apply
-    dotnet $cli edit Service.cs --inject IClock --add-method 'public int Year() => _clock.Year;' --apply
+    dotnet $cli edit Service.cs --add-dependency IClock --add-method 'public int Year() => _clock.Year;' --apply
     dotnet $cli edit Item.vb --in Total --rename sum subtotal --apply
     dotnet $cli edit Item.cs --in Scale --extract ComputeScale --apply
 
@@ -149,7 +149,7 @@ accepts 'Id As Integer'. Use string for an empty string and object for a new
 object. Member insertion checks existing names and uses in the file to reduce
 the risk of hiding an inherited or imported member. It can reject harmless
 name matches. Review the diff and test behavior across files. For --add-method
-supply one complete declaration. For --inject choose a simple class with at
+supply one complete declaration. For --add-dependency choose a simple class with at
 most one ordinary constructor. Update its callers separately.
 
 Rename targets a local in a simple calculation. Extract moves a calculation

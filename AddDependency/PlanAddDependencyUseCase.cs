@@ -5,11 +5,11 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace EditBear.Inject;
+namespace EditBear.AddDependency;
 
-internal class PlanInjectionUseCase
+internal class PlanAddDependencyUseCase
 {
-    public List<PlannedSourceEdit> Execute(InjectionRequest request, out int calls)
+    public List<PlannedSourceEdit> Execute(AddDependencyRequest request, out int calls)
     {
         calls = 0;
         if (!IsName(request.Target) || !IsName(request.Dependency) || !IsName(request.Argument)
@@ -51,13 +51,18 @@ internal class PlanInjectionUseCase
     }
 
     private static List<PlannedSourceEdit> PlanEdits(
-        InjectionRequest request,
+        AddDependencyRequest request,
         ClassDeclarationSyntax target,
         List<SyntaxToken> references,
         out int calls)
     {
         calls = 0;
-        SourceEditContent Inject(string source) => CSharpMembers.Inject(source, request.Dependency, PlanSourceChangesUseCase.GetLineBreak(source));
+        SourceEditContent AddDependency(string source)
+        {
+            var newline = PlanSourceChangesUseCase.GetLineBreak(source);
+            return CSharpMembers.AddDependency(source, request.Dependency, newline);
+        }
+
         var constructor = target.Members.OfType<ConstructorDeclarationSyntax>()
             .FirstOrDefault(member => !member.Modifiers.Any(SyntaxKind.StaticKeyword));
         var parameterCount = constructor?.ParameterList.Parameters.Count ?? 0;
@@ -85,11 +90,11 @@ internal class PlanInjectionUseCase
                 changes.Add(new TextChange(new TextSpan(position, 0), text));
             }
 
-            var inject = group.Key == target.SyntaxTree;
-            if (inject || changes.Count > 0)
+            var declaresTarget = group.Key == target.SyntaxTree;
+            if (declaresTarget || changes.Count > 0)
             {
                 calls += changes.Count;
-                plans.Add(CSharpProject.PlanFile(group.Key, changes, inject ? Inject : null));
+                plans.Add(CSharpProject.PlanFile(group.Key, changes, declaresTarget ? AddDependency : null));
             }
         }
 
@@ -116,7 +121,7 @@ internal class PlanInjectionUseCase
     }
 
     private static string Collect(
-        InjectionRequest request,
+        AddDependencyRequest request,
         List<SyntaxToken> references,
         out TypeDeclarationSyntax? dependency)
     {
@@ -128,7 +133,7 @@ internal class PlanInjectionUseCase
             {
                 if (source.Contains(request.Target, StringComparison.OrdinalIgnoreCase))
                 {
-                    return $"Review possible VB reference in '{file.FullName}'. Injection requires C# callers.";
+                    return $"Review possible VB reference in '{file.FullName}'. Adding a constructor dependency requires C# callers.";
                 }
 
                 continue;
@@ -181,7 +186,7 @@ internal class PlanInjectionUseCase
     private static bool CanForward(
         ObjectCreationExpressionSyntax creation,
         ClassDeclarationSyntax target,
-        InjectionRequest request)
+        AddDependencyRequest request)
     {
         if (!CSharpProject.SameNamespace(creation, target)
             || creation.ArgumentList!.Arguments.Any(item => item.NameColon != null || item.RefKindKeyword.RawKind != 0))

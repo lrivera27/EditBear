@@ -1,5 +1,0 @@
-model,workflow,seconds,command_seconds,shell_commands,shell_output_chars,input_tokens,cached_input_tokens,uncached_input_tokens,output_tokens,total_tokens
-gpt-6.2-sol,counted,13.121,0.945,2,2577,47693,42624,5069,265,47958
-gpt-6.1-terra,edit,8.547,0.823,1,555,28829,24576,4253,160,28989
-gpt-6.2-sol,grouped,10.819,0.811,2,2422,47508,38016,9492,204,47712
-gpt-6.1-terra,implement,13.746,1.044,2,2599,44176,39168,5008,286,44462

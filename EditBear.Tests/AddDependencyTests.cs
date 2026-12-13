@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace EditBear.Tests;
 
 [TestFixture]
-public class InjectTests
+public class AddDependencyTests
 {
     private const string Service = "namespace App; class Service { public Service(int id) { Save(id); } void Save(int id) {} }";
     private const string Factory = "namespace App; class Factory { Service Create(IClock clock) => new Service(1 /* id */); }";
@@ -13,7 +13,7 @@ public class InjectTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Directory.CreateTempSubdirectory("editbear-inject-").FullName;
+        _directory = Directory.CreateTempSubdirectory("editbear-dependency-").FullName;
     }
 
     [TearDown]
@@ -29,14 +29,15 @@ public class InjectTests
         return file;
     }
 
-    [TestCase("--preview", false)]
-    [TestCase("--apply", true)]
-    public async Task Inject_UpdatesConstructorAndTypedCallersTogether(string mode, bool apply)
+    [TestCase("add-dependency", "--preview", false)]
+    [TestCase("add-dependency", "--apply", true)]
+    [TestCase("inject", "--apply", true)]
+    public async Task AddDependency_UpdatesConstructorAndTypedCallersTogether(string command, string mode, bool apply)
     {
         var service = Write("Service.cs", Service);
         var factory = Write("Factory.cs", Factory);
         var other = Write("Other.cs", "namespace App; class Other { readonly Service _service; Other(IClock clock) { _service = new Service(2); } } // new Service(2)");
-        var output = await TestCli.Run(_directory, ["inject", "Service", "IClock", "--argument", "clock", mode], 0);
+        var output = await TestCli.Run(_directory, [command, "Service", "IClock", "--argument", "clock", mode], 0);
 
         Assert.That(output, Does.Contain("constructors: 1, call sites: 2"));
         Assert.That(output.Contains("Verified 3 written files"), Is.EqualTo(apply));
@@ -48,13 +49,13 @@ public class InjectTests
     }
 
     [Test]
-    public async Task Inject_CreatesConstructorAndUpdatesTwoFactoriesInItsFile()
+    public async Task AddDependency_CreatesConstructorAndUpdatesTwoFactoriesInItsFile()
     {
         Directory.CreateDirectory(Path.Combine(_directory, "App"));
         var service = Write("App/Service.cs", "class Service\r\n{\r\n    static Service Create(IClock source, bool flag) => flag ? new Service() : new Service();\r\n}");
         Write("Outside.cs", "class Service {}");
 
-        var output = await TestCli.Run(_directory, ["inject", "Service", "IClock", "--argument", "source", "--root", "App", "--apply"], 0);
+        var output = await TestCli.Run(_directory, ["add-dependency", "Service", "IClock", "--argument", "source", "--root", "App", "--apply"], 0);
 
         Assert.That(output, Does.Contain("Verified 1 written file"));
         Assert.That(File.ReadAllText(service), Does.Contain("flag ? new Service(source) : new Service(source);")
@@ -65,12 +66,12 @@ public class InjectTests
     [TestCase("class Service { public Service(int id) {} public Service() {} }")]
     [TestCase("class Service { IClock _clock; public Service(int id) {} }")]
     [TestCase("class Service { public Service(int id = 0) {} }")]
-    public async Task Inject_DoesNotChangeEarlierCallersWhenConstructorPlanningFails(string declaration)
+    public async Task AddDependency_DoesNotChangeEarlierCallersWhenConstructorPlanningFails(string declaration)
     {
         var factory = Write("Factory.cs", Factory);
         var service = Write("Service.cs", "namespace App; " + declaration);
 
-        await TestCli.Run(_directory, ["inject", "Service", "IClock", "--argument", "clock", "--apply"], 1);
+        await TestCli.Run(_directory, ["add-dependency", "Service", "IClock", "--argument", "clock", "--apply"], 1);
 
         Assert.That(File.ReadAllText(factory), Is.EqualTo(Factory));
         Assert.That(File.ReadAllText(service), Is.EqualTo("namespace App; " + declaration));
@@ -92,13 +93,13 @@ public class InjectTests
     [TestCase("namespace Nested { interface IClock {} }")]
     [TestCase("class Service {}")]
     [TestCase("Return New SERVICE(1)", "Other.vb")]
-    public async Task Inject_RefusesUnresolvedReferencesBeforeAnyWrite(string extra, string name = "Other.cs")
+    public async Task AddDependency_RefusesUnresolvedReferencesBeforeAnyWrite(string extra, string name = "Other.cs")
     {
         var service = Write("Service.cs", Service);
         var factory = Write("Factory.cs", Factory);
         var other = Write(name, "namespace App; " + extra);
 
-        await TestCli.Run(_directory, ["inject", "Service", "IClock", "--argument", "clock", "--apply"], 1);
+        await TestCli.Run(_directory, ["add-dependency", "Service", "IClock", "--argument", "clock", "--apply"], 1);
 
         Assert.That(File.ReadAllText(service), Is.EqualTo(Service));
         Assert.That(File.ReadAllText(factory), Is.EqualTo(Factory));

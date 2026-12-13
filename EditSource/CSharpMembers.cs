@@ -93,7 +93,7 @@ internal static class CSharpMembers
         return Append(source, target, string.Join(newline, properties), newline);
     }
 
-    internal static SourceEditContent Inject(string source, string type, string newline)
+    internal static SourceEditContent AddDependency(string source, string type, string newline)
     {
         if (!TryTarget(source, out var target, out var error))
         {

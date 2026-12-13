@@ -4,5 +4,6 @@ obj/
 .editbear-*.backup
 .editbear-*.tmp
 /Benchmarks/
+/work/*-trials.csv
 __pycache__/
 *.pyc

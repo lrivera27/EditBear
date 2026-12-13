@@ -4,7 +4,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --inject Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --add-dependency Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -54,7 +54,8 @@ internal class EditSourceCommand
                     return 1;
                 }
 
-                if (scope.Length > 0 && change.Operation is EditOperation.AddMethod or EditOperation.Properties or EditOperation.Inject or EditOperation.Body)
+                if (scope.Length > 0 && change.Operation is EditOperation.AddMethod or EditOperation.Properties
+                    or EditOperation.AddDependency or EditOperation.Body)
                 {
                     Console.Error.WriteLine("Place file-level changes before --in.");
                     return 1;
@@ -93,12 +94,12 @@ internal class EditSourceCommand
 
     private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, out int length)
     {
-        var option = arguments[index];
+        var option = arguments[index] == "--inject" ? "--add-dependency" : arguments[index];
         var remaining = arguments.Count - 1 - index;
         length = option switch
         {
             "--between" => 4,
-            "--add-method" or "--inject" or "--property" or "--properties" or "--extract" => 2,
+            "--add-method" or "--add-dependency" or "--property" or "--properties" or "--extract" => 2,
             _ => 3,
         };
         if (remaining < length)
@@ -154,7 +155,7 @@ internal class EditSourceCommand
         var operation = option switch
         {
             "--add-method" => EditOperation.AddMethod,
-            "--inject" => EditOperation.Inject,
+            "--add-dependency" => EditOperation.AddDependency,
             "--rename" => EditOperation.Rename,
             "--extract" => EditOperation.Extract,
             "--body" => EditOperation.Body,
