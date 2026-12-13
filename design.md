@@ -349,6 +349,27 @@ All ten independent rebuilds, scope checks and hidden behavior checks passed. Ed
 - Cache reuse affected the cost comparison. The direct rename trial had 19,854 uncached input tokens versus 6,010 for EditBear. Excluding that pair, the estimated savings fell to 4.2%. Applying the pooled cache-hit rate to each workflow's total input as a sensitivity check gives 2.6% savings.
 - Compared with the previous EditBear runs, time through build moved from 80.794 s to 80.404 s and estimated cost rose from $0.06218 to $0.06370. Single runs per task provide limited evidence of a change. The signature workflow improved from 24.891 s to 16.440 s. The rename agent tried to update the interface separately after the class command covered it. The dependency agent passed a directory to `inspect` and appended `--help` after command arguments. Those two workflows took longer than direct.
 
+### Refactor rerun with interface scope and folder inspection
+
+Ten fresh Terra sessions repeated the same five pairs using the CLI from `1df6fbb`. For this run only, the benchmark restored `SKILL.md` from `ebb6f89` before building and checked its hash against the previous run. This kept a separate change to the timing instructions out of the prompts. All ten builds, file checks and hidden behavior checks passed. EditBear verified 25 distinct output files. No agent needed a preview or a failed shell call.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Implement | Direct | 27.245 | 30.928 | 3 | 5,485 | 69,760 | 1,138 | 76,383 | $0.014663 |
+| Implement | EditBear | 8.716 | 12.404 | 2 | 5,007 | 39,552 | 294 | 44,853 | $0.008455 |
+| Rename and calls | Direct | 19.478 | 22.579 | 5 | 5,556 | 83,840 | 593 | 89,989 | $0.012713 |
+| Rename and calls | EditBear | 16.804 | 20.104 | 4 | 6,331 | 70,656 | 536 | 77,523 | $0.012544 |
+| Signature | Direct | 20.632 | 23.436 | 3 | 10,093 | 64,000 | 588 | 74,681 | $0.016233 |
+| Signature | EditBear | 19.521 | 22.130 | 4 | 9,878 | 65,664 | 572 | 76,114 | $0.016021 |
+| Dependency | Direct | 17.907 | 20.345 | 4 | 5,118 | 68,608 | 612 | 74,338 | $0.011608 |
+| Dependency | EditBear | 14.872 | 17.315 | 3 | 5,829 | 55,680 | 493 | 62,002 | $0.011078 |
+| Mappings and interface | Direct | 22.515 | 25.405 | 4 | 5,053 | 82,432 | 669 | 88,154 | $0.012520 |
+| Mappings and interface | EditBear | 14.640 | 17.114 | 3 | 5,295 | 55,040 | 491 | 60,826 | $0.010502 |
+
+- EditBear reached passing builds in 74.553 s versus 107.777 s for direct edits, a 30.8% saving. Total tokens fell 20.4% and generated tokens fell 33.7%. Uncached input rose 3.3%. Using [Terra token rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra), estimated cost fell 13.5% from $0.06774 to $0.05860. Excluding implementation generation, time fell 18.2% and cost fell 5.5%.
+- Compared with the previous EditBear run, summed build times fell 7.3% and estimated cost fell 8.0%. The rename agent targeted the class once per operation, covering both class and interface calls. The dependency agent used explicit paths. Separately, replaying `inspect Shipping` matched the six file outlines and `add-dependency Dispatch IClock --help` matched the topic help.
+- Together the two targeted workflows used seven shell calls, down from ten. They took 15.3% less time and cost an estimated 2.9% less than direct edits this round. Both still requested help twice. One pair per task and varying cache reuse limit how much we can infer about future runs.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
