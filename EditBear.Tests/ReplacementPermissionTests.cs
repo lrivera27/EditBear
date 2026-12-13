@@ -9,7 +9,6 @@ public class ReplacementPermissionTests
 {
     [TestCase("Item.cs", true)]
     [TestCase("Item.vb", false)]
-    [TestCase("AGENTS.md", true)]
     public async Task CustomPermissions_StopReplacementBeforeAnyWrites(string name, bool protectInheritance)
     {
         if (!OperatingSystem.IsWindows())
@@ -40,9 +39,7 @@ public class ReplacementPermissionTests
 
             file.SetAccessControl(access);
             var before = file.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
-            var error = name == "AGENTS.md"
-                ? await TestCli.Run(root.FullName, ["setup", "--apply"], 1)
-                : await TestCli.Run(root.FullName, ["edit", "Other.cs", name, "--replace", "Original", "Changed", "--apply"], 1);
+            var error = await TestCli.Run(root.FullName, ["edit", "Other.cs", name, "--replace", "Original", "Changed", "--apply"], 1);
 
             Assert.That(error, Does.Contain("custom file permissions"));
             Assert.That(file.GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access), Is.EqualTo(before));

@@ -16,7 +16,7 @@ var arguments = args.ToList();
 if (arguments is ["--help"] or ["setup", "--help"])
 {
     Console.WriteLine("dotnet EditBear.dll setup [project-folder] --preview|--apply");
-    Console.WriteLine("Configure AGENTS.md and .agents/skills/editbear. Use --preview to check the project first.");
+    Console.WriteLine("Install the skill in .agents/skills/editbear. Use --preview to check the project first.");
     Console.WriteLine("Use find Name, inspect File.cs or edit File.cs --replace Old New --preview to get started.");
     return 0;
 }

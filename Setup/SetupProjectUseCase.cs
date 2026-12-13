@@ -1,12 +1,10 @@
+using System.Text;
 using EditBear.FileEdits;
 
 namespace EditBear.Setup;
 
 internal class SetupProjectUseCase
 {
-    private const string Start = "<!-- EditBear managed instructions -->";
-    private const string End = "<!-- End EditBear -->";
-
     public FileEditResult Execute(string project, bool preview)
     {
         var result = new FileEditResult();
@@ -31,7 +29,6 @@ internal class SetupProjectUseCase
             {
                 ".agents/skills/editbear/SKILL.md",
                 ".agents/skills/editbear/agents/openai.yaml",
-                "AGENTS.md",
             };
             foreach (var relative in targets)
             {
@@ -86,60 +83,16 @@ internal class SetupProjectUseCase
             return $"Expected a file at '{path}'.";
         }
 
-        var original = File.Exists(path) ? File.ReadAllBytes(path) : null;
-        var existing = FileContent.Decode(original ?? [], out var encoding);
-        if (existing.Contains('\0'))
+        var updated = Template(Path.GetFileName(path)).Replace("dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'", command);
+        if (File.Exists(path))
         {
-            return $"Review the encoding of '{path}' before setup.";
+            var existing = File.ReadAllText(path);
+            return existing.ReplaceLineEndings() == updated.ReplaceLineEndings()
+                ? string.Empty
+                : $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
         }
 
-        var updated = string.Empty;
-        if (relative == "AGENTS.md")
-        {
-            var newline = existing.Contains("\r\n") ? "\r\n" : existing.Contains('\n') ? "\n" : Environment.NewLine;
-            var rule = Template("AGENTS.editbear.md").TrimEnd().ReplaceLineEndings(newline);
-            var block = Start + newline + rule.Replace(@".\EditBear.exe", command) + newline + End;
-            var start = existing.IndexOf(Start, StringComparison.Ordinal);
-            var end = existing.IndexOf(End, StringComparison.Ordinal);
-            if (start < 0 && end < 0)
-            {
-                updated = existing + (existing.Length == 0 ? string.Empty : newline + newline) + block + newline;
-            }
-            else if (start >= 0 && end > start && start == existing.LastIndexOf(Start, StringComparison.Ordinal)
-                && end == existing.LastIndexOf(End, StringComparison.Ordinal))
-            {
-                updated = existing[..start] + block + existing[(end + End.Length)..];
-            }
-            else
-            {
-                return "Review the incomplete or duplicate EditBear markers in AGENTS.md.";
-            }
-        }
-        else
-        {
-            updated = Template(Path.GetFileName(path));
-        }
-
-        if (existing.ReplaceLineEndings() == updated.ReplaceLineEndings())
-        {
-            return string.Empty;
-        }
-
-        if (original != null)
-        {
-            if (relative != "AGENTS.md")
-            {
-                return $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
-            }
-
-            var error = FileWriter.ValidateReplacement(path);
-            if (error.Length > 0)
-            {
-                return error;
-            }
-        }
-
-        files.Add(new SetupFile { Path = path, Original = original, Updated = FileContent.Encode(updated, encoding) });
+        files.Add(new SetupFile { Path = path, Updated = Encoding.UTF8.GetBytes(updated) });
         return string.Empty;
     }
 

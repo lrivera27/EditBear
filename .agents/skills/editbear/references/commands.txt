@@ -5,21 +5,20 @@ the full path of your locally built EditBear.dll. For the personal skill use
 
     $cli = "$HOME/.claude/skills/editbear/EditBear.dll"
 
-Optional project setup for clients that use AGENTS.md
+Optional project setup for clients that use .agents/skills
 
 Skip this section if you installed the Claude Code skill.
 
     dotnet $cli setup 'D:\Projects\My App' --apply
 
 Use --preview first to see the files without changing them. Omit the
-folder to target the current directory. Setup adds a managed section to
-AGENTS.md and creates .agents/skills/editbear. Keep your own instructions
-outside the marked section. A conflicting skill stops setup before writes.
-The supplied templates also work for manual configuration.
+folder to target the current directory. Setup adds the skill under
+.agents/skills/editbear and leaves project instructions alone. A conflicting
+skill stops setup before writes.
 
-Keep the build folder in place. If you move it, run setup again. Project
-instructions reference the DLL, using a project-relative path or
-$HOME where possible. Review paths before sharing your project. Setup
+Keep the build folder in place. The installed skill references the build
+using a project-relative path or $HOME where possible. Review paths before
+sharing your project or moving the build. Setup
 does not edit PATH, install software, or change user or machine settings.
 
 All writes are verified automatically. A successful apply means each file
@@ -146,8 +145,11 @@ Put file-level edits before --in. That scope applies to the method body
 until another --in or --next. Literal edits still include comments and
 strings. Use --property for one or --properties for several auto-properties
 in a single class. C# primitive aliases work for both languages. VB also
-accepts 'Id As Integer'. Use string for an empty string and object for a new
-object. Member insertion checks existing names and uses in the file to reduce
+accepts 'Id As Integer'. Bare declarations and interface implementations
+have no initializer. For edit or propagate, include one when wanted, e.g.
+'string Name = ""' or 'string Name = string.Empty'. C# accepts a single
+expression. VB supports quoted strings, integers, True, False, Nothing,
+String.Empty and New Object(). Member insertion checks names and uses to reduce
 the risk of hiding an inherited or imported member. It can reject harmless
 name matches. Review the diff and test behavior across files. For --add-method
 supply one complete declaration. For --add-dependency choose a simple class with at

@@ -65,13 +65,22 @@ public class ScopedCliTests
     }
 
     [TestCase("A.cs", "string Name = string.Empty", "string Name { get; set; } = string.Empty;")]
-    [TestCase("A.cs", "global::System.String Name", "global::System.String Name { get; set; } = string.Empty;")]
-    [TestCase("A.cs", "object Tag", "object Tag { get; set; } = new object();")]
-    [TestCase("B.vb", "object Tag", "Tag As Object = New Object()")]
-    [TestCase("B.vb", "string Name", "Name As String = String.Empty")]
+    [TestCase("A.cs", "string Name", "string Name { get; set; }")]
+    [TestCase("A.cs", "String Name", "String Name { get; set; }")]
+    [TestCase("A.cs", "(int X, int Y) Point", "(int X, int Y) Point { get; set; }")]
+    [TestCase("A.cs", "string? Name", "string? Name { get; set; }")]
+    [TestCase("A.cs", "global::System.String Name", "global::System.String Name { get; set; }")]
+    [TestCase("A.cs", "object Tag", "object Tag { get; set; }")]
+    [TestCase("A.cs", "string Name = \"\"", "string Name { get; set; } = \"\";")]
+    [TestCase("A.cs", "string Name = \"A=B\"", "string Name { get; set; } = \"A=B\";")]
+    [TestCase("A.cs", "object Tag = new object()", "object Tag { get; set; } = new object();")]
+    [TestCase("B.vb", "object Tag", "Tag As Object")]
+    [TestCase("B.vb", "string Name", "Name As String")]
     [TestCase("B.vb", "int Id", "Id As Integer")]
+    [TestCase("B.vb", "string Name = \"\"", "Name As String = \"\"")]
+    [TestCase("B.vb", "Name As String = Nothing", "Name As String = Nothing")]
     [TestCase("B.vb", "Name As String = String.Empty", "Name As String = String.Empty")]
-    public async Task Properties_ApplyConsistentDefaults(string path, string declaration, string expected)
+    public async Task Properties_UseOnlyRequestedInitializers(string path, string declaration, string expected)
     {
         if (path.EndsWith(".vb"))
         {
@@ -80,7 +89,9 @@ public class ScopedCliTests
 
         await TestCli.Run(_directory, ["edit", path, "--property", declaration, "--apply"], 0);
 
-        Assert.That(File.ReadAllText(Path.Combine(_directory, path)), Does.Contain(expected));
+        var lines = File.ReadAllLines(Path.Combine(_directory, path)).Select(line => line.Trim());
+        var prefix = path.EndsWith(".vb") ? "Public Property " : "public ";
+        Assert.That(lines, Does.Contain(prefix + expected));
     }
 
     [TestCase(":apply", true)]

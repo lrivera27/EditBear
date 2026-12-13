@@ -58,13 +58,7 @@ internal class Implementation
         foreach (var property in _properties)
         {
             var access = ReadOnly(property) ? "get;" : "get; set;";
-            var initial = HasConstructor ? string.Empty : property.Type.ToString() switch
-            {
-                "string" => " = string.Empty;",
-                "object" => " = new object();",
-                _ => string.Empty,
-            };
-            lines.Add($"    public {property.Type} {property.Identifier} {{ {access} }}{initial}");
+            lines.Add($"    public {property.Type} {property.Identifier} {{ {access} }}");
         }
 
         if (HasConstructor)
@@ -97,13 +91,7 @@ internal class Implementation
             var access = ReadOnly(property) ? "ReadOnly " : string.Empty;
             var identifier = Escape(property.Identifier.Text);
             var type = VisualBasicTypes[property.Type.ToString()];
-            var initial = HasConstructor ? string.Empty : type switch
-            {
-                "String" => " = String.Empty",
-                "Object" => " = New Object()",
-                _ => string.Empty,
-            };
-            lines.Add($"        Public {access}Property {identifier} As {type}{initial} Implements {contract}.{identifier}");
+            lines.Add($"        Public {access}Property {identifier} As {type} Implements {contract}.{identifier}");
         }
 
         if (HasConstructor)

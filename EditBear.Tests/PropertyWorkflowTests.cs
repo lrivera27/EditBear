@@ -25,9 +25,9 @@ public class PropertyWorkflowTests
         Directory.Delete(_root, recursive: true);
     }
 
-    [TestCase(",")]
-    [TestCase("")]
-    public async Task Propagate_UpdatesBothDirectionsAndPreservesOtherText(string trailingComma)
+    [TestCase(",", "string Title", "")]
+    [TestCase("", "string Title = string.Empty", " = string.Empty;")]
+    public async Task Propagate_UpdatesBothDirectionsAndPreservesOtherText(string trailingComma, string declaration, string initial)
     {
         var reverse = """
             namespace Store;
@@ -44,7 +44,7 @@ public class PropertyWorkflowTests
             }
             """.ReplaceLineEndings("\r\n").Replace("dto.Id,", "dto.Id" + trailingComma);
         Write("Reverse.cs", reverse);
-        var arguments = new List<string> { "propagate", "string Title", "Model.cs", "Dto.cs", "--map", "Map.cs", "Reverse.cs" };
+        var arguments = new List<string> { "propagate", declaration, "Model.cs", "Dto.cs", "--map", "Map.cs", "Reverse.cs" };
         var preview = await TestCli.Run(_root, [.. arguments, "--preview"], 0);
         Assert.That(preview, Does.Contain("Would change Reverse.cs"));
         AssertOriginals();
@@ -52,7 +52,7 @@ public class PropertyWorkflowTests
 
         var result = await TestCli.Run(_root, [.. arguments, "--apply"], 0);
         Assert.That(result, Does.Contain("Verified 4 written files"));
-        const string property = "public string Title { get; set; } = string.Empty;";
+        var property = "public string Title { get; set; }" + initial + "\n";
         Assert.That(Read("Model.cs"), Does.Contain(property));
         Assert.That(Read("Dto.cs"), Does.Contain(property));
         Assert.That(Read("Map.cs"), Is.EqualTo(Map.Replace("Id = item.Id", "Id = item.Id, Title = item.Title")));

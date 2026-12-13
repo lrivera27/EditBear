@@ -28,7 +28,7 @@ public class SetupCliTests
     {
         var result = await TestCli.Run(_project, ["setup", mode], 0);
 
-        Assert.That(result, Does.Contain("AGENTS.md"));
+        Assert.That(result, Does.Contain(".agents").And.Not.Contain("AGENTS.md"));
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
@@ -44,25 +44,22 @@ public class SetupCliTests
         }
 
         var output = await TestCli.Run(_root, ["setup", _project, "--apply"], 0);
-        var contents = File.ReadAllBytes(path);
-        var text = File.ReadAllText(path);
-        Assert.That(output, Does.Contain("Verified 3 written files"));
-        Assert.That(text, Does.Contain("EditBear managed instructions").And.Contain("edit 'Models/Row?.cs'"));
-        Assert.That(File.ReadAllText(Path.Combine(_project, ".agents/skills/editbear/SKILL.md")), Does.Contain("name: editbear"));
-        Assert.That(File.Exists(Path.Combine(_project, ".agents/skills/editbear/agents/openai.yaml")), Is.True);
-        if (existing)
-        {
-            Assert.That(text, Does.StartWith(rules).And.Not.Contain("\r"));
-            Assert.That(contents.AsSpan().StartsWith(Encoding.Unicode.GetPreamble()), Is.True);
-        }
+        var skill = Path.Combine(_project, ".agents/skills/editbear");
+        Assert.That(output, Does.Contain("Verified 2 written files"));
+        Assert.That(File.ReadAllText(Path.Combine(skill, "SKILL.md")), Does.Contain("EditBear.dll").And.Not.Contain("CLAUDE_SKILL_DIR"));
+        Assert.That(File.Exists(Path.Combine(skill, "agents/openai.yaml")), Is.True);
 
         var rerun = await TestCli.Run(_project, ["setup", "--apply"], 0);
         Assert.That(rerun, Does.Contain("already configured"));
-        Assert.That(File.ReadAllBytes(path), Is.EqualTo(contents));
-        Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(3));
+        Assert.That(File.Exists(path), Is.EqualTo(existing));
+        if (existing)
+        {
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(rules))));
+        }
+
+        Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(existing ? 3 : 2));
     }
 
-    [TestCase("AGENTS.md", "<!-- EditBear managed instructions -->\nIncomplete")]
     [TestCase(".agents", "Occupied")]
     [TestCase(".agents/skills/editbear/SKILL.md", "My customized skill")]
     [TestCase(".agents/skills/editbear/agents/openai.yaml", "custom: true")]
@@ -77,19 +74,5 @@ public class SetupCliTests
         Assert.That(error, Is.Not.Empty);
         Assert.That(File.ReadAllText(path), Is.EqualTo(original));
         Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(1));
-    }
-
-    [Test]
-    public async Task Setup_RefreshesOnlyTheManagedSection()
-    {
-        await TestCli.Run(_project, ["setup", "--apply"], 0);
-        var path = Path.Combine(_project, "AGENTS.md");
-        var prior = File.ReadAllText(path);
-        File.WriteAllText(path, "Before\n" + prior.Replace("Use the approved", "Obsolete") + "After");
-
-        var result = await TestCli.Run(_project, ["setup", "--apply"], 0);
-
-        Assert.That(result, Does.Contain("Verified 1 written file"));
-        Assert.That(File.ReadAllText(path), Is.EqualTo("Before\n" + prior + "After"));
     }
 }
