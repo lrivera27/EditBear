@@ -192,4 +192,23 @@ public class MemberCliTests
         Assert.That(File.ReadAllText(first), Is.EqualTo("class First {}"));
         Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
     }
+
+    [TestCase("Order.cs", "class Order {\n    void Get() { Work(); }\n}", "void Run() {}")]
+    [TestCase("Order.vb", "Class Order\n    Sub Fetch()\n        Work()\n    End Sub\nEnd Class", "Sub Run()\nEnd Sub")]
+    public async Task AddMethod_ExplainsCallOrderAndAcceptsTheReorderedEdit(string file, string source, string method)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory,
+            ["edit", file, "--replace", "Work()", "Run()", "--add-method", method, "--apply"], 1);
+
+        Assert.That(error, Does.Contain("call").IgnoreCase);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory,
+            ["edit", file, "--add-method", method, "--replace", "Work()", "Run()", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path).Split("Run()"), Has.Length.EqualTo(3));
+    }
 }

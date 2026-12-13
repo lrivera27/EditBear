@@ -323,4 +323,40 @@ public class MethodCliTests
         Assert.That(File.ReadAllText(first), Is.EqualTo(Block));
         Assert.That(File.ReadAllText(second), Is.EqualTo(source));
     }
+
+    [TestCase("A.cs", Overloads, "Get(Integer)", "A.Get(int)")]
+    [TestCase("A.vb", "Class A\nSub GetValue(id As Integer, n As Integer)\nRun()\nEnd Sub\nEnd Class", "GetValue(int,int)", "GetValue(Integer, Integer)")]
+    public async Task WrongSignature_OffersDeclaredSelectorsWithoutGuessing(string file, string source, string wrong, string suggestion)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        var inspection = await TestCli.Run(_directory, ["inspect", file, wrong, "--around", "Run"], 1);
+        var edit = await TestCli.Run(_directory, ["edit", file, "--body", wrong, "Run()", "--apply"], 1);
+
+        Assert.That(inspection, Does.Contain(suggestion).IgnoreCase.And.Not.Contain("Run()"));
+        Assert.That(edit, Does.Contain(suggestion).IgnoreCase);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task AmbiguousSelector_ShowsOnlyTheFirstTwoVbChoices()
+    {
+        const string source = "Class A\nSub Read()\nEnd Sub\nSub Read(n As Integer)\nEnd Sub\nSub Read(s As String)\nEnd Sub\nEnd Class";
+        File.WriteAllText(Path.Combine(_directory, "A.vb"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.vb", "Read"], 1);
+
+        Assert.That(output, Does.Contain("Read()").IgnoreCase.And.Contain("Read(Integer)").IgnoreCase.And.Not.Contain("STRING"));
+    }
+
+    [Test]
+    public async Task MissingAnchor_ConfirmsTheSelectedMethodRangeWithoutPrintingSource()
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class A\n{\n    void Read() {\n        Run();\n    }\n}");
+
+        var error = await TestCli.Run(_directory, ["inspect", "A.cs", "--in", "Read", "--around", "total"], 1);
+
+        Assert.That(error, Does.Contain("L3-5").And.Contain("omit --around").And.Not.Contain("Run();"));
+    }
 }

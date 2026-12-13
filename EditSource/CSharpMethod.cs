@@ -55,15 +55,21 @@ internal static class CSharpMethod
         }
 
         var selector = new MethodSelector(name);
-        var matches = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
+        var candidates = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
             .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
-                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText))
+                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText));
+        var matches = candidates
             .Where(candidate => !selector.HasSignature || selector.MatchesSignature(Signature(candidate)))
             .Take(2)
             .ToList();
         if (matches.Count == 0)
         {
             error = $"Could not find a method named '{name}'.";
+            if (selector.HasSignature)
+            {
+                error += MethodSelector.Suggestions(candidates.Select(QualifiedName));
+            }
+
             if (root.ContainsDirectives && root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
             {
                 error += " Inspection skips inactive branches and uses no project preprocessor symbols.";

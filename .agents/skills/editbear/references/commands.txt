@@ -49,13 +49,14 @@ types or overloads. VB uses single-line heuristics. Inspect uncertain matches.
 ## inspect
 inspect Order.cs Legacy.vb
 inspect Stock.cs --outline 'Stock.Load(int)' Save App.cs Run Item.vb
-inspect Stock.cs 'Stock.Load(int)' --around quantity
+inspect A.cs B.cs --in 'Load(int)' --around quantity --next C.vb --in 'Load(Integer)' --around quantity
 
 Use --around after one method per file for up to four lines on either
 side of the first two matching lines. Search text is literal, case-sensitive
 and single-line. Ranges are file line numbers. Comments and strings count.
 
-List methods after each path. With no methods you get the outline.
+Share one method across paths with --in. Use --next for another group.
+Without --in, methods follow each path separately. A bare path gives an outline.
 Use --outline before methods to include the outline too.
 For overloads use declared types, e.g. 'Load(Integer)' or 'Load()'. A token
 ending in .cs or .vb starts another file. Include parentheses for a qualified
@@ -72,6 +73,7 @@ List files once per group before edits. --next starts a new group.
 Groups see earlier edits. Each file is written once. Preview * and ?
 patterns first. Apply expands them again.
 End with --preview (paths only) or --apply (verified bytes).
+With no mode, a complete edit previews read-only and exits 1.
 All groups are checked before writes. I/O failures may leave earlier writes.
 No backups. Avoid concurrent saves. Build and test separately.
 

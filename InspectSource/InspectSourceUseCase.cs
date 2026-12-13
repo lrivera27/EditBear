@@ -68,7 +68,11 @@ internal class InspectSourceUseCase
             .ToList();
         if (hits.Count == 0)
         {
-            return new SourceEditContent { Error = "No exact --around match in this method. Check case and spacing." };
+            return new SourceEditContent
+            {
+                Error = $"Method found at L{method.FirstLine}-{method.FirstLine + lines.Count - 1}. " +
+                    "No exact match. Change the search text or omit --around for the full method.",
+            };
         }
 
         var sections = new List<string>();

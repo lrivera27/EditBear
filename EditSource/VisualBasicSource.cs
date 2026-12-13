@@ -50,9 +50,9 @@ internal static class VisualBasicSource
             return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
         }
 
-        var method = FindMethod(members, name);
+        var method = FindMethod(members, name, out var error);
         return method is null
-            ? MethodError(name)
+            ? new SourceEditContent { Error = error }
             : new SourceEditContent
             {
                 RemainingSource = source[method.Start.Start..method.End.End].TrimStart(),
@@ -105,10 +105,10 @@ internal static class VisualBasicSource
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var method = FindMethod(members, name);
+        var method = FindMethod(members, name, out var error);
         if (method is null)
         {
-            return MethodError(name);
+            return new SourceEditContent { Error = error };
         }
 
         var change = edit(method);
@@ -121,7 +121,7 @@ internal static class VisualBasicSource
         var start = method.Start.EndIncludingLineBreak;
         var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
         if (!TryRead(result, out var edited, bodyOnly: true)
-            || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
+            || FindMethod(edited, name, out _)?.End.Start != start + change.RemainingSource.Length)
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -129,19 +129,25 @@ internal static class VisualBasicSource
         return new SourceEditContent { RemainingSource = result };
     }
 
-    private static SourceEditContent MethodError(string name)
-    {
-        return new SourceEditContent { Error = $"Choose one unique VB method for '{name}'. Try Class.Method(Integer) or inspect the file." };
-    }
-
-    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
+    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name, out string error)
     {
         var selector = new MethodSelector(name.ToUpperInvariant());
-        var matches = members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name))
+        var candidates = members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name));
+        var matches = candidates
             .Where(member => !selector.HasSignature || selector.MatchesSignature(member.ParameterSignature()))
             .Take(2)
             .ToList();
-        return matches.Count == 1 ? matches[0] : null;
+        if (matches.Count == 1)
+        {
+            error = string.Empty;
+            return matches[0];
+        }
+
+        var signatures = candidates.Select(member => member.ParameterSignature())
+            .Where(signature => signature.Length > 0)
+            .Select(signature => selector.Method + signature);
+        error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures);
+        return null;
     }
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
@@ -287,7 +293,7 @@ internal static class VisualBasicSource
         {
             if (added.Name == "NEW" || added.IsMethod != method || !names.Add(added.Name) || (!method && !names.Add("_" + added.Name)))
             {
-                return new SourceEditContent { Error = "Use new VB members with names unused in the class. Use --add-dependency for constructors." };
+                return new SourceEditContent { Error = "Use unused VB member names. Add methods before their calls. Use --add-dependency for constructors." };
             }
         }
 

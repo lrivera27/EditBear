@@ -459,4 +459,34 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(cs), Is.EqualTo(first));
         Assert.That(File.ReadAllText(vb), Is.EqualTo(second));
     }
+
+    [TestCase("old", "Would change A.cs")]
+    [TestCase("missing", "no exact match")]
+    public async Task EditWithoutMode_ValidatesReadOnlyAndFailsTheBuildGate(string anchor, string expected)
+    {
+        var path = Path.Combine(_directory, "A.cs");
+        const string source = "class A { int old; }";
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["edit", "A.cs", "--replace", anchor, "value"], 1);
+
+        Assert.That(output, Does.Contain(expected).And.Contain("--apply").And.Not.Contain("Verified").And.Not.Contain("Usage"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task EditWithoutMode_PreviewsEveryGroupWithoutWriting()
+    {
+        var path = Path.Combine(_directory, "A.cs");
+        var other = Path.Combine(_directory, "B.vb");
+        File.WriteAllText(path, "class A {}");
+        File.WriteAllText(other, "Class B\nEnd Class");
+
+        var output = await TestCli.Run(_directory,
+            ["edit", "A.cs", "--replace", "A", "NewA", "--next", "B.vb", "--replace", "B", "NewB"], 1);
+
+        Assert.That(output, Does.Contain("Would change A.cs").And.Contain("Would change B.vb"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("class A {}"));
+        Assert.That(File.ReadAllText(other), Is.EqualTo("Class B\nEnd Class"));
+    }
 }

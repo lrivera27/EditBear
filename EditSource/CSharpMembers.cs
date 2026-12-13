@@ -37,7 +37,7 @@ internal static class CSharpMembers
 
         if (UsedNames(target).Contains(method.Identifier.ValueText))
         {
-            return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'.");
+            return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'. If adding calls in this edit, add the method first.");
         }
 
         if (anchorName.Length == 0)
