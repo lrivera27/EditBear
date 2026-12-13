@@ -171,14 +171,9 @@ internal class PlanSignatureChangeUseCase
                 continue;
             }
 
-            if (!CSharpMethod.TryParse(source, out var root, out var error, file.FullName))
+            if (!CSharpProject.TryParse(source, file.FullName, out var root, out var error))
             {
-                return $"{file.FullName}: {error}";
-            }
-
-            if (root.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(item => item.Alias != null || item.StaticKeyword.RawKind != 0))
-            {
-                return $"Review alias or static import in '{file.FullName}'.";
+                return error;
             }
 
             foreach (var token in root.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)))

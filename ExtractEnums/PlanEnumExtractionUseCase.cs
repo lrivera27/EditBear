@@ -14,15 +14,6 @@ internal class PlanEnumExtractionUseCase
             DeclarationKind = "enum",
         };
         var extractor = new CSharpEnumExtractor();
-        return new PlanFileExtractionUseCase().Execute(extraction, source =>
-        {
-            var content = extractor.Plan(source, request.EnumNames);
-            return new SourceEditContent
-            {
-                RemainingSource = content.RemainingSource,
-                Sources = content.EnumSources,
-                Error = content.Error,
-            };
-        });
+        return new PlanFileExtractionUseCase().Execute(extraction, source => extractor.Plan(source, request.EnumNames));
     }
 }

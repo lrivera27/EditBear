@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.CreateClasses;
 
@@ -11,19 +12,10 @@ internal class PlanClassFilesUseCase
         @"\A(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|\z)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly HashSet<string> ReservedIdentifiers = new(
-        """
-        abstract as base bool break byte case catch char checked class const continue decimal default delegate do double
-        else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal
-        is lock long namespace new null object operator out override params private protected public readonly ref return
-        sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked
-        unsafe ushort using virtual void volatile while __arglist __makeref __reftype __refvalue
-        """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries),
-        StringComparer.Ordinal);
-
     public PlannedClassFiles Execute(CreateClassFilesRequest request)
     {
-        if (!NamespacePattern.IsMatch(request.Namespace) || request.Namespace.Split('.').Any(ReservedIdentifiers.Contains))
+        if (!NamespacePattern.IsMatch(request.Namespace)
+            || request.Namespace.Split('.').Any(part => SyntaxFacts.GetKeywordKind(part) != SyntaxKind.None))
         {
             return Failure($"'{request.Namespace}' is not a supported C# namespace. Use dot-separated ASCII identifiers.");
         }

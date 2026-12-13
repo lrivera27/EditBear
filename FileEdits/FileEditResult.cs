@@ -1,6 +1,6 @@
 namespace EditBear.FileEdits;
 
-internal class FileEditResult
+public class FileEditResult
 {
     public List<string> FilePaths { get; set; } = [];
     public List<string> ChangedFilePaths { get; set; } = [];

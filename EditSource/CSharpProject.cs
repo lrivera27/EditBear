@@ -30,6 +30,27 @@ internal static class CSharpProject
                 && name.EndsWith(".backup", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool TryParse(
+        string source,
+        string path,
+        out CompilationUnitSyntax root,
+        out string error)
+    {
+        if (!CSharpMethod.TryParse(source, out root, out error, path))
+        {
+            error = $"{path}: {error}";
+            return false;
+        }
+
+        if (root.DescendantNodes().OfType<UsingDirectiveSyntax>().Any(item => item.Alias != null || item.StaticKeyword.RawKind != 0))
+        {
+            error = $"Review alias or static import in '{path}'.";
+            return false;
+        }
+
+        return true;
+    }
+
     internal static bool SameNamespace(SyntaxNode first, SyntaxNode second)
     {
         static IEnumerable<string> Names(SyntaxNode node) =>

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using EditBear.FileEdits;
 
 namespace EditBear.ExtractEnums;
 
@@ -28,7 +29,7 @@ public class CSharpEnumExtractor
         """,
         RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant);
 
-    public EnumExtractionPlan Plan(string source, IReadOnlyList<string> enumNames)
+    public SourceEditContent Plan(string source, IReadOnlyList<string> enumNames)
     {
         var trivia = NonCode.Matches(source);
         var code = MaskNonCode(source, trivia);
@@ -83,10 +84,10 @@ public class CSharpEnumExtractor
             remaining.Remove(range.Start.Value, range.End.Value - range.Start.Value);
         }
 
-        return new EnumExtractionPlan
+        return new SourceEditContent
         {
             RemainingSource = remaining.ToString(),
-            EnumSources = enumSources,
+            Sources = enumSources,
         };
     }
 
@@ -275,9 +276,9 @@ public class CSharpEnumExtractor
         return start;
     }
 
-    private static EnumExtractionPlan Failure(string error)
+    private static SourceEditContent Failure(string error)
     {
-        return new EnumExtractionPlan
+        return new SourceEditContent
         {
             Error = error,
         };
