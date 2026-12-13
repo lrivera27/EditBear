@@ -82,6 +82,53 @@ public class ScopedCliTests
         Assert.That(output, Does.Contain("1-6 class A").And.Contain("int Lower(int n) { return n + 25; }"));
     }
 
+    [TestCase("A.cs", "// return 25;")]
+    [TestCase("A.cs", "/* return 25; */")]
+    [TestCase("A.cs", "var text = \"return 25;\";")]
+    [TestCase("A.cs", "var text = $\"return 25;\";")]
+    [TestCase("A.vb", "' return 25;")]
+    [TestCase("A.vb", "REM return 25;")]
+    [TestCase("A.vb", "Dim text As String = \"return 25;\"")]
+    public async Task Scope_RejectsCommentAndStringOnlyMatches(string file, string line)
+    {
+        var path = Path.Combine(_directory, file);
+        var source = file == "A.cs"
+            ? $"class A {{ int Read() {{ {line}\nreturn 26; }} }}"
+            : $"Class A\nFunction Read() As Integer\n{line}\nReturn 26\nEnd Function\nEnd Class";
+        File.WriteAllText(path, source);
+
+        foreach (var mode in new List<string> { "--preview", "--apply" })
+        {
+            var output = await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace", "return 25;", "return 80;", mode], 1);
+
+            Assert.That(output, Does.Contain("comments or string").And.Not.Contain("Verified"));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+        }
+    }
+
+    [TestCase("A.cs", "class A { int Read() { var text = \"25\"; /* 25 */ return 25 + 25; } }")]
+    [TestCase("A.vb", "Class A\nFunction Read() As Integer\nDim text = \"25\" ' 25\nReturn 25 + 25\nEnd Function\nEnd Class")]
+    public async Task Scope_CountsOnlyCodeWhenTheLiteralAlsoOccursInText(string file, string source)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace=2", "25", "80", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("25 + 25", "80 + 80")));
+    }
+
+    [Test]
+    public async Task Scope_AllowsAnExplicitQuotedLiteral()
+    {
+        const string source = "class A { string Read() => \"old\"; }";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Read", "--replace", "\"old\"", "\"new\"", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("old", "new")));
+    }
+
     [Test]
     public async Task Scope_ExplainsWhyTheSignatureDidNotMatch()
     {

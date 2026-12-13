@@ -10,6 +10,7 @@ internal class SignatureTarget
     private readonly MethodDeclarationSyntax _method;
     private readonly ClassDeclarationSyntax _owner;
     private readonly string _contract;
+    private readonly List<MethodDeclarationSyntax> _overloads = [];
 
     private SignatureTarget(MethodDeclarationSyntax method, ClassDeclarationSyntax owner, string contract)
     {
@@ -30,11 +31,12 @@ internal class SignatureTarget
             return null;
         }
 
-        var implementations = methods.Where(method => method.Parent is ClassDeclarationSyntax).ToList();
+        var implementations = methods.Where(method => method.Parent is ClassDeclarationSyntax)
+            .Where(method => !selector.HasSignature || selector.MatchesSignature(CSharpMethod.Signature(method)))
+            .ToList();
         if (implementations is not [var target] || target.Parent is not ClassDeclarationSyntax owner
             || owner.Identifier.ValueText != selector.Owner || !IsSimpleType(owner)
             || types.Count(token => token.ValueText == selector.Owner) != 1
-            || selector.HasSignature && !selector.MatchesSignature(CSharpMethod.Signature(target))
             || target.Body == null && target.ExpressionBody == null)
         {
             return null;
@@ -53,9 +55,9 @@ internal class SignatureTarget
             }
         }
 
-        if (methods.Count == 1 && owner.BaseList == null)
+        if (owner.BaseList == null)
         {
-            return new SignatureTarget(target, owner, string.Empty);
+            return ResolveClass(methods, target, owner);
         }
 
         // Accept only one directly implemented, source-visible contract
@@ -80,6 +82,38 @@ internal class SignatureTarget
         }
 
         return new SignatureTarget(target, owner, type.Identifier.Text);
+    }
+
+    private static SignatureTarget? ResolveClass(
+        List<MethodDeclarationSyntax> methods,
+        MethodDeclarationSyntax target,
+        ClassDeclarationSyntax owner)
+    {
+        var resolved = new SignatureTarget(target, owner, string.Empty);
+        if (methods.Count == 1)
+        {
+            return resolved;
+        }
+
+        // Equal arity prevents an appended argument from colliding with a sibling
+        var signatures = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var method in methods)
+        {
+            if (method.Parent != owner || method.Modifiers.Any(SyntaxKind.StaticKeyword) != target.Modifiers.Any(SyntaxKind.StaticKeyword)
+                || method.ParameterList.Parameters.Count != target.ParameterList.Parameters.Count
+                || method.ParameterList.Parameters.Any(parameter => parameter.Type?.ToString() is not ("int" or "string" or "bool"))
+                || !signatures.Add(CSharpMethod.Signature(method)))
+            {
+                return null;
+            }
+
+            if (method != target)
+            {
+                resolved._overloads.Add(method);
+            }
+        }
+
+        return resolved;
     }
 
     public static bool IsImplicitName(string name)
@@ -111,8 +145,31 @@ internal class SignatureTarget
             && type.TypeParameterList == null && !type.Modifiers.Any(SyntaxKind.PartialKeyword);
     }
 
-    public InvocationExpressionSyntax? ResolveCall(SyntaxToken token)
+    public bool Includes(MethodDeclarationSyntax declaration)
     {
+        return declaration == _method || declaration.Parent is InterfaceDeclarationSyntax;
+    }
+
+    private static bool MatchesArguments(
+        MethodDeclarationSyntax method,
+        InvocationExpressionSyntax call,
+        MethodDeclarationSyntax? caller)
+    {
+        for (var index = 0; index < call.ArgumentList.Arguments.Count; index++)
+        {
+            var typeName = method.ParameterList.Parameters[index].Type!.ToString();
+            if (!SignatureArgument.Matches(typeName, call.ArgumentList.Arguments[index].Expression, caller))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public InvocationExpressionSyntax? ResolveCall(SyntaxToken token, out bool selected)
+    {
+        selected = false;
         if (token.Parent is not IdentifierNameSyntax name || !CSharpProject.SameNamespace(_owner, name))
         {
             return null;
@@ -130,13 +187,10 @@ internal class SignatureTarget
         var scope = name.Ancestors().FirstOrDefault(node => node is MethodDeclarationSyntax
             or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
         var caller = scope as MethodDeclarationSyntax;
-        for (var index = 0; index < call.ArgumentList.Arguments.Count; index++)
+        selected = MatchesArguments(_method, call, caller);
+        if (!selected && !_overloads.Any(method => MatchesArguments(method, call, caller)))
         {
-            var typeName = _method.ParameterList.Parameters[index].Type!.ToString();
-            if (!SignatureArgument.Matches(typeName, call.ArgumentList.Arguments[index].Expression, caller))
-            {
-                return null;
-            }
+            return null;
         }
 
         var receiver = access?.Expression;

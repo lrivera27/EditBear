@@ -13,10 +13,17 @@ internal class ResolveEditTargetsUseCase
                 return [];
             }
 
+            if (group.Changes.Any(change => change.FileCounts.Count > 0 && change.FileCounts.Count != files.Count))
+            {
+                error = $"Supply one replacement count or one per resolved file ({files.Count}).";
+                return [];
+            }
+
             // --next can refine an earlier selection. Never apply a single group twice.
             var groupPaths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var path in files)
+            for (var index = 0; index < files.Count; index++)
             {
+                var path = files[index];
                 if (!groupPaths.Add(path))
                 {
                     error = $"'{path}' is affected by multiple steps in the same group.";
@@ -29,7 +36,10 @@ internal class ResolveEditTargetsUseCase
                     requests.Add(path, request);
                 }
 
-                request.Changes.AddRange(group.Changes);
+                foreach (var change in group.Changes)
+                {
+                    request.Changes.Add(change.ForFile(index));
+                }
             }
         }
 

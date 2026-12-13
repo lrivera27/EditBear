@@ -11,6 +11,19 @@ internal class SourceChange
     public string End { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public int ExpectedMatches { get; set; } = 1;
+    public IReadOnlyList<int> FileCounts { get; set; } = [];
+
+    public SourceChange ForFile(int index)
+    {
+        if (FileCounts.Count == 0)
+        {
+            return this;
+        }
+
+        var change = (SourceChange)MemberwiseClone();
+        change.ExpectedMatches = FileCounts[index];
+        return change;
+    }
 
     public static bool TryParseCount(string? value, out int count)
     {

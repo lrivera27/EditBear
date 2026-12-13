@@ -3,6 +3,7 @@ using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
@@ -102,7 +103,10 @@ internal static class CSharpMethod
         return $"({string.Join(", ", types)})";
     }
 
-    internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
+    internal static SourceEditContent Scope(
+        string source,
+        string name,
+        Func<string, Func<TextSpan, bool>, SourceEditContent> edit)
     {
         if (!TryFind(source, name, out var method, out var error))
         {
@@ -111,7 +115,7 @@ internal static class CSharpMethod
 
         var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
         var end = method.Body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
-        var result = edit(source[start..end]);
+        var result = edit(source[start..end], match => IsCode(method, new TextSpan(start + match.Start, match.Length)));
         if (result.Error.Length > 0)
         {
             return result;
@@ -130,6 +134,35 @@ internal static class CSharpMethod
         }
 
         return new SourceEditContent { RemainingSource = edited };
+    }
+
+    private static bool IsCode(MethodDeclarationSyntax method, TextSpan span)
+    {
+        // Most edits replace a complete identifier or literal
+        var first = method.FindToken(span.Start);
+        if (first.Span == span)
+        {
+            return first.Parent is not InterpolatedStringTextSyntax;
+        }
+
+        if (method.DescendantTrivia(span).Any(trivia => span.OverlapsWith(trivia.Span)
+            && trivia.Kind() is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia
+                or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia))
+        {
+            return false;
+        }
+
+        // A quoted literal can be replaced as a unit. Its contents alone are not code.
+        foreach (var token in method.DescendantTokens(span))
+        {
+            if (span.OverlapsWith(token.Span) && (token.Parent is InterpolatedStringTextSyntax
+                || token.Parent is LiteralExpressionSyntax && token.Value is string or char && !span.Contains(token.Span)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)

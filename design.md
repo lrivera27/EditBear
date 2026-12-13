@@ -90,7 +90,8 @@ Put each group's paths before its changes. Use `--next` to refine a selection or
 .\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
 ~~~
 
-- Each search is case-sensitive, including in VB. It can match strings and comments. Include more context if a match is ambiguous. Build afterward to check language syntax and references.
+- Each search is case-sensitive, including in VB. File-wide searches and insertion anchors are literal. With `--in`, replacements skip comments and string contents. Match an entire quoted literal to replace it. A successful write verifies bytes. Build and run behavior tests separately.
+- Use `edit First.cs Second.vb --replace=1,2 Old New --apply` for different exact counts. Supply one positive count per expanded path in group order. Any mismatch prevents writes.
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets within a group fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
@@ -111,6 +112,8 @@ steps:
 ~~~
 
 ### Moving a C# method
+
+To place the method beside an existing method use `--before Validate` or `--after 'Save(int)'` before the final flag. Missing or ambiguous anchors fail before writes. Without a placement flag the method goes at the end of the class.
 
 Use `move-method Source.cs 'Source.Load(int)' Target.cs --preview` to plan a move, then `--apply` to write. The target must contain one nonpartial top-level class. EditBear moves the declaration with its attached comments, adjusts indentation and preserves each file's encoding. The source is removed only after the destination write verifies. If the second write fails, inspect both files for duplicate declarations. Resolve callers, imports and access to other members separately.
 

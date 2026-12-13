@@ -21,6 +21,43 @@ public class MethodCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("--before")]
+    [TestCase("--after")]
+    public async Task MoveMethod_PlacesNextToTheSelectedOverloadWithComments(string placement)
+    {
+        const string head = "class B\n{\n    void Save() {}\n";
+        const string anchor = "    // Keep this with Save\n    void Save(int id) {} // end\n";
+        const string tail = "    void Finish() {}\n}";
+        const string moved = "    int Get() { return 1; }\n";
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(first, Block);
+        File.WriteAllText(second, head + anchor + tail);
+
+        await TestCli.Run(_directory, ["move-method", "A.cs", "Get", "B.cs", placement, "B.Save(int)", "--apply"], 0);
+
+        var middle = placement == "--before" ? moved + anchor : anchor + moved;
+        Assert.That(File.ReadAllText(second), Is.EqualTo(head + middle + tail));
+        Assert.That(File.ReadAllText(first), Does.Not.Contain("Get"));
+    }
+
+    [TestCase("Save")]
+    [TestCase("Missing")]
+    [TestCase("Other.Save(int)")]
+    public async Task MoveMethod_RejectsAmbiguousOrMissingPlacementBeforeWriting(string anchor)
+    {
+        const string target = "class B { void Save() {} void Save(int n) {} }";
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(first, Block);
+        File.WriteAllText(second, target);
+
+        await TestCli.Run(_directory, ["move-method", "A.cs", "Get", "B.cs", "--before", anchor, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(first), Is.EqualTo(Block));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(target));
+    }
+
     [TestCase("--preview", false)]
     [TestCase("--apply", true)]
     public async Task MoveMethod_MovesOnlyTheSelectedOverloadWithItsComments(string mode, bool apply)

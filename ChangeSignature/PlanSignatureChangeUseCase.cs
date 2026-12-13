@@ -53,7 +53,7 @@ internal class PlanSignatureChangeUseCase
         var target = SignatureTarget.Resolve(methods, selector, parameterName, types);
         if (target == null)
         {
-            return new SignaturePlan { Error = $"Choose one non-overloaded C# method without name conflicts. Run find {selector.Method} to review declarations." };
+            return new SignaturePlan { Error = $"Choose a unique C# signature with supported calls. Run find {selector.Method} to review declarations." };
         }
 
         if (request.Operation == MethodEdit.ReplaceArgument && !target.CanReplaceArgument(request))
@@ -78,7 +78,7 @@ internal class PlanSignatureChangeUseCase
             {
                 if (token.Parent is MethodDeclarationSyntax declaration)
                 {
-                    if (callsOnly)
+                    if (callsOnly || !target.Includes(declaration))
                     {
                         continue;
                     }
@@ -91,11 +91,16 @@ internal class PlanSignatureChangeUseCase
                     continue;
                 }
 
-                var call = target.ResolveCall(token);
+                var call = target.ResolveCall(token, out var selected);
                 if (call == null)
                 {
                     var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                     return new SignaturePlan { Error = $"Review unresolved '{request.Selector.Method}' at {group.Key.FilePath}:{line}. No files written." };
+                }
+
+                if (!selected)
+                {
+                    continue;
                 }
 
                 var arguments = call.ArgumentList;
