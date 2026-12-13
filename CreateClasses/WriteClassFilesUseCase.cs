@@ -25,7 +25,7 @@ internal class WriteClassFilesUseCase
             {
                 currentPath = destination;
                 var expected = SourceEncoding.GetBytes(plan.Sources[destination]);
-                NewFileWriter.Write(destination, expected);
+                FileWriter.Write(destination, expected);
                 result.FilePaths.Add(destination);
                 result.ChangedFilePaths.Add(destination);
                 if (!FileContent.Matches(destination, expected))

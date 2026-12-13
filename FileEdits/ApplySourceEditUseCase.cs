@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using EditBear.Batch;
-using EditBear.ExtractEnums;
 
 namespace EditBear.FileEdits;
 
@@ -102,17 +101,13 @@ internal class ApplySourceEditUseCase
         var sourcePath = plan.SourcePath;
         var destinationDirectory = plan.DestinationDirectory;
         var encoding = plan.Encoding;
-        var stagedSource = NewFileWriter.TemporaryPath(sourcePath);
-        var createdFiles = new Dictionary<string, string>(StringComparer.Ordinal);
-        var writer = new ExtractionFileWriter();
+        var createdFiles = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var result = new FileEditResult();
         var applied = false;
 
         try
         {
             Directory.CreateDirectory(destinationDirectory);
-            var expectedSource = FileContent.Encode(plan.Content.RemainingSource, encoding);
-            File.WriteAllBytes(stagedSource, expectedSource);
             foreach (var entry in plan.Content.Sources)
             {
                 var destination = Path.Combine(destinationDirectory, entry.Key + ".cs");
@@ -130,8 +125,8 @@ internal class ApplySourceEditUseCase
                 }
 
                 var expected = FileContent.Encode(entry.Value, encoding);
-                NewFileWriter.Write(destination, expected);
-                createdFiles.Add(destination, entry.Value);
+                FileWriter.Write(destination, expected);
+                createdFiles.Add(destination, expected);
                 if (!FileContent.Matches(destination, expected))
                 {
                     result.Error = $"Verification failed. '{destination}' differs from the plan.";
@@ -139,63 +134,60 @@ internal class ApplySourceEditUseCase
                 }
             }
 
-            var currentBytes = File.ReadAllBytes(sourcePath);
-            if (!currentBytes.AsSpan().SequenceEqual(plan.OriginalBytes))
+            var updated = FileContent.Encode(plan.Content.RemainingSource, encoding);
+            applied = FileWriter.TryReplace(sourcePath, plan.OriginalBytes, updated);
+            if (!applied)
             {
                 result.Error = SourceChangedError(sourcePath);
                 return result;
             }
 
-            var replacement = writer.ReplaceSource(stagedSource, sourcePath, plan.OriginalBytes, expectedSource);
-            applied = replacement.Applied;
-            result.Error = replacement.Error;
-            if (applied)
+            result.FilePaths = plan.Destinations;
+            result.ChangedFilePaths.Add(sourcePath);
+            result.ChangedFilePaths.AddRange(createdFiles.Keys);
+            if (!FileContent.Matches(sourcePath, updated))
             {
-                result.FilePaths = plan.Destinations;
-                result.ChangedFilePaths.Add(sourcePath);
-                result.ChangedFilePaths.AddRange(createdFiles.Keys);
+                result.Error = $"Verification failed. '{sourcePath}' differs from the plan.";
             }
-
-            return result;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            result.Error = $"Could not edit '{plan.SourcePath}'. {exception.Message}";
-            return result;
+            result.Error = $"Could not edit '{sourcePath}'. {exception.Message}";
         }
         finally
         {
             if (!applied)
             {
-                result.Error += RollBackCreatedFiles(writer, createdFiles, encoding);
-
-                try
+                foreach (var file in createdFiles)
                 {
-                    File.Delete(stagedSource);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    result.Error += $" Could not remove temporary file '{stagedSource}'. {exception.Message}";
+                    result.Error += RemoveGeneratedFile(file.Key, file.Value);
                 }
             }
         }
+
+        return result;
     }
 
-    private static string RollBackCreatedFiles(ExtractionFileWriter writer, Dictionary<string, string> createdFiles, Encoding encoding)
+    private static string RemoveGeneratedFile(string path, byte[] expected)
     {
-        var errors = new StringBuilder();
-        foreach (var file in createdFiles)
+        // Check the exact file removed from the project before discarding it
+        var temporary = FileWriter.TemporaryPath(path);
+        try
         {
-            var error = writer.RollBackOutput(file.Key, file.Value, encoding);
-            if (error.Length == 0)
+            File.Move(path, temporary);
+            if (FileContent.Matches(temporary, expected))
             {
-                continue;
+                File.Delete(temporary);
+                return string.Empty;
             }
 
-            errors.Append(' ').Append(error);
+            File.Move(temporary, path);
+            return $" Preserved changes to '{path}'.";
         }
-
-        return errors.ToString();
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return $" Check '{path}' and '{temporary}'. {exception.Message}";
+        }
     }
 
     private static string SourceChangedError(string sourcePath)

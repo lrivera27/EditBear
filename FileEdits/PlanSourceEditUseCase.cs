@@ -1,5 +1,3 @@
-using EditBear.ExtractEnums;
-
 namespace EditBear.FileEdits;
 
 internal class PlanSourceEditUseCase
@@ -40,7 +38,6 @@ internal class PlanSourceEditUseCase
             planned.OriginalBytes = sourceBytes;
             planned.Encoding = encoding;
             planned.Content = content;
-            planned.ReservedPaths = [ExtractionFileWriter.SourceBackupPath(sourcePath)];
             planned.PreviewPaths = [sourcePath];
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -53,12 +50,6 @@ internal class PlanSourceEditUseCase
 
     internal static string ValidateSource(string sourcePath)
     {
-        var backupPath = ExtractionFileWriter.SourceBackupPath(sourcePath);
-        if (Path.Exists(backupPath))
-        {
-            return $"A previous edit left a recovery copy at '{backupPath}'. Review it before retrying.";
-        }
-
         if (!File.Exists(sourcePath))
         {
             return $"Choose an existing source file. Could not find '{sourcePath}'.";
@@ -69,6 +60,6 @@ internal class PlanSourceEditUseCase
             return $"Choose a regular source file. Received '{sourcePath}'.";
         }
 
-        return NewFileWriter.ValidateReplacement(sourcePath);
+        return FileWriter.ValidateReplacement(sourcePath);
     }
 }

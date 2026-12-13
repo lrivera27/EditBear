@@ -183,7 +183,7 @@ internal class BatchOrchestrator
                 return $"'{plan.SourcePath}' is affected by multiple steps. Use one step per source file.";
             }
 
-            foreach (var path in plan.Destinations.Concat(plan.ReservedPaths))
+            foreach (var path in plan.Destinations)
             {
                 if (!affectedPaths.Add(identity.GetFilePath(path)))
                 {

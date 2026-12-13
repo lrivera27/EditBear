@@ -1,4 +1,3 @@
-using EditBear.ExtractEnums;
 using EditBear.FileEdits;
 
 namespace EditBear.Setup;
@@ -82,9 +81,9 @@ internal class SetupProjectUseCase
             }
         }
 
-        if (Directory.Exists(path) || Path.Exists(ExtractionFileWriter.SourceBackupPath(path)))
+        if (Directory.Exists(path))
         {
-            return $"Review the existing folder or recovery copy for '{path}'.";
+            return $"Expected a file at '{path}'.";
         }
 
         var original = File.Exists(path) ? File.ReadAllBytes(path) : null;
@@ -133,7 +132,7 @@ internal class SetupProjectUseCase
                 return $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
             }
 
-            var error = NewFileWriter.ValidateReplacement(path);
+            var error = FileWriter.ValidateReplacement(path);
             if (error.Length > 0)
             {
                 return error;

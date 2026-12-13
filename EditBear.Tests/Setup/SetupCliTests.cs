@@ -63,7 +63,6 @@ public class SetupCliTests
     }
 
     [TestCase("AGENTS.md", "<!-- EditBear managed instructions -->\nIncomplete")]
-    [TestCase("AGENTS.md.editbear-backup", "In recovery")]
     [TestCase(".agents", "Occupied")]
     [TestCase(".agents/skills/editbear/SKILL.md", "My customized skill")]
     [TestCase(".agents/skills/editbear/agents/openai.yaml", "custom: true")]
