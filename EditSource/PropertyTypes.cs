@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.FileEdits;
+namespace EditBear.EditSource;
 
 internal static class PropertyTypes
 {

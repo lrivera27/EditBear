@@ -1,4 +1,4 @@
-using static EditBear.FileEdits.PropertyTypes;
+using static EditBear.EditSource.PropertyTypes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
