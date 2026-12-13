@@ -213,6 +213,29 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
 
+### Appending a required parameter
+
+`change-signature` scans C# syntax within a directory and checks possible VB callers. It admits one non-overloaded class method and at most one directly implemented interface declaration in the same namespace. It validates each name occurrence and stops at the first unresolved reference. An accepted call uses a simple receiver and positional arguments whose types can be checked from literals or the immediate method's parameters. The command handles one new bool, int or string parameter with a literal argument. It does not change the method's logic.
+
+The planner compares the source used for discovery with the text it is about to edit, reparses the result, and passes the plans to the existing batch validation and verified writer. The usual per-file recovery rules apply. There is no solution-wide binding, implicit call discovery or guarantee about external consumers. A development probe using full Roslyn binding alone produced a 28.3 MB executable and reported missing framework type references. The shipped CLI uses the existing syntax parser and stays near 12 MB.
+
+The [three paired comparisons](work/signature-trials.csv) used the same unhinted task with one C# interface, an implementation and 14 callers. The agent had to add a required bool parameter, pass false, preserve comments containing similar calls and build. Only EditBear workspaces received the portable project instructions. Two Terra pairs and one Sol pair ran with concurrent workflows. All six runs passed independent source checks and rebuilds.
+
+| Combined across pairs | Ordinary | EditBear | Reduction |
+| --- | ---: | ---: | ---: |
+| Seconds through build | 74.069 | 29.208 | 60.6% |
+| Shell calls | 18 | 3 | 83.3% |
+| Output tokens | 1,903 | 552 | 71.0% |
+| Total tokens | 293,860 | 90,228 | 69.3% |
+| Uncached input tokens | 23,029 | 17,484 | 24.1% |
+
+Each EditBear session used one shell call. This small, supported fixture does not measure billing or the cost of handling unsupported references. After the trials, shared file enumeration moved to FileEdits and the planner tightened ref-argument and dynamic checks. The packaged executable replayed the same fixture, verified all 16 files and passed an independent rebuild. Median preview took 43.5 ms across seven warm processes. A separate runtime check observes a true argument passed through an interface for 100 inputs.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.1-terra --compare ordinary signature --project-rules --pairs 2 --parallel
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --compare ordinary signature --project-rules --pairs 1 --parallel
+~~~
+
 ### Targeting one overload across eight files
 
 The [three paired comparisons](work/overload-trials.csv) used identical prompts with known file paths. Agents changed only the 32-bit overload in four C# and four VB partial classes. The 64-bit overload had identical logic. Each pair ran concurrently. All six runs passed source checks and independent rebuilds. The separate portable runtime test splits each type across two files and checks all three overloads, including the parameterless one in the other file.

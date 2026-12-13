@@ -1,0 +1,136 @@
+using System.Text;
+using NUnit.Framework;
+
+namespace EditBear.Tests.ChangeSignature;
+
+[TestFixture]
+public class ChangeSignatureCliTests
+{
+    private const string Method = "public int Load(int id) => id;";
+    private const string Implementation = "class Store : IStore { " + Method + " }";
+    private const string Contract = "interface IStore { int Load(int id); }";
+    private const string Caller = "class Page { int Run(IStore store) => store.Load(1) + new Store().Load(2); }";
+    private string _directory = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _directory = Directory.CreateTempSubdirectory("editbear-signature-").FullName;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    private string Write(string file, string source)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source, Encoding.Unicode);
+        return path;
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Change_UpdatesContractImplementationAndCallsPreservingEncoding(string mode, bool apply)
+    {
+        var contract = Write("IStore.cs", Contract);
+        var implementation = Write("Store.cs", Implementation);
+        var caller = Write("Page.cs", Caller);
+        var other = Write("Other.cs", "class Other { string Text = \"Load(3)\"; } // Load(4)");
+        var before = File.ReadAllBytes(other);
+
+        var output = await TestCli.Run(_directory, ["change-signature", "Store.Load(int)",
+            "--add", "bool active", "--argument", "false", mode], 0);
+
+        Assert.That(output, Does.Contain("declarations: 2, call sites: 2"));
+        Assert.That(output.Contains("Verified 3 written files"), Is.EqualTo(apply));
+        Assert.That(File.ReadAllText(contract), Is.EqualTo(apply ? Contract.Replace("id)", "id, bool active)") : Contract));
+        Assert.That(File.ReadAllText(implementation), Is.EqualTo(apply ? Implementation.Replace("id)", "id, bool active)") : Implementation));
+        Assert.That(File.ReadAllText(caller), Is.EqualTo(apply ? Caller.Replace("1)", "1, false)").Replace("2)", "2, false)") : Caller));
+        Assert.That(File.ReadAllBytes(caller).AsSpan().StartsWith(Encoding.Unicode.GetPreamble()), Is.True);
+        Assert.That(File.ReadAllBytes(other), Is.EqualTo(before));
+    }
+
+    [TestCase("int size", "5")]
+    [TestCase("string label", "\"ready\"")]
+    public async Task Change_SupportsStaticCallsAndEmptyParameterLists(string parameter, string value)
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "App"));
+        var file = Write("App/Job.cs", "class Job { static int Read() => 1; int Run() => Job.Read() + Read(); }");
+        Write("Outside.cs", "class Other { int Read() => 2; }");
+
+        await TestCli.Run(_directory, ["change-signature", "Job.Read()", "--add", parameter,
+            "--argument", value, "--root", "App", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo($"class Job {{ static int Read({parameter}) => 1; int Run() => Job.Read({value}) + Read({value}); }}"));
+    }
+
+    [TestCase("class Other { int Load(int x) => x; }")]
+    [TestCase("class Other { int Run(dynamic obj) => obj.Load(3); }")]
+    [TestCase("class Other { int Run(IStore s, int id) => s.Load(ref id); }")]
+    [TestCase("class Other { int Run(IStore s) => s.Load(id: 3); }")]
+    [TestCase("class Other { int? Run(IStore s) => s?.Load(3); }")]
+    [TestCase("class Other { object Run(IStore s) => s.Load; }")]
+    [TestCase("class Other { string Name = nameof(IStore.Load); }")]
+    [TestCase("class Other { int Read(IStore s) => s.Load(1, 2); }")]
+    [TestCase("class Other { int Read<IStore>(IStore s) => s.Load(3); }")]
+    [TestCase("using IStore = Remote.IStore; class Other { int Run(IStore s) => s.Load(3); }")]
+    [TestCase("class Other { int Run(IStore s) => s.Load(3);", "Broken.cs")]
+    [TestCase("#if DEBUG\nclass Other { int Run(IStore s) => s.Load(3); }\n#endif")]
+    [TestCase("class Other { int Run(IStore s) => s.Load(\"other\"); }")]
+    [TestCase("abstract class Different : IStore {}")]
+    [TestCase("class Other { int Run(dynamic s) => s.Lo\u200cad(42); }")]
+    [TestCase("Return store.LOAD(42)", "Legacy.vb")]
+    public async Task Change_RefusesAmbiguityBeforeWritingAnyFile(string source, string file = "Other.cs")
+    {
+        var contract = Write("IStore.cs", Contract);
+        var implementation = Write("Store.cs", Implementation);
+        var caller = Write("Page.cs", Caller);
+        var other = Write(file, source);
+
+        await TestCli.Run(_directory, ["change-signature", "Store.Load(int)",
+            "--add", "bool active", "--argument", "true", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(contract), Is.EqualTo(Contract));
+        Assert.That(File.ReadAllText(implementation), Is.EqualTo(Implementation));
+        Assert.That(File.ReadAllText(caller), Is.EqualTo(Caller));
+        Assert.That(File.ReadAllText(other), Is.EqualTo(source));
+    }
+
+    [TestCase("public int Load(int x) => x; public int Load(string x) => 2;", "Store.Load(int)")]
+    [TestCase("public int Load(int x = 0) => x;", "Store.Load(int)")]
+    [TestCase("public static void Load(__arglist) { }", "Store.Load(__arglist)")]
+    [TestCase("public int GetEnumerator() => 5;", "Store.GetEnumerator()")]
+    [TestCase("public bool Equals(int x) => true; bool Test() => Equals(\"a\");", "Store.Equals(int)")]
+    [TestCase("private bool active; public int Load(int x) => active ? 1 : x;", "Store.Load(int)")]
+    public async Task Change_RejectsUnsafeDeclarations(string members, string selector)
+    {
+        var source = $"class Store {{ {members} }}";
+        var path = Write("Store.cs", source);
+
+        await TestCli.Run(_directory, ["change-signature", selector,
+            "--add", "bool active", "--argument", "true", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("Store.Load(int)", "bool id\u200c", "true")]
+    [TestCase("Store.Load", "bool active", "true")]
+    [TestCase("Store.Load(long)", "bool active", "true")]
+    [TestCase("Store.Load(int)", "bool id", "true")]
+    [TestCase("Store.Load(int)", "bool active", "Check()")]
+    [TestCase("Store.Load(int)", "int active", "false")]
+    [TestCase("Store.Load(int)", "bool active", "true, false")]
+    [TestCase("Store.Load(int)", "bool active", "true); Delete(")]
+    public async Task Change_RejectsInvalidRequest(string selector, string parameter, string argument)
+    {
+        var source = $"class Store {{ {Method} }}";
+        var file = Write("Store.cs", source);
+
+        await TestCli.Run(_directory, ["change-signature", selector, "--add", parameter, "--argument", argument, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo(source));
+    }
+}

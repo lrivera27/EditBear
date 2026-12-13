@@ -18,7 +18,7 @@ import source_edits
 
 
 # These tasks each have their own fixture and compare only against ordinary editing.
-PAIRED_EDITS = ("counted", "next", "between", "members", "callers", "overloads")
+PAIRED_EDITS = ("counted", "next", "between", "members", "callers", "overloads", "signature")
 SOURCE_EDITS = ("edit", "patterns", *PAIRED_EDITS, "literal", "method")
 HEADER = "using System;\n\nnamespace Inventory;\n\n"
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
@@ -168,6 +168,9 @@ def replay(directory, args, workflow):
     elif method_task:
         expected = seed_method(directory)
         task = METHOD_TASK
+    elif "signature" in args.compare:
+        expected = source_edits.seed_signature(directory, PROJECT)
+        task = source_edits.SIGNATURE_TASK
     elif "overloads" in args.compare:
         expected = source_edits.seed_overloads(directory, PROJECT)
         task = source_edits.OVERLOADS_TASK
@@ -207,6 +210,8 @@ def replay(directory, args, workflow):
             "Use one EditBear invocation. Read-only properties automatically get a constructor. Syntax:\n"
             f"{cli} implement IModel.cs Model.cs Other.vb --apply"
         )
+    if workflow == "signature":
+        tool = f"Use {cli} change-signature 'Type.Method(int)' --add 'bool name' --argument false --apply with the requested names."
     if workflow == "overloads":
         tool = (
             f"Use {cli} edit 'Dir/A?.cs' --in 'Read(int)' --replace 'old' 'new' "
@@ -404,6 +409,8 @@ def replay(directory, args, workflow):
         if not applied:
             raise failure("No single command reported all EditBear changes.")
         operation = "implement" if implementation_task else "edit"
+        if workflow == "signature":
+            operation = "change-signature"
         if not any(f" {operation} " in item["command"] and "--apply" in item["command"] for item in applied):
             raise failure("Could not verify the implementation command.")
         if not use_guidance and workflow in ("patterns", "counted") and not any(

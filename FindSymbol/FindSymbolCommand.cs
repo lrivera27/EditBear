@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EditBear.FileEdits;
 
 namespace EditBear.FindSymbol;
 
@@ -13,7 +14,7 @@ internal class FindSymbolCommand
         }
 
         var path = arguments.Count == 3 ? arguments[2] : ".";
-        if (!Directory.Exists(path) && (!File.Exists(path) || !FindSymbolUseCase.IsSource(path)))
+        if (!Directory.Exists(path) && (!File.Exists(path) || !SourceFiles.IsSource(path)))
         {
             Console.Error.WriteLine($"Choose an existing directory or .cs or .vb file. Received '{path}'.");
             return 1;

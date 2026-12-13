@@ -14,7 +14,7 @@ from compare_extract_types import PROJECT, implementations
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLICES = ("Batch", "BuildDiagnostics", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface")
+SLICES = ("Batch", "BuildDiagnostics", "ChangeSignature", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface")
 CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
 
 
@@ -114,6 +114,21 @@ def check_members(project, exe, env):
     reference = '<ItemGroup><ProjectReference Include="Legacy/Legacy.vbproj" /></ItemGroup>'
     app = PROJECT.replace("<PropertyGroup>", "<PropertyGroup><OutputType>Exe</OutputType>")
     (project / "Probe.csproj").write_text(app.replace("</Project>", reference + "</Project>"))
+    calls = project / "Calls"
+    calls.mkdir()
+    (calls / "IStock.cs").write_text("public interface IStock { int ReadStock(int id); }")
+    (calls / "Stock.cs").write_text("public class Stock : IStock { public int ReadStock(int id) => id; }")
+    (calls / "Reader.cs").write_text("public class Reader { public static int Run(IStock store, int id) => store.ReadStock(id); }")
+    signature = [exe, "change-signature", "Stock.ReadStock(int)", "--add", "bool active",
+                 "--argument", "true", "--root", "Calls"]
+    before = snapshot(project)
+    subprocess.run([*signature, "--preview"], cwd=project, check=True, env=env)
+    if snapshot(project) != before:
+        raise RuntimeError("Signature preview modified the project")
+    subprocess.run([*signature, "--apply"], cwd=project, check=True, env=env)
+    # Observe the forwarded value independently of the successful build.
+    subprocess.run([exe, "edit", "Calls/Stock.cs", "--body", "ReadStock", "active ? id + 1 : id", "--apply"],
+                   cwd=project, check=True, env=env)
     (project / "Item.cs").write_text("""public class Item
 {
     public int Total(int x) { var sum = x + 1; return sum * 2; }
@@ -161,6 +176,7 @@ for (var x = -50; x < 50; x++)
     if (current.Scale(x) != x * 5 || legacy.Scale(x) != x * 5) return 3;
     if (Limits.Cap(x) != x + 80 || Legacy.Limits.Cap(x) != x + 80) return 5;
     if (Limits.Cap((long)x) != x + 25 || Legacy.Limits.Cap((long)x) != x + 25) return 6;
+    if (Reader.Run(new Stock(), x) != x + 1) return 7;
 }
 return 0;
 public class Clock {}
@@ -182,7 +198,7 @@ public class Clock {}
                     "--apply"], cwd=project, check=True, env=env)
     subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
     subprocess.run(["dotnet", "run", "--no-restore", "-c", "Release"], cwd=project, check=True)
-    print("Verified member generation and partial-class overloads on 100 inputs per language.", flush=True)
+    print("Verified C# parameter forwarding, member generation and partial-class overloads on 100 inputs.", flush=True)
 
 
 def package(exe):

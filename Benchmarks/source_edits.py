@@ -1,5 +1,37 @@
 """Synthetic C# and VB.NET sources for measuring edits across both languages."""
 
+SIGNATURE_TASK = """Append a required bool includePending parameter to StockService.ReadStock(int)
+and its interface in this C# project. Pass false as the new positional argument
+at every call. Preserve bodies, comments, formatting and other code. Finish by
+running dotnet build --no-restore --nologo. Keep your final response brief.
+"""
+
+
+def seed_signature(directory, project):
+    (directory / "Inventory.csproj").write_text(project)
+    folder = directory / "Inventory"
+    folder.mkdir()
+    files = {
+        "IStockService": "public interface IStockService { int ReadStock(int id); }",
+        "StockService": "public class StockService : IStockService { public int ReadStock(int id) => id; }",
+    }
+    for index in range(14):
+        receiver = "IStockService" if index % 2 else "StockService"
+        argument = "id" if index % 3 else str(index)
+        files[f"Reader{index}"] = (
+            f"public class Reader{index}\n{{\n    // Example: service.ReadStock(5)\n"
+            f"    public int Read({receiver} service, int id) => service.ReadStock({argument});\n}}"
+        )
+    expected = {}
+    for name, declaration in files.items():
+        path = f"Inventory/{name}.cs"
+        text = f"namespace Inventory;\n\n{declaration}\n"
+        (directory / path).write_text(text)
+        expected[path] = (text.replace("ReadStock(int id)", "ReadStock(int id, bool includePending)")
+                          if "Service" in name else text.replace(");", ", false);"))
+    return expected
+
+
 CALL_SITES = {"Current/Limit1.cs", "Current/Limit4.cs", "Legacy/Limit2.vb", "Legacy/Limit3.vb"}
 CALLERS_TASK = """Find every C# and VB.NET call to Math.Min(value, 25) in the current
 project and change the limit to 80. Keep everything else unchanged including

@@ -1,3 +1,4 @@
+using EditBear.ChangeSignature;
 using EditBear.CreateClasses;
 using EditBear.EditSource;
 using EditBear.ExtractEnums;
@@ -9,6 +10,17 @@ namespace EditBear.Batch;
 
 internal class BatchOrchestrator
 {
+    public FileEditResult Orchestrate(ChangeSignatureRequest request, out SignaturePlan plan)
+    {
+        plan = new PlanSignatureChangeUseCase().Execute(request);
+        if (plan.Error.Length > 0)
+        {
+            return new FileEditResult { Error = plan.Error };
+        }
+
+        return ValidateAndApply(plan.Files, request.Preview, rejectUnmappedDevicePaths: true, new ApplySourceEditUseCase().Execute);
+    }
+
     public ImplementationResult Orchestrate(ImplementInterfaceRequest request)
     {
         var result = new ImplementationResult();
