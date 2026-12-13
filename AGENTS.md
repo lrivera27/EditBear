@@ -7,6 +7,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EDIT-01] Use the approved local `.\bin\native\EditBear.exe` first for supported C# and VB changes. For example, `edit 'Models/Row?.cs' 'Legacy/Row?.vb' --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply`. Filename patterns use only `*` and `?`. Use `inspect File.cs [Method]` for missing context. See the EditBear skill for other commands. Use ordinary edits for unsupported work or if the tool is unavailable - Group related changes and verify all writes in one call.
 - [EDIT-02] When targets are clear, start with apply and the project build in one PowerShell call. Gate the build on `$LASTEXITCODE -eq 0`. Check the reported paths, verified count and build status. Inspect on ambiguity or failure. Run relevant tests - Check behavior without rereading each file.
 - [EDIT-03] When C# or VB targets are unknown, use `find Name`, `references Name` or `callers Name` with an optional file or directory. Check ambiguous candidates before editing - Name matches can span unrelated symbols.
+- [EDIT-04] Run each agent from its own worktree when available. In a shared checkout assign disjoint files and keep the scope of a project refactor stable - File locks protect writes, while project scans depend on the sources present during discovery.
 
 ## Vertical slices
 
