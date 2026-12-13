@@ -24,7 +24,8 @@ internal class PlanSourceEditUseCase
             }
 
             var sourceBytes = File.ReadAllBytes(sourcePath);
-            var source = FileContent.Decode(sourceBytes, out var encoding);
+            var encoding = FileContent.GetSourceEncoding(sourceBytes);
+            var source = FileContent.Decode(sourceBytes, encoding);
 
             var content = planContent(source);
             if (content.Error.Length > 0)
