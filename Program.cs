@@ -1,11 +1,8 @@
-using EditBear.AddDependency;
 using EditBear.Batch;
-using EditBear.ChangeSignature;
 using EditBear.CreateClasses;
 using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
 using EditBear.ExtractEnums;
-using EditBear.ExtractInterface;
 using EditBear.ExtractTypes;
 using EditBear.FindSymbol;
 using EditBear.ImplementInterface;
@@ -13,7 +10,7 @@ using EditBear.InspectSource;
 using EditBear.MoveMethod;
 using EditBear.ProjectMap;
 using EditBear.Propagate;
-using EditBear.Rename;
+using EditBear.Refactor;
 using EditBear.Setup;
 
 var arguments = args.ToList();
@@ -28,6 +25,13 @@ if (includeSummary)
     }
 
     arguments.RemoveAt(0);
+}
+
+var references = new List<string>();
+while (arguments is ["--reference", var path, _, ..])
+{
+    references.Add(path);
+    arguments.RemoveRange(0, 2);
 }
 
 if (arguments is ["edit", "--help", var operation])
@@ -59,8 +63,9 @@ if (arguments.Count == 0 || arguments is ["--help"])
     output.WriteLine("""
         Use --help COMMAND ... for examples or COMMAND --help for details.
         Prefix a write command with --summary for a timed, shareable result.
+        Add --reference Library.dll before a semantic command for local metadata.
         Inspect    map, find, definitions, references, callers, inspect, diagnostics
-        Edit       edit, move-method, rename, change-calls, change-signature, add-dependency, propagate
+        Edit       edit, refactor, move-method, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
         Batch      batch edits.yaml --preview|--apply or batch --interactive
         Setup      setup [project-folder] --preview|--apply
@@ -73,16 +78,14 @@ return arguments[0] switch
 {
     "map" => new ProjectMapCommand().Run(arguments),
     "setup" => new SetupCommand().Run(arguments, summary),
-    "rename" => new RenameCommand().Run(arguments, summary),
-    "change-calls" or "change-signature" => new ChangeSignatureCommand().Run(arguments, summary),
-    "find" or "definitions" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
+    "refactor" or "rename" or "change-signature" or "change-calls" or "add-dependency" or "inject" or "extract-interface"
+        => new RefactorCommand().Run(arguments, summary, references),
+    "find" or "definitions" or "references" or "callers" => new FindSymbolCommand().Run(arguments, references),
     "inspect" => new InspectMethodCommand().Run(arguments),
     "diagnostics" => new DiagnosticsCommand().Run(arguments),
-    "edit" => new EditSourceCommand().Run(arguments, summary),
+    "edit" => new EditSourceCommand().Run(arguments, summary, references),
     "move-method" => new MoveMethodCommand().Run(arguments, summary),
     "propagate" => new PropagateCommand().Run(arguments, summary),
-    "add-dependency" or "inject" => new AddDependencyCommand().Run(arguments, summary),
-    "extract-interface" => new ExtractInterfaceCommand().Run(arguments, summary),
     "implement" => new ImplementInterfaceCommand().Run(arguments, summary),
     "extract-enums" => new ExtractEnumsCommand().Run(arguments, summary),
     "extract-types" => new ExtractTypesCommand().Run(arguments, summary),

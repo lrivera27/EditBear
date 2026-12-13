@@ -7,7 +7,7 @@ namespace EditBear.FindSymbol;
 
 internal class FindSymbolCommand
 {
-    public int Run(List<string> arguments)
+    public int Run(List<string> arguments, List<string> references)
     {
         var qualified = arguments is ["callers" or "references", var selector, ..] && selector.Contains('.');
         if (arguments.Count is < 2 or > 3 || !qualified && !Regex.IsMatch(arguments[1], @"\A[\p{L}_]\w*\z"))
@@ -25,7 +25,7 @@ internal class FindSymbolCommand
 
         if (qualified)
         {
-            var resolved = new ResolveSymbolUseCase().Execute(arguments[1], path, out var error);
+            var resolved = new ResolveSymbolUseCase().Execute(arguments[1], path, references, out var error);
             if (resolved == null)
             {
                 Console.Error.WriteLine(error);

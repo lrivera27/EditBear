@@ -1,5 +1,6 @@
 using System.Text;
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
@@ -12,6 +13,51 @@ internal class PlanSourceChangesUseCase
         var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var planner = new PlanSourceEditUseCase();
         return planner.Execute(request.SourcePath, source => Plan(source, request.Changes, isVisualBasic));
+    }
+
+    public string Execute(RefactorProject project, List<EditSourceRequest> requests)
+    {
+        foreach (var request in requests)
+        {
+            foreach (var change in request.Changes)
+            {
+                var tree = project.Find(request.SourcePath);
+                if (tree == null)
+                {
+                    return $"Choose a C# source in the refactoring root. Review '{request.SourcePath}'.";
+                }
+
+                if (change.Operation is EditOperation.Rename or EditOperation.ExtractLines)
+                {
+                    var error = change.Operation == EditOperation.Rename
+                        ? LocalRename.Plan(project, tree, change)
+                        : BlockExtraction.Plan(project, tree, change);
+                    if (error.Length > 0)
+                    {
+                        return error;
+                    }
+
+                    continue;
+                }
+
+                var text = tree.GetText().ToString();
+                var result = ApplyChange(text, change, FileContent.GetLineBreak(text), false);
+                if (result.Error.Length > 0)
+                {
+                    return $"'{request.SourcePath}': {result.Error}";
+                }
+
+                var changes = new SourceChanges();
+                changes.Replace(tree, result.RemainingSource);
+                var update = project.Change(changes);
+                if (update.Length > 0)
+                {
+                    return update;
+                }
+            }
+        }
+
+        return string.Empty;
     }
 
     private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes, bool isVisualBasic)
@@ -76,7 +122,6 @@ internal class PlanSourceChangesUseCase
             EditOperation.AddMethod => CSharpMembers.Add(text, change.Text, newline),
             EditOperation.Properties => CSharpMembers.Properties(text, change.Properties, newline),
             EditOperation.AddDependency => CSharpMembers.AddDependency(text, change.Text, newline),
-            EditOperation.Rename => CSharpRefactor.Rename(text, change.Scope, change.Find, change.Text),
             EditOperation.Extract => CSharpRefactor.Extract(text, change.Scope, change.Text, newline),
             _ => new SourceEditContent { Error = "Unknown edit operation." },
         };

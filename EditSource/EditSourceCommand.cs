@@ -6,7 +6,7 @@ internal class EditSourceCommand
 {
     private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See edit --help.";
 
-    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary, List<string> references)
     {
         if (arguments.Count < 2)
         {
@@ -14,10 +14,33 @@ internal class EditSourceCommand
             return 1;
         }
 
+        var check = arguments[1] == "--check";
+        var groups = Parse(arguments, check ? 2 : 1);
+        if (groups == null)
+        {
+            return 1;
+        }
+
+        var hasMode = arguments[^1] is "--preview" or "--apply";
+        var preview = arguments[^1] != "--apply";
+        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references, out var requests);
+        var report = summary?.FormatSteps(result, requests);
+        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
+        if (!hasMode)
+        {
+            Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
+            return 1;
+        }
+
+        return status;
+    }
+
+    internal static List<EditSourceGroup>? Parse(IReadOnlyList<string> arguments, int start)
+    {
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var modeIndex = hasMode ? arguments.Count - 1 : arguments.Count;
         var groups = new List<EditSourceGroup>();
-        var index = 1;
+        var index = start;
         while (true)
         {
             var paths = new List<string>();
@@ -36,7 +59,7 @@ internal class EditSourceCommand
                     if (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1]))
                     {
                         Console.Error.WriteLine(Usage);
-                        return 1;
+                        return null;
                     }
 
                     scope = arguments[index + 1];
@@ -46,20 +69,20 @@ internal class EditSourceCommand
                 var change = ParseChange(arguments, index, modeIndex - index, out var argumentsPerChange);
                 if (change == null)
                 {
-                    return 1;
+                    return null;
                 }
 
-                if (scope.Length == 0 && change.Operation is EditOperation.Rename or EditOperation.Extract)
+                if (scope.Length == 0 && change.Operation is EditOperation.Rename or EditOperation.Extract or EditOperation.ExtractLines)
                 {
-                    Console.Error.WriteLine("Use --in Method before --rename or --extract.");
-                    return 1;
+                    Console.Error.WriteLine("Use --in Method before --rename, --extract or --extract-lines.");
+                    return null;
                 }
 
                 if (scope.Length > 0 && change.Operation is EditOperation.AddMethod or EditOperation.Properties
                     or EditOperation.AddDependency or EditOperation.Body)
                 {
                     Console.Error.WriteLine("Place file-level changes before --in.");
-                    return 1;
+                    return null;
                 }
 
                 change.Scope = scope;
@@ -70,7 +93,7 @@ internal class EditSourceCommand
             if (paths.Count == 0 || changes.Count == 0)
             {
                 Console.Error.WriteLine(Usage);
-                return 1;
+                return null;
             }
 
             groups.Add(new EditSourceGroup { Paths = paths, Changes = changes });
@@ -83,17 +106,7 @@ internal class EditSourceCommand
             index++;
         }
 
-        var preview = arguments[^1] != "--apply";
-        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, out var requests);
-        var report = summary?.FormatSteps(result, requests);
-        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
-        if (!hasMode)
-        {
-            Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
-            return 1;
-        }
-
-        return status;
+        return groups;
     }
 
     private static SourceChange? ParseChange(
@@ -170,6 +183,7 @@ internal class EditSourceCommand
             "--add-dependency" => EditOperation.AddDependency,
             "--rename" => EditOperation.Rename,
             "--extract" => EditOperation.Extract,
+            "--extract-lines" => EditOperation.ExtractLines,
             "--body" => EditOperation.Body,
             _ when option.StartsWith("--", StringComparison.Ordinal) => SourceChange.ParseOperation(option[2..]),
             _ => null,

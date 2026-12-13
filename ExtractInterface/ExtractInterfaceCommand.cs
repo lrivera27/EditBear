@@ -1,23 +1,16 @@
-using EditBear.Batch;
-
 namespace EditBear.ExtractInterface;
 
-internal class ExtractInterfaceCommand
+internal static class ExtractInterfaceCommand
 {
-    public int Run(List<string> arguments, WriteSummary? summary)
+    public static ExtractInterfaceRequest? Parse(List<string> arguments)
     {
-        if (arguments is not [_, var source, var contract, "--preview" or "--apply"]
+        if (arguments is not [_, var source, var contract]
             || !contract.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || !IsSibling(source, contract))
         {
-            Console.Error.WriteLine("Usage: extract-interface Model.cs IModel.cs --preview|--apply (new file beside the class)");
-            return 1;
+            return null;
         }
 
-        var preview = arguments[^1] == "--preview";
-        var name = Path.GetFileNameWithoutExtension(contract);
-        var result = new ExtractInterfaceUseCase().Execute(source, name, preview);
-        var report = summary?.Format(result, $"extracted interface {name}");
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
+        return new ExtractInterfaceRequest { Source = source, Name = Path.GetFileNameWithoutExtension(contract) };
     }
 
     private static bool IsSibling(string source, string contract)

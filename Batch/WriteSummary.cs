@@ -38,6 +38,11 @@ internal class WriteSummary
             return null;
         }
 
+        return Format(result, DescribeSteps(steps));
+    }
+
+    public static string DescribeSteps(IEnumerable<IFileEditRequest> steps)
+    {
         var edits = new Dictionary<EditOperation, long>();
         var scope = (string?)null;
         var types = 0;
@@ -112,7 +117,7 @@ internal class WriteSummary
             }
         }
 
-        return Format(result, action);
+        return action;
     }
 
     private static string Describe(EditOperation operation, long count)
@@ -127,7 +132,7 @@ internal class WriteSummary
             EditOperation.Properties => $"added {Count(count, "property", "properties")}",
             EditOperation.AddDependency => $"added {Count(count, "dependency", "dependencies")}",
             EditOperation.Rename => $"renamed {Count(count, "local")}",
-            EditOperation.Extract => $"extracted {Count(count, "helper")}",
+            EditOperation.Extract or EditOperation.ExtractLines => $"extracted {Count(count, "helper")}",
             _ => $"made {Count(count, "edit")}",
         };
     }
