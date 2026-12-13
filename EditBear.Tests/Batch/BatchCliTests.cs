@@ -625,6 +625,17 @@ public class BatchCliTests
         Assert.That(File.ReadAllText(source), Is.EqualTo("namespace Sample;\n\npublic record Total();\n"));
     }
 
+    [Test]
+    public async Task InteractiveBatch_ResetDiscardsPendingStepsAndAcceptsAnotherBatch()
+    {
+        var input = $"{Batch}\n:reset\n{MixedBatch}\n:apply";
+        var output = await TestCli.Run(_directory, ["batch", "--interactive"], 0, input);
+
+        Assert.That(output, Does.Contain("Reset").And.Contain("Applied"));
+        var order = File.ReadAllText(Path.Combine(_directory, "Orders", "Order.cs"));
+        Assert.That(order, Does.Contain("enum OrderPriority").And.Not.Contain("enum OrderStatus"));
+    }
+
     [TestCase("", 0, "Step ready")]
     [TestCase(":reset", 0, "Reset")]
     [TestCase("  - extract-types:\n      from: Models.cs\n:apply", 1, "needs 'from' and 'names'")]
