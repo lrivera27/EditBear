@@ -1,7 +1,23 @@
-namespace EditBear.Setup;
+namespace EditBear.Help;
 
 internal class HelpCommand
 {
+    public int Overview(bool missingCommand)
+    {
+        var output = missingCommand ? Console.Error : Console.Out;
+        output.WriteLine("""
+            Use --help COMMAND ... for examples or COMMAND --help for details.
+            Prefix a write command with --summary for a timed, shareable result.
+            Add --reference Library.dll before a semantic command for local metadata.
+            Inspect    map, find, definitions, references, callers, inspect, diagnostics
+            Edit       edit, refactor, move-method, rename, change-calls, change-signature, add-dependency, propagate
+            Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
+            Batch      batch edits.yaml --preview|--apply or batch --interactive
+            Setup      setup [project-folder] --preview|--apply
+            """);
+        return missingCommand ? 1 : 0;
+    }
+
     public int RunExamples(List<string> topics)
     {
         foreach (var topic in topics.Distinct())
