@@ -1,6 +1,6 @@
-using EditBear.Refactor;
+using EditBear.EditSource;
 
-namespace EditBear.EditSource;
+namespace EditBear.Refactor;
 
 internal class ProjectEditRequest : IRefactorStep
 {
