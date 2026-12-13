@@ -19,6 +19,7 @@ internal static class TestCli
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            CreateNoWindow = true,
         };
 
         if (arguments is ["--summary", ..])

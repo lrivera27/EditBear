@@ -156,19 +156,11 @@ public class MethodSelectorTests
     }
 
     [Test]
-    public async Task Interactive_UsesQuotedSignatureForCompletionAndApply()
+    public async Task InspectAndEdit_UseTheSameQualifiedRefSignature()
     {
-        const string yaml = """
-            steps:
-              - edit:
-                  from: Stock.cs
-                  in: 'Stock.Load(ref int)'
-            :complete
-                  find: '25'
-                  replace: '80'
-            :apply
-            """;
-        var result = await TestCli.Run(_directory, ["batch", "--interactive"], 0, yaml);
+        const string signature = "Stock.Load(ref int)";
+        var result = await TestCli.Run(_directory, ["inspect", "Stock.cs", signature], 0);
+        await TestCli.Run(_directory, ["edit", "Stock.cs", "--in", signature, "--replace", "25", "80", "--apply"], 0);
 
         Assert.That(result, Does.Contain("Load(ref int x) => x + 25;"));
         Assert.That(File.ReadAllText(Path.Combine(_directory, "Stock.cs")),

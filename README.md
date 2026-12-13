@@ -25,4 +25,4 @@ Pair 3 had the middle percentage saving. It used two shell calls and 54,659 tota
 
 </details>
 
-[Build from source](design.md#source-workflow) · [Try an interactive batch](design.md#interactive-batches) · [Agent skill](.agents/skills/editbear/SKILL.md) · [Local comparison with direct edits](design.md#single-pass-refactor-comparison)
+[Build from source](design.md#source-workflow) · [Create and extract files](design.md#create-and-extract-files) · [Agent skill](.agents/skills/editbear/SKILL.md) · [Local comparison with direct edits](design.md#single-pass-refactor-comparison)

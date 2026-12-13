@@ -6,19 +6,47 @@ internal class ExtractEnumsCommand(ExtractEnumsUseCase extractEnums)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
-        if (arguments.Count < 3)
+        var explicitMode = arguments[^1] is "--preview" or "--apply";
+        var end = explicitMode ? arguments.Count - 1 : arguments.Count;
+        var requests = new List<ExtractEnumsRequest>();
+        for (var index = 1; index < end; index++)
         {
-            Console.Error.WriteLine("Run dotnet run -- extract-enums Source.cs FirstEnum [NextEnum ...].");
-            return 1;
+            var argument = arguments[index];
+            if (argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                var request = new ExtractEnumsRequest { SourcePath = argument };
+                requests.Add(request);
+                continue;
+            }
+
+            if (requests.Count == 0 || argument.StartsWith("--", StringComparison.Ordinal))
+            {
+                return Usage();
+            }
+
+            requests[^1].EnumNames.Add(argument);
         }
 
-        var enumNames = arguments.Skip(2).ToList();
-        var request = new ExtractEnumsRequest
+        if (requests.Count == 0 || !explicitMode && requests.Count > 1)
         {
-            SourcePath = arguments[1],
-            EnumNames = enumNames,
-        };
-        var result = extractEnums.Execute(request);
+            return Usage();
+        }
+
+        var preview = arguments[^1] == "--preview";
+        var result = extractEnums.Execute(requests, preview);
+        string? report = null;
+        if (summary != null)
+        {
+            var enums = WriteSummary.Count(result.FilePaths.Count, "enum");
+            report = summary.Format(result, $"extracted {enums}");
+        }
+
+        if (explicitMode)
+        {
+            return FileEditReport.Print(result, Environment.CurrentDirectory, preview, report);
+        }
+
+        // Existing callers without a mode expect only the extracted paths and verification
         if (!result.Succeeded)
         {
             Console.Error.WriteLine(result.Error);
@@ -30,15 +58,14 @@ internal class ExtractEnumsCommand(ExtractEnumsUseCase extractEnums)
             Console.WriteLine(file);
         }
 
-        string? report = null;
-        if (summary != null)
-        {
-            var enums = WriteSummary.Count(result.FilePaths.Count, "enum");
-            report = summary.Format(result, $"extracted {enums}");
-        }
-
         report ??= FileEditReport.VerificationSummary(result.ChangedFilePaths.Count);
         Console.WriteLine(report);
         return 0;
+    }
+
+    private static int Usage()
+    {
+        Console.Error.WriteLine("Usage: extract-enums Source.cs Name [Name ...] [Other.cs Name ...] --preview|--apply");
+        return 1;
     }
 }

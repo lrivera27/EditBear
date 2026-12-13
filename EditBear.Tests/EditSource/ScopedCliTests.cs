@@ -286,16 +286,15 @@ public class ScopedCliTests
         Assert.That(lines, Does.Contain(prefix + expected));
     }
 
-    [TestCase(":apply", true)]
-    [TestCase(":reset", false)]
-    [TestCase("", false)]
-    public async Task InteractiveCompletion_ReadsOnlyUntilExplicitApply(string finish, bool apply)
+    [TestCase("--apply", true)]
+    [TestCase("--preview", false)]
+    public async Task InspectAndEdit_OnlyApplyChangesTheSelectedMethod(string mode, bool apply)
     {
-        var yaml = "steps:\n  - edit:\n:complete\n      from: A.cs\n:complete\n      in: Upper\n:complete\n" +
-            $"      find: '25'\n      replace: '80'\n{finish}\n";
-        var output = await TestCli.Run(_directory, ["batch", "--interactive"], 0, yaml);
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "--outline", "Upper"], 0);
+        Assert.That(output, Does.Contain("class A").And.Contain("=> n + 25;"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
 
-        Assert.That(output, Does.Contain("from: File.cs").And.Contain("in: MethodName").And.Contain("=> n + 25;"));
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Upper", "--replace", "25", "80", mode], 0);
         Assert.That(File.ReadAllText(_path), Is.EqualTo(apply ? Source.Replace("=> n + 25", "=> n + 80") : Source));
     }
 

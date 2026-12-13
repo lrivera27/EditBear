@@ -146,6 +146,11 @@ internal class ApplySourceEditUseCase
 
     private static string WriteDestinations(PlannedSourceEdit plan, Dictionary<string, byte[]> createdFiles)
     {
+        if (plan.Content.Sources.Count == 0)
+        {
+            return string.Empty;
+        }
+
         var destinationDirectory = plan.DestinationDirectory;
         Directory.CreateDirectory(destinationDirectory);
         foreach (var entry in plan.Content.Sources)

@@ -19,11 +19,11 @@ Each `.cs` argument starts a new group. When the paths and names are known, requ
 
 `--all` selects top-level classes and records except those matching the filename, ignoring case. Other declarations stay put. Moving every declaration can leave a header-only file. A file with nothing to move or an unsupported selection fails validation for the whole request.
 
-Multiple sources are planned in parallel. The command locks the affected files and checks all paths before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place. YAML batches retain their ordered writes.
+Multiple sources are planned in parallel. The command locks the affected files and checks all paths before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place.
 
 ## Default write verification
 
-All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes standalone edits, extractions, class generation, YAML and interactive batches. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
+All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes grouped edits, extractions and class generation. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
@@ -37,7 +37,7 @@ Prefix a write with `--summary`, for example `.\EditBear.exe --summary rename 'S
 
 In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires every number. Gaps and zero padding stay explicit. Previews and the default output keep individual paths.
 
-Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. Interactive batches start a fresh timer at each `:apply`. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
+Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
 
 ## Implementing a C# property interface
 
@@ -115,7 +115,7 @@ For signatures, select the declared overload. Use `--add 'bool active' --argumen
 
 For dependency injection, choose a concrete class with at most one simple instance constructor and a resolvable class or interface as the dependency. An existing compatible parameter, field or local must be visible at each construction site. Alias-qualified and target-typed constructions are included. Interface extraction includes public instance methods, properties, indexers and events from one public nonpartial class in a namespace. It retains generic parameters and constraints. The separate `implement` command still accepts the property subset described above.
 
-For standalone `edit`, C# compiler checks run when the working directory contains a .csproj, for C# local renames and for statement extraction. Use `edit --check ...` to opt in for loose C# sources. Compiler checks cover the C# portion only. A normal build and behavior tests still check the project's actual configuration. Keep the existing YAML format for file-based batches.
+For standalone `edit`, C# compiler checks run when the working directory contains a .csproj, for C# local renames and for statement extraction. Use `edit --check ...` to opt in for loose C# sources. Compiler checks cover the C# portion only. A normal build and behavior tests still check the project's actual configuration.
 
 ### Inspection and scoped edits
 
@@ -156,24 +156,16 @@ Put each group's paths before its changes. Use `--next` to refine a selection or
 - Each search is case-sensitive, including in VB. File-wide searches and insertion anchors are literal. With `--in`, replacements skip comments and string contents. Match an entire quoted literal to replace it. A successful write verifies bytes. Build and run behavior tests separately.
 - Ambiguous literal edits show two one-based line and column positions in the current plan, including earlier changes. For excess matches the pair identifies the last allowed match and the first extra one. No source text is printed in this error.
 - Use `edit First.cs Second.vb --replace=1,2 Old New --apply` for different exact counts. Supply one positive count per expanded path in group order. Any mismatch prevents writes.
-- By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. In YAML or interactive mode, add `count: 2` to a replacement step. Insertion anchors must remain unique.
+- By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. Insertion anchors must remain unique.
 - Quote filename patterns such as 'Current/Limit?.cs' or 'Legacy/*.vb'. EditBear expands each pattern in one directory and skips hidden and system files. Empty matches and duplicate targets within a group fail validation. Apply resolves the patterns again, so use explicit paths when the target set must stay fixed.
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
 - `--between Start End Text` keeps both literal anchors. Each must occur exactly once in the file, in order and without overlap. The replacement covers every character inside, including comments and line breaks. Supply indentation explicitly. An empty string clears the span and adjacent anchors allow insertion. Use `--replace` when you need to validate the old contents. This option is specific to the edit CLI.
 - Before and after take a unique fragment spanning one or more lines. They insert beside the first or last nonblank line of the match and inherit its indentation. Repeating an insertion can add another copy.
-- In a method-scoped `--replace`, match the old text exactly. At the first token on a line, start the new block flush left and use relative indentation. If every nonblank continuation already carries the line's indent, EditBear treats it as explicit. Mid-line matches, multiline string data and file-wide replacements stay literal. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
+- In a method-scoped `--replace`, match the old text exactly. At the first token on a line, start the new block flush left and use relative indentation. If every nonblank continuation already carries the line's indent, EditBear treats it as explicit. Mid-line matches, multiline string data and file-wide replacements stay literal.
 - When adding a method or moving a C# method, EditBear follows the nearest gap between members for blank-line spacing. With fewer than two existing members it keeps compact spacing.
 
-~~~yaml
-steps:
-  - edit:
-      from: Limits.cs
-      find: 'Math.Min(value, 25)'
-      replace: 'Math.Min(value, 80)'
-  - edit:
-      from: Customer.vb
-      find: 'Public Property Id As Integer'
-      after: 'Public Property Name As String'
+~~~powershell
+.\EditBear.exe edit Limits.cs --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --next Customer.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --preview
 ~~~
 
 ### Moving a C# method
@@ -190,49 +182,21 @@ Use `move-file OldTests.cs Billing/OldTests.cs --preview` to relocate a whole C#
 
 Use `delete-files Obsolete.cs Legacy.vb --preview` to review explicit paths, then replace `--preview` with `--apply` for permanent removal. Both file commands use the source locks and recheck the planned bytes. Removal checks the file again under a temporary sibling name before discarding it. An I/O failure can leave a partial deletion or both copies of a moved file. Check the reported paths before retrying.
 
-## Interactive batches
+## Create and extract files
 
-An edit step accepts an optional `in: MethodName` or a quoted selector such as `in: 'Stock.Load(Integer)'`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.
-
-Use `.\EditBear.exe batch --interactive` when the next edit depends on feedback. Send the existing YAML format over standard input, one line at a time. Paths are relative to the working directory. No YAML file, server or extra installation is required.
-
-~~~yaml
-steps:
-  - extract-types:
-      from: Orders/OrderModels.cs
-      names: [OrderLine, OrderSummary]
-~~~
-
-After `from`, the CLI previews an all-types split and lists the new filenames without extensions. If that preview fails, an explicit subset can still work. Only named types can be applied. Each complete step gets an individual preview. Send `:apply` on its own line to check the entire batch against current files, including conflicts between steps, and write in order. After `Applied` or `:reset`, start again with `steps:`. Closing input discards pending work. Invalid YAML and failed applies end the session with a nonzero exit code.
-
-Clients have to stream lines to the running process to receive feedback during editing. A client that submits the whole plan in one call should use grouped extraction or a regular batch.
-
-## V1
-
-A UTF-8 YAML batch supports literal edits in C# and VB.NET. In C# it can also extract top-level enums into a sibling `Types` folder, extract top-level classes and records into individual files, and scaffold empty classes.
-
-~~~yaml
-steps:
-  - extract-enums:
-      from: Orders/Order.cs
-      names: [OrderStatus, OrderPriority]
-  - extract-types:
-      from: Orders/OrderModels.cs
-      names: [OrderLine, OrderSummary]
-  - create-classes:
-      directory: Orders/Services
-      namespace: Sample.Orders.Services
-      names: [OrderService, ReceiptService]
-      accessibility: internal
-      modifier: sealed
-~~~
+Use `inspect` to check an outline or method before editing. For a type split, `extract-types --all Models.cs --preview` lists proposed files. Choose the declarations you need before applying.
 
 ~~~powershell
-dotnet run -- batch .\edits.yaml --preview
-dotnet run -- batch .\edits.yaml --apply
+.\EditBear.exe inspect Orders.cs 'Store.Load(int)'
+.\EditBear.exe extract-enums Orders.cs Status Priority Invoices.cs Payment --preview
+.\EditBear.exe create-classes Models Sample.Models Item Order --next Services Sample.Services Catalog --internal --sealed --preview
 ~~~
 
-`create-classes` writes one `Name.cs` file per class and creates the output folder if needed. Use an ASCII, dot-separated namespace such as `Sample.Orders`. Accessibility defaults to `public` and can be `internal`. The modifier defaults to `plain` and can be `sealed`, `abstract`, or `static`.
+Replace the final `--preview` with `--apply` to write. Each command validates all its groups and rejects overlapping paths before writing. Run different commands separately and check the exit code after each. A failure in a later command leaves earlier commands' writes in place.
+
+With `extract-enums`, each C# path starts a new group of enum names. Enums move into a sibling `Types` folder. Multiple sources require a mode. The original single-source form `extract-enums Orders.cs Status` still writes immediately.
+
+`create-classes` takes a directory, a namespace and class names. It creates missing folders and one `Name.cs` per class. Use a dot-separated ASCII namespace. Each `--next` starts a fresh group with its own directory and namespace. Options are `--public` (default) or `--internal`, and `--plain` (default), `--sealed`, `--abstract` or `--static`. To print declarations only, pass the names and class options without the command or a file mode.
 
 `extract-types` moves named top-level classes and records, including record structs, into sibling `Name.cs` files. It preserves the namespace, imports, declaration comments and attributes, encoding, and declaration text. Global usings and assembly or module attributes stay in the original file. Use ASCII names and a source file with a file-scoped namespace. The command rejects ambiguous names, partial declarations selected for extraction, and files containing preprocessor directives or file-local types.
 
@@ -243,9 +207,7 @@ dotnet run -- extract-types Orders/OrderModels.cs OrderLine OrderSummary --previ
 dotnet run -- extract-types Orders/OrderModels.cs OrderLine OrderSummary --apply
 ~~~
 
-Relative paths are resolved from the batch file. On Windows, batches that create classes accept drive-letter and UNC paths. Extended spellings must use names that are also valid in ordinary Windows paths. Preview validates the batch and lists affected paths without writing. Apply checks all steps for conflicts before writing, including any existing class destination or overlapping edit. It writes in step order. An I/O failure during apply can leave files that were already written.
-
-The standalone commands still support class previews and single-file enum extraction.
+Resolve paths from the working directory. On Windows, use drive-letter or UNC paths. Extended spellings must use names that are also valid in ordinary Windows paths. An I/O failure during apply can leave completed writes in place.
 
 ## Architecture
 
@@ -253,7 +215,7 @@ Folders describe the work. Class names identify each role. For example, [Refacto
 
 - **Use cases** perform one operation. A command or session can call one directly. For example, `map` calls `InspectProjectsUseCase`.
 - **Orchestrators** coordinate operations when their results or order matter. `PropagateOrchestrator` passes the planned properties to the mapping planner. A mapping failure prevents every write. `MoveMethodOrchestrator` orders the writes so a failed insertion cannot remove the original method.
-- **Sessions** keep state across interactions. [InteractiveBatchSession](Batch/InteractiveBatchSession.cs) accepts steps until `:apply`, `:reset` or end of input. It calls inspection directly for `:complete` and uses the batch workflow for previews and writes. Each apply rechecks the full batch against current files.
+- **Sessions** hold state only when it must survive across requests. Ordinary CLI commands finish in one invocation.
 
 [EditSource](EditSource/) owns the [property rules](EditSource/PropertyTypes.cs) shared by VB editing, interface generation and propagation. [FileEdits](FileEdits/) handles path checks and writes. [Reporting](Reporting/) formats verified results and prints changed paths. [Help](Help/) owns the CLI overview, examples and command reference lookup.
 
@@ -263,7 +225,7 @@ Folders describe the work. Class names identify each role. For example, [Refacto
 
 [Program.cs](Program.cs) builds only the selected command. For `map` it passes an `InspectProjectsUseCase` directly to the command. For a larger workflow, [PropagateCommand.Create](Propagate/PropagateCommand.cs) passes the same source planner to the property and mapping planners. The orchestrator can then focus on ordering the work and stopping on failure.
 
-Use concrete constructors and keep setup in the feature. Share stateless operations within a command. Each interactive session owns its input state. The source writer acquires locks and rechecks the files on each apply. Keep the CLI free of a dependency injection container and process-wide service state.
+Use concrete constructors and keep setup in the feature. Share stateless operations within a command. The source writer acquires locks and rechecks the files on each apply. Keep the CLI free of a dependency injection container and process-wide service state.
 
 ### Reading a workflow from the top down
 
@@ -285,11 +247,11 @@ Before adding `Succeeded`, ask whether a required item can still carry an error 
 
 Before adding a command, flag or layer, name the recurring task it improves and the step it removes. If one agent guessed the wrong syntax, first try a clearer example or error message. A reproducible wrong edit warrants a fix even if it happened only once.
 
-- **Use one planner for the same edit.** Standalone commands, batches and project checks should agree on the order and meaning of text changes. A pair of literal replacements can leave invalid C# between steps. Check the combined result before writing and check earlier only when the next operation needs valid syntax or symbol information. Test the same edit from the project root and the file's folder.
+- **Use one planner for the same edit.** Standalone commands, grouped edits and project checks should agree on the order and meaning of text changes. A pair of literal replacements can leave invalid C# between steps. Check the combined result before writing and check earlier only when the next operation needs valid syntax or symbol information. Test the same edit from the project root and the file's folder.
 - **Keep coordination thin.** Before introducing an orchestrator, name the dependency it manages. Counting use cases alone cannot tell you whether they need coordination. Call a single use case directly.
 - **Report verified results once.** Take paths, counts and actions from the operation result. Use one timer and one summary path. Avoid replaying the command or rereading source to describe the work.
 - **Keep file replacement simple.** Preserve the [stale-file check, same-directory rename and byte verification](#default-write-verification). Avoid custom source backups, recovery logs and rollback of completed writes.
-- **Leave project policy to the caller.** Setup leaves project instructions untouched. Generate property initializers only on request.
+- **Leave project policy to the caller.** Running without arguments shows help. Only an explicit `setup --apply` installs `.agents/skills/editbear/SKILL.md`. Preserve existing files and project instructions. Generate property initializers only on request.
 - **Keep the CLI self-contained.** The source download must build offline with the installed SDK. Reuse analysis within a command before considering a persistent index or background service.
 
 For a speed or token claim, compare the same task through a successful build, including discovery, skill loading, help, retries and output. Report command-only measurements separately. A shorter command can cost more overall if it requires another lookup.

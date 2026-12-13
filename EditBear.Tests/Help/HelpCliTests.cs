@@ -36,7 +36,7 @@ public class HelpCliTests
         Assert.That(process.ExitCode, Is.EqualTo(exitCode));
         Assert.That(unusedStream, Is.Empty);
 
-        Assert.That(output, Does.StartWith("Use --help").And.Contain("batch --interactive"));
+        Assert.That(output, Does.StartWith("Use --help").And.Contain("create-classes").And.Contain("--next").And.Contain("--then"));
         Assert.That(output, Is.EqualTo(output.ReplaceLineEndings()));
     }
 
@@ -70,6 +70,7 @@ public class HelpCliTests
     [TestCase("callers", "callers GetOrders")]
     [TestCase("inspect", "inspect Order.cs Legacy.vb")]
     [TestCase("extract-enums", "Writes immediately")]
+    [TestCase("create-classes", "create-classes Models")]
     public async Task Help_ShowsOnlyTheRequestedTopic(string command, string example)
     {
         var help = await TestCli.Run(_project, [command, "--help"], 0);
@@ -116,12 +117,24 @@ public class HelpCliTests
     [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("extract-enums", "Writes immediately")]
+    [TestCase("create-classes", "create-classes Models")]
     public async Task Help_CompactExamplesKeepWarningsAndFilterSharedTopics(string topic, string expected)
     {
         var help = await TestCli.Run(_project, ["--help", topic], 0);
 
         Assert.That(help, Does.Contain(expected).And.Not.Contain("find GetOrders").And.Not.Contain("## "));
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_CompactInspectKeepsTypedLookupAndLeavesAdvancedExamplesInDetails()
+    {
+        var examples = await TestCli.Run(_project, ["--help", "inspect"], 0);
+        var details = await TestCli.Run(_project, ["inspect", "--help"], 0);
+
+        Assert.That(examples, Does.Contain("inspect Order.cs Legacy.vb").And.Contain("'Load(Integer)' --around"));
+        Assert.That(examples, Does.Not.Contain("--next").And.Not.Contain("--outline"));
+        Assert.That(details, Does.StartWith(examples).And.Contain("--next").And.Contain("--outline"));
     }
 
     [Test]

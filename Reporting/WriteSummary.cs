@@ -1,8 +1,5 @@
 using System.Diagnostics;
-using EditBear.CreateClasses;
 using EditBear.EditSource;
-using EditBear.ExtractEnums;
-using EditBear.ExtractTypes;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -32,23 +29,23 @@ internal class WriteSummary
     }
 
     // Use the same expanded requests as the writer. Never repeat a search or print edit operands
-    public string? FormatSteps(FileEditResult result, IReadOnlyList<IFileEditRequest> steps)
+    public string? FormatEdits(FileEditResult result, IReadOnlyList<EditSourceRequest> requests)
     {
         if (!result.Succeeded)
         {
             return null;
         }
 
-        var action = DescribeSteps(steps);
+        var action = DescribeEdits(requests);
         return Format(result, action);
     }
 
-    public static string DescribeSteps(IReadOnlyList<IFileEditRequest> steps)
+    public static string DescribeEdits(IReadOnlyList<EditSourceRequest> requests)
     {
         var edits = new Dictionary<EditOperation, long>();
         var scope = (string?)null;
         var helper = string.Empty;
-        foreach (var change in steps.OfType<EditSourceRequest>().SelectMany(edit => edit.Changes))
+        foreach (var change in requests.SelectMany(edit => edit.Changes))
         {
             var selector = change.Operation == EditOperation.Body ? change.Find : change.Scope;
             scope ??= selector;
@@ -73,35 +70,14 @@ internal class WriteSummary
         }
 
         var actions = edits.Select(edit => Describe(edit.Key, edit.Value)).ToList();
-        var types = steps.OfType<ExtractTypesRequest>().Sum(step => (long)step.TypeNames.Count);
-        var enums = steps.OfType<ExtractEnumsRequest>().Sum(step => (long)step.EnumNames.Count);
-        var classes = steps.OfType<CreateClassFilesRequest>().Sum(step => (long)step.Classes.ClassNames.Count);
-        if (types > 0)
-        {
-            var count = Count(types, "type");
-            actions.Add($"extracted {count}");
-        }
-
-        if (enums > 0)
-        {
-            var count = Count(enums, "enum");
-            actions.Add($"extracted {count}");
-        }
-
-        if (classes > 0)
-        {
-            var count = Count(classes, "class", "classes");
-            actions.Add($"created {count}");
-        }
-
         var action = actions.Count switch
         {
-            0 => "applied the batch",
+            0 => "applied the edits",
             1 => actions[0],
             2 => $"{actions[0]} and {actions[1]}",
             _ => JoinActions(actions),
         };
-        if (string.IsNullOrEmpty(scope) || types > 0 || enums > 0 || classes > 0)
+        if (string.IsNullOrEmpty(scope))
         {
             return action;
         }

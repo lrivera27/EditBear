@@ -24,7 +24,6 @@
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
     <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
     <EmbeddedResource Include=".agents/skills/editbear/references/commands.txt" LogicalName="commands.txt" />
-    <EmbeddedResource Include=".agents/skills/editbear/agents/openai.yaml" LogicalName="openai.yaml" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishProfile)' != 'Native'">
     <Content Include=".agents/skills/editbear/SKILL.md" TargetPath="SKILL.md" CopyToOutputDirectory="PreserveNewest" />

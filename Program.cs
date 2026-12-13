@@ -1,4 +1,3 @@
-using EditBear.Batch;
 using EditBear.CreateClasses;
 using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
@@ -54,12 +53,6 @@ if (arguments is [var topic, .., "--help"] &&
     return new HelpCommand().Run(topic);
 }
 
-if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
-{
-    var setup = new SetupProjectUseCase();
-    return new SetupCommand(setup).Prompt();
-}
-
 if (arguments.Count == 0 || arguments is ["--help"])
 {
     return new HelpCommand().Overview(missingCommand: arguments.Count == 0);
@@ -94,13 +87,13 @@ switch (arguments[0])
         return PropagateCommand.Create().Run(arguments, summary);
     case "implement":
         return ImplementInterfaceCommand.Create().Run(arguments, summary);
+    case "create-classes":
+        return CreateClassFilesCommand.Create().Run(arguments, summary);
     case "extract-enums":
         var extractEnums = new ExtractEnumsUseCase();
         return new ExtractEnumsCommand(extractEnums).Run(arguments, summary);
     case "extract-types":
         return ExtractTypesCommand.Create().Run(arguments, summary);
-    case "batch":
-        return BatchCommand.Create().Run(arguments, summary);
     default:
         var createClasses = new CreateClassesUseCase();
         return new CreateClassesCommand(createClasses).Run(arguments);

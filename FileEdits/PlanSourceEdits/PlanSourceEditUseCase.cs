@@ -50,16 +50,17 @@ internal class PlanSourceEditUseCase
 
     internal static string ValidateSource(string sourcePath)
     {
-        if (!File.Exists(sourcePath))
+        var file = new FileInfo(sourcePath);
+        if (!file.Exists)
         {
             return $"Choose an existing source file. Could not find '{sourcePath}'.";
         }
 
-        if (File.GetAttributes(sourcePath).HasFlag(FileAttributes.ReparsePoint))
+        if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
         {
             return $"Choose a regular source file. Received '{sourcePath}'.";
         }
 
-        return FileWriter.ValidateReplacement(sourcePath);
+        return FileWriter.ValidateReplacement(file);
     }
 }

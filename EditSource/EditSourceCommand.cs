@@ -25,7 +25,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var preview = arguments[^1] != "--apply";
         var result = workflow.Orchestrate(groups, preview, check, references);
-        var report = summary?.FormatSteps(result.Files, result.Requests);
+        var report = summary?.FormatEdits(result.Files, result.Requests);
         var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
         if (!hasMode)
         {

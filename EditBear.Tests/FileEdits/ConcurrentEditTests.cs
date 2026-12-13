@@ -7,6 +7,26 @@ namespace EditBear.Tests.FileEdits;
 public class ConcurrentEditTests
 {
     [Test]
+    public void FileWriter_PreservesAnExistingDestinationAndRemovesTheStagedFile()
+    {
+        var root = Directory.CreateTempSubdirectory("editbear-create-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "Item.cs");
+            File.WriteAllText(path, "class Original {}");
+            var contents = "class New {}"u8.ToArray();
+
+            Assert.Throws<IOException>(() => FileWriter.Write(path, contents));
+            Assert.That(File.ReadAllText(path), Is.EqualTo("class Original {}"));
+            Assert.That(Directory.GetFiles(root.FullName), Is.EqualTo(new[] { path }));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Test]
     public void FileWriter_RejectsAnInterveningSaveOfTheSameLength()
     {
         var root = Directory.CreateTempSubdirectory("editbear-stale-");
