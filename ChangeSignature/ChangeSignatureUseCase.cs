@@ -81,7 +81,7 @@ internal class ChangeSignatureUseCase
         List<SyntaxToken> references)
     {
         var callsOnly = request.Operation == MethodEdit.ReplaceArgument;
-        var plan = new SignaturePlan();
+        var plan = new SignaturePlan { InterfaceName = target.InterfaceName };
         foreach (var group in references.GroupBy(token => token.SyntaxTree!))
         {
             var changes = new List<TextChange>();

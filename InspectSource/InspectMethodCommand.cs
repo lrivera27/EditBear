@@ -13,6 +13,33 @@ internal class InspectMethodCommand
             return 1;
         }
 
+        var folder = arguments.Count == 2 && Directory.Exists(arguments[1]);
+        if (folder)
+        {
+            const int maxFiles = 12;
+            try
+            {
+                var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+                var files = Directory.EnumerateFiles(arguments[1], "*", options)
+                    .Where(SourceFiles.IsSource)
+                    .Take(maxFiles + 1)
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+                if (files.Count is 0 or > maxFiles)
+                {
+                    Console.Error.WriteLine($"Choose a folder with 1 to {maxFiles} top-level .cs or .vb files, or use find Name Directory.");
+                    return 1;
+                }
+
+                arguments = ["inspect", .. files];
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Could not list source files. {error.Message}");
+                return 1;
+            }
+        }
+
         var inspect = new InspectSourceUseCase();
         var index = 1;
         while (index < arguments.Count)
@@ -72,7 +99,7 @@ internal class InspectMethodCommand
                 }
             }
 
-            var showPath = lastPath > 1 || index < arguments.Count;
+            var showPath = folder || lastPath > 1 || index < arguments.Count;
             for (var file = firstPath; file <= lastPath; file++)
             {
                 var path = arguments[file];
