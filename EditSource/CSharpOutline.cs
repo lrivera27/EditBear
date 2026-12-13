@@ -23,10 +23,15 @@ internal static class CSharpOutline
                 yield break;
             }
 
-            if (root is null && !CSharpMethod.TryParse(source, out root, out var error, forInspection: true))
+            if (root == null)
             {
-                yield return new SourceEditContent { Error = error };
-                yield break;
+                var parsed = CSharpMethod.Parse(source, forInspection: true);
+                root = parsed.Node;
+                if (root == null)
+                {
+                    yield return new SourceEditContent { Error = parsed.Error };
+                    yield break;
+                }
             }
 
             yield return Inspect(root, name);
@@ -37,13 +42,14 @@ internal static class CSharpOutline
     {
         if (name is not null)
         {
-            return CSharpMethod.TryFind(root, name, out var method, out var message)
+            var lookup = CSharpMethod.Find(root, name);
+            return lookup.Node is { } method
                 ? new SourceEditContent
                 {
                     RemainingSource = method.ToString(),
                     FirstLine = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                 }
-                : new SourceEditContent { Error = message };
+                : new SourceEditContent { Error = lookup.Error };
         }
 
         var lines = new List<string>();

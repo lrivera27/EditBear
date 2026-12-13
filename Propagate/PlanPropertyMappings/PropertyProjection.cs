@@ -16,9 +16,10 @@ internal class PropertyProjection(string model, string dto, string scope, string
 
     public SourceEditContent Add(string source)
     {
-        if (!CSharpMethod.TryParse(source, out var root, out var error))
+        var parsed = CSharpMethod.Parse(source);
+        if (parsed.Node is not { } root)
         {
-            return new SourceEditContent { Error = error };
+            return new SourceEditContent { Error = parsed.Error };
         }
 
         var members = root.Members is [BaseNamespaceDeclarationSyntax space] ? space.Members : root.Members;
@@ -60,7 +61,8 @@ internal class PropertyProjection(string model, string dto, string scope, string
         }
 
         var updated = text.WithChanges(changes).ToString();
-        return CSharpMethod.TryParse(updated, out _, out error)
+        var error = CSharpMethod.Parse(updated).Error;
+        return error.Length == 0
             ? new SourceEditContent { RemainingSource = updated }
             : new SourceEditContent { Error = error };
     }

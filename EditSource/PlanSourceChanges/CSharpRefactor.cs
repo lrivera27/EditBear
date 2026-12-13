@@ -10,9 +10,10 @@ internal static class CSharpRefactor
 {
     internal static SourceEditContent Extract(string source, string methodName, string newName, string newline)
     {
-        if (!CSharpMethod.TryFind(source, methodName, out var method, out var error))
+        var lookup = CSharpMethod.Find(source, methodName);
+        if (lookup.Node is not { } method)
         {
-            return Failure(error);
+            return Failure(lookup.Error);
         }
 
         if (method.Parent is not ClassDeclarationSyntax owner || owner.Modifiers.Any(SyntaxKind.PartialKeyword)

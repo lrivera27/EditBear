@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -15,9 +14,10 @@ internal static class CSharpMembers
         string anchorName = "",
         bool before = false)
     {
-        if (!TryTarget(source, out var target, out var error))
+        var selection = FindTarget(source);
+        if (selection.Node is not { } target)
         {
-            return Failure(error);
+            return Failure(selection.Error);
         }
 
         code = code.Trim();
@@ -108,9 +108,10 @@ internal static class CSharpMembers
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
     {
-        if (!TryTarget(source, out var target, out var error))
+        var selection = FindTarget(source);
+        if (selection.Node is not { } target)
         {
-            return Failure(error);
+            return Failure(selection.Error);
         }
 
         if (declarations.Count == 0 || target.Modifiers.Any(SyntaxKind.StaticKeyword))
@@ -148,9 +149,10 @@ internal static class CSharpMembers
 
     internal static SourceEditContent AddDependency(string source, string type, string newline)
     {
-        if (!TryTarget(source, out var target, out var error))
+        var selection = FindTarget(source);
+        if (selection.Node is not { } target)
         {
-            return Failure(error);
+            return Failure(selection.Error);
         }
 
         if (type.Length == 0 || !char.IsUpper(type[0]) || !SyntaxFacts.IsValidIdentifier(type)
@@ -221,29 +223,24 @@ internal static class CSharpMembers
         return Validate(updated);
     }
 
-    private static bool TryTarget(
-        string source,
-        [NotNullWhen(true)] out ClassDeclarationSyntax? target,
-        out string error)
+    private static SyntaxSelection<ClassDeclarationSyntax> FindTarget(string source)
     {
-        target = null;
-        if (!CSharpMethod.TryParse(source, out var root, out error))
+        var parsed = CSharpMethod.Parse(source);
+        if (parsed.Node is not { } root)
         {
-            return false;
+            return new SyntaxSelection<ClassDeclarationSyntax> { Error = parsed.Error };
         }
 
         var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Where(candidate => candidate.Parent is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax)
             .Take(2).ToList();
-        if (classes.Count != 1 || classes[0].Modifiers.Any(SyntaxKind.PartialKeyword)
-            || !classes[0].OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
+        if (classes is not [var target] || target.Modifiers.Any(SyntaxKind.PartialKeyword)
+            || !target.OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
         {
-            error = "Choose one top-level, nonpartial C# class with braces.";
-            return false;
+            return new SyntaxSelection<ClassDeclarationSyntax> { Error = "Choose one top-level, nonpartial C# class with braces." };
         }
 
-        target = classes[0];
-        return true;
+        return new SyntaxSelection<ClassDeclarationSyntax> { Node = target };
     }
 
     private static bool UsesIdentifier(SyntaxNode node, string name)
@@ -300,7 +297,8 @@ internal static class CSharpMembers
 
     private static SourceEditContent Validate(string source)
     {
-        return CSharpMethod.TryParse(source, out _, out var error)
+        var error = CSharpMethod.Parse(source).Error;
+        return error.Length == 0
             ? new SourceEditContent { RemainingSource = source }
             : Failure(error);
     }

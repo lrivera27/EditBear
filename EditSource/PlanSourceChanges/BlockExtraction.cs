@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using EditBear.FileEdits;
 using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
@@ -13,9 +12,10 @@ internal static class BlockExtraction
 {
     public static string Plan(RefactorProject project, SyntaxTree tree, SourceChange change)
     {
-        if (!CSharpMethod.TryFind(tree.GetCompilationUnitRoot(), change.Scope, out var method, out var error))
+        var lookup = CSharpMethod.Find(tree.GetCompilationUnitRoot(), change.Scope);
+        if (lookup.Node is not { } method)
         {
-            return error;
+            return lookup.Error;
         }
 
         if (method.Body == null || method.Parent is not ClassDeclarationSyntax owner || method.TypeParameterList != null
@@ -26,7 +26,8 @@ internal static class BlockExtraction
         }
 
         var source = tree.GetText();
-        if (!TrySelect(method.Body, source, change.Find, out var selected))
+        var selected = SelectStatements(method.Body, source, change.Find);
+        if (selected == null)
         {
             return "Select complete sibling statements by their one-based file lines, e.g. --extract-lines 8-14 Helper.";
         }
@@ -126,17 +127,12 @@ internal static class BlockExtraction
         return project.Change(changes);
     }
 
-    private static bool TrySelect(
-        BlockSyntax body,
-        SourceText source,
-        string range,
-        [NotNullWhen(true)] out List<StatementSyntax>? statements)
+    private static List<StatementSyntax>? SelectStatements(BlockSyntax body, SourceText source, string range)
     {
-        statements = null;
         if (range.Split('-') is not [var left, var right] || !int.TryParse(left, out var start)
             || !int.TryParse(right, out var end) || start < 1 || start > end || end > source.Lines.Count)
         {
-            return false;
+            return null;
         }
 
         var span = TextSpan.FromBounds(source.Lines[start - 1].Start, source.Lines[end - 1].End);
@@ -147,12 +143,11 @@ internal static class BlockExtraction
                 && string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(span.Start, selected[0].SpanStart)))
                 && string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(selected[^1].Span.End, span.End))))
             {
-                statements = selected;
-                return true;
+                return selected;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static bool Unsupported(SyntaxNode node, SemanticModel model)
