@@ -257,6 +257,8 @@ For example, [CreateClassesUseCase](CreateClasses/CreateClassesUseCase.cs) calls
 
 Return a single value directly. Group related outputs in a named result and keep tuples out of the code. Prefer ordinary parameters over by-reference parameters in our own methods. Calls to framework APIs such as `TryGetValue` can use `out` directly without a wrapper.
 
+Before adding `Succeeded`, ask whether a required item can still carry an error when the flag is true. In that case, name the specific check the result covers. For example, [PropertyMappingPlan](Propagate/PlanPropertyMappings/PropertyMappingPlan.cs) exposes `ProjectionError` for incompatible model and DTO classes. Individual edits can still fail. [ApplyFileEditsUseCase](FileEdits/ApplyFileEditsUseCase.cs) checks each edit and its path in request order, so an earlier duplicate path takes precedence over a later missing file.
+
 ### Keeping EditBear small
 
 Before adding a command, flag or layer, name the recurring task it improves and the step it removes. If one agent guessed the wrong syntax, first try a clearer example or error message. A reproducible wrong edit warrants a fix even if it happened only once.

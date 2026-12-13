@@ -11,7 +11,7 @@ internal class PlanPropertyMappingsUseCase
         var projection = CreateProjection(properties);
         if (projection == null)
         {
-            return new PropertyMappingPlan { Error = "Choose distinct non-generic classes in the same namespace without inheritance." };
+            return new PropertyMappingPlan { ProjectionError = "Choose distinct non-generic classes in the same namespace without inheritance." };
         }
 
         var planner = new PlanSourceEditUseCase();
