@@ -11,7 +11,7 @@ internal class MethodSelector
     {
         var opening = selector.IndexOf('(');
         var target = opening < 0 ? selector : selector[..opening].TrimEnd();
-        var separator = target.IndexOf('.');
+        var separator = target.LastIndexOf('.');
         Owner = separator < 0 ? null : target[..separator];
         Method = target[(separator + 1)..];
         _signature = opening < 0 ? string.Empty : Normalize(selector[opening..]);

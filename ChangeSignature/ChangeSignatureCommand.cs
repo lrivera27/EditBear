@@ -5,13 +5,12 @@ namespace EditBear.ChangeSignature;
 
 internal class ChangeSignatureCommand
 {
-    public int Run(List<string> arguments)
+    public int Run(List<string> arguments, WriteSummary? summary)
     {
         var request = Parse(arguments);
         if (request == null)
         {
             Console.Error.WriteLine("Usage: change-signature 'Type.Method(int)' --add 'bool flag' --argument false [--root Directory] --preview|--apply");
-            Console.Error.WriteLine("       rename Type.Method NewName [--root Directory] --preview|--apply");
             Console.Error.WriteLine("       change-calls 'Type.Method(int)' --argument 1 --replace 25 50 [--root Directory] --preview|--apply");
             return 1;
         }
@@ -23,7 +22,10 @@ internal class ChangeSignatureCommand
             Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}.{scope}");
         }
 
-        return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview);
+        var report = summary?.Format(files, request.Operation == MethodEdit.ReplaceArgument
+            ? $"updated {WriteSummary.Count(plan.Calls, "call")} to {request.Selector.Owner}.{request.Selector.Method}"
+            : $"added a parameter to {request.Selector.Owner}.{request.Selector.Method} and updated {WriteSummary.Count(plan.Calls, "call")}");
+        return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview, report);
     }
 
     private static ChangeSignatureRequest? Parse(List<string> arguments)
@@ -47,10 +49,6 @@ internal class ChangeSignatureCommand
                 request.Operation = MethodEdit.AddParameter;
                 request.Parameter = parameter;
                 request.Argument = argument;
-                break;
-            case ["rename", _, var name]:
-                request.Operation = MethodEdit.Rename;
-                request.NewName = name;
                 break;
             case ["change-calls", _, "--argument", var position, "--replace", var oldValue, var newValue]
                 when SourceChange.TryParseCount(position, out var number):

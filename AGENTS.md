@@ -9,6 +9,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EDIT-03] When C# or VB targets are unknown, use `find Name`, `references Name` or `callers Name` with an optional file or directory. Check ambiguous candidates before editing - Name matches can span unrelated symbols.
 - [EDIT-04] Run each agent from its own worktree when available. In a shared checkout assign disjoint files and keep the scope of a project refactor stable - File locks protect writes, while project scans depend on the sources present during discovery.
 - [EDIT-05] When testing EditBear on its own code, report unsupported operations and failed attempts before using a fallback - Track missing capabilities and the cost of retries.
+- [EDIT-06] Prefix writes with `--summary` and end the final reply with one 🐻 EditBear line describing the verified changes, count and measured time. Combine successful writes and keep builds and tests separate - Give the reader one accurate recap without another command.
 
 ## Vertical slices
 

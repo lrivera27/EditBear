@@ -4,7 +4,7 @@ namespace EditBear.Setup;
 
 internal class SetupCommand
 {
-    public int Run(List<string> arguments)
+    public int Run(List<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count is < 2 or > 3 || arguments[^1] is not ("--preview" or "--apply")
             || arguments.Count == 3 && arguments[1].StartsWith("--"))
@@ -14,10 +14,10 @@ internal class SetupCommand
         }
 
         var project = arguments.Count == 3 ? arguments[1] : ".";
-        return Configure(project, arguments[^1] == "--preview", out _);
+        return Configure(project, arguments[^1] == "--preview", out _, summary);
     }
 
-    private static int Configure(string project, bool preview, out bool pending)
+    private static int Configure(string project, bool preview, out bool pending, WriteSummary? summary = null)
     {
         var result = new SetupProjectUseCase().Execute(project, preview);
         pending = result.Succeeded && result.ChangedFilePaths.Count > 0;
@@ -27,8 +27,9 @@ internal class SetupCommand
             return 0;
         }
 
-        var status = BatchCommand.Report(result, project, preview);
-        if (status == 0 && !preview)
+        var report = summary?.Format(result, "installed the project skill");
+        var status = BatchCommand.Report(result, project, preview, report);
+        if (status == 0 && !preview && summary == null)
         {
             Console.WriteLine("Ready. Start a new agent session in this project. Use $editbear in clients that support skills.");
         }

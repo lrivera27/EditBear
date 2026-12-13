@@ -17,6 +17,11 @@ internal static class TestCli
             UseShellExecute = false,
         };
 
+        if (arguments is ["--summary", ..])
+        {
+            start.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        }
+
         start.ArgumentList.Add(typeof(ExtractEnumsUseCase).Assembly.Location);
         foreach (var argument in arguments)
         {

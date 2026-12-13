@@ -4,7 +4,7 @@ namespace EditBear.ExtractEnums;
 
 internal class ExtractEnumsCommand
 {
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count < 3)
         {
@@ -31,7 +31,8 @@ internal class ExtractEnumsCommand
             Console.WriteLine(file);
         }
 
-        Console.WriteLine(BatchCommand.VerificationSummary(result.ChangedFilePaths.Count));
+        var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "enum")}");
+        Console.WriteLine(report ?? BatchCommand.VerificationSummary(result.ChangedFilePaths.Count));
         return 0;
     }
 }

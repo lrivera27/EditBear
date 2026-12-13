@@ -5,7 +5,7 @@ namespace EditBear.ExtractTypes;
 
 internal class ExtractTypesCommand
 {
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count < 4 || arguments[^1] is not ("--preview" or "--apply"))
         {
@@ -43,6 +43,7 @@ internal class ExtractTypesCommand
 
         var preview = arguments[^1] == "--preview";
         var result = new ApplyFileEditsUseCase().Execute(requests, preview, new PlanTypeExtractionUseCase().Execute);
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
+        var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "type")}");
+        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
     }
 }

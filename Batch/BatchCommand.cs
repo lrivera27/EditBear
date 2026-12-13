@@ -5,7 +5,7 @@ namespace EditBear.Batch;
 
 internal class BatchCommand
 {
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         var interactive = arguments.Count == 2 && arguments[1] == "--interactive";
         if (!interactive && (arguments.Count != 3 || arguments[2] is not ("--preview" or "--apply")))
@@ -18,7 +18,7 @@ internal class BatchCommand
         {
             if (interactive)
             {
-                return new InteractiveBatchCommand().Run();
+                return new InteractiveBatchCommand().Run(summary != null);
             }
 
             var batchPath = Path.GetFullPath(arguments[1]);
@@ -33,7 +33,7 @@ internal class BatchCommand
                 return 1;
             }
 
-            return RunAndReport(steps, batchDirectory, arguments[2] == "--preview");
+            return RunAndReport(steps, batchDirectory, arguments[2] == "--preview", summary);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -42,13 +42,17 @@ internal class BatchCommand
         }
     }
 
-    internal static int RunAndReport(IReadOnlyList<IFileEditRequest> steps, string batchDirectory, bool preview)
+    internal static int RunAndReport(
+        IReadOnlyList<IFileEditRequest> steps,
+        string batchDirectory,
+        bool preview,
+        WriteSummary? summary)
     {
         var result = new BatchOrchestrator().Orchestrate(steps, preview, batchDirectory);
-        return Report(result, batchDirectory, preview);
+        return Report(result, batchDirectory, preview, summary?.FormatSteps(result, steps));
     }
 
-    internal static int Report(FileEditResult result, string batchDirectory, bool preview, string verification = "")
+    internal static int Report(FileEditResult result, string batchDirectory, bool preview, string? verification = null)
     {
         var label = preview ? "Would change" : "Changed";
         foreach (var file in result.ChangedFilePaths)
@@ -64,7 +68,7 @@ internal class BatchCommand
 
         if (!preview)
         {
-            Console.WriteLine(verification.Length > 0 ? verification : VerificationSummary(result.ChangedFilePaths.Count));
+            Console.WriteLine(!string.IsNullOrEmpty(verification) ? verification : VerificationSummary(result.ChangedFilePaths.Count));
         }
 
         return 0;

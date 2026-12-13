@@ -4,7 +4,7 @@ namespace EditBear.AddDependency;
 
 internal class AddDependencyCommand
 {
-    public int Run(List<string> arguments)
+    public int Run(List<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count is not (6 or 8) || arguments[3] != "--argument"
             || arguments.Count == 8 && arguments[5] != "--root" || arguments[^1] is not ("--apply" or "--preview"))
@@ -27,6 +27,7 @@ internal class AddDependencyCommand
             Console.WriteLine($"Planned constructors: 1, call sites: {calls}.");
         }
 
-        return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview);
+        var report = summary?.Format(files, $"added {request.Dependency} to {request.Target} and updated {WriteSummary.Count(calls, "call")}");
+        return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview, report);
     }
 }

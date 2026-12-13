@@ -6,7 +6,7 @@ internal class EditSourceCommand
 {
     private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See edit --help.";
 
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count < 2)
         {
@@ -84,8 +84,9 @@ internal class EditSourceCommand
         }
 
         var preview = arguments[^1] != "--apply";
-        var result = new EditSourceOrchestrator().Orchestrate(groups, preview);
-        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
+        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, out var requests);
+        var report = summary?.FormatSteps(result, requests);
+        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
