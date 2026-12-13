@@ -23,7 +23,7 @@ internal static class ChangeSignatureCommand
             }
 
             if (request.Replacement == null && arguments is ["change-signature", .., "--replace-argument", var index, var from, var to]
-                && SourceChange.TryParseCount(index, out var ordinal))
+                && SourceChange.ParseCount(index) is int ordinal)
             {
                 request.Replacement = new ArgumentReplacement { Index = ordinal - 1, OldValue = from, NewValue = to };
                 arguments = arguments[..^4];
@@ -54,7 +54,7 @@ internal static class ChangeSignatureCommand
                 request.Parameter = order;
                 break;
             case ["change-calls", _, "--argument", var position, "--replace", var oldValue, var newValue]
-                when SourceChange.TryParseCount(position, out var number):
+                when SourceChange.ParseCount(position) is int number:
                 request.Operation = MethodEdit.ReplaceArgument;
                 request.Replacement = new ArgumentReplacement { Index = number - 1, OldValue = oldValue, NewValue = newValue };
                 break;
