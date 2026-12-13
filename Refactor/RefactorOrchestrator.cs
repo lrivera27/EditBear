@@ -1,4 +1,3 @@
-using EditBear.AddDependency;
 using EditBear.ChangeSignature;
 using EditBear.EditSource;
 using EditBear.ExtractInterface;

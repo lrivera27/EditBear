@@ -1,6 +1,6 @@
 using EditBear.Batch;
 
-namespace EditBear.AddDependency;
+namespace EditBear.Refactor;
 
 internal static class AddDependencyCommand
 {

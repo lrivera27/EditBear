@@ -1,7 +1,7 @@
 using System.Text;
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.Refactor.AddDependency;
 
 [TestFixture]
 public class AddDependencyTests
