@@ -119,26 +119,28 @@ internal class SetupProjectUseCase
         else
         {
             updated = Template(Path.GetFileName(path));
-            if (original != null && existing.ReplaceLineEndings() != updated.ReplaceLineEndings())
+        }
+
+        if (existing.ReplaceLineEndings() == updated.ReplaceLineEndings())
+        {
+            return string.Empty;
+        }
+
+        if (original != null)
+        {
+            if (relative != "AGENTS.md")
             {
                 return $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
             }
-        }
 
-        if (existing.ReplaceLineEndings() != updated.ReplaceLineEndings())
-        {
-            if (original != null)
+            var error = NewFileWriter.ValidateReplacement(path);
+            if (error.Length > 0)
             {
-                var error = NewFileWriter.ValidateReplacement(path);
-                if (error.Length > 0)
-                {
-                    return error;
-                }
+                return error;
             }
-
-            files.Add(new SetupFile { Path = path, Original = original, Updated = FileContent.Encode(updated, encoding) });
         }
 
+        files.Add(new SetupFile { Path = path, Original = original, Updated = FileContent.Encode(updated, encoding) });
         return string.Empty;
     }
 

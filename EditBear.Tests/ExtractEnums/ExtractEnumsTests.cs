@@ -1,5 +1,6 @@
 using System.Text;
 using EditBear.ExtractEnums;
+using EditBear.FileEdits;
 using NUnit.Framework;
 
 namespace EditBear.Tests.ExtractEnums;
@@ -308,7 +309,7 @@ public class ExtractEnumsTests
         Assert.That(File.Exists(destination), Is.False);
     }
 
-    private ExtractEnumsResult Execute(List<string> names)
+    private FileEditResult Execute(List<string> names)
     {
         var request = new ExtractEnumsRequest
         {
