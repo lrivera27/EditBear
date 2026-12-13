@@ -1,7 +1,7 @@
 using EditBear.FileEdits;
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.FileEdits;
 
 [TestFixture]
 public class ConcurrentEditTests

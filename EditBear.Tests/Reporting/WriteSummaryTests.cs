@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.Reporting;
 
 [TestFixture]
 public class WriteSummaryTests
