@@ -155,7 +155,7 @@ def replay(directory, args, workflow):
     unhinted = bool(args.discover or args.project_rules)
     use_guidance = unhinted and workflow != "ordinary"
     if use_guidance:
-        # Include the same project guidance that ships in the portable package.
+        # Include the same project guidance that setup writes.
         root = Path(__file__).resolve().parents[1]
         skill = Path(".agents/skills/editbear")
         shutil.copytree(root / skill, directory / skill)

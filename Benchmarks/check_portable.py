@@ -1,14 +1,11 @@
 """Developer check: split EditBear's own declarations with only the portable exe, then rebuild."""
 
-import argparse
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from compare_extract_types import PROJECT, implementations, project_edits, verify
 
@@ -31,7 +28,8 @@ def check(folder):
     if b"System.Net.Http.dll" in exe.read_bytes():
         raise RuntimeError("Unexpected HTTP client in offline package")
     for name in ("EditBear.csproj", "Program.cs", "Properties/AGENTS.editbear.md",
-                 ".agents/skills/editbear/SKILL.md", ".agents/skills/editbear/agents/openai.yaml"):
+                 ".agents/skills/editbear/SKILL.md", ".agents/skills/editbear/agents/openai.yaml",
+                 ".agents/skills/editbear/references/commands.txt"):
         (project / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, project / name)
     for name in SLICES:
@@ -95,8 +93,7 @@ def check(folder):
             raise RuntimeError(f"Source changed: {relative}")
     print(f"Verified {len(after)} project files against the working tree.", flush=True)
 
-    subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
-    subprocess.run(["dotnet", "build", "--no-restore", "-c", "Release"], cwd=project, check=True)
+    check_skill(folder, project)
 
     fixture = folder / "implement"
     fixture.mkdir()
@@ -260,73 +257,26 @@ public class Clock {}
     print("Verified C# parameter forwarding, member generation and partial-class overloads on 100 inputs.", flush=True)
 
 
-def package(exe):
-    check_privacy(exe.name, exe.read_bytes())
-    assets = json.loads((ROOT / "obj/aot/project.assets.json").read_text(encoding="utf-8-sig"))
-    framework = next(iter(assets["project"]["frameworks"].values()))
-    runtime_name = "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64"
-    dependency = next(item for item in framework["downloadDependencies"] if item["name"] == runtime_name)
-    runtime = CACHE / runtime_name.lower() / dependency["version"].strip("[]").split(",")[0]
-    archive = ROOT / "bin/EditBear-win-x64.zip"
-    skill = Path(".agents/skills/editbear")
-    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
-        bundle.write(exe, "EditBear.exe")
-        bundle.write(ROOT / "Properties/AGENTS.editbear.md", "AGENTS.editbear.md")
-        for resource in ("SKILL.md", "agents/openai.yaml", "references/commands.txt"):
-            bundle.write(ROOT / skill / resource, (skill / resource).as_posix())
-        bundle.write(runtime / "LICENSE.TXT", "Notices/DotNetLicense.txt")
-        bundle.write(runtime / "THIRD-PARTY-NOTICES.TXT", "Notices/DotNetNotices.txt")
-        license_text = (runtime / "LICENSE.TXT").read_text(encoding="utf-8-sig")
-        roslyn_packages = "Microsoft.CodeAnalysis.Common and Microsoft.CodeAnalysis.CSharp\n© Microsoft Corporation. All rights reserved.\n\n"
-        bundle.writestr("Notices/RoslynLicense.txt", roslyn_packages + license_text)
-        for component in ("common", "csharp"):
-            prefix = f"microsoft.codeanalysis.{component}/"
-            package_path = next(key.lower() for key in assets["libraries"] if key.lower().startswith(prefix))
-            notices = CACHE / package_path / "ThirdPartyNotices.rtf"
-            bundle.write(notices, f"Notices/Roslyn-{component}.rtf")
-    with ZipFile(archive) as bundle:
-        if bundle.testzip() or bundle.read("EditBear.exe") != exe.read_bytes():
-            raise RuntimeError("Archive verification failed")
-        for name in bundle.namelist():
-            check_privacy(name, bundle.read(name))
-        package_claude_skill(bundle, skill)
-    print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
-
-
-def package_claude_skill(portable, skill):
-    archive = ROOT / "bin/editbear.zip"
-    files = {name: name for name in portable.namelist() if name.startswith("Notices/")}
-    files["EditBear.exe"] = "EditBear.exe"
+def check_skill(folder, project):
+    skill = folder / "Claude skills/editbear"
+    cache = folder / "empty-cache"
+    env = dict(os.environ, NUGET_PACKAGES=str(cache), DOTNET_CLI_TELEMETRY_OPTOUT="1")
+    subprocess.run(["dotnet", "build", "-c", "Release", "-o", skill], cwd=project, env=env, check=True)
+    assets = json.loads((project / "obj/project.assets.json").read_text(encoding="utf-8-sig"))
+    sources = assets["project"]["restore"]["sources"]
+    if assets["libraries"] or list(map(Path, sources)) != [project] or any(cache.rglob("*.nupkg")):
+        raise RuntimeError("The skill build must use the installed SDK alone")
+    if any(skill.rglob("*.exe")):
+        raise RuntimeError("Unexpected executable in the managed skill")
     for name in ("SKILL.md", "references/commands.txt"):
-        files[name] = (skill / name).as_posix()
-
-    # Use a fixed timestamp and a single folder ready for extraction into .claude/skills.
-    with ZipFile(archive, "w") as bundle:
-        for path, source in sorted(files.items()):
-            bundle.writestr(ZipInfo("editbear/" + path), portable.read(source), ZIP_DEFLATED, compresslevel=9)
-
-    with ZipFile(archive) as bundle:
-        for path, source in files.items():
-            if bundle.read("editbear/" + path) != portable.read(source):
-                raise RuntimeError(f"Claude skill verification failed for {path}")
-    print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
-
-
-def check_privacy(name, content):
-    if name.lower().endswith((".pdb", ".log", ".jsonl")):
-        raise RuntimeError(f"Development artifact in package: {name}")
-    markers = [str(Path.home()), str(ROOT), "\\Users\\", "/Users/", "/home/"]
-    lowered = content.lower()
-    for encoding in ("utf-8", "utf-16-le", "utf-16-be"):
-        if any(marker.encode(encoding).lower() in lowered for marker in markers):
-            raise RuntimeError(f"Local path in package: {name}")
+        if (skill / name).read_bytes() != (ROOT / ".agents/skills/editbear" / name).read_bytes():
+            raise RuntimeError(f"Unexpected skill contents in {name}")
+    command = ["dotnet", skill / "EditBear.dll", "inspect", "FileEdits/FileContent.cs", "Matches"]
+    if not subprocess.check_output(command, cwd=project, env=env, text=True).startswith("public static bool Matches("):
+        raise RuntimeError("The locally built skill could not inspect a method")
+    print("Verified the source-only skill build with an empty NuGet cache.", flush=True)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--package", action="store_true")
-    args = parser.parse_args()
     with TemporaryDirectory(prefix="editbear-self-") as folder:
         check(Path(folder))
-        if args.package:
-            package(Path(folder) / "EditBear.exe")
