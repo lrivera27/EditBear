@@ -29,6 +29,6 @@ Append `--preview` or `--apply` for edits. **`extract-enums A.cs Status` writes 
 
 ## Build from source
 
-From the extracted [source ZIP](https://github.com/lrivera27/EditBear/releases/latest) with the .NET 10 SDK, run `dotnet build` then `dotnet ./bin/Debug/net10.0/EditBear.dll map`. No NuGet packages are required. For offline builds set `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true` in the environment.
+Download and extract the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip). With the .NET 10 SDK installed, run `dotnet build` then `dotnet ./bin/Debug/net10.0/EditBear.dll map` in the extracted folder. No NuGet packages are required. For offline builds set `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true` in the environment.
 
 Only when asked to install the skill, build into a fresh folder with `dotnet build -c Release -o "$HOME/.claude/skills/editbear"`. For one project use its absolute `.claude/skills/editbear` path instead. Start a fresh session and try `/editbear find callers of GetOrders`.

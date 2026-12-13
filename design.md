@@ -4,7 +4,7 @@ EditBear gives coding agents compact commands for repeatable source edits. The a
 
 ## Source workflow
 
-Releases contain source only. With the .NET 10 SDK installed, run `dotnet build` in the repository root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. See the [skill](.agents/skills/editbear/SKILL.md) for Claude Code setup.
+Download the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. With the .NET 10 SDK installed, run `dotnet build` in the project root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. See the [skill](.agents/skills/editbear/SKILL.md) for Claude Code setup.
 
 The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sources and requires no NuGet packages. Keep the whole output directory together. The developer solution in `eng/EditBear.slnx` also includes NUnit tests. Tests and optional local Native AOT benchmarks have separate prerequisites. Run online benchmarks on synthetic inputs only.
 
@@ -182,7 +182,7 @@ git archive HEAD --format=zip --output=bin/source.zip
 
 The archive contains only the CLI sources, project file and skill. Extract it into an empty directory, point `NUGET_PACKAGES` at an empty folder, then run `dotnet build` and `dotnet ./bin/Debug/net10.0/EditBear.dll map`. The result should list only EditBear.csproj.
 
-The [v0.3.0 benchmark notes](https://github.com/lrivera27/EditBear/blob/v0.3.0/design.md#developer-verification) preserve the original scripts, reproduction commands and historical results. Use synthetic inputs for online trials.
+The [historical benchmark notes](https://github.com/lrivera27/EditBear/blob/7e3de8de2e04ea88e945b22973042768219786ce/design.md#developer-verification) document the original scripts, reproduction commands and results. Use synthetic inputs for online trials.
 
 ## Direction
 
