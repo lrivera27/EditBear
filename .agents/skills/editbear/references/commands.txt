@@ -181,6 +181,40 @@ False, Nothing, String.Empty or New Object(). Check nullable settings.
 ### add-dependency
 --add-dependency updates one class only. Update callers separately.
 
+## delete-files
+delete-files OldTests.cs Obsolete.vb --preview
+delete-files OldTests.cs Obsolete.vb --apply
+
+Permanently remove explicitly named .cs and .vb files. No wildcards,
+directories or backups. Review the paths with --preview before --apply.
+All paths and original bytes are checked before deletion. A later I/O
+failure can leave some files deleted. Inspect the reported paths.
+
+## move-file
+move-file Tests.cs Billing/Tests.cs --preview
+move-file Legacy.vb Archive/Legacy.vb --apply
+
+Move one .cs or .vb file to a new path with the same extension.
+Supply a filename. Missing folders are created on apply. Existing
+destinations are refused. The exact bytes are verified before removal.
+A failure can leave both copies. Update namespaces and project files separately.
+
+## move-tests
+move-tests OldTests.cs Saves 'Loads(int)' NewTests.cs --preview
+move-tests OldTests.cs Saves 'Loads(int)' NewTests.cs --before Deletes --apply
+
+Move one or more C# test methods in source order into one existing
+nonpartial class. Use --before or --after with an optional signature
+on the anchor, or omit placement to append. Choose distinct method names.
+Comments, attributes, test cases and multiline string data travel together.
+
+Recognizes Test, TestCase, TestCaseSource, Theory, Fact, TestMethod and
+DataTestMethod by attribute name. Use move-method for helpers. Check
+imports, fixture setup, case sources and other dependencies separately.
+Both files are planned before writing. If the source write fails, the
+verified destination can contain duplicates. Build and run the tests.
+Use move-file to relocate a whole fixture or delete-files for obsolete files.
+
 ## move-method
 move-method Source.cs 'Source.Load(int)' Target.cs --before Save --preview
 move-method Source.cs Read Target.cs --after 'Load(int)' --apply

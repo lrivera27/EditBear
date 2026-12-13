@@ -11,9 +11,14 @@ internal static class FileEditReport
         string baseDirectory,
         bool preview,
         string? summary = null,
-        string? verification = null)
+        string? verification = null,
+        bool deletion = false)
     {
         var label = preview ? "Would change" : "Changed";
+        if (deletion)
+        {
+            label = preview ? "Would delete" : "Deleted";
+        }
         var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(baseDirectory, file));
         if (!preview && summary != null)
         {

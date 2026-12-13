@@ -8,6 +8,7 @@ using EditBear.FindSymbol;
 using EditBear.Help;
 using EditBear.ImplementInterface;
 using EditBear.InspectSource;
+using EditBear.ManageFiles;
 using EditBear.MoveMethod;
 using EditBear.ProjectMap;
 using EditBear.Propagate;
@@ -85,7 +86,9 @@ switch (arguments[0])
         return new DiagnosticsCommand(summarizeBuild).Run(arguments);
     case "edit":
         return EditSourceCommand.Create().Run(arguments, summary, references);
-    case "move-method":
+    case "delete-files" or "move-file":
+        return SourceFileCommand.Create().Run(arguments, summary);
+    case "move-method" or "move-tests":
         return MoveMethodCommand.Create().Run(arguments, summary);
     case "propagate":
         return PropagateCommand.Create().Run(arguments, summary);

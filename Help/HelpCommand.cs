@@ -10,7 +10,8 @@ internal class HelpCommand
             Prefix a write command with --summary for a timed, shareable result.
             Add --reference Library.dll before a semantic command for local metadata.
             Inspect    map, find, definitions, references, callers, inspect, diagnostics
-            Edit       edit, refactor, move-method, rename, change-calls, change-signature, add-dependency, propagate
+            Edit       edit, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
+            Files      move-file, delete-files
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Batch      batch edits.yaml --preview|--apply or batch --interactive
             Setup      setup [project-folder] --preview|--apply
