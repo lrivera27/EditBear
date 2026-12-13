@@ -18,7 +18,6 @@ internal static class CSharpMatches
         }
 
         var tree = CSharpSyntaxTree.ParseText(source);
-        var lines = tree.GetText().Lines;
         foreach (var token in tree.GetRoot().DescendantTokens())
         {
             if (!token.IsKind(SyntaxKind.IdentifierToken) || token.ValueText != name || token.Parent is null)
@@ -26,15 +25,19 @@ internal static class CSharpMatches
                 continue;
             }
 
-            var kind = Classify(token.Parent);
-            var member = token.Parent.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
-            yield return new SymbolMatch
-            {
-                Kind = kind,
-                Line = lines.GetLineFromPosition(token.SpanStart),
-                Member = member?.Identifier.ValueText ?? string.Empty,
-            };
+            yield return Describe(token);
         }
+    }
+
+    internal static SymbolMatch Describe(SyntaxToken token)
+    {
+        var member = token.Parent!.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+        return new SymbolMatch
+        {
+            Kind = Classify(token.Parent),
+            Line = token.SyntaxTree!.GetText().Lines.GetLineFromPosition(token.SpanStart),
+            Member = member?.Identifier.ValueText ?? string.Empty,
+        };
     }
 
     private static bool HasFormattedPrefix(ReadOnlySpan<char> source, string name)
@@ -66,7 +69,7 @@ internal static class CSharpMatches
         return false;
     }
 
-    private static MatchKind Classify(SyntaxNode node)
+    internal static MatchKind Classify(SyntaxNode node)
     {
         if (node is BaseTypeDeclarationSyntax or MethodDeclarationSyntax or ConstructorDeclarationSyntax
             or PropertyDeclarationSyntax or EventDeclarationSyntax or EnumMemberDeclarationSyntax

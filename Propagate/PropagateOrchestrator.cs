@@ -4,9 +4,10 @@ namespace EditBear.Propagate;
 
 internal class PropagateOrchestrator
 {
-    public FileEditResult Orchestrate(PropagateRequest request)
+    public FileEditResult Orchestrate(PropagateRequest request, out string propertyName)
     {
         var properties = new PlanPropertiesUseCase().Execute(request, out var error);
+        propertyName = properties?.Name ?? string.Empty;
         if (properties == null)
         {
             return new FileEditResult { Error = error };

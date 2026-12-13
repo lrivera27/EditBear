@@ -1,10 +1,11 @@
 using EditBear.Batch;
+using EditBear.EditSource;
 
 namespace EditBear.MoveMethod;
 
 internal class MoveMethodCommand
 {
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         if (arguments.Count is not (5 or 7) || arguments[^1] is not ("--preview" or "--apply")
             || !arguments[1].EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
@@ -25,6 +26,7 @@ internal class MoveMethodCommand
             Preview = arguments[^1] == "--preview",
         };
         var result = new MoveMethodOrchestrator().Orchestrate(request);
-        return BatchCommand.Report(result, Environment.CurrentDirectory, request.Preview);
+        var report = summary?.Format(result, $"moved method {new MethodSelector(request.Selector).Method}");
+        return BatchCommand.Report(result, Environment.CurrentDirectory, request.Preview, report);
     }
 }

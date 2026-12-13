@@ -27,6 +27,12 @@ EditBear stages new bytes in the same directory, checks the original bytes again
 
 For a precisely specified change, run the apply and project build together in one shell call, checking the exit code before building. Review the paths, verification report and build result. Inspect source if any check fails or the requested change is ambiguous. Use targeted tests for behavior.
 
+### Sharing the result
+
+Prefix a write with `--summary`, for example `.\EditBear.exe --summary rename 'Store.Load(int)' Fetch --apply`. The CLI keeps the path list and ends a successful write with a short line an agent can post. One example is “🐻 EditBear renamed Store.Load(int) to Fetch (2 calls). Verified 2 files in 254 ms.”
+
+Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. Interactive batches start a fresh timer at each `:apply`. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
+
 ## Implementing a C# property interface
 
 When the interface already describes the values, pass its path and the new filenames. The CLI parses the contract once and uses the existing class-file checks before creating any files. Each output gets a public class in the interface namespace. The filename supplies the class name and language. VB uses `Global` to avoid adding the project's root namespace and brackets to escape identifiers.
@@ -58,7 +64,25 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. These commands match names across types and overloads. Indented matches belong to the preceding path.
+Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads. Indented matches belong to the preceding path.
+
+### C# symbol lookups and renames
+
+Qualify a name to resolve explicit uses with Roslyn. For example, in EditBear's own source, `callers Execute` lists many candidates. `callers FindSymbolUseCase.Execute` finds the call through the local variable in `FindSymbolCommand`. Use `references` to include other uses such as method groups and `nameof`. Supply the declared parameter types for overloads, including `ref`, `in` or `out`. A namespace can distinguish types with the same name.
+
+~~~powershell
+.\EditBear.exe callers 'Sales.Store.Load(int)' App
+.\EditBear.exe references Customer.Email App
+.\EditBear.exe rename 'Sales.Store.Load(int)' Fetch --root App --preview
+.\EditBear.exe rename Customer.Email EmailAddress --root App --preview
+.\EditBear.exe rename OrderService ProcessOrderService --root App --preview
+~~~
+
+Lookups and renames follow the connected source declarations of a contract, including other implementations and overrides. A type rename includes its explicit constructors and destructor. File paths, ordinary comments and strings stay unchanged. Select an unused new identifier. Check the reported scope before replacing `--preview` with `--apply`. EditBear rebinds the edited references to their expected declarations in memory before submitting the changes to the verified writer.
+
+The selected directory is one source compilation. A lookup can also use one C# file. Include all relevant sources and keep the directory stable. The CLI skips linked entries and build folders, uses local compiler and framework metadata, and recognizes explicit SDK implicit usings. It does not evaluate MSBuild conditions, imports, compile items, project boundaries, external packages or source generators. Qualified lookups report known hits and exit nonzero for an incomplete scan. Dynamic or unresolved references, possible VB uses, conditional compilation and external contracts can prevent a rename. Use a normal build and behavior tests to check the actual project, including generated code, external consumers, reflection and implicit calls.
+
+### Inspection and scoped edits
 
 Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. EditBear parses each file group once and reports the requested sections in order. Multi-file results carry path labels.
 

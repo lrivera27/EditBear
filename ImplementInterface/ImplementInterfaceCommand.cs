@@ -4,7 +4,7 @@ namespace EditBear.ImplementInterface;
 
 internal class ImplementInterfaceCommand
 {
-    public int Run(IReadOnlyList<string> arguments)
+    public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
         var outputs = arguments.Skip(2).TakeWhile(arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToList();
         var flags = arguments.Skip(2 + outputs.Count).ToList();
@@ -30,6 +30,13 @@ internal class ImplementInterfaceCommand
         };
         var result = new ImplementInterfaceOrchestrator().Orchestrate(request);
         var report = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
+        if (request.Apply && summary != null)
+        {
+            var classes = WriteSummary.Count(result.VerifiedFiles, "class", "classes");
+            var properties = WriteSummary.Count(result.Properties, "property", "properties");
+            report = summary.Format(result.Files, $"created {classes} with {properties}") ?? report;
+        }
+
         return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
     }
 }

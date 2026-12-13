@@ -4,9 +4,12 @@ namespace EditBear.EditSource;
 
 internal class EditSourceOrchestrator
 {
-    public FileEditResult Orchestrate(IReadOnlyList<EditSourceGroup> groups, bool preview)
+    public FileEditResult Orchestrate(
+        IReadOnlyList<EditSourceGroup> groups,
+        bool preview,
+        out List<EditSourceRequest> requests)
     {
-        var requests = new ResolveEditTargetsUseCase().Execute(groups, out var error);
+        requests = new ResolveEditTargetsUseCase().Execute(groups, out var error);
         if (error.Length > 0)
         {
             return new FileEditResult { Error = error };

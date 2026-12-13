@@ -24,7 +24,7 @@ internal class ChangeSignatureUseCase
     {
         var selector = request.Selector;
         if (string.IsNullOrEmpty(selector.Owner) || !SyntaxFacts.IsValidIdentifier(selector.Method)
-            || !selector.HasSignature && request.Operation != MethodEdit.Rename
+            || !selector.HasSignature
             || !Directory.Exists(request.Directory))
         {
             return new SignaturePlan { Error = "Select Type.Method(types) in an existing directory." };
@@ -35,13 +35,6 @@ internal class ChangeSignatureUseCase
             || !SignatureArgument.IsLiteral(parts[0], request.Argument)))
         {
             return new SignaturePlan { Error = "Add a bool, int or string parameter and a matching C# literal." };
-        }
-
-        if (request.Operation == MethodEdit.Rename && (!IsIdentifier(request.NewName)
-            || SyntaxFacts.GetContextualKeywordKind(request.NewName) != SyntaxKind.None
-            || SignatureTarget.IsImplicitName(request.NewName)))
-        {
-            return new SignaturePlan { Error = "Choose an unused, non-special C# method name." };
         }
 
         var references = new List<SyntaxToken>();
@@ -95,9 +88,7 @@ internal class ChangeSignatureUseCase
                     }
 
                     var parameters = declaration.ParameterList;
-                    changes.Add(request.Operation == MethodEdit.Rename
-                        ? new TextChange(token.Span, request.NewName)
-                        : Append(parameters.CloseParenToken, parameters.Parameters.Count, request.Parameter));
+                    changes.Add(Append(parameters.CloseParenToken, parameters.Parameters.Count, request.Parameter));
                     plan.Declarations++;
                     continue;
                 }
@@ -127,9 +118,7 @@ internal class ChangeSignatureUseCase
                 }
                 else
                 {
-                    changes.Add(request.Operation == MethodEdit.Rename
-                        ? new TextChange(token.Span, request.NewName)
-                        : Append(arguments.CloseParenToken, arguments.Arguments.Count, request.Argument));
+                    changes.Add(Append(arguments.CloseParenToken, arguments.Arguments.Count, request.Argument));
                 }
 
                 plan.Calls++;
@@ -180,7 +169,6 @@ internal class ChangeSignatureUseCase
             }
 
             if (!source.Contains(selector.Method) && !source.Contains(selector.Owner!)
-                && (request.Operation != MethodEdit.Rename || !source.Contains(request.NewName))
                 && !source.Contains("interface") && !source.Contains("global") && !source.Contains(':')
                 && !source.Contains(@"\u") && !source.Contains(@"\U") && System.Text.Ascii.IsValid(source))
             {
@@ -198,11 +186,6 @@ internal class ChangeSignatureUseCase
                     || token.Parent?.Parent is BaseTypeSyntax)
                 {
                     types.Add(token);
-                }
-
-                if (request.Operation == MethodEdit.Rename && token.ValueText == request.NewName)
-                {
-                    return $"Review existing identifier '{request.NewName}' in '{file.FullName}'.";
                 }
 
                 if (token.ValueText == selector.Method)

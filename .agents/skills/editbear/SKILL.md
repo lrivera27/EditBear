@@ -11,18 +11,15 @@ During inspection request examples only for needed commands, e.g. `--help change
 
 ~~~powershell
 dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' inspect A.cs B.cs --in 'Read(int)' --around TEXT --next C.vb --in 'Read(Integer)' --around TEXT
-$timer = [Diagnostics.Stopwatch]::StartNew()
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.cs --in 'Read(int)' --replace OLD NEW --next C.vb --in 'Read(Integer)' --replace OLD NEW --apply
-if ($LASTEXITCODE -eq 0) {
-    "EditBear took $($timer.ElapsedMilliseconds) ms"
-    dotnet build --no-restore --nologo
-}
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs B.cs --in 'Read(int)' --replace OLD NEW --next C.vb --in 'Read(Integer)' --replace OLD NEW --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
-Time only the EditBear write command. After verified writes, include one line in your reply like “🐻 EditBear created and verified 3 files in 84 ms.” Use the actual action, count and measured time. Omit missing timing. Report builds and tests separately.
+Prefix writes with `--summary`. After all work, report build and test results separately, then end the final reply with one 🐻 EditBear line. Copy the verified summary, naming the actual change if the action is generic. For multiple commands combine their outcomes and sum verified writes and times. Count repeated files once or say “writes”. Exclude previews, failures, retries that wrote nothing and other tools. Never invent timings. Skip the line without verified writes.
 
 - Use the new `--in` signature after `change-signature`. `add-dependency` updates callers. `implement` generates classes. `propagate` before `extract-interface`.
-- `definitions Name [path]` lists declarations. `find` includes uses. See also `references`, `callers` and `inspect A.cs`.
+- `definitions Name [path]` lists declarations. `find` includes uses. Bare names give candidates. For C# use `callers 'Type.Method(int)'` or `references Type.Member` for bound uses.
+- `rename Type.Member NewName --preview` includes related contracts and overrides. Use a namespace to disambiguate. Include all callers under the root. Check incomplete searches before editing.
 - `--in` skips comments and string contents. Match once or set per-file counts `--replace=1,2`.
 - `--between Left Right Text` replaces text between unique anchors. `--body Method Code` replaces a body.
 - Check paths and verified counts. Report unsupported edits. Stop on access or encryption errors. Keep sensitive text out of commands and prompts.

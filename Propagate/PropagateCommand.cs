@@ -4,7 +4,7 @@ namespace EditBear.Propagate;
 
 internal class PropagateCommand
 {
-    public int Run(List<string> arguments)
+    public int Run(List<string> arguments, WriteSummary? summary)
     {
         if (arguments is not [_, var property, var model, var dto, "--map", _, .., "--preview" or "--apply"])
         {
@@ -20,7 +20,8 @@ internal class PropagateCommand
             Mappings = arguments[5..^1],
             Preview = arguments[^1] == "--preview",
         };
-        var result = new PropagateOrchestrator().Orchestrate(request);
-        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), request.Preview);
+        var result = new PropagateOrchestrator().Orchestrate(request, out var propertyName);
+        var report = summary?.Format(result, $"propagated {propertyName} through the model, DTO and {WriteSummary.Count(request.Mappings.Count, "mapping file")}");
+        return BatchCommand.Report(result, Directory.GetCurrentDirectory(), request.Preview, report);
     }
 }

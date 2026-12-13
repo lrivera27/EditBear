@@ -9,7 +9,7 @@ internal class InteractiveBatchCommand
     private readonly string _directory = Directory.GetCurrentDirectory();
     private string? _lastLine;
 
-    public int Run()
+    public int Run(bool includeSummary)
     {
         var parser = new BatchYamlParser();
         while (true)
@@ -33,13 +33,17 @@ internal class InteractiveBatchCommand
             }
 
             // Revalidate the whole batch against current files before writing
-            var status = BatchCommand.RunAndReport(steps, _directory, preview: false);
+            var summary = includeSummary ? new WriteSummary() : null;
+            var status = BatchCommand.RunAndReport(steps, _directory, preview: false, summary);
             if (status != 0)
             {
                 return status;
             }
 
-            Console.WriteLine("Applied");
+            if (!includeSummary)
+            {
+                Console.WriteLine("Applied");
+            }
         }
     }
 
