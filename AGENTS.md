@@ -57,6 +57,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [GEN-02] Verify every file written by an edit against its planned bytes before reporting success. Keep previews read-only and report builds and tests separately - Give callers evidence of the write without implying semantic correctness.
 - [GEN-03] Stage replacements beside the target, recheck the original bytes and rename over the target in one operation - Keep the original path available without creating backup files.
 - [GEN-04] Keep this repository's style rules local. Leave project instructions untouched during setup and generate property initializers only when requested - Let each target project choose its conventions and default values.
+- [GEN-05] Resolve C# refactoring steps against the current in-memory project and check the final plan for new compiler errors before writing each file once - Let later operations use earlier changes without leaving partial work after a planning failure.
 
 ## Testing
 

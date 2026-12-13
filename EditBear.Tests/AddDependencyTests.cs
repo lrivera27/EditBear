@@ -34,6 +34,7 @@ public class AddDependencyTests
     [TestCase("inject", "--apply", true)]
     public async Task AddDependency_UpdatesConstructorAndTypedCallersTogether(string command, string mode, bool apply)
     {
+        Write("IClock.cs", "namespace App; interface IClock { }");
         var service = Write("Service.cs", Service);
         var factory = Write("Factory.cs", Factory);
         var other = Write("Other.cs", "namespace App; class Other { readonly Service _service; Other(IClock clock) { _service = new Service(2); } } // new Service(2)");
@@ -52,6 +53,7 @@ public class AddDependencyTests
     public async Task AddDependency_CreatesConstructorAndUpdatesTwoFactoriesInItsFile()
     {
         Directory.CreateDirectory(Path.Combine(_directory, "App"));
+        Write("App/IClock.cs", "interface IClock { }");
         var service = Write("App/Service.cs", "class Service\r\n{\r\n    static Service Create(IClock source, bool flag) => flag ? new Service() : new Service();\r\n}");
         Write("Outside.cs", "class Service {}");
 
@@ -68,6 +70,7 @@ public class AddDependencyTests
     [TestCase("class Service { public Service(int id = 0) {} }")]
     public async Task AddDependency_DoesNotChangeEarlierCallersWhenConstructorPlanningFails(string declaration)
     {
+        Write("IClock.cs", "namespace App; interface IClock { }");
         var factory = Write("Factory.cs", Factory);
         var service = Write("Service.cs", "namespace App; " + declaration);
 
@@ -79,12 +82,8 @@ public class AddDependencyTests
 
     [TestCase("class Other { Service Run() => new Service(1); }")]
     [TestCase("class Other { Service Run(object clock) => new Service(1); }")]
-    [TestCase("class Other { Service Run(IClock clock) => new(1); }")]
-    [TestCase("class Other { Service Run(IClock clock) => new Service(id: 1); }")]
     [TestCase("class Other { Service Run(IClock clock) => new Service(); }")]
     [TestCase("class Other { Service Run<IClock>(IClock clock) => new Service(1); }")]
-    [TestCase("class Other { object Run(IClock clock) => new App.Service(1); }")]
-    [TestCase("class Other { object Run(IClock clock) => () => new Service(1); }")]
     [TestCase("class Other : Service { Other() : base(1) {} }")]
     [TestCase("using S = App.Service; class Other { S Run() => new S(1); }")]
     [TestCase("static class IClock {}")]
@@ -95,6 +94,11 @@ public class AddDependencyTests
     [TestCase("Return New SERVICE(1)", "Other.vb")]
     public async Task AddDependency_RefusesUnresolvedReferencesBeforeAnyWrite(string extra, string name = "Other.cs")
     {
+        if (!extra.Contains("interface IClock") && !extra.Contains("class IClock"))
+        {
+            Write("IClock.cs", "namespace App; interface IClock { }");
+        }
+
         var service = Write("Service.cs", Service);
         var factory = Write("Factory.cs", Factory);
         var other = Write(name, "namespace App; " + extra);
@@ -104,5 +108,32 @@ public class AddDependencyTests
         Assert.That(File.ReadAllText(service), Is.EqualTo(Service));
         Assert.That(File.ReadAllText(factory), Is.EqualTo(Factory));
         Assert.That(File.ReadAllText(other), Is.EqualTo("namespace App; " + extra));
+    }
+
+    [TestCase("Service Run(IClock clock) => new(1);", "new(1, clock)")]
+    [TestCase("Service Run(IClock clock) => new Service(id: 1);", "new Service(id: 1, clock: clock)")]
+    [TestCase("object Run(IClock clock) => new App.Service(1);", "new App.Service(1, clock)")]
+    [TestCase("object Run(IClock clock) => () => new Service(1);", "() => new Service(1, clock)")]
+    [TestCase("object Run(IClock source) { var clock = source; return new Alias(1); }", "new Alias(1, clock)")]
+    public async Task AddDependency_ResolvesOtherNamespacesAndInferredCreations(string method, string expected)
+    {
+        Write("Service.cs", Service);
+        Write("IClock.cs", "namespace App; interface IClock { }");
+        var caller = Write("Factory.cs", $"using App; using Alias = App.Service; namespace Front; class Factory {{ {method} }}");
+
+        await TestCli.Run(_directory, ["add-dependency", "App.Service", "IClock", "--argument", "clock", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(caller), Does.Contain(expected));
+    }
+
+    [Test]
+    public async Task AddDependency_RequiresAResolvableDependency()
+    {
+        var service = Write("Service.cs", Service);
+        Write("Factory.cs", Factory);
+
+        await TestCli.Run(_directory, ["add-dependency", "Service", "IClock", "--argument", "clock", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(service), Is.EqualTo(Service));
     }
 }

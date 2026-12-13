@@ -10,6 +10,7 @@ internal enum EditOperation
     AddDependency,
     Rename,
     Extract,
+    ExtractLines,
     Before,
     After,
 }

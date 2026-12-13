@@ -78,9 +78,28 @@ Qualify a name to resolve explicit uses with Roslyn. For example, in EditBear's 
 .\EditBear.exe rename OrderService ProcessOrderService --root App --preview
 ~~~
 
-Lookups and renames follow the connected source declarations of a contract, including other implementations and overrides. A type rename includes its explicit constructors and destructor. File paths, ordinary comments and strings stay unchanged. Select an unused new identifier. Check the reported scope before replacing `--preview` with `--apply`. EditBear rebinds the edited references to their expected declarations in memory before submitting the changes to the verified writer.
+Lookups and renames follow the connected source declarations of a contract, including other implementations and overrides. A type rename includes its explicit constructors and destructor. File paths, ordinary comments and strings stay unchanged. Unrelated symbols may already use the new name. EditBear checks references to both names for changes of binding. Check the reported scope before replacing `--preview` with `--apply`.
 
 The selected directory is one source compilation. A lookup can also use one C# file. Include all relevant sources and keep the directory stable. The CLI skips linked entries and build folders, uses local compiler and framework metadata, and recognizes explicit SDK implicit usings. It does not evaluate MSBuild conditions, imports, compile items, project boundaries, external packages or source generators. Qualified lookups report known hits and exit nonzero for an incomplete scan. Dynamic or unresolved references, possible VB uses, conditional compilation and external contracts can prevent a rename. Use a normal build and behavior tests to check the actual project, including generated code, external consumers, reflection and implicit calls.
+
+To supply a missing dependency, use `--reference path/to/Library.dll` before the command, after `--summary` if present. Repeat for other trusted local assemblies. Paths are relative to the working directory. EditBear reads metadata without running the library. For example, `--reference EditBear.Tests/bin/Release/net10.0/nunit.framework.dll edit ...` can check an edit to this repository's tests after a local Release build.
+
+### Combining C# refactorings
+
+Use `refactor` to apply several operations to the same source. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths.
+
+~~~powershell
+.\EditBear.exe --summary refactor change-calls 'Sales.Store.Load(int)' --argument 1 --replace 25 50 --then change-signature 'Sales.Store.Load(int)' --add 'bool active' --argument false --then rename 'Sales.Store.Load(int,bool)' Fetch --preview
+.\EditBear.exe --summary refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --preview
+~~~
+
+Supported steps are `edit` (C#), `rename`, `change-calls`, `change-signature`, `add-dependency` and `extract-interface`. The planner reuses compiler references and replaces changed syntax trees in memory. It compares compiler errors against the original project, then submits the final text of each changed file once. A failed step or a new compiler error prevents every write. An I/O failure can still leave completed writes on disk.
+
+For signatures, select the declared overload. Use `--add 'bool active' --argument false` to append a required parameter, `--rename active enabled` to rename a parameter, `--reorder enabled,id` to reorder by name or `--remove enabled` to drop an unused parameter. Reordering adds argument names to preserve evaluation order. Removal refuses expressions that could have side effects. Optional and variable argument lists are outside this scope. The one-based argument index in `change-calls` identifies a parameter even when callers use named arguments. The supported replacement literals are bool, int and string.
+
+For dependency injection, choose a concrete class with at most one simple instance constructor and a resolvable class or interface as the dependency. An existing compatible parameter, field or local must be visible at each construction site. Alias-qualified and target-typed constructions are included. Interface extraction includes public instance methods, properties, indexers and events from one public nonpartial class in a namespace. It retains generic parameters and constraints. The separate `implement` command still accepts the property subset described above.
+
+For standalone `edit`, C# compiler checks run when the working directory contains a .csproj, for C# local renames and for statement extraction. Use `edit --check ...` to opt in for loose C# sources. Compiler checks cover the C# portion only. A normal build and behavior tests still check the project's actual configuration. Keep the existing YAML format for file-based batches.
 
 ### Inspection and scoped edits
 
@@ -94,7 +113,7 @@ Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method s
 
 Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Add an initializer explicitly when needed, such as `'string Title = ""'`. `--add-method` takes a complete method. `--add-dependency IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
 
-Within a scope, `--rename old new` targets one ordinary local in a simple calculation. `--extract Helper` forwards plain arguments to a new private helper for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename. C# rejects uncertain references such as member names, type tests and inferred object member names. These are syntax-based, file-local operations. Build and check behavior separately.
+Within a C# scope, `--rename old new` resolves one local and follows bound uses through loops and lambdas. It refuses ambiguous locals, inferred projection names and `nameof` uses. Use `--extract-lines 6-10 Helper` for complete sibling statements on one-based file lines. Data-flow analysis supplies the inputs and at most one output. Use a synchronous method and avoid escaping jumps, captured values and multiline string data. The shorter `--extract Helper` forwards plain arguments for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename.
 
 The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
 
@@ -206,7 +225,7 @@ The standalone commands still support class previews and single-file enum extrac
 
 ## Architecture
 
-- The CLI translates requests and reports results. For a single operation it calls the use case's `Execute` directly. For example, `AddDependencyUseCase` plans the constructor and call-site edits and uses `ApplyFileEditsUseCase` for path checks, preview and writes.
+- The CLI translates requests and reports results. `RefactorOrchestrator` coordinates symbol resolution, operation-specific use cases, compiler checks and verified writes. Standalone project operations use the same workflow as a multi-step refactoring.
 - Each workflow owns a feature folder. For example, `Propagate/PropagateOrchestrator.cs` calls `PlanProperties/PlanPropertiesUseCase.cs` to plan the model and DTO edits. It passes those plans to `PlanPropertyMappings/PlanPropertyMappingsUseCase.cs` and submits all edits together to the shared file writer. A mapping error prevents every write.
 - Use `Orchestrate` when multiple use cases need coordination. Batch processing selects a planner for each step. Source editing resolves file groups before planning changes. Interface implementation coordinates generation and verification. Method moves write the destination before removing the original. Independent source edits run in parallel.
 - Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EditBear.EditSource;
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,70 +10,107 @@ namespace EditBear.ExtractInterface;
 
 internal class ExtractInterfaceUseCase
 {
-    public FileEditResult Execute(string sourcePath, string name, bool preview)
+    public string Execute(RefactorProject project, ExtractInterfaceRequest request)
     {
-        var request = new FileExtractionRequest
+        var tree = project.Find(request.Source);
+        if (tree == null)
         {
-            SourcePath = sourcePath,
-            DeclarationKind = "interface",
-            Names = [name],
-        };
-        var plan = new PlanFileExtractionUseCase().Execute(request, source => Extract(source, name));
-        return new ApplyFileEditsUseCase().Execute([plan], preview);
-    }
-
-    private static SourceEditContent Extract(string source, string name)
-    {
-        if (!CSharpMethod.TryParse(source, out var root, out var error))
-        {
-            return new SourceEditContent { Error = error };
+            return "Choose an existing C# class in the selected directory.";
         }
 
-        if (root.Members is not [BaseNamespaceDeclarationSyntax { Members: [ClassDeclarationSyntax model] } scope]
-            || !model.Modifiers.Any(SyntaxKind.PublicKeyword) || model.BaseList != null
-            || model.Modifiers.Any(token => !token.IsKind(SyntaxKind.PublicKeyword) && !token.IsKind(SyntaxKind.SealedKeyword))
-            || model.TypeParameterList != null || model.ParameterList != null)
+        var root = tree.GetCompilationUnitRoot();
+        var candidates = root.Members.OfType<BaseNamespaceDeclarationSyntax>()
+            .SelectMany(item => item.Members.OfType<ClassDeclarationSyntax>())
+            .Where(item => item.Modifiers.Any(SyntaxKind.PublicKeyword)).ToList();
+        if (candidates is not [var model] || model.Parent is not BaseNamespaceDeclarationSyntax scope
+            || model.Modifiers.Any(token => token.IsKind(SyntaxKind.StaticKeyword) || token.IsKind(SyntaxKind.PartialKeyword)))
         {
-            return new SourceEditContent { Error = "Choose one public, non-generic class in a namespace without inheritance." };
+            return "Choose one public, nonpartial instance class in a namespace.";
         }
 
+        var name = request.Name;
         if (!Regex.IsMatch(name, @"\A[A-Z][A-Za-z0-9_]*\z")
             || root.DescendantTokens().Any(token => token.ValueText == name && token.IsKind(SyntaxKind.IdentifierToken)))
         {
-            return new SourceEditContent { Error = "Choose an unused interface name starting with an uppercase letter." };
+            return "Choose an unused interface name starting with an uppercase letter.";
         }
 
-        var properties = model.Members.OfType<PropertyDeclarationSyntax>()
-            .Where(property => property.Modifiers.Any(SyntaxKind.PublicKeyword) && !property.Modifiers.Any(SyntaxKind.StaticKeyword));
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
-        var declarations = new List<string>();
-        foreach (var property in properties)
+        var newline = FileContent.GetLineBreak(tree.GetText().ToString());
+        var members = new List<string>();
+        foreach (var member in model.Members)
         {
-            var contract = property.WithModifiers(default).WithInitializer(null);
-            if (!PropertyTypes.SupportsInterfaceProperty(contract) || !names.Add(property.Identifier.ValueText)
-                || !Regex.IsMatch(property.Identifier.Text, @"\A@?[A-Za-z][A-Za-z0-9_]*\z"))
+            if (!member.Modifiers.Any(SyntaxKind.PublicKeyword) || member.Modifiers.Any(SyntaxKind.StaticKeyword))
             {
-                return new SourceEditContent { Error = "Use distinct public primitive auto-properties with get or get/set only." };
+                continue;
             }
 
-            var access = property.AccessorList!.Accessors.Count == 1 ? "get;" : "get; set;";
-            declarations.Add($"    {property.Type} {property.Identifier} {{ {access} }}");
+            var declaration = Contract(member);
+            if (declaration.Length > 0)
+            {
+                members.Add(SourceIndentation.Apply(declaration, "    ", newline));
+            }
         }
 
-        if (declarations.Count == 0)
+        if (members.Count == 0)
         {
-            return new SourceEditContent { Error = "Choose a class with public instance properties." };
+            return "Choose a class with public instance methods, properties, events or indexers.";
         }
 
-        var newline = FileContent.GetLineBreak(source);
-        var space = string.Concat(scope.Name.DescendantTokens().Select(token => token.Text));
-        var lines = new List<string> { $"namespace {space};", string.Empty, $"public interface {name}", "{" };
-        lines.AddRange(declarations);
+        var lines = root.Usings.Where(item => item.GlobalKeyword.RawKind == 0).Select(item => item.ToString()).ToList();
+        if (lines.Count > 0)
+        {
+            lines.Add(string.Empty);
+        }
+
+        lines.Add($"namespace {scope.Name};");
+        lines.AddRange(scope.Usings.Select(item => item.ToString()));
+        lines.Add(string.Empty);
+        lines.Add($"public interface {name}{model.TypeParameterList}");
+        lines.AddRange(model.ConstraintClauses.Select(clause => "    " + clause));
+        lines.Add("{");
+        lines.AddRange(members);
         lines.Add("}");
-        return new SourceEditContent
+
+        var destination = Path.Combine(Path.GetDirectoryName(tree.FilePath)!, name + ".cs");
+        var error = project.Generate(tree.FilePath, destination, string.Join(newline, lines) + newline);
+        if (error.Length > 0)
         {
-            RemainingSource = source.Insert(model.Identifier.Span.End, $" : {name}"),
-            Sources = { [name] = string.Join(newline, lines) + newline },
-        };
+            return error;
+        }
+
+        var parameters = model.TypeParameterList;
+        var typeArguments = parameters == null ? string.Empty : $"<{string.Join(", ", parameters.Parameters.Select(item => item.Identifier.Text))}>";
+        var position = model.BaseList?.Span.End ?? model.ParameterList?.Span.End ?? parameters?.Span.End ?? model.Identifier.Span.End;
+        var separator = model.BaseList == null ? " : " : ", ";
+        var changes = new SourceChanges();
+        changes.Insert(tree, position, separator + name + typeArguments);
+        return project.Change(changes);
+    }
+
+    private static string Contract(MemberDeclarationSyntax member)
+    {
+        switch (member)
+        {
+            case MethodDeclarationSyntax method:
+                return method.WithModifiers(default).WithAttributeLists(default).WithBody(null).WithExpressionBody(null)
+                    .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken)).WithoutTrivia().NormalizeWhitespace().ToString();
+            case PropertyDeclarationSyntax property:
+                return Property(property, property.Identifier.Text, property.ExpressionBody != null);
+            case IndexerDeclarationSyntax indexer:
+                return Property(indexer, "this" + indexer.ParameterList, indexer.ExpressionBody != null);
+            case EventDeclarationSyntax declared:
+                return $"event {declared.Type} {declared.Identifier};";
+            case EventFieldDeclarationSyntax field:
+                return string.Join("\n", field.Declaration.Variables.Select(item => $"event {field.Declaration.Type} {item.Identifier};"));
+            default:
+                return string.Empty;
+        }
+    }
+
+    private static string Property(BasePropertyDeclarationSyntax property, string name, bool expression)
+    {
+        var accessors = expression ? "get;" : string.Join(" ", property.AccessorList!.Accessors
+            .Where(item => item.Modifiers.Count == 0).Select(item => item.Keyword.Text + ";"));
+        return $"{property.Type} {name} {{ {accessors} }}";
     }
 }

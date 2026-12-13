@@ -1,206 +1,347 @@
 using EditBear.EditSource;
-using EditBear.FileEdits;
+using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.ChangeSignature;
 
 internal class ChangeSignatureUseCase
 {
-    public FileEditResult Execute(ChangeSignatureRequest request, out SignaturePlan plan)
+    public SignaturePlan Execute(
+        RefactorProject project,
+        SymbolResolution resolution,
+        ChangeSignatureRequest request)
     {
-        plan = Plan(request);
+        if (resolution.Target is not IMethodSymbol target || CSharpMethod.IsImplicitName(target.Name))
+        {
+            return new SignaturePlan { Error = "Choose a C# method without implicit uses." };
+        }
+
+        var plan = new SignaturePlan { InterfaceName = string.Join(", ", resolution.Interfaces) };
+        plan.Error = Validate(request, target);
         if (plan.Error.Length > 0)
         {
-            return new FileEditResult { Error = plan.Error };
+            return plan;
         }
 
-        return new ApplyFileEditsUseCase().Execute(plan.Files, request.Preview);
-    }
-
-    private static SignaturePlan Plan(ChangeSignatureRequest request)
-    {
-        var selector = request.Selector;
-        if (string.IsNullOrEmpty(selector.Owner) || !SyntaxFacts.IsValidIdentifier(selector.Method)
-            || !selector.HasSignature
-            || !Directory.Exists(request.Directory))
+        var changes = new SourceChanges();
+        var models = resolution.Declarations.Keys.Concat(resolution.References.Keys)
+            .Select(token => token.SyntaxTree!).Distinct().ToDictionary(tree => tree, tree => resolution.Compilation.GetSemanticModel(tree));
+        foreach (var token in resolution.Declarations.Keys)
         {
-            return new SignaturePlan { Error = "Select Type.Method(types) in an existing directory." };
-        }
-
-        var parts = request.Parameter.Split(' ');
-        if (request.Operation == MethodEdit.AddParameter && (parts.Length != 2 || !IsIdentifier(parts[1])
-            || !SignatureArgument.IsLiteral(parts[0], request.Argument)))
-        {
-            return new SignaturePlan { Error = "Add a bool, int or string parameter and a matching C# literal." };
-        }
-
-        var references = new List<SyntaxToken>();
-        var types = new List<SyntaxToken>();
-        try
-        {
-            var error = Collect(request, references, types);
-            if (error.Length > 0)
+            if (request.Operation == MethodEdit.ReplaceArgument)
             {
-                return new SignaturePlan { Error = error };
+                break;
             }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return new SignaturePlan { Error = $"Search incomplete. {error.Message}" };
-        }
 
-        var methods = references.Select(token => token.Parent).OfType<MethodDeclarationSyntax>().ToList();
-        var parameterName = request.Operation == MethodEdit.AddParameter ? parts[1] : string.Empty;
-        var target = SignatureTarget.Resolve(methods, selector, parameterName, types);
-        if (target == null)
-        {
-            return new SignaturePlan { Error = $"Choose a unique C# signature with supported calls. Run find {selector.Method} to review declarations." };
-        }
-
-        if (request.Operation == MethodEdit.ReplaceArgument && !target.CanReplaceArgument(request))
-        {
-            return new SignaturePlan { Error = "Choose a one-based argument and two distinct bool, int or string literals of its type." };
-        }
-
-        return PlanEdits(request, target, references);
-    }
-
-    private static SignaturePlan PlanEdits(
-        ChangeSignatureRequest request,
-        SignatureTarget target,
-        List<SyntaxToken> references)
-    {
-        var callsOnly = request.Operation == MethodEdit.ReplaceArgument;
-        var plan = new SignaturePlan { InterfaceName = target.InterfaceName };
-        foreach (var group in references.GroupBy(token => token.SyntaxTree!))
-        {
-            var changes = new List<TextChange>();
-            foreach (var token in group)
+            if (token.Parent is not MethodDeclarationSyntax method)
             {
-                if (token.Parent is MethodDeclarationSyntax declaration)
-                {
-                    if (callsOnly || !target.Includes(declaration))
-                    {
-                        continue;
-                    }
+                return new SignaturePlan { Error = "Unsupported method declaration." };
+            }
 
-                    var parameters = declaration.ParameterList;
-                    changes.Add(Append(parameters.CloseParenToken, parameters.Parameters.Count, request.Parameter));
-                    plan.Declarations++;
+            plan.Error = ChangeDeclaration(request, method, changes, models[token.SyntaxTree!]);
+            if (plan.Error.Length > 0)
+            {
+                return plan;
+            }
+
+            plan.Declarations++;
+        }
+
+        foreach (var token in resolution.References.Keys)
+        {
+            var expression = token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
+                ? token.Parent.Parent
+                : token.Parent;
+            var model = models[token.SyntaxTree!];
+            if (expression?.Parent is not InvocationExpressionSyntax call || call.Expression != expression)
+            {
+                if (request.Operation is MethodEdit.ReplaceArgument or MethodEdit.RenameParameter
+                    || expression?.Ancestors().OfType<InvocationExpressionSyntax>().Any(node => model.GetOperation(node) is INameOfOperation) == true)
+                {
                     continue;
                 }
 
-                var call = target.ResolveCall(token, out var selected);
-                if (call == null)
-                {
-                    var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    return new SignaturePlan { Error = $"Review unresolved '{request.Selector.Method}' at {group.Key.FilePath}:{line}. No files written." };
-                }
+                return new SignaturePlan { Error = "Review a method group before changing its signature." };
+            }
 
-                if (!selected)
-                {
-                    continue;
-                }
+            plan.Error = ChangeCall(request, model, call, changes, out var changed);
+            if (plan.Error.Length > 0)
+            {
+                return plan;
+            }
 
-                var arguments = call.ArgumentList;
-                if (callsOnly)
-                {
-                    var expression = arguments.Arguments[request.ArgumentIndex].Expression;
-                    if (expression is not LiteralExpressionSyntax literal || literal.Token.Text != request.OldArgument)
-                    {
-                        continue;
-                    }
-
-                    changes.Add(new TextChange(literal.Span, request.Argument));
-                }
-                else
-                {
-                    changes.Add(Append(arguments.CloseParenToken, arguments.Arguments.Count, request.Argument));
-                }
-
+            if (changed)
+            {
                 plan.Calls++;
             }
-
-            if (changes.Count > 0)
-            {
-                plan.Files.Add(CSharpProject.PlanFile(group.Key, changes));
-            }
         }
 
-        if (callsOnly && plan.Calls == 0)
+        if (request.Operation == MethodEdit.ReplaceArgument && plan.Calls == 0)
         {
-            plan.Error = "No call sites matched the requested argument.";
+            return new SignaturePlan { Error = "No call sites matched the requested argument." };
+        }
+
+        plan.Error = project.Change(changes);
+        if (plan.Error.Length == 0)
+        {
+            plan.Error = BindingCheck.Verify(resolution.Compilation, project, changes, [target.Name]);
         }
 
         return plan;
     }
 
-    private static bool IsIdentifier(string name)
+    private static string Validate(ChangeSignatureRequest request, IMethodSymbol target)
     {
-        return SyntaxFacts.IsValidIdentifier(name) && SyntaxFactory.ParseToken(name).ValueText == name
-            && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
-    }
-
-    private static TextChange Append(SyntaxToken close, int count, string value)
-    {
-        return new TextChange(new TextSpan(close.GetPreviousToken().Span.End, 0), count == 0 ? value : ", " + value);
-    }
-
-    private static string Collect(
-        ChangeSignatureRequest request,
-        List<SyntaxToken> references,
-        List<SyntaxToken> types)
-    {
-        var selector = request.Selector;
-        foreach (var file in CSharpProject.Files(request.Directory))
+        var parameters = target.Parameters;
+        if (target.IsVararg || parameters.Any(parameter => parameter.IsParams))
         {
-            var source = SourceFiles.Read(file.FullName);
-            if (file.Extension.Equals(".vb", StringComparison.OrdinalIgnoreCase))
-            {
-                if (VisualBasicSource.MayReferenceMethod(source, selector.Method))
+            return "Review variable argument lists before editing.";
+        }
+
+        switch (request.Operation)
+        {
+            case MethodEdit.AddParameter:
+                var parts = request.Parameter.Split(' ');
+                if (parts.Length != 2 || !ValidName(parts[1]) || !SignatureArgument.IsLiteral(parts[0], request.Argument))
                 {
-                    return $"Review possible VB reference in '{file.FullName}'. Method edits require C# callers.";
+                    return "Add a bool, int or string parameter and a matching C# literal.";
                 }
 
-                continue;
-            }
-
-            if (!source.Contains(selector.Method) && !source.Contains(selector.Owner!)
-                && !source.Contains("interface") && !source.Contains("global") && !source.Contains(':')
-                && !source.Contains(@"\u") && !source.Contains(@"\U") && System.Text.Ascii.IsValid(source))
-            {
-                continue;
-            }
-
-            if (!CSharpProject.TryParse(source, file.FullName, out var root, out var error))
-            {
-                return error;
-            }
-
-            foreach (var token in root.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)))
-            {
-                if (token.Parent is BaseTypeDeclarationSyntax or TypeParameterSyntax or DelegateDeclarationSyntax
-                    || token.Parent?.Parent is BaseTypeSyntax)
+                break;
+            case MethodEdit.ReplaceArgument:
+                if (request.ArgumentIndex < 0 || request.ArgumentIndex >= parameters.Length || request.OldArgument == request.Argument)
                 {
-                    types.Add(token);
+                    return "Choose a one-based argument and two distinct literals.";
                 }
 
-                if (token.ValueText == selector.Method)
+                var type = parameters[request.ArgumentIndex].Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+                if (!SignatureArgument.IsLiteral(type, request.OldArgument) || !SignatureArgument.IsLiteral(type, request.Argument))
                 {
-                    references.Add(token);
+                    return "Use two bool, int or string literals matching the parameter type.";
                 }
 
-                if (token.ValueText == selector.Owner && token.Parent is not (IdentifierNameSyntax or ClassDeclarationSyntax
-                    or ConstructorDeclarationSyntax or DestructorDeclarationSyntax))
+                break;
+            case MethodEdit.Reorder:
+                var names = request.Parameter.Split(',', StringSplitOptions.TrimEntries).ToList();
+                var original = parameters.Select(parameter => parameter.Name).ToList();
+                if (target.IsExtensionMethod || names.Count != original.Count || names.SequenceEqual(original)
+                    || !names.Order().SequenceEqual(original.Order()))
                 {
-                    return $"Review possible shadowing of '{selector.Owner}' in '{file.FullName}'.";
+                    return "Provide each parameter once in a different order on a non-extension method.";
                 }
-            }
+
+                request.Order = names.Select(name => original.IndexOf(name)).ToList();
+                break;
+            default:
+                var selected = parameters.FirstOrDefault(parameter => parameter.Name == request.Parameter);
+                if (selected == null || target.IsExtensionMethod && selected.Ordinal == 0
+                    || request.Operation == MethodEdit.RenameParameter && !ValidName(request.Argument))
+                {
+                    return "Choose an existing parameter and valid names.";
+                }
+
+                request.ArgumentIndex = selected.Ordinal;
+                break;
         }
 
         return string.Empty;
+    }
+
+    private static bool ValidName(string name)
+    {
+        return SyntaxFacts.IsValidIdentifier(name) && SyntaxFactory.ParseToken(name).ValueText == name
+            && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None && SyntaxFacts.GetContextualKeywordKind(name) == SyntaxKind.None;
+    }
+
+    private static string ChangeDeclaration(
+        ChangeSignatureRequest request,
+        MethodDeclarationSyntax method,
+        SourceChanges changes,
+        SemanticModel model)
+    {
+        var list = method.ParameterList;
+        var parameters = list.Parameters;
+        if (method.Modifiers.Any(SyntaxKind.ExternKeyword) || parameters.Any(item => item.Default != null || item.Modifiers.Any(SyntaxKind.ParamsKeyword)))
+        {
+            return "Use a source method without optional or params parameters.";
+        }
+
+        if (request.Operation == MethodEdit.Reorder)
+        {
+            for (var index = 0; index < parameters.Count; index++)
+            {
+                var original = parameters[index];
+                var wanted = parameters[request.Order[index]];
+                if (original != wanted)
+                {
+                    changes.Add(method.SyntaxTree, original.Span, wanted.ToString());
+                }
+            }
+
+            return string.Empty;
+        }
+
+        var adding = request.Operation == MethodEdit.AddParameter;
+        var newName = adding ? request.Parameter.Split(' ')[1] : request.Argument;
+        if (newName.Length > 0 && method.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == newName))
+        {
+            return $"Review existing parameter or identifier '{newName}'.";
+        }
+
+        if (adding)
+        {
+            Append(changes, list.CloseParenToken, parameters.Count, request.Parameter);
+            return string.Empty;
+        }
+
+        var parameter = parameters[request.ArgumentIndex];
+        var symbol = model.GetDeclaredSymbol(parameter);
+        if (symbol == null || parameter.AttributeLists.Count > 0 || parameter.Modifiers.Any(SyntaxKind.OutKeyword))
+        {
+            return "Review attributed or output parameters before changing the signature.";
+        }
+
+        var remove = request.Operation == MethodEdit.RemoveParameter;
+        foreach (var use in method.DescendantNodes().OfType<IdentifierNameSyntax>())
+        {
+            if (use.Identifier.ValueText != symbol.Name || use.Parent is NameColonSyntax
+                || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, symbol))
+            {
+                continue;
+            }
+
+            if (remove || use.Parent is AnonymousObjectMemberDeclaratorSyntax { NameEquals: null }
+                or ArgumentSyntax { Parent: TupleExpressionSyntax, NameColon: null })
+            {
+                return $"Review use of '{symbol.Name}' before editing this parameter.";
+            }
+
+            changes.Replace(use.Identifier, newName);
+        }
+
+        if (remove)
+        {
+            Remove(changes, parameters, request.ArgumentIndex);
+        }
+        else
+        {
+            changes.Replace(parameter.Identifier, newName);
+        }
+
+        return string.Empty;
+    }
+
+    private static string ChangeCall(
+        ChangeSignatureRequest request,
+        SemanticModel model,
+        InvocationExpressionSyntax call,
+        SourceChanges changes,
+        out bool changed)
+    {
+        changed = false;
+        var list = call.ArgumentList;
+        var arguments = list.Arguments;
+        if (request.Operation == MethodEdit.AddParameter)
+        {
+            var name = request.Parameter.Split(' ')[1];
+            var value = arguments.Any(item => item.NameColon != null) ? $"{name}: {request.Argument}" : request.Argument;
+            Append(changes, list.CloseParenToken, arguments.Count, value);
+            changed = true;
+            return string.Empty;
+        }
+
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var argument = arguments[index];
+            if (model.GetOperation(argument) is not IArgumentOperation { Parameter: { } parameter } supplied)
+            {
+                return $"Cannot resolve argument at '{call.SyntaxTree.FilePath}'.";
+            }
+
+            if (request.Operation == MethodEdit.Reorder)
+            {
+                // Name existing arguments in place to preserve evaluation order and comments
+                if (argument.NameColon == null)
+                {
+                    var name = SyntaxFacts.GetKeywordKind(parameter.Name) == SyntaxKind.None ? parameter.Name : "@" + parameter.Name;
+                    changes.Insert(call.SyntaxTree, argument.SpanStart, name + ": ");
+                    changed = true;
+                }
+
+                continue;
+            }
+
+            if (parameter.Ordinal != request.ArgumentIndex)
+            {
+                continue;
+            }
+
+            switch (request.Operation)
+            {
+                case MethodEdit.ReplaceArgument:
+                    if (argument.Expression is LiteralExpressionSyntax literal && literal.Token.Text == request.OldArgument)
+                    {
+                        changes.Replace(literal.Token, request.Argument);
+                        changed = true;
+                    }
+
+                    break;
+                case MethodEdit.RemoveParameter:
+                    if (argument.RefKindKeyword.RawKind != 0 || supplied.InConversion.IsUserDefined
+                        || argument.Expression is not LiteralExpressionSyntax
+                        && model.GetSymbolInfo(argument.Expression).Symbol is not (ILocalSymbol or IParameterSymbol))
+                    {
+                        return "Remove only arguments with no side effects, such as literals or simple locals.";
+                    }
+
+                    Remove(changes, arguments, index);
+                    changed = true;
+                    break;
+                case MethodEdit.RenameParameter:
+                    if (argument.NameColon != null)
+                    {
+                        changes.Replace(argument.NameColon.Name.Identifier, request.Argument);
+                        changed = true;
+                    }
+
+                    break;
+            }
+
+            break;
+        }
+
+        return string.Empty;
+    }
+
+    private static void Append(SourceChanges changes, SyntaxToken close, int count, string value)
+    {
+        var position = close.GetPreviousToken().Span.End;
+        changes.Insert(close.SyntaxTree!, position, count == 0 ? value : ", " + value);
+    }
+
+    private static void Remove<T>(SourceChanges changes, SeparatedSyntaxList<T> items, int index) where T : SyntaxNode
+    {
+        var current = items[index];
+        var start = current.SpanStart;
+        var end = current.Span.End;
+        if (index > 0)
+        {
+            start = items.GetSeparator(index - 1).SpanStart;
+        }
+        else if (items.Count > 1)
+        {
+            end = items.GetSeparator(0).Span.End;
+            if (items[1].GetLeadingTrivia().Count == 0 && items.GetSeparator(0).TrailingTrivia.All(t => t.IsKind(SyntaxKind.WhitespaceTrivia)))
+            {
+                end = items[1].SpanStart;
+            }
+        }
+
+        changes.Add(current.SyntaxTree, TextSpan.FromBounds(start, end), string.Empty);
     }
 }

@@ -16,19 +16,6 @@ internal static class SignatureArgument
         return MatchesLiteral(type, literal);
     }
 
-    // An incompatible argument could dispatch to an extension with the same name
-    public static bool Matches(string type, ExpressionSyntax expression, MethodDeclarationSyntax? caller)
-    {
-        if (expression is LiteralExpressionSyntax literal)
-        {
-            return MatchesLiteral(type, literal);
-        }
-
-        return expression is IdentifierNameSyntax name && caller != null
-            && caller.ParameterList.Parameters.Any(parameter => parameter.Identifier.ValueText == name.Identifier.ValueText
-                && parameter.Type?.ToString() == type);
-    }
-
     private static bool MatchesLiteral(string type, LiteralExpressionSyntax literal)
     {
         return type switch

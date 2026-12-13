@@ -1,4 +1,5 @@
-using System.Xml;
+using EditBear.FileEdits;
+using EditBear.Refactor;
 using EditBear.EditSource;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -11,54 +12,54 @@ internal class ResolveSymbolUseCase
     private static readonly SymbolDisplayFormat QualifiedType = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
-    public SymbolResolution? Execute(string selector, string path, out string error)
+    public SymbolResolution? Execute(string selector, string path, List<string> references, out string error)
+    {
+        var project = RefactorProject.Load(path, references, out error);
+        return project == null ? null : Execute(selector, project, out error);
+    }
+
+    public SymbolResolution? Execute(string selector, RefactorProject project, out string error)
     {
         var request = new MethodSelector(selector);
         var missingOwner = request.Owner == string.Empty || request.Owner == null && request.HasSignature;
-        var singleFile = File.Exists(path) && path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
-        if (missingOwner || !SyntaxFacts.IsValidIdentifier(request.Method) || !Directory.Exists(path) && !singleFile)
+        if (missingOwner || !SyntaxFacts.IsValidIdentifier(request.Method))
         {
-            error = "Choose Type, Type.Member or Type.Method(types) and an existing directory or C# file.";
+            error = "Choose Type, Type.Member or Type.Method(types).";
             return null;
         }
 
-        try
+        var compilation = project.Compilation;
+        var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
+        var target = Select(types, request, selector, out error);
+        if (target == null)
         {
-            var compilation = SourceCompilation.Create(path, request.Method, out error, out var incomplete);
-            if (compilation == null)
-            {
-                return null;
-            }
-
-            var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
-            var target = Select(types, request, selector, out error);
-            if (target == null)
-            {
-                return null;
-            }
-
-            var result = new SymbolResolution(compilation, target) { Incomplete = incomplete };
-            var family = MemberFamily.Find(target, types);
-            CollectDeclarations(result, family);
-            if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
-            {
-                result.Incomplete = $"Review unresolved base types related to '{target}'.";
-            }
-
-            if (result.Incomplete.Length == 0)
-            {
-                result.Incomplete = DeclarationError(result);
-            }
-
-            CollectReferences(result, family);
-            return result;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or BadImageFormatException or XmlException)
-        {
-            error = $"Search incomplete. {exception.Message}";
             return null;
         }
+
+        var result = new SymbolResolution(compilation, target) { Incomplete = project.Incomplete };
+        var family = MemberFamily.Find(target, types);
+        CollectDeclarations(result, family);
+        if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
+        {
+            result.Incomplete = $"Review unresolved base types related to '{target}'.";
+        }
+
+        if (result.Incomplete.Length == 0)
+        {
+            result.Incomplete = DeclarationError(result);
+        }
+
+        foreach (var file in project.VisualBasicFiles)
+        {
+            if (VisualBasicSource.MayReferenceMethod(SourceFiles.Read(file), request.Method))
+            {
+                result.Incomplete = $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
+                break;
+            }
+        }
+
+        CollectReferences(result, family);
+        return result;
     }
 
     private static ISymbol? Select(

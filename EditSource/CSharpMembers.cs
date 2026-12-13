@@ -159,8 +159,27 @@ internal static class CSharpMembers
             return Failure("Use a simple dependency name and a nonstatic class without a primary constructor.");
         }
 
+        return InsertDependency(source, target, type, DependencyParameter(type), newline);
+    }
+
+    internal static string DependencyParameter(string type)
+    {
         var name = type.Length > 1 && type[0] == 'I' && char.IsUpper(type[1]) ? type[1..] : type;
-        var parameter = char.ToLowerInvariant(name[0]) + name[1..];
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    internal static SourceEditContent InsertDependency(
+        string source,
+        ClassDeclarationSyntax target,
+        string type,
+        string parameter,
+        string newline)
+    {
+        if (target.ParameterList != null || !target.OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
+        {
+            return Failure("Choose a class with braces and no primary constructor.");
+        }
+
         var field = "_" + parameter;
         var constructors = target.Members.OfType<ConstructorDeclarationSyntax>()
             .Where(candidate => !candidate.Modifiers.Any(SyntaxKind.StaticKeyword)).ToList();

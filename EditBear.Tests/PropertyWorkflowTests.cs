@@ -94,9 +94,18 @@ public class PropertyWorkflowTests
         Assert.That(Read("Legacy.vb"), Does.Contain("Implements [IModel].[Title]"));
     }
 
-    [TestCase("int Id => 42;")]
-    [TestCase("int Id { get; private set; }")]
-    [TestCase("int Id { get; init; }")]
+    [TestCase("int Id => 42;", "int Id { get; }")]
+    [TestCase("int Id { get; private set; }", "int Id { get; }")]
+    [TestCase("int Id { get; init; }", "int Id { get; init; }")]
+    public async Task ExtractInterface_ExposesOnlyPublicAccessors(string member, string expected)
+    {
+        Write("Model.cs", $"namespace Store; public class Model {{ public {member} }}");
+
+        await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--apply"], 0);
+
+        Assert.That(Read("IModel.cs"), Does.Contain(expected));
+    }
+
     [TestCase("Guid Id { get; set; }")]
     [TestCase("int IModel { get; set; }")]
     public async Task ExtractInterface_RejectsUnsupportedContracts(string member)

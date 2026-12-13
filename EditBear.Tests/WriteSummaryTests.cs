@@ -202,6 +202,7 @@ public class WriteSummaryTests
     [Test]
     public async Task Dependency_ReportsTheTargetAndPropagatedCalls()
     {
+        Write("IClock.cs", "interface IClock { }");
         Write("Job.cs", "class Job\n{\n    static Job Make(IClock source) => new Job();\n}");
 
         await Apply(["add-dependency", "Job", "IClock", "--argument", "source", "--apply"],

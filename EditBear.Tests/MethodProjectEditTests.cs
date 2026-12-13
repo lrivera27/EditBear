@@ -80,7 +80,6 @@ public class MethodProjectEditTests
     [TestCase("Dispose")]
     [TestCase("get_Title")]
     [TestCase("Store")]
-    [TestCase("Get")]
     [TestCase("Fetch\u200c")]
     [TestCase("Fetch;")]
     [TestCase("")]
@@ -105,18 +104,19 @@ public class MethodProjectEditTests
 
     [TestCase("class Other { int Load(string s) => 1; }", "class Other { int Load(string s) => 1; }")]
     [TestCase("class Other { string Name = nameof(IStore.Load); }", "class Other { string Name = nameof(IStore.Fetch); }")]
-    public async Task Rename_ResolvesReferencesThatChangeCallsCannotClassify(string source, string expected)
+    public async Task ProjectEdits_ResolveUnrelatedMethodsAndNameOf(string source, string expected)
     {
         var path = Path.Combine(_directory, "Other.cs");
         File.WriteAllText(path, source);
         await TestCli.Run(_directory, ["change-calls", "Store.Load(int)",
-            "--argument", "1", "--replace", "25", "50", "--apply"], 1);
-        CheckFiles();
+            "--argument", "1", "--replace", "25", "50", "--apply"], 0);
+        CheckFiles(Implementation.Replace("25", "50"), Contract, Caller.Replace("25", "50"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
 
         await TestCli.Run(_directory, ["rename", "Store.Load", "Fetch", "--apply"], 0);
 
-        CheckFiles(Implementation.Replace("Load", "Fetch"), Contract.Replace("Load", "Fetch"), Caller.Replace("Load", "Fetch"));
+        CheckFiles(Implementation.Replace("Load", "Fetch").Replace("25", "50"), Contract.Replace("Load", "Fetch"),
+            Caller.Replace("Load", "Fetch").Replace("25", "50"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
     }
 
@@ -131,5 +131,13 @@ public class MethodProjectEditTests
             "--argument", "1", "--replace", "25", "50", "--apply"], 1);
         CheckFiles();
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Rename_AllowsAnExistingUnrelatedMember()
+    {
+        await TestCli.Run(_directory, ["rename", "Store.Load", "Get", "--apply"], 0);
+
+        CheckFiles(Implementation.Replace("Load", "Get"), Contract.Replace("Load", "Get"), Caller.Replace("Load", "Get"));
     }
 }

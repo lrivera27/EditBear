@@ -88,13 +88,9 @@ public class ChangeSignatureCliTests
         Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(before));
     }
 
-    [TestCase("class Other { int Load(int x) => x; }")]
     [TestCase("class Other { int Run(dynamic obj) => obj.Load(3); }")]
     [TestCase("class Other { int Run(IStore s, int id) => s.Load(ref id); }")]
-    [TestCase("class Other { int Run(IStore s) => s.Load(id: 3); }")]
-    [TestCase("class Other { int? Run(IStore s) => s?.Load(3); }")]
     [TestCase("class Other { object Run(IStore s) => s.Load; }")]
-    [TestCase("class Other { string Name = nameof(IStore.Load); }")]
     [TestCase("class Other { int Read(IStore s) => s.Load(1, 2); }")]
     [TestCase("class Other { int Read<IStore>(IStore s) => s.Load(3); }")]
     [TestCase("using IStore = Remote.IStore; class Other { int Run(IStore s) => s.Load(3); }")]
@@ -161,8 +157,6 @@ public class ChangeSignatureCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
     }
 
-    [TestCase("value + 1")]
-    [TestCase("null")]
     [TestCase("default")]
     public async Task Change_RefusesUnresolvedOverloadCalls(string argument)
     {
@@ -207,5 +201,32 @@ public class ChangeSignatureCliTests
         await TestCli.Run(_directory, ["change-signature", selector, "--add", parameter, "--argument", argument, "--apply"], 1);
 
         Assert.That(File.ReadAllText(file), Is.EqualTo(source));
+    }
+
+    [TestCase("int Load(int x) => x;", "int Load(int x) => x;")]
+    [TestCase("int Get(IStore s) => s.Load(id: 3);", "int Get(IStore s) => s.Load(id: 3, active: true);")]
+    [TestCase("int? Get(IStore s) => s?.Load(3);", "int? Get(IStore s) => s?.Load(3, true);")]
+    [TestCase("string Name = nameof(IStore.Load);", "string Name = nameof(IStore.Load);")]
+    public async Task Change_BindsCallsUsingTheDeclaredContract(string member, string expected)
+    {
+        Write("Store.cs", Implementation);
+        Write("IStore.cs", Contract);
+        var file = Write("Other.cs", $"class Other {{ {member} }}");
+
+        await TestCli.Run(_directory, ["change-signature", "Store.Load(int)", "--add", "bool active", "--argument", "true", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo($"class Other {{ {expected} }}"));
+    }
+
+    [TestCase("value + 1", "value + 1, true")]
+    [TestCase("null", "null")]
+    public async Task Change_BindsExpressionOverloads(string argument, string expected)
+    {
+        var source = $"class Store {{ {Method} public int Load(string s) => 1; int Run(int value) => Load(1) + Load({argument}); }}";
+        var file = Write("Store.cs", source);
+
+        await TestCli.Run(_directory, ["change-signature", "Store.Load(int)", "--add", "bool active", "--argument", "true", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(file), Does.Contain($"Load(1, true) + Load({expected});"));
     }
 }
