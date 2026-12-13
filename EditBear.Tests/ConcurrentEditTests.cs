@@ -1,0 +1,70 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests;
+
+[TestFixture]
+public class ConcurrentEditTests
+{
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ThreeProcessesInOneFolder_CommitOnlyNonConflictingGroups(bool overlap)
+    {
+        var root = Directory.CreateTempSubdirectory("editbear-agents-").FullName;
+        var agents = new List<string> { "First", "Second", "Third" };
+        const string original = "class Pending {}";
+        try
+        {
+            foreach (var agent in agents)
+            {
+                File.WriteAllText(Path.Combine(root, agent + ".cs"), original);
+            }
+
+            if (overlap)
+            {
+                File.WriteAllText(Path.Combine(root, "Shared.cs"), original);
+            }
+
+            var runs = agents.Select(async agent =>
+            {
+                var arguments = new List<string> { "edit", agent + ".cs" };
+                if (overlap)
+                {
+                    arguments.Add("Shared.cs");
+                }
+
+                arguments.AddRange(["--replace", "Pending", agent, "--apply"]);
+                using var process = TestCli.Start(root, arguments);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await process.WaitForExitAsync(timeout.Token);
+                var output = await process.StandardOutput.ReadToEndAsync();
+                Assert.That(process.ExitCode, Is.AnyOf(0, 1), await process.StandardError.ReadToEndAsync());
+                if (process.ExitCode == 0)
+                {
+                    Assert.That(output, Does.Contain(overlap ? "Verified 2 written" : "Verified 1 written"));
+                    return agent;
+                }
+
+                return string.Empty;
+            });
+
+            var winners = (await Task.WhenAll(runs)).Where(name => name.Length > 0).ToList();
+            Assert.That(winners, Has.Count.EqualTo(overlap ? 1 : 3));
+            foreach (var agent in agents)
+            {
+                var expected = winners.Contains(agent) ? original.Replace("Pending", agent) : original;
+                Assert.That(File.ReadAllText(Path.Combine(root, agent + ".cs")), Is.EqualTo(expected));
+            }
+
+            if (overlap)
+            {
+                Assert.That(File.ReadAllText(Path.Combine(root, "Shared.cs")), Is.EqualTo(original.Replace("Pending", winners.Single())));
+            }
+
+            Assert.That(Directory.GetFiles(root), Has.Length.EqualTo(overlap ? 4 : 3));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}

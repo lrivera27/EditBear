@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using EditBear.Batch;
 using EditBear.ExtractEnums;
 
 namespace EditBear.FileEdits;
@@ -13,18 +14,19 @@ internal class ApplySourceEditUseCase
 
     public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans)
     {
-        // Hold each directory mutex on this thread until all independent writes finish
+        // Hold each file mutex on this thread until all independent writes finish
         var gates = new List<Mutex>();
         try
         {
-            var directories = plans.Select(plan => plan.DestinationDirectory).Distinct(StringComparer.Ordinal);
-            foreach (var directory in directories)
+            var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
+            var identity = new BatchPathIdentity(rejectUnmappedDevicePaths: false);
+            foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
             {
-                var gate = new Mutex(false, GetMutexName(directory));
+                var gate = new Mutex(false, GetMutexName(path));
                 if (!TryEnter(gate))
                 {
                     gate.Dispose();
-                    return Failure($"Another edit is writing to '{directory}'. Try again when it finishes.");
+                    return Failure($"Another edit is writing to '{path}'. Retry from the latest version.");
                 }
 
                 gates.Add(gate);
@@ -32,11 +34,21 @@ internal class ApplySourceEditUseCase
 
             if (plans.Count == 1)
             {
-                return ApplyIfUnchanged(plans[0]);
+                var error = Validate(plans[0]);
+                return error.Length > 0 ? Failure(error) : ApplyPlan(plans[0]);
+            }
+
+            // A stale target must stop the whole group before any other file is changed
+            var conflicts = new string[plans.Count];
+            Parallel.For(0, plans.Count, index => conflicts[index] = Validate(plans[index]));
+            var conflict = conflicts.FirstOrDefault(error => error.Length > 0);
+            if (conflict is not null)
+            {
+                return Failure(conflict);
             }
 
             var results = new FileEditResult[plans.Count];
-            Parallel.For(0, plans.Count, index => results[index] = ApplyIfUnchanged(plans[index]));
+            Parallel.For(0, plans.Count, index => results[index] = ApplyPlan(plans[index]));
 
             // Report every completed edit in request order, including after an I/O failure
             var errors = results.Where(result => !result.Succeeded).Select(result => result.Error);
@@ -49,7 +61,7 @@ internal class ApplySourceEditUseCase
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return Failure($"Could not lock the output directories. {exception.Message}");
+            return Failure($"Could not lock the affected files. {exception.Message}");
         }
         finally
         {
@@ -61,33 +73,27 @@ internal class ApplySourceEditUseCase
         }
     }
 
-    private static FileEditResult ApplyIfUnchanged(PlannedSourceEdit plan)
+    private static string Validate(PlannedSourceEdit plan)
     {
         try
         {
             var sourceError = PlanSourceEditUseCase.ValidateSource(plan.SourcePath);
             if (sourceError.Length > 0)
             {
-                return Failure(sourceError);
+                return sourceError;
             }
 
             var currentBytes = File.ReadAllBytes(plan.SourcePath);
             if (!currentBytes.AsSpan().SequenceEqual(plan.OriginalBytes))
             {
-                return Failure(SourceChangedError(plan.SourcePath));
+                return SourceChangedError(plan.SourcePath);
             }
 
-            var destinationError = PlanFileExtractionUseCase.ValidateDestinations(plan.SourcePath, plan.DestinationDirectory, plan.Content);
-            if (destinationError.Length > 0)
-            {
-                return Failure(destinationError);
-            }
-
-            return ApplyPlan(plan);
+            return PlanFileExtractionUseCase.ValidateDestinations(plan.SourcePath, plan.DestinationDirectory, plan.Content);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return Failure($"Could not edit '{plan.SourcePath}'. {exception.Message}");
+            return $"Could not validate '{plan.SourcePath}'. {exception.Message}";
         }
     }
 
@@ -96,8 +102,6 @@ internal class ApplySourceEditUseCase
         var sourcePath = plan.SourcePath;
         var destinationDirectory = plan.DestinationDirectory;
         var encoding = plan.Encoding;
-        Directory.CreateDirectory(destinationDirectory);
-
         var stagedSource = NewFileWriter.TemporaryPath(sourcePath);
         var createdFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var writer = new ExtractionFileWriter();
@@ -106,6 +110,7 @@ internal class ApplySourceEditUseCase
 
         try
         {
+            Directory.CreateDirectory(destinationDirectory);
             var expectedSource = FileContent.Encode(plan.Content.RemainingSource, encoding);
             File.WriteAllBytes(stagedSource, expectedSource);
             foreach (var entry in plan.Content.Sources)
@@ -198,12 +203,12 @@ internal class ApplySourceEditUseCase
         return $"'{sourcePath}' changed during the edit. Try again from its latest version.";
     }
 
-    private static string GetMutexName(string directory)
+    private static string GetMutexName(string path)
     {
-        var key = directory;
+        var key = path;
         if (OperatingSystem.IsWindows())
         {
-            key = directory.ToUpperInvariant();
+            key = path.ToUpperInvariant();
         }
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
