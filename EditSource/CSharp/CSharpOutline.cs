@@ -19,7 +19,7 @@ internal static class CSharpOutline
         {
             if (name is not null && string.IsNullOrWhiteSpace(name))
             {
-                yield return new SourceEditContent { Error = CSharpMethod.MissingName };
+                yield return new SourceEditContent { Error = MethodSelector.MissingName };
                 yield break;
             }
 

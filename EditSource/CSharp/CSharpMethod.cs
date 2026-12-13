@@ -8,8 +8,6 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMethod
 {
-    internal const string MissingName = "Choose a nonblank method name.";
-
     internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool forInspection = false)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
@@ -32,7 +30,7 @@ internal static class CSharpMethod
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return new SyntaxSelection<MethodDeclarationSyntax> { Error = MissingName };
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = MethodSelector.MissingName };
         }
 
         var parsed = Parse(source);
@@ -53,12 +51,9 @@ internal static class CSharpMethod
             .ToList();
         if (matches.Count == 0)
         {
-            var error = $"Could not find a method named '{name}'.";
-            if (selector.HasSignature)
-            {
-                var alternatives = candidates.Select(QualifiedName);
-                error += MethodSelector.Suggestions(alternatives);
-            }
+            var alternatives = selector.HasSignature ? candidates.Select(QualifiedName) : [];
+            var hint = MethodSelector.Suggestions(alternatives, MethodSelector.OutlineHint);
+            var error = $"Could not find a method named '{name}'." + hint;
 
             if (root.ContainsDirectives && root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
             {

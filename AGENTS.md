@@ -10,6 +10,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EDIT-04] Run each agent from its own worktree when available. In a shared checkout assign disjoint files and keep the scope of a project refactor stable - File locks protect writes, while project scans depend on the sources present during discovery.
 - [EDIT-05] When testing EditBear on its own code, report unsupported operations and failed attempts before using a fallback - Track missing capabilities and the cost of retries.
 - [EDIT-06] Prefix writes with `--summary` and end the final reply with one 🐻 EditBear line describing the verified changes, count and measured time. Combine successful writes and keep builds and tests separate - Give the reader one accurate recap without another command.
+- [EDIT-07] When editing NUnit tests in this checkout, use `--summary --reference EditBear.Tests/bin/Release/net10.0/nunit.framework.dll edit ...` with the DLL from the local Release test build. Use the corresponding output path for another build configuration - Let EditBear resolve NUnit symbols on the first attempt without adding a CLI dependency.
 
 ## Vertical slices
 

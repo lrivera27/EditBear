@@ -30,30 +30,54 @@ public class EditSourceCliTests
 
         var error = await TestCli.Run(_directory, ["edit", file, "--in", "Work", "--replace", "Run", "Log", "--apply"], 1);
 
-        Assert.That(error, Does.Contain(positions).And.Not.Contain("label"));
+        Assert.That(error, Does.Contain(positions).And.Contain("in the replacement").And.Not.Contain("label"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
-    [TestCase("--replace", "Run", "Done", "2:3, 3:3")]
-    [TestCase("--before", "Run", "Done", "2:3, 3:3")]
-    [TestCase("--after", "Run", "Done", "2:3, 3:3")]
-    [TestCase("--between", "Start", "Run", "2:3, 3:3")]
-    public async Task AmbiguousAnchor_ReportsFilePositions(string operation, string left, string right, string positions)
+    [TestCase("--replace", "in the replacement", "Run(2)", "Done(2)", "  Run(1)\n  Done(2)")]
+    [TestCase("--before", "following text", "Run(2)", "Done", "  Run(1)\n  Done\n  Run(2)")]
+    [TestCase("--after", "preceding text", "  Run(1)\n  Run", "Done", "  Run(1)\n  Run(2)\n  Done")]
+    public async Task AmbiguousAnchor_ReportsPositionsAndHowToNarrowTheMatch(
+        string operation,
+        string hint,
+        string anchor,
+        string replacement,
+        string expected)
     {
-        const string source = "Start\n  Run()\n  Run()";
+        const string source = "  Run(1)\n  Run(2)";
         var path = Path.Combine(_directory, "A.vb");
         File.WriteAllText(path, source);
-        var command = new List<string> { "edit", "A.vb", operation, left, right };
-        if (operation == "--between")
-        {
-            command.Add("Done");
-        }
 
-        command.Add("--preview");
-        var error = await TestCli.Run(_directory, command, 1);
+        var error = await TestCli.Run(_directory, ["edit", "A.vb", operation, "Run", "Done", "--preview"], 1);
 
-        Assert.That(error, Does.Contain(positions));
+        Assert.That(error, Does.Contain("1:3, 2:3").And.Contain(hint).And.Not.Contain("Run(1)"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", "A.vb", operation, anchor, replacement, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("<", ">2", "1:3, 2:3", "preceding text")]
+    [TestCase("2<", ">", "1:7, 2:7", "following text")]
+    public async Task Between_AmbiguousAnchorSuggestsExtendingAwayFromTheEdit(
+        string start,
+        string end,
+        string positions,
+        string hint)
+    {
+        const string source = "A1<old>1B\nA2<old>2B";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", path, "--between", start, end, "new", "--apply"], 1);
+
+        Assert.That(error, Does.Contain(positions).And.Contain(hint));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", path, "--between", "2<", ">2", "new", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo("A1<old>1B\nA2<new>2B"));
     }
 
     [Test]
@@ -66,7 +90,7 @@ public class EditSourceCliTests
         var error = await TestCli.Run(_directory, ["edit", "A.cs", "--before", "void Run", "// Note",
             "--in", "Run", "--replace=2", "Go", "Log", "--apply"], 1);
 
-        Assert.That(error, Does.Contain("more than 2 matches at 5:9, 6:9"));
+        Assert.That(error, Does.Contain("more than 2 matches at 5:9, 6:9").And.Contain("in the replacement"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
@@ -201,6 +225,24 @@ public class EditSourceCliTests
             ["edit", path, "--before", "\r\n\tRun()\r\n", "Start()", "--after", "\n\tRun()\n\t", "StopWork()", "--apply"], 0);
 
         Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\n\tStart()\n\tRun()\n\tStopWork()\n\tFinish()\nEnd Sub"));
+    }
+
+    [TestCase("A.cs", "Run();", "\n")]
+    [TestCase("B.vb", "Run()", "\r\n")]
+    public async Task Replace_BlankSearchSuggestsKeepingNearbyCode(string file, string call, string newline)
+    {
+        var path = Path.Combine(_directory, file);
+        var source = call + newline + "    " + newline;
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", file, "--replace", "\n    \n", "\n\n", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("nearby code").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", file, "--replace", call + "\n    \n", call + "\n\n", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(call + newline + newline));
     }
 
     [TestCase("--before")]
@@ -358,13 +400,36 @@ public class EditSourceCliTests
         Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(lines + verification));
     }
 
+    [Test]
+    public async Task Next_SplitValueIdentifiesTheChangeWithoutPrintingOperands()
+    {
+        var path = Path.Combine(_directory, "Data.vb");
+        File.WriteAllText(path, "old");
+
+        var command = new List<string>
+        {
+            "edit", "Data.vb", "--replace", "old", "first",
+            "--next", "Data.vb", "--replace", "first", "second", "--replace", "second",
+        };
+        var error = await TestCli.Run(_directory, [.. command, "private", "value", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("change 2 in group 2").And.Contain("one argument"));
+        Assert.That(error, Does.Not.Contain("private").And.Not.Contain("second").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("old"));
+
+        await TestCli.Run(_directory, [.. command, "private value", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo("private value"));
+    }
+
     [TestCase("Legacy.vb --replace missing new", "no exact match")]
     [TestCase("*.cs --replace old new", "no exact match")]
     [TestCase("Missing*.vb --replace old new", "No files matched")]
-    [TestCase("", "Usage")]
-    [TestCase("--next Legacy.vb --replace old new", "Usage")]
-    [TestCase("Legacy.vb --replace old", "Usage")]
-    [TestCase("Legacy.vb --between old end", "Usage")]
+    [TestCase("", "path after --next")]
+    [TestCase("--next Legacy.vb --replace old new", "path after --next")]
+    [TestCase("--replace old new", "path after --next")]
+    [TestCase("Legacy.vb --replace old", "--replace Old New")]
+    [TestCase("Legacy.vb --between old end", "--between Left Right Text")]
     [TestCase("Legacy.vb", "Usage")]
     public async Task Next_InvalidGroupPreventsEveryWrite(string tail, string diagnostic)
     {
@@ -421,7 +486,7 @@ public class EditSourceCliTests
     [TestCase("a bbb", "a", "bb", "end anchor more than once")]
     [TestCase("a b", "x", "b", "no exact match")]
     [TestCase("a b", "a", "x", "no exact end")]
-    [TestCase("a b", "a", " ", "nonblank")]
+    [TestCase("a b", "a", " ", "nonblank end anchor. Use nearby code")]
     [TestCase("a b", " ", "b", "nonblank")]
     [TestCase("a b", "b", "a", "ordered")]
     [TestCase("abc", "ab", "bc", "overlapping")]

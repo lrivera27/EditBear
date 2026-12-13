@@ -147,15 +147,21 @@ public class ScopedCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace($"value &= {expression}", "value &= \"new\"")));
     }
 
-    [Test]
-    public async Task Scope_AllowsAnExplicitQuotedLiteral()
+    [TestCase("A.cs", "class A { string Read() => \"old\"; }")]
+    [TestCase("A.vb", "Class A\nFunction Read() As String\nReturn \"old\"\nEnd Function\nEnd Class")]
+    public async Task Scope_PlainStringRetryIncludesBothQuotes(string file, string source)
     {
-        const string source = "class A { string Read() => \"old\"; }";
-        File.WriteAllText(_path, source);
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
 
-        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Read", "--replace", "\"old\"", "\"new\"", "--apply"], 0);
+        var error = await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace", "old", "new", "--apply"], 1);
 
-        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("old", "new")));
+        Assert.That(error, Does.Contain("quotes in both arguments").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace", "\"old\"", "\"new\"", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("old", "new")));
     }
 
     [Test]

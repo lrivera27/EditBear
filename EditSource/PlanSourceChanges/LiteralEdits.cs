@@ -7,6 +7,8 @@ namespace EditBear.EditSource;
 
 internal static class LiteralEdits
 {
+    private const string ReplacementHint = "Extend the search with nearby text and keep it unchanged in the replacement.";
+
     public static SourceEditContent Apply(string text, SourceChange change, string newline, bool isVisualBasic)
     {
         if (change.Scope.Length == 0)
@@ -55,7 +57,10 @@ internal static class LiteralEdits
         var find = change.Find.ReplaceLineEndings(newline);
         if (string.IsNullOrWhiteSpace(find))
         {
-            return new SourceEditContent { Error = "needs nonblank search text." };
+            return new SourceEditContent
+            {
+                Error = "needs nonblank search text. Include nearby code in the search. With --replace, keep it in both arguments.",
+            };
         }
 
         var start = text.IndexOf(find, StringComparison.Ordinal);
@@ -74,7 +79,15 @@ internal static class LiteralEdits
         var next = text.IndexOf(find, start + 1, StringComparison.Ordinal);
         if (next >= 0)
         {
-            return new SourceEditContent { Error = $"matched more than once at {locate(start, next)}. Include more context." };
+            var hint = change.Operation switch
+            {
+                EditOperation.Before => "Extend the anchor with following text.",
+                EditOperation.After => "Extend the anchor with preceding text.",
+                EditOperation.Between => "Extend the start anchor with preceding text.",
+                _ => ReplacementHint,
+            };
+            var positions = locate(start, next);
+            return new SourceEditContent { Error = $"matched more than once at {positions}. {hint}" };
         }
 
         if (change.Operation == EditOperation.Between)
@@ -113,7 +126,7 @@ internal static class LiteralEdits
     {
         if (string.IsNullOrWhiteSpace(end))
         {
-            return new SourceEditContent { Error = "needs a nonblank end anchor." };
+            return new SourceEditContent { Error = "needs a nonblank end anchor. Use nearby code to mark the end." };
         }
 
         var stop = text.IndexOf(end, StringComparison.Ordinal);
@@ -125,7 +138,8 @@ internal static class LiteralEdits
         var nextEnd = text.IndexOf(end, stop + 1, StringComparison.Ordinal);
         if (nextEnd >= 0)
         {
-            return new SourceEditContent { Error = $"matched the end anchor more than once at {locate(stop, nextEnd)}. Extend the anchor." };
+            var positions = locate(stop, nextEnd);
+            return new SourceEditContent { Error = $"matched the end anchor more than once at {positions}. Extend the end anchor with following text." };
         }
 
         if (stop < contentStart)
@@ -164,7 +178,7 @@ internal static class LiteralEdits
             {
                 var message = expected == 1 ? "matched more than once" : $"found more than {expected} matches";
                 var matches = locate(copied - find.Length, match.Start);
-                return new SourceEditContent { Error = $"{message} at {matches}. Include more context." };
+                return new SourceEditContent { Error = $"{message} at {matches}. {ReplacementHint}" };
             }
 
             if (match.Start < copied)
@@ -180,7 +194,10 @@ internal static class LiteralEdits
 
         if (count == 0 && isCode != null)
         {
-            return new SourceEditContent { Error = "matched only comments or string contents. No code changed." };
+            return new SourceEditContent
+            {
+                Error = "matched only comments or string contents. No code changed. For a plain string, include the quotes in both arguments.",
+            };
         }
 
         if (count != expected)

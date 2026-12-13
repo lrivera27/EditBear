@@ -96,6 +96,33 @@ public class MethodSelectorTests
         Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
     }
 
+    [TestCase("Stock.cs", " ")]
+    [TestCase("Stock.vb", " ")]
+    [TestCase("Stock.cs", "Missing")]
+    [TestCase("Stock.vb", "Missing")]
+    public async Task UnknownMethod_SuggestsTheFileOutlineBeforeRetry(string file, string selector)
+    {
+        var path = Path.Combine(_directory, file);
+        var original = File.ReadAllText(path);
+
+        var inspection = await TestCli.Run(_directory, ["inspect", file, selector], 1);
+        var edit = await TestCli.Run(_directory, ["edit", file, "--body", selector, "80", "--apply"], 1);
+        var scoped = await TestCli.Run(_directory, ["edit", file, "--in", selector, "--replace", "25", "80", "--apply"], 1);
+
+        Assert.That(inspection, Does.Contain("inspect with just the file path").And.Not.Contain("25"));
+        Assert.That(edit, Does.Contain("inspect with just the file path").And.Not.Contain("Verified"));
+        Assert.That(scoped, Does.Contain("inspect with just the file path").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(original));
+
+        var outline = await TestCli.Run(_directory, ["inspect", file], 0);
+        Assert.That(outline, Does.Contain("Load()").And.Not.Contain("25"));
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Load()", "--replace", "25", "80", "--apply"], 0);
+
+        var position = original.IndexOf("25", StringComparison.Ordinal);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(original.Remove(position, 2).Insert(position, "80")));
+    }
+
     [TestCase("Stock.cs", "Stock.Load")]
     [TestCase("Stock.cs", "Load(int)")]
     [TestCase("Stock.cs", "Stock.Load(string)")]

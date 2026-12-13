@@ -161,6 +161,11 @@ internal static class VisualBasicSource
 
     private static SourceEditContent MethodError(List<VisualBasicMember> members, string name)
     {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return new SourceEditContent { Error = MethodSelector.MissingName };
+        }
+
         var normalized = name.ToUpperInvariant();
         var selector = new MethodSelector(normalized);
         var signatures = MethodCandidates(members, selector)
@@ -169,7 +174,7 @@ internal static class VisualBasicSource
             .Select(signature => selector.Method + signature);
         return new SourceEditContent
         {
-            Error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures),
+            Error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures, MethodSelector.OutlineHint),
         };
     }
 
