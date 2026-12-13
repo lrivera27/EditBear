@@ -117,6 +117,20 @@ public class PropertyWorkflowTests
         Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
     }
 
+    [TestCase("Map.cs", "Missing.cs", "affected by multiple steps")]
+    [TestCase("Missing.cs", "Map.cs", "Could not find")]
+    public async Task Propagate_ReportsTheFirstMappingProblemWithoutWriting(
+        string second,
+        string third,
+        string diagnostic)
+    {
+        var result = await TestCli.Run(_root,
+            ["--summary", "propagate", "int Title", "Model.cs", "Dto.cs", "--map", "Map.cs", second, third, "--apply"], 1);
+
+        Assert.That(result, Does.Contain(diagnostic).And.Not.Contain("Verified"));
+        AssertOriginals();
+    }
+
     [TestCase("Guid Title", "Map.cs", "Supply one primitive property")]
     [TestCase("string 1Title", "Map.cs", "Supply one primitive property")]
     [TestCase("int Title", "Map.vb", "Supply two C# classes")]

@@ -13,9 +13,9 @@ internal class PropagateOrchestrator
         }
 
         var mappings = new PlanPropertyMappingsUseCase().Execute(properties, request.Mappings);
-        if (!mappings.Succeeded)
+        if (mappings.ProjectionError.Length > 0)
         {
-            return PropagateResult.Failure(mappings.Error);
+            return PropagateResult.Failure(mappings.ProjectionError);
         }
 
         var edits = new List<PlannedSourceEdit> { properties.Model, properties.Dto };

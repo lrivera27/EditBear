@@ -4,7 +4,6 @@ namespace EditBear.Propagate;
 
 internal class PropertyMappingPlan
 {
-    public string Error { get; set; } = string.Empty;
-    public bool Succeeded => Error.Length == 0;
+    public string ProjectionError { get; set; } = string.Empty;
     public List<PlannedSourceEdit> Edits { get; set; } = [];
 }
