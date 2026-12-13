@@ -1,6 +1,6 @@
 namespace EditBear.CreateClasses;
 
-internal class CreateClassesCommand
+internal class CreateClassesCommand(CreateClassesUseCase createClasses)
 {
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -45,8 +45,7 @@ internal class CreateClassesCommand
             Accessibility = accessibility,
             Modifier = modifier,
         };
-        var useCase = new CreateClassesUseCase();
-        var result = useCase.Execute(request);
+        var result = createClasses.Execute(request);
         if (!result.Succeeded)
         {
             Console.Error.WriteLine(result.Error);

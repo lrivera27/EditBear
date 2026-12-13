@@ -3,7 +3,10 @@ using EditBear.Refactor;
 
 namespace EditBear.EditSource;
 
-internal class EditSourceOrchestrator
+internal class EditSourceOrchestrator(
+    ResolveEditTargetsUseCase resolveTargets,
+    PlanSourceChangesUseCase planChanges,
+    ApplyFileEditsUseCase applyEdits)
 {
     public EditSourceResult Orchestrate(
         IReadOnlyList<EditSourceGroup> groups,
@@ -11,7 +14,7 @@ internal class EditSourceOrchestrator
         bool check,
         List<string> references)
     {
-        var targets = new ResolveEditTargetsUseCase().Execute(groups);
+        var targets = resolveTargets.Execute(groups);
         if (targets.Error.Length > 0)
         {
             return EditSourceResult.Failure(targets.Error);
@@ -32,8 +35,7 @@ internal class EditSourceOrchestrator
         }
         else
         {
-            var planner = new PlanSourceChangesUseCase();
-            files = new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);
+            files = applyEdits.Execute(requests, preview, planChanges.Execute);
         }
 
         return new EditSourceResult { Requests = requests, Files = files };
@@ -51,7 +53,7 @@ internal class EditSourceOrchestrator
             || Directory.EnumerateFiles(".", "*.csproj").Any());
     }
 
-    private static FileEditResult ApplyProjectEdits(
+    private FileEditResult ApplyProjectEdits(
         List<EditSourceRequest> requests,
         List<EditSourceRequest> csharp,
         List<string> references,
@@ -63,8 +65,7 @@ internal class EditSourceOrchestrator
             return new FileEditResult { Error = load.Error };
         }
 
-        var planner = new PlanSourceChangesUseCase();
-        var error = planner.Execute(project, csharp);
+        var error = planChanges.Execute(project, csharp);
         if (error.Length > 0)
         {
             return new FileEditResult { Error = error };
@@ -83,7 +84,7 @@ internal class EditSourceOrchestrator
         {
             if (!IsCSharp(request))
             {
-                var independentEdit = planner.Execute(request);
+                var independentEdit = planChanges.Execute(request);
                 ordered.Add(independentEdit);
                 continue;
             }
@@ -96,6 +97,6 @@ internal class EditSourceOrchestrator
             ordered.Add(plan);
         }
 
-        return new ApplyFileEditsUseCase().Execute(ordered, preview);
+        return applyEdits.Execute(ordered, preview);
     }
 }

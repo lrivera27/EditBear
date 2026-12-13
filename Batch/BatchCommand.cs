@@ -1,10 +1,18 @@
 using System.Text;
+using EditBear.CreateClasses;
+using EditBear.EditSource;
+using EditBear.ExtractEnums;
+using EditBear.ExtractTypes;
 using EditBear.FileEdits;
+using EditBear.InspectSource;
 using EditBear.Reporting;
 
 namespace EditBear.Batch;
 
-internal class BatchCommand
+internal class BatchCommand(
+    BatchOrchestrator workflow,
+    BatchYamlParser parser,
+    InspectSourceUseCase inspectSource)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -19,7 +27,8 @@ internal class BatchCommand
         {
             if (interactive)
             {
-                return new InteractiveBatchSession().Run(summary != null);
+                var session = new InteractiveBatchSession(workflow, parser, inspectSource);
+                return session.Run(summary != null);
             }
 
             return RunFile(arguments[1], arguments[2] == "--preview", summary);
@@ -31,13 +40,31 @@ internal class BatchCommand
         }
     }
 
-    private static int RunFile(string path, bool preview, WriteSummary? summary)
+    public static BatchCommand Create()
+    {
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
+        var enumExtractor = new CSharpEnumExtractor();
+        var planEnums = new PlanEnumExtractionUseCase(planExtraction, enumExtractor);
+        var typeExtractor = new CSharpTypeExtractor();
+        var planTypes = new PlanTypeExtractionUseCase(planExtraction, typeExtractor);
+        var createClasses = new CreateClassesUseCase();
+        var planClasses = new PlanClassFilesUseCase(createClasses);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var workflow = new BatchOrchestrator(planChanges, planEnums, planTypes, planClasses, applyEdits);
+        var parser = new BatchYamlParser();
+        var inspectSource = new InspectSourceUseCase();
+        return new BatchCommand(workflow, parser, inspectSource);
+    }
+
+    private int RunFile(string path, bool preview, WriteSummary? summary)
     {
         var batchPath = Path.GetFullPath(path);
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
         using var reader = new StreamReader(batchPath, encoding, detectEncodingFromByteOrderMarks: false);
 
-        var batch = new BatchYamlParser().Parse(reader.ReadLine);
+        var batch = parser.Parse(reader.ReadLine);
         if (batch.Error.Length > 0)
         {
             Console.Error.WriteLine(batch.Error);
@@ -51,16 +78,17 @@ internal class BatchCommand
             return 1;
         }
 
-        return RunAndReport(batch.Steps, batchDirectory, preview, summary);
+        return RunAndReport(workflow, batch.Steps, batchDirectory, preview, summary);
     }
 
     internal static int RunAndReport(
+        BatchOrchestrator workflow,
         IReadOnlyList<IFileEditRequest> steps,
         string batchDirectory,
         bool preview,
         WriteSummary? summary)
     {
-        var result = new BatchOrchestrator().Orchestrate(steps, preview, batchDirectory);
+        var result = workflow.Orchestrate(steps, preview, batchDirectory);
         var report = summary?.FormatSteps(result, steps);
         return FileEditReport.Print(result, batchDirectory, preview, report);
     }

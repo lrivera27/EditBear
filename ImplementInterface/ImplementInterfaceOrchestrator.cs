@@ -3,12 +3,16 @@ using EditBear.FileEdits;
 
 namespace EditBear.ImplementInterface;
 
-internal class ImplementInterfaceOrchestrator
+internal class ImplementInterfaceOrchestrator(
+    PlanImplementationsUseCase planImplementations,
+    PlanClassFilesUseCase planClassFiles,
+    ApplyFileEditsUseCase applyEdits,
+    VerifyImplementationsUseCase verifyImplementations)
 {
     public ImplementationResult Orchestrate(ImplementInterfaceRequest request)
     {
         var result = new ImplementationResult();
-        var plan = new PlanImplementationsUseCase().Execute(request);
+        var plan = planImplementations.Execute(request);
         if (plan.Error.Length > 0)
         {
             result.Files.Error = plan.Error;
@@ -18,7 +22,7 @@ internal class ImplementInterfaceOrchestrator
         if (request.Apply || request.Preview)
         {
             var files = PlanFiles(plan);
-            result.Files = new ApplyFileEditsUseCase().Execute(files, request.Preview);
+            result.Files = applyEdits.Execute(files, request.Preview);
         }
 
         if (request.Preview || !result.Files.Succeeded)
@@ -26,7 +30,7 @@ internal class ImplementInterfaceOrchestrator
             return result;
         }
 
-        result.Files.Error = new VerifyImplementationsUseCase().Execute(request, plan);
+        result.Files.Error = verifyImplementations.Execute(request, plan);
         if (result.Files.Succeeded)
         {
             result.RecordVerification(plan);
@@ -35,9 +39,8 @@ internal class ImplementInterfaceOrchestrator
         return result;
     }
 
-    private static IEnumerable<PlannedClassFiles> PlanFiles(ImplementationPlan plan)
+    private IEnumerable<PlannedClassFiles> PlanFiles(ImplementationPlan plan)
     {
-        var planner = new PlanClassFilesUseCase();
         foreach (var output in plan.Sources)
         {
             var directory = Path.GetDirectoryName(output.Key);
@@ -49,7 +52,7 @@ internal class ImplementInterfaceOrchestrator
 
             var fileName = Path.GetFileName(output.Key);
             var source = new Dictionary<string, string> { [fileName] = output.Value };
-            yield return planner.Execute(directory, source);
+            yield return planClassFiles.Execute(directory, source);
         }
     }
 }

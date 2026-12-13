@@ -251,6 +251,12 @@ Folders describe the work. Class names identify each role. For example, [Refacto
 
 [ResolveSymbol/Compilation](ResolveSymbol/Compilation/) loads source and creates compilation snapshots. [Refactor/ProjectChanges](Refactor/ProjectChanges/) tracks edits and checks the updated project. Keep types shared across refactoring operations, such as [SignaturePlan](Refactor/SignaturePlan.cs), at the feature root. See [AGENTS.md](AGENTS.md) for code conventions.
 
+### Wiring a command
+
+[Program.cs](Program.cs) builds only the selected command. For `map` it passes an `InspectProjectsUseCase` directly to the command. For a larger workflow, [PropagateCommand.Create](Propagate/PropagateCommand.cs) passes the same source planner to the property and mapping planners. The orchestrator can then focus on ordering the work and stopping on failure.
+
+Use concrete constructors and keep setup in the feature. Share stateless operations within a command. Each interactive session owns its input state. The source writer acquires locks and rechecks the files on each apply. Keep the CLI free of a dependency injection container and process-wide service state.
+
 ### Reading a workflow from the top down
 
 Keep each method at one level of detail. A session shows when work happens, an orchestrator shows which operations depend on each other, and `Execute` shows the steps of one operation. Keep guards and simple expressions visible. Give a substantial step a private method when its name makes the caller easier to read.

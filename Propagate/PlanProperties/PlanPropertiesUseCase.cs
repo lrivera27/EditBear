@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.Propagate;
 
-internal class PlanPropertiesUseCase
+internal class PlanPropertiesUseCase(PlanSourceChangesUseCase planChanges)
 {
     public PropertyPlan Execute(PropagateRequest request)
     {
@@ -52,10 +52,10 @@ internal class PlanPropertiesUseCase
             .All(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static PlannedSourceEdit AddProperty(string path, string property)
+    private PlannedSourceEdit AddProperty(string path, string property)
     {
         var change = new SourceChange { Operation = EditOperation.Properties, Properties = [property] };
         var request = new EditSourceRequest { SourcePath = path, Changes = [change] };
-        return new PlanSourceChangesUseCase().Execute(request);
+        return planChanges.Execute(request);
     }
 }

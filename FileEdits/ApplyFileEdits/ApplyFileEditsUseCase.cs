@@ -2,7 +2,7 @@ using EditBear.CreateClasses;
 
 namespace EditBear.FileEdits;
 
-internal class ApplyFileEditsUseCase
+internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteClassFilesUseCase writeClasses)
 {
     public FileEditResult Execute<TRequest>(
         IReadOnlyList<TRequest> requests,
@@ -26,13 +26,19 @@ internal class ApplyFileEditsUseCase
 
     public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans, bool preview)
     {
-        var writer = new ApplySourceEditUseCase();
-        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, writer.Execute);
+        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, applySource.Execute);
     }
 
     public FileEditResult Execute(IEnumerable<FileEditPlan> plans, bool preview, bool rejectUnmappedDevicePaths = true)
     {
         return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths, ApplyInOrder);
+    }
+
+    public static ApplyFileEditsUseCase Create()
+    {
+        var applySource = new ApplySourceEditUseCase();
+        var writeClasses = new WriteClassFilesUseCase();
+        return new ApplyFileEditsUseCase(applySource, writeClasses);
     }
 
     private static FileEditResult ValidateAndApply<TPlan>(
@@ -74,7 +80,7 @@ internal class ApplyFileEditsUseCase
         return apply(validated);
     }
 
-    private static FileEditResult ApplyInOrder(IReadOnlyList<FileEditPlan> plans)
+    private FileEditResult ApplyInOrder(IReadOnlyList<FileEditPlan> plans)
     {
         var result = new FileEditResult();
         foreach (var plan in plans)
@@ -92,14 +98,14 @@ internal class ApplyFileEditsUseCase
         return result;
     }
 
-    private static FileEditResult Apply(FileEditPlan plan)
+    private FileEditResult Apply(FileEditPlan plan)
     {
         switch (plan)
         {
             case PlannedSourceEdit extraction:
-                return new ApplySourceEditUseCase().Execute(extraction);
+                return applySource.Execute(extraction);
             case PlannedClassFiles creation:
-                return new WriteClassFilesUseCase().Execute(creation);
+                return writeClasses.Execute(creation);
             default:
                 var planType = plan.GetType().Name;
                 throw new InvalidOperationException($"Unsupported batch plan '{planType}'.");

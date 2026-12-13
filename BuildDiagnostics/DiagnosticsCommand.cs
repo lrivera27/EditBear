@@ -1,6 +1,6 @@
 namespace EditBear.BuildDiagnostics;
 
-internal class DiagnosticsCommand
+internal class DiagnosticsCommand(SummarizeBuildUseCase summarizeBuild)
 {
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -10,6 +10,6 @@ internal class DiagnosticsCommand
             return 1;
         }
 
-        return new SummarizeBuildUseCase().Execute(Console.In, Console.Out);
+        return summarizeBuild.Execute(Console.In, Console.Out);
     }
 }

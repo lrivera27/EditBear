@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace EditBear.ProjectMap;
 
-internal class ProjectMapCommand
+internal class ProjectMapCommand(InspectProjectsUseCase inspectProjects)
 {
     public int Run(List<string> arguments)
     {
@@ -16,7 +16,7 @@ internal class ProjectMapCommand
         try
         {
             var directory = new DirectoryInfo(root);
-            var projects = new InspectProjectsUseCase().Execute(directory);
+            var projects = inspectProjects.Execute(directory);
             foreach (var line in projects)
             {
                 Console.WriteLine(line);

@@ -1,8 +1,9 @@
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.EditSource;
 
-internal class EditSourceCommand
+internal class EditSourceCommand(EditSourceOrchestrator workflow)
 {
     private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See edit --help.";
 
@@ -23,7 +24,7 @@ internal class EditSourceCommand
 
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var preview = arguments[^1] != "--apply";
-        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references);
+        var result = workflow.Orchestrate(groups, preview, check, references);
         var report = summary?.FormatSteps(result.Files, result.Requests);
         var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
         if (!hasMode)
@@ -33,6 +34,16 @@ internal class EditSourceCommand
         }
 
         return status;
+    }
+
+    public static EditSourceCommand Create()
+    {
+        var resolveTargets = new ResolveEditTargetsUseCase();
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var workflow = new EditSourceOrchestrator(resolveTargets, planChanges, applyEdits);
+        return new EditSourceCommand(workflow);
     }
 
     internal static List<EditSourceGroup>? Parse(IReadOnlyList<string> arguments, int start)

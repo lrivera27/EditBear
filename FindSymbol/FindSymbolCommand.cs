@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 
 namespace EditBear.FindSymbol;
 
-internal class FindSymbolCommand
+internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase resolveSymbol)
 {
     public int Run(List<string> arguments, List<string> references)
     {
@@ -28,7 +28,6 @@ internal class FindSymbolCommand
             return ReportQualified(arguments, path, references);
         }
 
-        var search = new FindSymbolUseCase();
         try
         {
             var matches = search.Execute(arguments[1], path);
@@ -42,9 +41,16 @@ internal class FindSymbolCommand
         }
     }
 
-    private static int ReportQualified(List<string> arguments, string path, List<string> references)
+    public static FindSymbolCommand Create()
     {
-        var lookup = new ResolveSymbolUseCase().Execute(arguments[1], path, references);
+        var search = new FindSymbolUseCase();
+        var resolveSymbol = new ResolveSymbolUseCase();
+        return new FindSymbolCommand(search, resolveSymbol);
+    }
+
+    private int ReportQualified(List<string> arguments, string path, List<string> references)
+    {
+        var lookup = resolveSymbol.Execute(arguments[1], path, references);
         if (lookup.Resolution is not { } resolved)
         {
             Console.Error.WriteLine(lookup.Error);

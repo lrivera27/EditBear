@@ -2,7 +2,9 @@ using EditBear.FileEdits;
 
 namespace EditBear.ExtractTypes;
 
-internal class PlanTypeExtractionUseCase
+internal class PlanTypeExtractionUseCase(
+    PlanFileExtractionUseCase planExtraction,
+    CSharpTypeExtractor extractor)
 {
     public PlannedSourceEdit Execute(ExtractTypesRequest request)
     {
@@ -13,7 +15,6 @@ internal class PlanTypeExtractionUseCase
             DiscoverNames = request.ExtractAll,
             DeclarationKind = "type",
         };
-        var extractor = new CSharpTypeExtractor();
-        return new PlanFileExtractionUseCase().Execute(extraction, source => extractor.Plan(source, request));
+        return planExtraction.Execute(extraction, source => extractor.Plan(source, request));
     }
 }

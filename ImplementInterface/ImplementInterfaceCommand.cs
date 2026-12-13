@@ -1,8 +1,10 @@
+using EditBear.CreateClasses;
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.ImplementInterface;
 
-internal class ImplementInterfaceCommand
+internal class ImplementInterfaceCommand(ImplementInterfaceOrchestrator workflow)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -28,7 +30,7 @@ internal class ImplementInterfaceCommand
             Apply = flags.Contains("--apply"),
             Preview = flags.Contains("--preview"),
         };
-        var result = new ImplementInterfaceOrchestrator().Orchestrate(request);
+        var result = workflow.Orchestrate(request);
         var verification = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
         var report = (string?)null;
         if (request.Apply && summary != null)
@@ -39,5 +41,20 @@ internal class ImplementInterfaceCommand
         }
 
         return FileEditReport.Print(result.Files, Environment.CurrentDirectory, request.Preview, report, verification);
+    }
+
+    public static ImplementInterfaceCommand Create()
+    {
+        var planImplementations = new PlanImplementationsUseCase();
+        var createClasses = new CreateClassesUseCase();
+        var planClassFiles = new PlanClassFilesUseCase(createClasses);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var verifyImplementations = new VerifyImplementationsUseCase();
+        var workflow = new ImplementInterfaceOrchestrator(
+            planImplementations,
+            planClassFiles,
+            applyEdits,
+            verifyImplementations);
+        return new ImplementInterfaceCommand(workflow);
     }
 }

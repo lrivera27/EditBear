@@ -1,8 +1,10 @@
+using EditBear.EditSource;
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.Propagate;
 
-internal class PropagateCommand
+internal class PropagateCommand(PropagateOrchestrator workflow)
 {
     public int Run(List<string> arguments, WriteSummary? summary)
     {
@@ -21,7 +23,7 @@ internal class PropagateCommand
             Preview = arguments[^1] == "--preview",
         };
 
-        var result = new PropagateOrchestrator().Orchestrate(request);
+        var result = workflow.Orchestrate(request);
         string? report = null;
         if (summary != null)
         {
@@ -30,5 +32,16 @@ internal class PropagateCommand
         }
 
         return FileEditReport.Print(result.Files, Environment.CurrentDirectory, request.Preview, report);
+    }
+
+    public static PropagateCommand Create()
+    {
+        var planSourceEdit = new PlanSourceEditUseCase();
+        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var planProperties = new PlanPropertiesUseCase(planChanges);
+        var planMappings = new PlanPropertyMappingsUseCase(planSourceEdit);
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var workflow = new PropagateOrchestrator(planProperties, planMappings, applyEdits);
+        return new PropagateCommand(workflow);
     }
 }

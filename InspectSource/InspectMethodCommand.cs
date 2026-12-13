@@ -2,7 +2,7 @@ using EditBear.FileEdits;
 
 namespace EditBear.InspectSource;
 
-internal class InspectMethodCommand
+internal class InspectMethodCommand(InspectSourceUseCase inspect)
 {
     private const string Usage = "Usage: inspect File.cs [Method ...] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
 
@@ -55,9 +55,8 @@ internal class InspectMethodCommand
         }
     }
 
-    private static int InspectGroups(IReadOnlyList<string> arguments, bool folder)
+    private int InspectGroups(IReadOnlyList<string> arguments, bool folder)
     {
-        var inspect = new InspectSourceUseCase();
         var index = 1;
         while (index < arguments.Count)
         {
