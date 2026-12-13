@@ -43,7 +43,9 @@ internal class BatchYamlParser
             var line = rawLine.TrimEnd(' ');
             if (complete != null && line == ":complete" && operation == Edit)
             {
-                complete(fields.GetValueOrDefault("from", string.Empty), fields.GetValueOrDefault("in", string.Empty));
+                var path = fields.GetValueOrDefault("from", string.Empty);
+                var scope = fields.GetValueOrDefault("in", string.Empty);
+                complete(path, scope);
                 continue;
             }
 
@@ -120,7 +122,8 @@ internal class BatchYamlParser
     {
         if (operation == ExtractTypes && fields.Count == 1 && fields.TryGetValue("from", out var source))
         {
-            preview(new ExtractTypesRequest { SourcePath = source, ExtractAll = true });
+            var previewRequest = new ExtractTypesRequest { SourcePath = source, ExtractAll = true };
+            preview(previewRequest);
             return;
         }
 
@@ -215,7 +218,8 @@ internal class BatchYamlParser
             Text = fields[key],
             ExpectedMatches = expectedMatches.Value,
         };
-        accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
+        var request = new EditSourceRequest { SourcePath = from, Changes = [change] };
+        accept(request);
         return string.Empty;
     }
 
@@ -232,9 +236,15 @@ internal class BatchYamlParser
         }
 
         var declarationNames = names.Split(',', StringSplitOptions.TrimEntries).ToList();
-        accept(operation == ExtractTypes
-            ? new ExtractTypesRequest { SourcePath = from, TypeNames = declarationNames }
-            : new ExtractEnumsRequest { SourcePath = from, EnumNames = declarationNames });
+        if (operation == ExtractTypes)
+        {
+            var types = new ExtractTypesRequest { SourcePath = from, TypeNames = declarationNames };
+            accept(types);
+            return string.Empty;
+        }
+
+        var enums = new ExtractEnumsRequest { SourcePath = from, EnumNames = declarationNames };
+        accept(enums);
         return string.Empty;
     }
 
@@ -277,7 +287,7 @@ internal class BatchYamlParser
             return $"Line {lineNumber}: 'modifier' must be 'plain', 'sealed', 'abstract', or 'static'.";
         }
 
-        accept(new CreateClassFilesRequest
+        var request = new CreateClassFilesRequest
         {
             DirectoryPath = directory,
             Namespace = classNamespace,
@@ -287,7 +297,8 @@ internal class BatchYamlParser
                 Accessibility = accessibility.Value,
                 Modifier = modifier.Value,
             },
-        });
+        };
+        accept(request);
         return string.Empty;
     }
 }

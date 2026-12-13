@@ -80,7 +80,8 @@ internal class SetupProjectUseCase
             return $"Expected a file at '{path}'.";
         }
 
-        var updated = Template(Path.GetFileName(path)).Replace("dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'", command);
+        var fileName = Path.GetFileName(path);
+        var updated = Template(fileName).Replace("dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'", command);
         if (File.Exists(path))
         {
             var existing = File.ReadAllText(path);
@@ -89,20 +90,28 @@ internal class SetupProjectUseCase
                 : $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
         }
 
-        files.Add(new SetupFile { Path = path, Updated = Encoding.UTF8.GetBytes(updated) });
+        var bytes = Encoding.UTF8.GetBytes(updated);
+        var file = new SetupFile { Path = path, Updated = bytes };
+        files.Add(file);
         return string.Empty;
     }
 
     private static string Template(string name)
     {
         using var stream = typeof(SetupProjectUseCase).Assembly.GetManifestResourceStream(name);
-        using var reader = new StreamReader(stream ?? throw new IOException($"Missing setup resource '{name}'."));
+        if (stream == null)
+        {
+            throw new IOException($"Missing setup resource '{name}'.");
+        }
+
+        using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
 
     private static string Invocation(string root)
     {
-        var executable = Path.GetFullPath(Environment.GetCommandLineArgs()[0]);
+        var invocation = Environment.GetCommandLineArgs()[0];
+        var executable = Path.GetFullPath(invocation);
         if (executable.IndexOfAny(['\r', '\n', '`', '‘', '’', '‚', '‛']) >= 0)
         {
             throw new IOException("Choose an executable path without smart quotes, backticks or line breaks.");

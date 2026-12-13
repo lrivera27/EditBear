@@ -34,7 +34,8 @@ internal class PlanClassFilesUseCase
             var declaration = generated.Classes[index].ReplaceLineEndings("\n");
             if (!sources.TryAdd(fileName, $"namespace {request.Namespace};\n\n{declaration}\n"))
             {
-                return Failure($"Multiple class names map to '{Path.Combine(request.DirectoryPath, fileName)}'.");
+                var destination = Path.Combine(request.DirectoryPath, fileName);
+                return Failure($"Multiple class names map to '{destination}'.");
             }
         }
 

@@ -64,7 +64,8 @@ internal static class FileContent
 
         var bytes = new byte[preamble.Length + encoding.GetByteCount(text)];
         preamble.CopyTo(bytes);
-        encoding.GetBytes(text, bytes.AsSpan(preamble.Length));
+        var payload = bytes.AsSpan(preamble.Length);
+        encoding.GetBytes(text, payload);
         return bytes;
     }
 

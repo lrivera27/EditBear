@@ -9,7 +9,8 @@ internal static class LocalRename
 {
     public static string Plan(RefactorProject project, SyntaxTree tree, SourceChange change)
     {
-        var lookup = CSharpMethod.Find(tree.GetCompilationUnitRoot(), change.Scope);
+        var root = tree.GetCompilationUnitRoot();
+        var lookup = CSharpMethod.Find(root, change.Scope);
         if (lookup.Node is not { } method)
         {
             return lookup.Error;

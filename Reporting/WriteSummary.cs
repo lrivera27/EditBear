@@ -34,7 +34,13 @@ internal class WriteSummary
     // Use the same expanded requests as the writer. Never repeat a search or print edit operands
     public string? FormatSteps(FileEditResult result, IReadOnlyList<IFileEditRequest> steps)
     {
-        return result.Succeeded ? Format(result, DescribeSteps(steps)) : null;
+        if (!result.Succeeded)
+        {
+            return null;
+        }
+
+        var action = DescribeSteps(steps);
+        return Format(result, action);
     }
 
     public static string DescribeSteps(IReadOnlyList<IFileEditRequest> steps)
@@ -72,17 +78,20 @@ internal class WriteSummary
         var classes = steps.OfType<CreateClassFilesRequest>().Sum(step => (long)step.Classes.ClassNames.Count);
         if (types > 0)
         {
-            actions.Add($"extracted {Count(types, "type")}");
+            var count = Count(types, "type");
+            actions.Add($"extracted {count}");
         }
 
         if (enums > 0)
         {
-            actions.Add($"extracted {Count(enums, "enum")}");
+            var count = Count(enums, "enum");
+            actions.Add($"extracted {count}");
         }
 
         if (classes > 0)
         {
-            actions.Add($"created {Count(classes, "class", "classes")}");
+            var count = Count(classes, "class", "classes");
+            actions.Add($"created {count}");
         }
 
         var action = actions.Count switch
@@ -90,7 +99,7 @@ internal class WriteSummary
             0 => "applied the batch",
             1 => actions[0],
             2 => $"{actions[0]} and {actions[1]}",
-            _ => string.Join(", ", actions.SkipLast(1)) + ", and " + actions[^1],
+            _ => JoinActions(actions),
         };
         if (string.IsNullOrEmpty(scope) || types > 0 || enums > 0 || classes > 0)
         {
@@ -106,6 +115,12 @@ internal class WriteSummary
         return edits.Count == 1 && edits.Values.Single() == 1 && SyntaxFacts.IsValidIdentifier(helper)
             ? $"extracted {helper} from {method}"
             : $"{action} in {method}";
+    }
+
+    private static string JoinActions(List<string> actions)
+    {
+        var preceding = actions.SkipLast(1);
+        return string.Join(", ", preceding) + ", and " + actions[^1];
     }
 
     private static string Describe(EditOperation operation, long count)

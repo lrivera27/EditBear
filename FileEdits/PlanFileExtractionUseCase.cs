@@ -28,7 +28,8 @@ internal class PlanFileExtractionUseCase
         try
         {
             var sourcePath = Path.GetFullPath(request.SourcePath);
-            if (!string.Equals(Path.GetExtension(sourcePath), SourceExtension, StringComparison.OrdinalIgnoreCase))
+            var extension = Path.GetExtension(sourcePath);
+            if (!string.Equals(extension, SourceExtension, StringComparison.OrdinalIgnoreCase))
             {
                 planned.Error = $"Choose an existing .cs source file. Received '{sourcePath}'.";
                 return planned;
@@ -63,9 +64,13 @@ internal class PlanFileExtractionUseCase
     private static PlannedSourceEdit PlanDestinations(PlannedSourceEdit planned, string subdirectory)
     {
         var directory = planned.DestinationDirectory;
-        if (subdirectory.Length > 0 && !string.Equals(Path.GetFileName(directory), subdirectory, StringComparison.OrdinalIgnoreCase))
+        if (subdirectory.Length > 0)
         {
-            directory = Path.Combine(directory, subdirectory);
+            var currentName = Path.GetFileName(directory);
+            if (!string.Equals(currentName, subdirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                directory = Path.Combine(directory, subdirectory);
+            }
         }
 
         planned.Error = ValidateDestinations(planned.SourcePath, directory, planned.Content);
@@ -76,7 +81,8 @@ internal class PlanFileExtractionUseCase
 
         planned.DestinationDirectory = directory;
         planned.Destinations = planned.Content.Sources.Keys.Select(name => Path.Combine(directory, name + SourceExtension)).ToList();
-        planned.PreviewPaths.AddRange(planned.Destinations.Where(destination => !File.Exists(destination)));
+        var newFiles = planned.Destinations.Where(destination => !File.Exists(destination));
+        planned.PreviewPaths.AddRange(newFiles);
         return planned;
     }
 
@@ -137,7 +143,12 @@ internal class PlanFileExtractionUseCase
 
     internal static bool IsExistingOutput(string path, string expectedSource)
     {
-        return !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)
-            && string.Equals(File.ReadAllText(path), expectedSource, StringComparison.Ordinal);
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+        {
+            return false;
+        }
+
+        var existingSource = File.ReadAllText(path);
+        return string.Equals(existingSource, expectedSource, StringComparison.Ordinal);
     }
 }

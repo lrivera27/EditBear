@@ -38,6 +38,6 @@ internal class ImplementInterfaceCommand
             report = summary.Format(result.Files, $"created {classes} with {properties}");
         }
 
-        return FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), request.Preview, report, verification);
+        return FileEditReport.Print(result.Files, Environment.CurrentDirectory, request.Preview, report, verification);
     }
 }

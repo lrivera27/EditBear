@@ -19,7 +19,8 @@ internal class PlanImplementationsUseCase
 
         try
         {
-            var source = File.ReadAllText(request.ContractPath, new UTF8Encoding(false, true));
+            var encoding = new UTF8Encoding(false, true);
+            var source = File.ReadAllText(request.ContractPath, encoding);
             var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
             if (root.ContainsDiagnostics || root.ContainsDirectives
                 || root.Members is not [BaseNamespaceDeclarationSyntax { Members: [InterfaceDeclarationSyntax contract] } scope]
@@ -81,7 +82,8 @@ internal class PlanImplementationsUseCase
             }
 
             var code = extension == ".vb" ? implementation.VisualBasic(name) : implementation.CSharp(name);
-            plan.Sources.Add(Path.GetFullPath(path), code);
+            var destination = Path.GetFullPath(path);
+            plan.Sources.Add(destination, code);
         }
 
         return plan;

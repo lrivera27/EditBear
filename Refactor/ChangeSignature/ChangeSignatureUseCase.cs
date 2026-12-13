@@ -145,8 +145,7 @@ internal class ChangeSignatureUseCase
             case MethodEdit.Reorder:
                 var names = request.Parameter.Split(',', StringSplitOptions.TrimEntries).ToList();
                 var original = parameters.Select(parameter => parameter.Name).ToList();
-                if (target.IsExtensionMethod || names.Count != original.Count || names.SequenceEqual(original)
-                    || !names.Order().SequenceEqual(original.Order()))
+                if (target.IsExtensionMethod || !IsReordering(names, original))
                 {
                     return "Provide each parameter once in a different order on a non-extension method.";
                 }
@@ -166,6 +165,18 @@ internal class ChangeSignatureUseCase
         }
 
         return string.Empty;
+    }
+
+    private static bool IsReordering(List<string> names, List<string> original)
+    {
+        if (names.Count != original.Count || names.SequenceEqual(original))
+        {
+            return false;
+        }
+
+        var sortedNames = names.Order();
+        var sortedOriginal = original.Order();
+        return sortedNames.SequenceEqual(sortedOriginal);
     }
 
     private static bool ValidName(string name)
@@ -195,7 +206,8 @@ internal class ChangeSignatureUseCase
                 var wanted = parameters[request.Order[index]];
                 if (original != wanted)
                 {
-                    changes.Add(method.SyntaxTree, original.Span, wanted.ToString());
+                    var parameterText = wanted.ToString();
+                    changes.Add(method.SyntaxTree, original.Span, parameterText);
                 }
             }
 
@@ -225,8 +237,13 @@ internal class ChangeSignatureUseCase
         var remove = request.Operation == MethodEdit.RemoveParameter;
         foreach (var use in method.DescendantNodes().OfType<IdentifierNameSyntax>())
         {
-            if (use.Identifier.ValueText != symbol.Name || use.Parent is NameColonSyntax
-                || !SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(use).Symbol, symbol))
+            if (use.Identifier.ValueText != symbol.Name || use.Parent is NameColonSyntax)
+            {
+                continue;
+            }
+
+            var referencedSymbol = model.GetSymbolInfo(use).Symbol;
+            if (!SymbolEqualityComparer.Default.Equals(referencedSymbol, symbol))
             {
                 continue;
             }
@@ -366,6 +383,7 @@ internal class ChangeSignatureUseCase
             }
         }
 
-        changes.Add(current.SyntaxTree, TextSpan.FromBounds(start, end), string.Empty);
+        var removedSpan = TextSpan.FromBounds(start, end);
+        changes.Add(current.SyntaxTree, removedSpan, string.Empty);
     }
 }

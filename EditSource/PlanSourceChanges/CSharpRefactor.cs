@@ -16,8 +16,7 @@ internal static class CSharpRefactor
             return Failure(lookup.Error);
         }
 
-        if (method.Parent is not ClassDeclarationSyntax owner || owner.Modifiers.Any(SyntaxKind.PartialKeyword)
-            || owner.BaseList != null || !IsUnusedName(method.SyntaxTree.GetRoot(), newName))
+        if (!CanAddHelper(method, newName))
         {
             return Failure("Choose an unused helper name in a non-partial class without a base list.");
         }
@@ -38,8 +37,10 @@ internal static class CSharpRefactor
             return Failure("Extract a single return expression using only literals and simple built-in parameters.");
         }
 
-        var arguments = string.Join(", ", parameters.Select(parameter => parameter.Identifier.Text));
-        var signature = string.Join(", ", parameters.Select(parameter => $"{parameter.Type} {parameter.Identifier.Text}"));
+        var argumentNames = parameters.Select(parameter => parameter.Identifier.Text);
+        var arguments = string.Join(", ", argumentNames);
+        var declarations = parameters.Select(parameter => $"{parameter.Type} {parameter.Identifier.Text}");
+        var signature = string.Join(", ", declarations);
         var call = $"{newName}({arguments})";
         if (expression.GetFirstToken().GetPreviousToken().Span.End == expression.SpanStart && method.Body != null)
         {
@@ -58,9 +59,10 @@ internal static class CSharpRefactor
         var position = method.FullSpan.End;
         var helper = $"{indent}private static {returnType} {newName}({signature}) => {expression};";
         var spacing = text.Lines.GetLineFromPosition(position).Start == position ? newline : newline + newline;
-        var edited = text.WithChanges(
-            new TextChange(expression.Span, call),
-            new TextChange(new TextSpan(position, 0), spacing + helper + newline));
+        var insertion = new TextSpan(position, 0);
+        var replaceExpression = new TextChange(expression.Span, call);
+        var addHelper = new TextChange(insertion, spacing + helper + newline);
+        var edited = text.WithChanges(replaceExpression, addHelper);
         return new SourceEditContent { RemainingSource = edited.ToString() };
     }
 
@@ -96,6 +98,18 @@ internal static class CSharpRefactor
             && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_')
             && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None
             && SyntaxFacts.GetContextualKeywordKind(name) == SyntaxKind.None;
+    }
+
+    private static bool CanAddHelper(MethodDeclarationSyntax method, string newName)
+    {
+        if (method.Parent is not ClassDeclarationSyntax owner || owner.Modifiers.Any(SyntaxKind.PartialKeyword)
+            || owner.BaseList != null)
+        {
+            return false;
+        }
+
+        var root = method.SyntaxTree.GetRoot();
+        return IsUnusedName(root, newName);
     }
 
     private static SourceEditContent Failure(string error)

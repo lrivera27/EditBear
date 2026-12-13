@@ -17,7 +17,8 @@ internal class ImplementInterfaceOrchestrator
 
         if (request.Apply || request.Preview)
         {
-            result.Files = new ApplyFileEditsUseCase().Execute(PlanFiles(plan), request.Preview);
+            var files = PlanFiles(plan);
+            result.Files = new ApplyFileEditsUseCase().Execute(files, request.Preview);
         }
 
         if (request.Preview || !result.Files.Succeeded)
@@ -46,7 +47,8 @@ internal class ImplementInterfaceOrchestrator
                 yield break;
             }
 
-            var source = new Dictionary<string, string> { [Path.GetFileName(output.Key)] = output.Value };
+            var fileName = Path.GetFileName(output.Key);
+            var source = new Dictionary<string, string> { [fileName] = output.Value };
             yield return planner.Execute(directory, source);
         }
     }

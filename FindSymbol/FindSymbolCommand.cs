@@ -31,7 +31,8 @@ internal class FindSymbolCommand
         var search = new FindSymbolUseCase();
         try
         {
-            Report(arguments, search.Execute(arguments[1], path), "name candidates");
+            var matches = search.Execute(arguments[1], path);
+            Report(arguments, matches, "name candidates");
             return 0;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

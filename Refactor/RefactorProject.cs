@@ -56,7 +56,8 @@ internal class RefactorProject
                 }
             }
 
-            var project = new RefactorProject(compilation, Path.GetFullPath(path), load.Incomplete, load.VisualBasicFiles);
+            var root = Path.GetFullPath(path);
+            var project = new RefactorProject(compilation, root, load.Incomplete, load.VisualBasicFiles);
             return new ProjectLoadResult { Project = project };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
@@ -68,7 +69,8 @@ internal class RefactorProject
 
     public SyntaxTree? Find(string path)
     {
-        return _trees.GetValueOrDefault(Path.GetFullPath(path, Root));
+        var fullPath = Path.GetFullPath(path, Root);
+        return _trees.GetValueOrDefault(fullPath);
     }
 
     public string Change(SourceChanges changes)
@@ -114,7 +116,8 @@ internal class RefactorProject
         }
 
         var tree = CSharpSyntaxTree.ParseText(source, path: path);
-        Snapshot = new CompilationSnapshot(Snapshot.Compilation.AddSyntaxTrees(tree));
+        var updated = Snapshot.Compilation.AddSyntaxTrees(tree);
+        Snapshot = new CompilationSnapshot(updated);
         _trees.Add(path, tree);
         _generated.Add(owner, path);
         return string.Empty;
@@ -152,7 +155,9 @@ internal class RefactorProject
         var content = new SourceEditContent { RemainingSource = updated };
         if (_generated.TryGetValue(original.FilePath, out var destination))
         {
-            content.Sources.Add(Path.GetFileNameWithoutExtension(destination), _trees[destination].GetText().ToString());
+            var fileName = Path.GetFileNameWithoutExtension(destination);
+            var generatedSource = _trees[destination].GetText().ToString();
+            content.Sources.Add(fileName, generatedSource);
         }
 
         SourceEditContent Plan(string current) => current == source

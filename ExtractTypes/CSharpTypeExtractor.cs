@@ -69,7 +69,8 @@ internal class CSharpTypeExtractor
             }
         }
 
-        return SplitSource(source, CopyHeader(source, root, scope), selected);
+        var header = CopyHeader(source, root, scope);
+        return SplitSource(source, header, selected);
     }
 
     private static List<string> DiscoverTypes(FileScopedNamespaceDeclarationSyntax scope, string path)

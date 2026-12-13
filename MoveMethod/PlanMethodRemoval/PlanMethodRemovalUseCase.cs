@@ -37,7 +37,8 @@ internal class PlanMethodRemovalUseCase
         var line = method.SyntaxTree.GetText().Lines.GetLineFromPosition(method.SpanStart);
         var indent = SourceIndentation.Leading(line);
         var lines = method.ToFullString().ReplaceLineEndings("\n").Split('\n');
-        return string.Join("\n", lines.Select(part =>
-            part.StartsWith(indent, StringComparison.Ordinal) ? part[indent.Length..] : part));
+        var unindented = lines.Select(part =>
+            part.StartsWith(indent, StringComparison.Ordinal) ? part[indent.Length..] : part);
+        return string.Join("\n", unindented);
     }
 }

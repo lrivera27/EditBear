@@ -23,17 +23,18 @@ internal class PlanPropertyMappingsUseCase
     {
         var model = ReadClass(properties.Model);
         var dto = ReadClass(properties.Dto);
-        if (model == null || dto == null || model.Identifier.ValueText == dto.Identifier.ValueText
-            || PropertyProjection.NamespaceOf(model) != PropertyProjection.NamespaceOf(dto))
+        if (model == null || dto == null || model.Identifier.ValueText == dto.Identifier.ValueText)
         {
             return null;
         }
 
-        return new PropertyProjection(
-            model.Identifier.Text,
-            dto.Identifier.Text,
-            PropertyProjection.NamespaceOf(model),
-            properties.Name);
+        var scope = PropertyProjection.NamespaceOf(model);
+        if (scope != PropertyProjection.NamespaceOf(dto))
+        {
+            return null;
+        }
+
+        return new PropertyProjection(model.Identifier.Text, dto.Identifier.Text, scope, properties.Name);
     }
 
     private static ClassDeclarationSyntax? ReadClass(PlannedSourceEdit plan)

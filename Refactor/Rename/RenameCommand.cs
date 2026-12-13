@@ -11,17 +11,20 @@ internal static class RenameCommand
         var updates = new List<string>();
         if (plan.Declarations > 1)
         {
-            updates.Add(WriteSummary.Count(plan.Declarations, "declaration"));
+            var declarations = WriteSummary.Count(plan.Declarations, "declaration");
+            updates.Add(declarations);
         }
 
         if (plan.Calls > 0)
         {
-            updates.Add(WriteSummary.Count(plan.Calls, "call"));
+            var calls = WriteSummary.Count(plan.Calls, "call");
+            updates.Add(calls);
         }
 
         if (otherUses > 0)
         {
-            updates.Add(WriteSummary.Count(otherUses, plan.Calls > 0 ? "other use" : "use"));
+            var uses = WriteSummary.Count(otherUses, plan.Calls > 0 ? "other use" : "use");
+            updates.Add(uses);
         }
 
         var detail = updates.Count == 0 ? string.Empty : $" ({string.Join(", ", updates)})";

@@ -44,11 +44,14 @@ internal class Implementation
 
         if (HasConstructor)
         {
+            var parameters = _properties.Select(p => $"        {p.Type} {Parameter(p)}");
+            var assignments = _properties.Select(p => $"        this.{p.Identifier} = {Parameter(p)};");
+
             lines.Add(string.Empty);
             lines.Add($"    public {name}(");
-            lines.Add(string.Join(",\n", _properties.Select(p => $"        {p.Type} {Parameter(p)}")) + ")");
+            lines.Add(string.Join(",\n", parameters) + ")");
             lines.Add("    {");
-            lines.AddRange(_properties.Select(p => $"        this.{p.Identifier} = {Parameter(p)};"));
+            lines.AddRange(assignments);
             lines.Add("    }");
         }
 
@@ -58,7 +61,8 @@ internal class Implementation
 
     public string VisualBasic(string name)
     {
-        var scope = string.Join('.', _namespace.Select(Escape));
+        var segments = _namespace.Select(Escape);
+        var scope = string.Join('.', segments);
         var contract = Escape(_contract);
         var lines = new List<string>
         {
@@ -71,17 +75,29 @@ internal class Implementation
         {
             var access = ReadOnly(property) ? "ReadOnly " : string.Empty;
             var identifier = Escape(property.Identifier.Text);
-            var type = VisualBasicTypes[property.Type.ToString()];
+            var sourceType = property.Type.ToString();
+            var type = VisualBasicTypes[sourceType];
             lines.Add($"        Public {access}Property {identifier} As {type} Implements {contract}.{identifier}");
         }
 
         if (HasConstructor)
         {
-            var parameters = _properties.Select(p => $"            {Escape(Parameter(p))} As {VisualBasicTypes[p.Type.ToString()]}");
+            var parameters = _properties.Select(property =>
+            {
+                var parameter = Parameter(property);
+                var sourceType = property.Type.ToString();
+                return $"            {Escape(parameter)} As {VisualBasicTypes[sourceType]}";
+            });
+            var assignments = _properties.Select(property =>
+            {
+                var parameter = Parameter(property);
+                return $"            Me.{Escape(property.Identifier.Text)} = {Escape(parameter)}";
+            });
+
             lines.Add(string.Empty);
             lines.Add("        Public Sub New(");
             lines.Add(string.Join(",\n", parameters) + ")");
-            lines.AddRange(_properties.Select(p => $"            Me.{Escape(p.Identifier.Text)} = {Escape(Parameter(p))}"));
+            lines.AddRange(assignments);
             lines.Add("        End Sub");
         }
 

@@ -31,8 +31,15 @@ internal class ExtractEnumsCommand
             Console.WriteLine(file);
         }
 
-        var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "enum")}");
-        Console.WriteLine(report ?? FileEditReport.VerificationSummary(result.ChangedFilePaths.Count));
+        string? report = null;
+        if (summary != null)
+        {
+            var enums = WriteSummary.Count(result.FilePaths.Count, "enum");
+            report = summary.Format(result, $"extracted {enums}");
+        }
+
+        report ??= FileEditReport.VerificationSummary(result.ChangedFilePaths.Count);
+        Console.WriteLine(report);
         return 0;
     }
 }

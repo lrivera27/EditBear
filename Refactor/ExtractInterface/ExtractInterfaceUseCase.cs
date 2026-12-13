@@ -34,14 +34,21 @@ internal class ExtractInterfaceUseCase
             return "Choose an unused interface name starting with an uppercase letter.";
         }
 
-        var newline = FileContent.GetLineBreak(tree.GetText().ToString());
+        var modelSource = tree.GetText().ToString();
+        var newline = FileContent.GetLineBreak(modelSource);
         var members = ContractMembers(model, newline);
         if (members.Count == 0)
         {
             return "Choose a class with public instance methods, properties, events or indexers.";
         }
 
-        var destination = Path.Combine(Path.GetDirectoryName(tree.FilePath)!, name + ".cs");
+        var directory = Path.GetDirectoryName(tree.FilePath);
+        if (directory == null)
+        {
+            return "Choose an existing C# class in the selected directory.";
+        }
+
+        var destination = Path.Combine(directory, name + ".cs");
         var source = InterfaceSource(root, scope, model, name, members, newline);
         var error = project.Generate(tree.FilePath, destination, source);
         if (error.Length > 0)
@@ -65,7 +72,8 @@ internal class ExtractInterfaceUseCase
             var declaration = Contract(member);
             if (declaration.Length > 0)
             {
-                members.Add(SourceIndentation.Apply(declaration, "    ", newline));
+                var indented = SourceIndentation.Apply(declaration, "    ", newline);
+                members.Add(indented);
             }
         }
         return members;
@@ -86,10 +94,12 @@ internal class ExtractInterfaceUseCase
         }
 
         lines.Add($"namespace {scope.Name};");
-        lines.AddRange(scope.Usings.Select(item => item.ToString()));
+        var localUsings = scope.Usings.Select(item => item.ToString());
+        lines.AddRange(localUsings);
         lines.Add(string.Empty);
         lines.Add($"public interface {name}{model.TypeParameterList}");
-        lines.AddRange(model.ConstraintClauses.Select(clause => "    " + clause));
+        var constraints = model.ConstraintClauses.Select(clause => "    " + clause);
+        lines.AddRange(constraints);
         lines.Add("{");
         lines.AddRange(members);
         lines.Add("}");
@@ -99,7 +109,13 @@ internal class ExtractInterfaceUseCase
     private static string ImplementContract(RefactorProject project, ClassDeclarationSyntax model, string name)
     {
         var parameters = model.TypeParameterList;
-        var typeArguments = parameters == null ? string.Empty : $"<{string.Join(", ", parameters.Parameters.Select(item => item.Identifier.Text))}>";
+        var typeArguments = string.Empty;
+        if (parameters != null)
+        {
+            var names = parameters.Parameters.Select(item => item.Identifier.Text);
+            typeArguments = $"<{string.Join(", ", names)}>";
+        }
+
         var position = model.BaseList?.Span.End ?? model.ParameterList?.Span.End ?? parameters?.Span.End ?? model.Identifier.Span.End;
         var separator = model.BaseList == null ? " : " : ", ";
         var changes = new SourceChanges();
@@ -112,8 +128,9 @@ internal class ExtractInterfaceUseCase
         switch (member)
         {
             case MethodDeclarationSyntax method:
-                return method.WithModifiers(default).WithAttributeLists(default).WithBody(null).WithExpressionBody(null)
-                    .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken)).WithoutTrivia().NormalizeWhitespace().ToString();
+                var signature = method.WithModifiers(default).WithAttributeLists(default).WithBody(null).WithExpressionBody(null);
+                var semicolon = SyntaxFactory.Token(SyntaxKind.SemicolonToken);
+                return signature.WithSemicolonToken(semicolon).WithoutTrivia().NormalizeWhitespace().ToString();
             case PropertyDeclarationSyntax property:
                 return Property(property, property.Identifier.Text, property.ExpressionBody != null);
             case IndexerDeclarationSyntax indexer:
@@ -121,7 +138,8 @@ internal class ExtractInterfaceUseCase
             case EventDeclarationSyntax declared:
                 return $"event {declared.Type} {declared.Identifier};";
             case EventFieldDeclarationSyntax field:
-                return string.Join("\n", field.Declaration.Variables.Select(item => $"event {field.Declaration.Type} {item.Identifier};"));
+                var events = field.Declaration.Variables.Select(item => $"event {field.Declaration.Type} {item.Identifier};");
+                return string.Join("\n", events);
             default:
                 return string.Empty;
         }
@@ -129,8 +147,13 @@ internal class ExtractInterfaceUseCase
 
     private static string Property(BasePropertyDeclarationSyntax property, string name, bool expression)
     {
-        var accessors = expression ? "get;" : string.Join(" ", property.AccessorList!.Accessors
-            .Where(item => item.Modifiers.Count == 0).Select(item => item.Keyword.Text + ";"));
+        var accessors = "get;";
+        if (!expression && property.AccessorList is { } list)
+        {
+            var visible = list.Accessors.Where(item => item.Modifiers.Count == 0).Select(item => item.Keyword.Text + ";");
+            accessors = string.Join(" ", visible);
+        }
+
         return $"{property.Type} {name} {{ {accessors} }}";
     }
 }

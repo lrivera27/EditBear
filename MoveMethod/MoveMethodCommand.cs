@@ -26,7 +26,13 @@ internal class MoveMethodCommand
             Preview = arguments[^1] == "--preview",
         };
         var result = new MoveMethodOrchestrator().Orchestrate(request);
-        var report = summary?.Format(result, $"moved method {new MethodSelector(request.Selector).Method}");
+        string? report = null;
+        if (summary != null)
+        {
+            var method = new MethodSelector(request.Selector).Method;
+            report = summary.Format(result, $"moved method {method}");
+        }
+
         return FileEditReport.Print(result, Environment.CurrentDirectory, request.Preview, report);
     }
 }

@@ -25,9 +25,17 @@ internal class EditSourceOrchestrator
             return EditSourceResult.Failure("--check needs at least one C# source.");
         }
 
-        var files = NeedsProject(csharp, requireCheck)
-            ? ApplyProjectEdits(requests, csharp, references, preview)
-            : new ApplyFileEditsUseCase().Execute(requests, preview, new PlanSourceChangesUseCase().Execute);
+        FileEditResult files;
+        if (NeedsProject(csharp, requireCheck))
+        {
+            files = ApplyProjectEdits(requests, csharp, references, preview);
+        }
+        else
+        {
+            var planner = new PlanSourceChangesUseCase();
+            files = new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);
+        }
+
         return new EditSourceResult { Requests = requests, Files = files };
     }
 
@@ -75,7 +83,8 @@ internal class EditSourceOrchestrator
         {
             if (!IsCSharp(request))
             {
-                ordered.Add(planner.Execute(request));
+                var independentEdit = planner.Execute(request);
+                ordered.Add(independentEdit);
                 continue;
             }
 

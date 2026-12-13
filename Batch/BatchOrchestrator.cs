@@ -37,7 +37,8 @@ internal class BatchOrchestrator
                 creation.DirectoryPath = Resolve(creation.DirectoryPath);
                 return new PlanClassFilesUseCase().Execute(creation);
             default:
-                throw new InvalidOperationException($"Unsupported batch request '{step.GetType().Name}'.");
+                var requestType = step.GetType().Name;
+                throw new InvalidOperationException($"Unsupported batch request '{requestType}'.");
         }
     }
 }

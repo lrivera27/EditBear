@@ -28,14 +28,15 @@ internal class ResolveEditTargetsUseCase
             foreach (var path in group.Paths)
             {
                 var pattern = Path.GetFileName(path);
+                var fullPath = Path.GetFullPath(path);
                 if (!pattern.Contains('*') && !pattern.Contains('?'))
                 {
-                    files.Add(Path.GetFullPath(path));
+                    files.Add(fullPath);
                     continue;
                 }
 
                 // Only expand the filename. Never search subdirectories implicitly
-                var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+                var directory = Path.GetDirectoryName(fullPath);
                 if (directory == null)
                 {
                     return $"No files matched '{path}'.";
@@ -86,7 +87,8 @@ internal class ResolveEditTargetsUseCase
 
             foreach (var change in group.Changes)
             {
-                request.Changes.Add(change.ForFile(index));
+                var fileChange = change.ForFile(index);
+                request.Changes.Add(fileChange);
             }
         }
 

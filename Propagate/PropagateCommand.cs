@@ -22,8 +22,13 @@ internal class PropagateCommand
         };
 
         var result = new PropagateOrchestrator().Orchestrate(request);
-        var report = summary?.Format(result.Files,
-            $"propagated {result.PropertyName} through the model, DTO and {WriteSummary.Count(request.Mappings.Count, "mapping file")}");
-        return FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
+        string? report = null;
+        if (summary != null)
+        {
+            var mappings = WriteSummary.Count(request.Mappings.Count, "mapping file");
+            report = summary.Format(result.Files, $"propagated {result.PropertyName} through the model, DTO and {mappings}");
+        }
+
+        return FileEditReport.Print(result.Files, Environment.CurrentDirectory, request.Preview, report);
     }
 }

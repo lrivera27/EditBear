@@ -56,7 +56,8 @@ internal class HelpCommand
                     break;
                 }
 
-                found = line[4..].Split(' ').Contains(operation.TrimStart('-'));
+                var option = operation.TrimStart('-');
+                found = line[4..].Split(' ').Contains(option);
                 continue;
             }
 

@@ -91,7 +91,8 @@ internal class AddDependencyUseCase
                 {
                     var name = list.Arguments.Any(item => item.NameColon != null) ? parameter + ": " : string.Empty;
                     var separator = list.Arguments.Count == 0 ? string.Empty : ", ";
-                    edits.Insert(tree, list.CloseParenToken.GetPreviousToken().Span.End, separator + name + argument);
+                    var position = list.CloseParenToken.GetPreviousToken().Span.End;
+                    edits.Insert(tree, position, separator + name + argument);
                 }
                 else if (creation is ObjectCreationExpressionSyntax explicitCreation)
                 {
@@ -126,7 +127,8 @@ internal class AddDependencyUseCase
         }
 
         var source = treeWithCalls.GetText().ToString();
-        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, FileContent.GetLineBreak(source));
+        var newline = FileContent.GetLineBreak(source);
+        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, newline);
         if (content.Error.Length > 0)
         {
             return content.Error;

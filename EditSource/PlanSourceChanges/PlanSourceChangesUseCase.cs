@@ -82,7 +82,8 @@ internal class PlanSourceChangesUseCase
         int start,
         int end)
     {
-        var result = PlanText(tree.GetText().ToString(), request, start, end);
+        var source = tree.GetText().ToString();
+        var result = PlanText(source, request, start, end);
         if (result.Error.Length > 0)
         {
             return $"'{request.SourcePath}': {result.Error}";
@@ -130,9 +131,16 @@ internal class PlanSourceChangesUseCase
                 return Literal(body, change, newline, Locate, isCode, alignLines);
             }
 
-            return isVisualBasic
-                ? VisualBasicSource.Scope(text, change.Scope, (body, start) => EditBody(body, start, VisualBasicSource.CodeFilter(body)))
-                : CSharpMethod.Scope(text, change.Scope, EditBody);
+            if (isVisualBasic)
+            {
+                return VisualBasicSource.Scope(text, change.Scope, (body, start) =>
+                {
+                    var isCode = VisualBasicSource.CodeFilter(body);
+                    return EditBody(body, start, isCode);
+                });
+            }
+
+            return CSharpMethod.Scope(text, change.Scope, EditBody);
         }
 
         if (isVisualBasic)
@@ -226,12 +234,16 @@ internal class PlanSourceChangesUseCase
                 return new SourceEditContent { Error = "needs ordered, non-overlapping anchors." };
             }
 
-            return new SourceEditContent { RemainingSource = string.Concat(text.AsSpan(0, contentStart), replacement, text.AsSpan(stop)) };
+            var prefix = text.AsSpan(0, contentStart);
+            var suffix = text.AsSpan(stop);
+            return new SourceEditContent { RemainingSource = string.Concat(prefix, replacement, suffix) };
         }
 
         if (change.Operation == EditOperation.Replace)
         {
-            return new SourceEditContent { RemainingSource = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(start + find.Length)) };
+            var prefix = text.AsSpan(0, start);
+            var suffix = text.AsSpan(start + find.Length);
+            return new SourceEditContent { RemainingSource = string.Concat(prefix, replacement, suffix) };
         }
 
         if (replacement.Length == 0)
@@ -297,7 +309,8 @@ internal class PlanSourceChangesUseCase
             return new SourceEditContent { Error = $"expected {expected} matches but found {count}." };
         }
 
-        result.Append(text.AsSpan(copied));
+        var tail = text.AsSpan(copied);
+        result.Append(tail);
         return new SourceEditContent { RemainingSource = result.ToString() };
     }
 
@@ -316,7 +329,9 @@ internal class PlanSourceChangesUseCase
             return replacement;
         }
 
-        return SourceIndentation.AlignContinuations(replacement, prefix.ToString(), FileContent.GetLineBreak(replacement));
+        var indent = prefix.ToString();
+        var newline = FileContent.GetLineBreak(replacement);
+        return SourceIndentation.AlignContinuations(replacement, indent, newline);
     }
 
     private static string InsertLines(

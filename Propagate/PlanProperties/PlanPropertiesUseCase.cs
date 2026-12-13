@@ -54,10 +54,8 @@ internal class PlanPropertiesUseCase
 
     private static PlannedSourceEdit AddProperty(string path, string property)
     {
-        return new PlanSourceChangesUseCase().Execute(new EditSourceRequest
-        {
-            SourcePath = path,
-            Changes = [new SourceChange { Operation = EditOperation.Properties, Properties = [property] }],
-        });
+        var change = new SourceChange { Operation = EditOperation.Properties, Properties = [property] };
+        var request = new EditSourceRequest { SourcePath = path, Changes = [change] };
+        return new PlanSourceChangesUseCase().Execute(request);
     }
 }

@@ -25,7 +25,7 @@ internal class EditSourceCommand
         var preview = arguments[^1] != "--apply";
         var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references);
         var report = summary?.FormatSteps(result.Files, result.Requests);
-        var status = FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), preview, report);
+        var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
@@ -97,7 +97,8 @@ internal class EditSourceCommand
                 return null;
             }
 
-            groups.Add(new EditSourceGroup { Paths = paths, Changes = changes });
+            var group = new EditSourceGroup { Paths = paths, Changes = changes };
+            groups.Add(group);
 
             if (index == modeIndex)
             {

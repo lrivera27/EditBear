@@ -14,12 +14,14 @@ internal class SourceChanges
 
     public void Replace(SyntaxTree tree, string text)
     {
-        Add(tree, new TextSpan(0, tree.Length), text);
+        var wholeFile = new TextSpan(0, tree.Length);
+        Add(tree, wholeFile, text);
     }
 
     public void Insert(SyntaxTree tree, int position, string text)
     {
-        Add(tree, new TextSpan(position, 0), text);
+        var insertion = new TextSpan(position, 0);
+        Add(tree, insertion, text);
     }
 
     public void Add(SyntaxTree tree, TextSpan span, string text)
@@ -30,6 +32,7 @@ internal class SourceChanges
             Files.Add(tree, changes);
         }
 
-        changes.Add(new TextChange(span, text));
+        var change = new TextChange(span, text);
+        changes.Add(change);
     }
 }

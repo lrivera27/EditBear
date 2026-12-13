@@ -16,7 +16,8 @@ internal class VerifyImplementationsUseCase
                 foreach (var output in plan.Sources)
                 {
                     path = output.Key;
-                    if (!FileContent.Matches(path, Encoding.UTF8.GetBytes(output.Value)))
+                    var expected = Encoding.UTF8.GetBytes(output.Value);
+                    if (!FileContent.Matches(path, expected))
                     {
                         return $"Verification failed. '{path}' differs from the generated implementation.";
                     }
@@ -24,7 +25,8 @@ internal class VerifyImplementationsUseCase
             }
 
             path = request.ContractPath;
-            if (File.ReadAllText(path, new UTF8Encoding(false, true)) != plan.ContractSource)
+            var encoding = new UTF8Encoding(false, true);
+            if (File.ReadAllText(path, encoding) != plan.ContractSource)
             {
                 return $"Verification failed. '{path}' changed during generation.";
             }

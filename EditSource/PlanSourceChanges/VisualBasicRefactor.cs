@@ -56,7 +56,8 @@ internal static class VisualBasicRefactor
 
         var modifier = inspection.IsModule ? string.Empty : "Shared ";
         var call = $"Return {name}({string.Join(", ", arguments)})";
-        var statements = string.Join(newline, body.Select(line => "    " + line.TrimStart()));
+        var indentedBody = body.Select(line => "    " + line.TrimStart());
+        var statements = string.Join(newline, indentedBody);
         var helper = $"Private {modifier}Function {name}({parameters}) As {signature.Groups[2].Value}{newline}{statements}{newline}End Function";
         var updated = VisualBasicSource.Add(source, helper, newline);
         if (updated.Error.Length > 0)

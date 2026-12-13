@@ -7,7 +7,8 @@ internal static class SourceIndentation
     internal static string Leading(TextLine line)
     {
         var text = line.ToString();
-        return text[..(text.Length - text.TrimStart().Length)];
+        var indentLength = text.Length - text.TrimStart().Length;
+        return text[..indentLength];
     }
 
     internal static string Unit(string indent)
@@ -45,6 +46,7 @@ internal static class SourceIndentation
     internal static string Apply(string code, string indent, string newline)
     {
         var lines = code.ReplaceLineEndings("\n").Split('\n');
-        return string.Join(newline, lines.Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : indent + line));
+        var indentedLines = lines.Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : indent + line);
+        return string.Join(newline, indentedLines);
     }
 }

@@ -42,10 +42,27 @@ internal static class BindingCheck
                 }
 
                 oldModel ??= original.GetSemanticModel(tree);
-                newModel ??= project.Snapshot.GetSemanticModel(project.Find(tree.FilePath)!);
-                var before = MemberFamily.BoundSymbol(oldModel.GetSymbolInfo(name));
+                if (newModel == null)
+                {
+                    var updatedTree = project.Find(tree.FilePath);
+                    if (updatedTree == null)
+                    {
+                        return $"Cannot verify binding in '{tree.FilePath}'.";
+                    }
+
+                    newModel = project.Snapshot.GetSemanticModel(updatedTree);
+                }
+
+                var originalInfo = oldModel.GetSymbolInfo(name);
+                var before = MemberFamily.BoundSymbol(originalInfo);
                 var current = newModel.SyntaxTree.GetRoot().FindToken(position).Parent as SimpleNameSyntax;
-                var after = current == null ? null : MemberFamily.BoundSymbol(newModel.GetSymbolInfo(current));
+                ISymbol? after = null;
+                if (current != null)
+                {
+                    var updatedInfo = newModel.GetSymbolInfo(current);
+                    after = MemberFamily.BoundSymbol(updatedInfo);
+                }
+
                 if (!SameBinding(before, after))
                 {
                     var line = name.GetLocation().GetLineSpan().StartLinePosition.Line + 1;

@@ -48,7 +48,8 @@ internal class SetupCommand
     private static bool ConfirmSetup()
     {
         Console.Write("Apply setup? [y/N] ");
-        return string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase);
+        var answer = Console.ReadLine()?.Trim();
+        return string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase);
     }
 
     private static int Report(
