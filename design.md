@@ -72,12 +72,14 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads. Indented matches belong to the preceding path.
 
+For several names, run the same lookup once with `--next`. For example, `definitions GetOrders Services --next SaveOrder` searches `Services` for both names. Give the path only after the first name. Each name gets its own report in request order. A failure or incomplete search stops the command with exit code 1. Bare searches stream matches separately. Qualified C# lookups share one compilation and its semantic models until the command exits.
+
 ### C# symbol lookups and renames
 
 Qualify a name to resolve explicit uses with Roslyn. For example, in EditBear's own source, `callers Execute` lists many candidates. `callers FindSymbolUseCase.Execute` finds the call through the local variable in `FindSymbolCommand`. Use `references` to include other uses such as method groups and `nameof`. Supply the declared parameter types for overloads, including `ref`, `in` or `out`. A namespace can distinguish types with the same name.
 
 ~~~powershell
-.\EditBear.exe callers 'Sales.Store.Load(int)' App
+.\EditBear.exe callers 'Sales.Store.Load(int)' App --next 'Sales.Store.Load(string)'
 .\EditBear.exe references Customer.Email App
 .\EditBear.exe rename 'Sales.Store.Load(int)' Fetch --root App --preview
 .\EditBear.exe rename Customer.Email EmailAddress --root App --preview

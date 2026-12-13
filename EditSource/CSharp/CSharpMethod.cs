@@ -6,8 +6,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
-internal static class CSharpMethod
+internal class CSharpMethod
 {
+    // Scoped edits can reuse the previous validation only for that exact text and selector
+    private string? _verifiedSource;
+    private string? _verifiedName;
+    private SyntaxSelection<MethodDeclarationSyntax>? _verifiedMethod;
+
     internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool forInspection = false)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
@@ -112,12 +117,15 @@ internal static class CSharpMethod
         return $"({string.Join(", ", types)})";
     }
 
-    internal static SourceEditContent Scope(
+    internal SourceEditContent Scope(
         string source,
         string name,
         Func<string, int, Func<TextSpan, bool>, SourceEditContent> edit)
     {
-        var lookup = Find(source, name);
+        var sameScope = ReferenceEquals(source, _verifiedSource) && name == _verifiedName;
+        var lookup = sameScope && _verifiedMethod != null
+            ? _verifiedMethod
+            : Find(source, name);
         if (lookup.Node is not { } method)
         {
             return new SourceEditContent { Error = lookup.Error };
@@ -150,6 +158,9 @@ internal static class CSharpMethod
             return new SourceEditContent { Error = "The change would cross the method boundary." };
         }
 
+        _verifiedSource = edited;
+        _verifiedName = name;
+        _verifiedMethod = revised;
         return new SourceEditContent { RemainingSource = edited };
     }
 

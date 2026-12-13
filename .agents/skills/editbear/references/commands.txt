@@ -61,15 +61,17 @@ Keep project scans stable. Inspect conflicts before retrying. Separate commands
 have no shared transaction.
 
 ## find definitions references callers
-find GetOrders
-definitions GetOrders Services
+find GetOrders --next SaveOrder
+definitions GetOrders Services --next SaveOrder
 references GetOrders Services
-references Customer.Email
+references Customer.Email --next Customer.Name
 callers GetOrders
-callers 'Sales.Store.Load(int)' Services
+callers 'Sales.Store.Load(int)' Services --next Sales.Store.Save
 
-Use a bare name and an optional directory or file. Search defaults to the
-current directory. Indented hits share the preceding path.
+Give the optional directory or file after the first name. It applies to
+every --next name. The default is the current directory. Results follow
+request order and stop at the first failure or incomplete search.
+Indented hits share the preceding path.
 Use find for all name matches, definitions for recognized declarations,
 references for other uses and callers for likely calls with short source
 lines. Matches can include unrelated types or overloads.

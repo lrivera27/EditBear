@@ -13,7 +13,7 @@ internal class HelpCommand
             Edit       edit, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, move-file, delete-files (permanent). Preview with --preview.
-            Group      edit ... --next ... or refactor ... --then ...
+            Group      --next for lookups and edits, --then for C# refactors
             Setup      setup [project-folder] --preview|--apply
             """.ReplaceLineEndings();
         output.WriteLine(overview);

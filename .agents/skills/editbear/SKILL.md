@@ -10,11 +10,11 @@ dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs --in 'Read(int)' -
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
 ~~~
 
-Group related edits. Repeat --replace within a scope. Use --next between files, --then between C# refactors. Include callers.
+Repeat --replace within a scope. Group files or lookups with --next, C# refactors with --then. Include callers.
 
 Preview wildcards first (`--preview` lists paths). For whitespace or duplicates, preserve context in both arguments.
 
-Group lookups (`inspect A.vb 'Read(Integer)' --around TEXT`, `callers 'Store.Load(int)'`, `--help change-signature`).
+`callers 'Store.Load(int)' --next Store.Save`, `inspect A.vb 'Read(Integer)' --around TEXT`, `--help change-signature`.
 
 `extract-enums` writes immediately without a mode. Stop on access or encryption errors.
 

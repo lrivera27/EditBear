@@ -5,11 +5,13 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
-internal static class LiteralEdits
+internal class LiteralEdits(string newline, bool isVisualBasic)
 {
     private const string ReplacementHint = "Extend the search with nearby text and keep it unchanged in the replacement.";
 
-    public static SourceEditContent Apply(string text, SourceChange change, string newline, bool isVisualBasic)
+    private readonly CSharpMethod _methods = new();
+
+    public SourceEditContent Apply(string text, SourceChange change)
     {
         if (change.Scope.Length == 0)
         {
@@ -35,7 +37,7 @@ internal static class LiteralEdits
             });
         }
 
-        return CSharpMethod.Scope(text, change.Scope, EditBody);
+        return _methods.Scope(text, change.Scope, EditBody);
     }
 
     private static string Positions(string source, int first, int second)
