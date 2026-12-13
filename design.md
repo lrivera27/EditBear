@@ -241,17 +241,20 @@ The standalone commands still support class previews and single-file enum extrac
 
 ## Architecture
 
-- The CLI translates requests and reports results. `RefactorOrchestrator` coordinates symbol resolution, operation-specific use cases, compiler checks and verified writes. Standalone project operations use the same workflow as a multi-step refactoring.
-- Each workflow owns a feature folder. For example, `Propagate/PropagateOrchestrator.cs` calls `PlanProperties/PlanPropertiesUseCase.cs` to plan the model and DTO edits. It passes those plans to `PlanPropertyMappings/PlanPropertyMappingsUseCase.cs` and submits all edits together to the shared file writer. A mapping error prevents every write.
-- Use `Orchestrate` when multiple use cases need coordination. Batch processing selects a planner for each step. Source editing resolves file groups before planning changes. Interface implementation coordinates generation and verification. Method moves write the destination before removing the original. Independent source edits run in parallel.
-- Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
+Folders describe the work. Class names identify each role. For example, [Refactor/AddDependency](Refactor/AddDependency/) keeps the command parser, request and use case together. [RefactorOrchestrator](Refactor/RefactorOrchestrator.cs) coordinates symbol resolution, planning, compiler checks and verified writes for both standalone and multi-step refactorings.
+
+- **Use cases** perform one operation. A command or session can call one directly. For example, `map` calls `InspectProjectsUseCase`.
+- **Orchestrators** coordinate operations when their results or order matter. `PropagateOrchestrator` passes the planned properties to the mapping planner. A mapping failure prevents every write. `MoveMethodOrchestrator` orders the writes so a failed insertion cannot remove the original method.
+- **Sessions** keep state across interactions. [InteractiveBatchSession](Batch/InteractiveBatchSession.cs) accepts steps until `:apply`, `:reset` or end of input. It calls inspection directly for `:complete` and uses the batch workflow for previews and writes. Each apply rechecks the full batch against current files.
+
+Shared file checks and writes live in [FileEdits](FileEdits/). [Reporting](Reporting/) formats verified results and prints changed paths. Keep feature-specific wording with its command. See [AGENTS.md](AGENTS.md) for code conventions.
 
 ### Keeping EditBear small
 
 Before adding a command, flag or layer, name the recurring task it improves and the step it removes. If one agent guessed the wrong syntax, first try a clearer example or error message. A reproducible wrong edit warrants a fix even if it happened only once.
 
 - **Use one planner for the same edit.** Standalone commands, batches and project checks should agree on the order and meaning of text changes. A pair of literal replacements can leave invalid C# between steps. Check the combined result before writing and check earlier only when the next operation needs valid syntax or symbol information. Test the same edit from the project root and the file's folder.
-- **Keep coordination thin.** A new orchestrator should have a concrete dependency to manage between use cases. Shared preview, verification and reporting already have owners. Call a single use case directly.
+- **Keep coordination thin.** Before introducing an orchestrator, name the dependency it manages. Counting use cases alone cannot tell you whether they need coordination. Call a single use case directly.
 - **Report verified results once.** Take paths, counts and actions from the operation result. Use one timer and one summary path. Avoid replaying the command or rereading source to describe the work.
 - **Keep file replacement simple.** Preserve the [stale-file check, same-directory rename and byte verification](#default-write-verification). Avoid custom source backups, recovery logs and rollback of completed writes.
 - **Leave project policy to the caller.** Setup leaves project instructions untouched. Generate property initializers only on request.
