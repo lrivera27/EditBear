@@ -1,3 +1,4 @@
+using EditBear.AddDependency;
 using EditBear.Batch;
 using EditBear.ChangeSignature;
 using EditBear.CreateClasses;
@@ -7,7 +8,6 @@ using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
 using EditBear.FindSymbol;
 using EditBear.ImplementInterface;
-using EditBear.Inject;
 using EditBear.ProjectMap;
 using EditBear.Propagate;
 using EditBear.Setup;
@@ -31,7 +31,7 @@ if (arguments.Count == 0)
     Console.Error.WriteLine("""
         Choose a command. See the EditBear skill for examples.
         Inspect    map, find, references, callers, inspect, diagnostics
-        Edit       edit, rename, change-calls, change-signature, inject, propagate
+        Edit       edit, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
         Batch      batch edits.yaml --preview|--apply or batch --interactive
         Setup      setup [project-folder] --preview|--apply
@@ -49,7 +49,7 @@ return arguments[0] switch
     "diagnostics" => new DiagnosticsCommand().Run(arguments),
     "edit" => new EditSourceCommand().Run(arguments),
     "propagate" => new PropagateCommand().Run(arguments),
-    "inject" => new InjectCommand().Run(arguments),
+    "add-dependency" or "inject" => new AddDependencyCommand().Run(arguments),
     "extract-interface" => new ExtractInterfaceCommand().Run(arguments),
     "implement" => new ImplementInterfaceCommand().Run(arguments),
     "extract-enums" => new ExtractEnumsCommand().Run(arguments),

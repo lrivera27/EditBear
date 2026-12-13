@@ -156,7 +156,7 @@ public class MethodSelectorTests
     }
 
     [TestCase("--properties", "int Id")]
-    [TestCase("--inject", "IClock")]
+    [TestCase("--add-dependency", "IClock")]
     [TestCase("--add-method", "Sub Tick()\nEnd Sub")]
     public async Task PartialVisualBasicClass_StillRejectsMemberGeneration(string operation, string value)
     {

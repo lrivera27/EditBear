@@ -39,13 +39,14 @@ public class MemberCliTests
         Assert.That(output, Does.Contain(apply ? "Verified" : "Would change"));
     }
 
-    [TestCase("IOrderRepository", "orderRepository")]
-    [TestCase("Clock", "clock")]
-    public async Task Inject_CreatesAConstructorAndAssignsTheField(string type, string name)
+    [TestCase("--add-dependency", "IOrderRepository", "orderRepository")]
+    [TestCase("--add-dependency", "Clock", "clock")]
+    [TestCase("--inject", "Clock", "clock")]
+    public async Task AddDependency_CreatesAConstructorAndAssignsTheField(string option, string type, string name)
     {
         File.WriteAllText(_path, Empty);
 
-        await TestCli.Run(_directory, ["edit", "Order.cs", "--inject", type, "--apply"], 0);
+        await TestCli.Run(_directory, ["edit", "Order.cs", option, type, "--apply"], 0);
 
         var expected = $"class Order {{\n    private readonly {type} _{name};\n\n    public Order({type} {name})\n" +
             $"    {{\n        _{name} = {name};\n    }}\n}}";
@@ -54,12 +55,12 @@ public class MemberCliTests
 
     [TestCase("", "")]
     [TestCase("int id", "int id, ")]
-    public async Task Inject_ExtendsOneConstructorBeforeAnEarlyReturn(string parameters, string prefix)
+    public async Task AddDependency_ExtendsOneConstructorBeforeAnEarlyReturn(string parameters, string prefix)
     {
         var source = $"class Order\n{{\n    // keep\n    public Order({parameters})\n    {{\n        return;\n    }}\n}}";
         File.WriteAllText(_path, source);
 
-        await TestCli.Run(_directory, ["edit", "Order.cs", "--inject", "IStore", "--apply"], 0);
+        await TestCli.Run(_directory, ["edit", "Order.cs", "--add-dependency", "IStore", "--apply"], 0);
 
         var expected = source.Replace("    // keep", "    private readonly IStore _store;\n    // keep")
             .Replace($"Order({parameters})", $"Order({prefix}IStore store)")
@@ -82,14 +83,14 @@ public class MemberCliTests
     [TestCase(Empty, "--property", "int Id; public int Other")]
     [TestCase(Empty, "--property", "int Order")]
     [TestCase("class Order<T> {}", "--property", "int T")]
-    [TestCase(Empty, "--inject", "IStore; int Injected")]
-    [TestCase("class Order(int id) {}", "--inject", "IStore")]
-    [TestCase("class Order { Order() {} Order(int id) {} }", "--inject", "IStore")]
-    [TestCase("class Order { Order(int store) {} }", "--inject", "IStore")]
-    [TestCase("class Order { Order(int id = 3) {} }", "--inject", "IStore")]
-    [TestCase("class Order { Order(IStore existing) {} }", "--inject", "IStore")]
-    [TestCase("class Order { Order(params int[] values) {} }", "--inject", "IStore")]
-    [TestCase("class Order { IStore _store; }", "--inject", "IStore")]
+    [TestCase(Empty, "--add-dependency", "IStore; int ExtraField")]
+    [TestCase("class Order(int id) {}", "--add-dependency", "IStore")]
+    [TestCase("class Order { Order() {} Order(int id) {} }", "--add-dependency", "IStore")]
+    [TestCase("class Order { Order(int store) {} }", "--add-dependency", "IStore")]
+    [TestCase("class Order { Order(int id = 3) {} }", "--add-dependency", "IStore")]
+    [TestCase("class Order { Order(IStore existing) {} }", "--add-dependency", "IStore")]
+    [TestCase("class Order { Order(params int[] values) {} }", "--add-dependency", "IStore")]
+    [TestCase("class Order { IStore _store; }", "--add-dependency", "IStore")]
     public async Task InvalidMember_PreventsAllWrites(string source, string operation, string value)
     {
         var first = Path.Combine(_directory, "First.cs");

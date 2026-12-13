@@ -1,6 +1,6 @@
-namespace EditBear.Inject;
+namespace EditBear.AddDependency;
 
-internal class InjectionRequest
+internal class AddDependencyRequest
 {
     public string Target { get; set; } = string.Empty;
     public string Dependency { get; set; } = string.Empty;

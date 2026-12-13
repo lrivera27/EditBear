@@ -1,19 +1,19 @@
 using EditBear.Batch;
 
-namespace EditBear.Inject;
+namespace EditBear.AddDependency;
 
-internal class InjectCommand
+internal class AddDependencyCommand
 {
     public int Run(List<string> arguments)
     {
         if (arguments.Count is not (6 or 8) || arguments[3] != "--argument"
             || arguments.Count == 8 && arguments[5] != "--root" || arguments[^1] is not ("--apply" or "--preview"))
         {
-            Console.Error.WriteLine("Usage: inject Service IClock --argument clock [--root Directory] --preview|--apply");
+            Console.Error.WriteLine("Usage: add-dependency Service IClock --argument clock [--root Directory] --preview|--apply");
             return 1;
         }
 
-        var request = new InjectionRequest
+        var request = new AddDependencyRequest
         {
             Target = arguments[1],
             Dependency = arguments[2],
@@ -21,7 +21,7 @@ internal class InjectCommand
             Directory = arguments.Count == 8 ? arguments[6] : ".",
         };
         var preview = arguments[^1] == "--preview";
-        var plans = new PlanInjectionUseCase().Execute(request, out var calls);
+        var plans = new PlanAddDependencyUseCase().Execute(request, out var calls);
         var files = new BatchOrchestrator().Orchestrate(plans, preview);
         if (files.Succeeded)
         {

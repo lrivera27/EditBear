@@ -160,7 +160,7 @@ internal static class VisualBasicSource
         return Insert(source, string.Join(newline, properties), newline, properties.Count, false);
     }
 
-    internal static SourceEditContent Inject(string source, string type, string newline)
+    internal static SourceEditContent AddDependency(string source, string type, string newline)
     {
         if (!Regex.IsMatch(type, @"\A[A-Z][A-Za-z0-9_]*\z") || IsReserved(type)
             || !TryRead(source, out var members) || members[0].Kind != "CLASS")
@@ -260,7 +260,7 @@ internal static class VisualBasicSource
         {
             if (added.Name == "NEW" || added.IsMethod != method || !names.Add(added.Name) || (!method && !names.Add("_" + added.Name)))
             {
-                return new SourceEditContent { Error = "Use new VB members with names unused in the class. Use --inject for constructors." };
+                return new SourceEditContent { Error = "Use new VB members with names unused in the class. Use --add-dependency for constructors." };
             }
         }
 

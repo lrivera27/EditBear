@@ -7,7 +7,7 @@ internal enum EditOperation
     Body,
     AddMethod,
     Properties,
-    Inject,
+    AddDependency,
     Rename,
     Extract,
     Before,
