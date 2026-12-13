@@ -9,7 +9,7 @@ namespace EditBear.Rename;
 
 internal class RenameUseCase
 {
-    public string Execute(RefactorProject project, SymbolResolution resolution, string newName)
+    public string Execute(SymbolResolution resolution, string newName, SourceChanges changes)
     {
         var target = resolution.Target;
         if (!SyntaxFacts.IsValidIdentifier(newName) || SyntaxFactory.ParseToken(newName).ValueText != newName
@@ -32,7 +32,7 @@ internal class RenameUseCase
         }
 
         // Inferred names would silently change the shape of the caller's result
-        if (target is IPropertySymbol or IFieldSymbol && resolution.References.Keys.Any(InfersName))
+        if (target is IPropertySymbol or IFieldSymbol && resolution.References.Any(InfersName))
         {
             return "Give projected properties and tuple elements explicit names before renaming.";
         }
@@ -46,19 +46,12 @@ internal class RenameUseCase
             }
         }
 
-        var changes = new SourceChanges();
-        foreach (var token in resolution.Declarations.Keys.Concat(resolution.References.Keys))
+        foreach (var token in resolution.Declarations.Keys.Concat(resolution.References))
         {
             changes.Replace(token, newName);
         }
 
-        var error = project.Change(changes);
-        if (error.Length > 0)
-        {
-            return error;
-        }
-
-        return BindingCheck.Verify(resolution.Compilation, project, changes, [target.Name, newName]);
+        return string.Empty;
     }
 
     private static bool IsPatternMember(string name)

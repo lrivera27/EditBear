@@ -52,12 +52,23 @@ internal class BatchCommand
         return Report(result, batchDirectory, preview, summary?.FormatSteps(result, steps));
     }
 
-    internal static int Report(FileEditResult result, string batchDirectory, bool preview, string? verification = null)
+    internal static int Report(
+        FileEditResult result,
+        string batchDirectory,
+        bool preview,
+        string? summary = null,
+        string? verification = null)
     {
         var label = preview ? "Would change" : "Changed";
-        foreach (var file in result.ChangedFilePaths)
+        var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(batchDirectory, file));
+        if (!preview && summary != null)
         {
-            Console.WriteLine($"{label} {Path.GetRelativePath(batchDirectory, file)}");
+            paths = WriteSummary.GroupPaths(paths);
+        }
+
+        foreach (var path in paths)
+        {
+            Console.WriteLine($"{label} {path}");
         }
 
         if (!result.Succeeded)
@@ -68,7 +79,7 @@ internal class BatchCommand
 
         if (!preview)
         {
-            Console.WriteLine(!string.IsNullOrEmpty(verification) ? verification : VerificationSummary(result.ChangedFilePaths.Count));
+            Console.WriteLine(summary ?? verification ?? VerificationSummary(result.ChangedFilePaths.Count));
         }
 
         return 0;

@@ -14,7 +14,7 @@ internal static class LocalRename
             return error;
         }
 
-        var original = project.Compilation;
+        var original = project.Snapshot;
         var model = original.GetSemanticModel(tree);
         if (model.GetDiagnostics(method.Span).Any(item => item.Severity == DiagnosticSeverity.Error))
         {

@@ -13,6 +13,26 @@ internal static class ChangeSignatureCommand
         }
 
         var request = new ChangeSignatureRequest { Selector = arguments[1] };
+        while (arguments.Count >= 4)
+        {
+            if (request.NewMethodName == null && arguments is [.., "--rename-method", var methodName])
+            {
+                request.NewMethodName = methodName;
+                arguments = arguments[..^2];
+                continue;
+            }
+
+            if (request.Replacement == null && arguments is ["change-signature", .., "--replace-argument", var index, var from, var to]
+                && SourceChange.TryParseCount(index, out var ordinal))
+            {
+                request.Replacement = new ArgumentReplacement { Index = ordinal - 1, OldValue = from, NewValue = to };
+                arguments = arguments[..^4];
+                continue;
+            }
+
+            break;
+        }
+
         switch (arguments)
         {
             case ["change-signature", _, "--add", var parameter, "--argument", var argument]:
@@ -36,9 +56,7 @@ internal static class ChangeSignatureCommand
             case ["change-calls", _, "--argument", var position, "--replace", var oldValue, var newValue]
                 when SourceChange.TryParseCount(position, out var number):
                 request.Operation = MethodEdit.ReplaceArgument;
-                request.ArgumentIndex = number - 1;
-                request.OldArgument = oldValue;
-                request.Argument = newValue;
+                request.Replacement = new ArgumentReplacement { Index = number - 1, OldValue = oldValue, NewValue = newValue };
                 break;
             default:
                 return null;
@@ -63,8 +81,31 @@ internal static class ChangeSignatureCommand
         if (request.Operation != MethodEdit.ReplaceArgument && plan.Calls > 0)
         {
             action += $" and updated {calls}";
+            if (plan.Replacements > 0)
+            {
+                action += $" including {WriteSummary.Count(plan.Replacements, "literal replacement")}";
+            }
         }
 
         return action;
+    }
+
+    public static string DescribeWithRename(ChangeSignatureRequest request, SignaturePlan plan)
+    {
+        var parameter = request.Operation switch
+        {
+            MethodEdit.AddParameter => $"added parameter {request.AddedParameterName}",
+            MethodEdit.RemoveParameter => $"removed {request.Parameter}",
+            MethodEdit.RenameParameter => $"renamed {request.Parameter} to {request.Argument}",
+            MethodEdit.Reorder => "reordered parameters",
+            _ => string.Empty,
+        };
+        if (plan.Replacements == 0)
+        {
+            return $" and {parameter}";
+        }
+
+        var arguments = $"replaced {WriteSummary.Count(plan.Replacements, "argument")}";
+        return parameter.Length == 0 ? $" and {arguments}" : $", {parameter} and {arguments}";
     }
 }

@@ -6,9 +6,13 @@ namespace EditBear.Tests;
 
 internal static class TestCli
 {
+    public static string CliPath { get; } = Environment.GetEnvironmentVariable("EDITBEAR_TEST_CLI")
+        ?? typeof(ExtractEnumsUseCase).Assembly.Location;
+
     public static Process Start(string workingDirectory, List<string> arguments)
     {
-        var start = new ProcessStartInfo("dotnet")
+        var managed = CliPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        var start = new ProcessStartInfo(managed ? "dotnet" : CliPath)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardInput = true,
@@ -22,7 +26,11 @@ internal static class TestCli
             start.StandardOutputEncoding = System.Text.Encoding.UTF8;
         }
 
-        start.ArgumentList.Add(typeof(ExtractEnumsUseCase).Assembly.Location);
+        if (managed)
+        {
+            start.ArgumentList.Add(CliPath);
+        }
+
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);

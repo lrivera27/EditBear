@@ -43,8 +43,10 @@ public class BlockRefactorTests
     {
         File.WriteAllText(_file, Loop);
 
-        await TestCli.Run(_directory, ["edit", "Totals.cs", "--in", "Score", "--extract-lines", lines, "Positive", "--apply"], 0);
+        var output = await TestCli.Run(_directory, ["--summary", "edit", "Totals.cs", "--in", "Score",
+            "--extract-lines", lines, "Positive", "--apply"], 0);
 
+        Assert.That(output, Does.Contain("extracted Positive from Score. Verified 1 file"));
         var content = File.ReadAllText(_file);
         Assert.That(content, Does.Contain(call).And.Contain($"private static int Positive({parameters})"));
         Assert.That(content, Does.Contain("if (value > 0) total += value;"));

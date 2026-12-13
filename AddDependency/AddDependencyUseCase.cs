@@ -25,8 +25,8 @@ internal class AddDependencyUseCase
             return "Choose one concrete, nonpartial class and one existing argument name.";
         }
 
-        var compilation = project.Compilation;
-        var model = compilation.GetSemanticModel(target.SyntaxTree);
+        var snapshot = project.Snapshot;
+        var model = snapshot.GetSemanticModel(target.SyntaxTree);
         var requested = SyntaxFactory.ParseTypeName(request.Dependency);
         if (requested.ContainsDiagnostics || requested is not NameSyntax)
         {
@@ -45,9 +45,9 @@ internal class AddDependencyUseCase
 
         var parameter = CSharpMembers.DependencyParameter(contract.Name);
         var edits = new SourceChanges();
-        foreach (var tree in compilation.SyntaxTrees)
+        foreach (var tree in snapshot.Compilation.SyntaxTrees)
         {
-            var caller = compilation.GetSemanticModel(tree);
+            var caller = snapshot.GetSemanticModel(tree);
             foreach (var creation in tree.GetRoot().DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
             {
                 var receiver = caller.GetTypeInfo(creation).Type;

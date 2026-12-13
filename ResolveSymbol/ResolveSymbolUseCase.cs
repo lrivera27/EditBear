@@ -28,7 +28,7 @@ internal class ResolveSymbolUseCase
             return null;
         }
 
-        var compilation = project.Compilation;
+        var compilation = project.Snapshot.Compilation;
         var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
         var target = Select(types, request, selector, out error);
         if (target == null)
@@ -36,7 +36,7 @@ internal class ResolveSymbolUseCase
             return null;
         }
 
-        var result = new SymbolResolution(compilation, target) { Incomplete = project.Incomplete };
+        var result = new SymbolResolution(project.Snapshot, target) { Incomplete = project.Incomplete };
         var family = MemberFamily.Find(target, types);
         CollectDeclarations(result, family);
         if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
@@ -112,7 +112,7 @@ internal class ResolveSymbolUseCase
         {
             foreach (var part in owner.DeclaringSyntaxReferences)
             {
-                var model = resolution.Compilation.GetSemanticModel(part.SyntaxTree);
+                var model = resolution.Snapshot.GetSemanticModel(part.SyntaxTree);
                 var error = model.GetDeclarationDiagnostics(part.Span).FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
                 if (error != null)
                 {
@@ -239,15 +239,31 @@ internal class ResolveSymbolUseCase
         var shorthand = result.Target is INamedTypeSymbol && result.Target.Name.EndsWith(attributeSuffix, StringComparison.Ordinal)
             ? result.Target.Name[..^attributeSuffix.Length]
             : string.Empty;
-        foreach (var tree in result.Compilation.SyntaxTrees)
+        var files = result.Snapshot.Compilation.AnalyzeFiles(InspectFile);
+        foreach (var file in files)
         {
-            var model = result.Compilation.GetSemanticModel(tree);
+            result.References.AddRange(file.Tokens);
+            if (result.Incomplete.Length == 0)
+            {
+                result.Incomplete = file.Incomplete;
+            }
+        }
+
+        FileReferences InspectFile(SyntaxTree tree)
+        {
+            var file = new FileReferences();
+            var model = (SemanticModel?)null;
             foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 var attribute = name.Identifier.ValueText == shorthand && IsAttributeName(name);
                 if (name.Identifier.ValueText != result.Target.Name && !attribute
-                    || name.Parent is NameEqualsSyntax { Parent: UsingDirectiveSyntax or AnonymousObjectMemberDeclaratorSyntax }
-                    || name is IdentifierNameSyntax identifier && model.GetAliasInfo(identifier) != null)
+                    || name.Parent is NameEqualsSyntax { Parent: UsingDirectiveSyntax or AnonymousObjectMemberDeclaratorSyntax })
+                {
+                    continue;
+                }
+
+                model ??= result.Snapshot.GetSemanticModel(tree);
+                if (name is IdentifierNameSyntax identifier && model.GetAliasInfo(identifier) != null)
                 {
                     continue;
                 }
@@ -262,21 +278,22 @@ internal class ResolveSymbolUseCase
                 var symbol = MemberFamily.BoundSymbol(info);
                 if (symbol == null)
                 {
-                    if (result.Incomplete.Length == 0)
+                    if (file.Incomplete.Length == 0)
                     {
                         var line = name.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                        result.Incomplete = $"Review unresolved '{result.Target.Name}' at {tree.FilePath}:{line}.";
+                        file.Incomplete = $"Review unresolved '{result.Target.Name}' at {tree.FilePath}:{line}.";
                     }
 
                     continue;
                 }
 
-                var definition = MemberFamily.Definition(symbol);
-                if (family.Contains(definition))
+                if (family.Contains(MemberFamily.Definition(symbol)))
                 {
-                    result.References.Add(name.Identifier, definition);
+                    file.Tokens.Add(name.Identifier);
                 }
             }
+
+            return file;
         }
     }
 }

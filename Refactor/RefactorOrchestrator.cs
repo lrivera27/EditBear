@@ -118,28 +118,59 @@ internal class RefactorOrchestrator
             return resolution.RenameRestriction;
         }
 
-        switch (step)
+        if (step is AddDependencyRequest injection)
         {
-            case AddDependencyRequest dependency:
-                error = new AddDependencyUseCase().Execute(project, resolution, dependency, out var calls);
-                outcome.Plan.Calls = calls;
-                return error;
-            case RenameRequest rename:
-                outcome.Name = resolution.Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-                outcome.Plan.Declarations = resolution.Declarations.Count;
-                outcome.Plan.InterfaceName = string.Join(", ", resolution.Interfaces);
-                if (resolution.Target is IMethodSymbol)
-                {
-                    outcome.Plan.Calls = resolution.References.Keys.Count(token => CSharpMatches.Classify(token.Parent!) == MatchKind.Call);
-                }
-
-                outcome.OtherUses = resolution.References.Count - outcome.Plan.Calls;
-                return new RenameUseCase().Execute(project, resolution, rename.NewName);
-            case ChangeSignatureRequest signature:
-                outcome.Plan = new ChangeSignatureUseCase().Execute(project, resolution, signature);
-                return outcome.Plan.Error;
-            default:
-                return "Unsupported refactoring.";
+            error = new AddDependencyUseCase().Execute(project, resolution, injection, out var calls);
+            outcome.Plan.Calls = calls;
+            return error;
         }
+
+        // A signature change and a rename can share the original symbols, spans and binding check
+        var changes = new SourceChanges();
+        var names = new List<string> { resolution.Target.Name };
+        var newName = (step as RenameRequest)?.NewName;
+        if (step is ChangeSignatureRequest method)
+        {
+            outcome.Plan = new ChangeSignatureUseCase().Execute(resolution, method, changes);
+            if (outcome.Plan.Error.Length > 0)
+            {
+                return outcome.Plan.Error;
+            }
+
+            newName = method.NewMethodName;
+        }
+
+        if (newName != null)
+        {
+            error = new RenameUseCase().Execute(resolution, newName, changes);
+            if (error.Length > 0)
+            {
+                return error;
+            }
+
+            names.Add(newName);
+            RecordRename(outcome, resolution);
+        }
+
+        error = project.Change(changes);
+        if (error.Length > 0)
+        {
+            return error;
+        }
+
+        return BindingCheck.Verify(resolution.Snapshot, project, changes, names);
+    }
+
+    private static void RecordRename(RefactorOutcome outcome, SymbolResolution resolution)
+    {
+        outcome.Name = resolution.Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
+        outcome.Plan.Declarations = resolution.Declarations.Count;
+        outcome.Plan.InterfaceName = string.Join(", ", resolution.Interfaces);
+        if (resolution.Target is IMethodSymbol)
+        {
+            outcome.Plan.Calls = resolution.References.Count(token => CSharpMatches.Classify(token.Parent!) == MatchKind.Call);
+        }
+
+        outcome.OtherUses = resolution.References.Count - outcome.Plan.Calls;
     }
 }

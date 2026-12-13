@@ -81,7 +81,9 @@ internal class RefactorCommand
 
         var scope = plan.InterfaceName.Length == 0 ? string.Empty : $" Scope includes {plan.InterfaceName} callers.";
         var uses = outcome.OtherUses == 0 ? string.Empty : $", other uses: {outcome.OtherUses}";
-        Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}{uses}.{scope}");
+        var onlyReplacements = outcome.Step is ChangeSignatureRequest { Operation: MethodEdit.ReplaceArgument, NewMethodName: null };
+        var replacements = plan.Replacements == 0 || onlyReplacements ? string.Empty : $", replaced arguments: {plan.Replacements}";
+        Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}{uses}{replacements}.{scope}");
     }
 
     private static string Describe(RefactorOutcome outcome)
@@ -92,6 +94,8 @@ internal class RefactorCommand
             ExtractInterfaceRequest contract => $"extracted interface {contract.Name}",
             AddDependencyRequest dependency => AddDependencyCommand.Describe(dependency, outcome.Plan.Calls),
             RenameRequest rename => RenameCommand.Describe(outcome, rename.NewName),
+            ChangeSignatureRequest { NewMethodName: { } name } method => RenameCommand.Describe(outcome, name)
+                + ChangeSignatureCommand.DescribeWithRename(method, outcome.Plan),
             ChangeSignatureRequest signature => ChangeSignatureCommand.Describe(signature, outcome.Plan),
             _ => throw new InvalidOperationException("Unexpected refactoring result."),
         };

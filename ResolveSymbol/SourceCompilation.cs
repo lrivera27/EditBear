@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Xml;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
@@ -82,6 +83,20 @@ internal static class SourceCompilation
         return CSharpCompilation.Create("EditBearAnalysis", trees, references, new CSharpCompilationOptions(output, allowUnsafe: true));
     }
 
+    public static IReadOnlyList<T> AnalyzeFiles<T>(this CSharpCompilation compilation, Func<SyntaxTree, T> analyze)
+    {
+        var trees = compilation.SyntaxTrees;
+        if (trees.Length == 1)
+        {
+            return [analyze(trees[0])];
+        }
+
+        // Keep diagnostics and references in source order regardless of completion order
+        var results = new T[trees.Length];
+        Parallel.For(0, trees.Length, index => results[index] = analyze(trees[index]));
+        return results;
+    }
+
     private static bool IsInput(string path)
     {
         return SourceFiles.IsSource(path) || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
@@ -125,7 +140,7 @@ internal static class SourceCompilation
         }
 
         // Native AOT has no managed runtime assemblies on disk
-        using var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("references.zip");
+        using var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("metadata.zip");
         if (stream == null)
         {
             yield break;
@@ -139,11 +154,19 @@ internal static class SourceCompilation
                 continue;
             }
 
-            using var source = entry.Open();
-            using var image = new MemoryStream((int)entry.Length);
-            source.CopyTo(image);
-            image.Position = 0;
-            yield return MetadataReference.CreateFromStream(image);
+            yield return ReadMetadata(entry);
         }
+    }
+
+    private static MetadataReference ReadMetadata(ZipArchiveEntry entry)
+    {
+        using var source = entry.Open();
+        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)entry.Length), pinned: true);
+        source.ReadExactly(bytes);
+
+        // Roslyn borrows the pointer. Keep the pinned buffer alive for the lifetime of the module
+        var address = Marshal.UnsafeAddrOfPinnedArrayElement(bytes, 0);
+        var module = ModuleMetadata.CreateFromMetadata(address, bytes.Length, () => GC.KeepAlive(bytes));
+        return AssemblyMetadata.Create(module).GetReference();
     }
 }

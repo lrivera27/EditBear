@@ -9,7 +9,11 @@ or edit --help replace.
 --summary edit A.cs B.cs --in Read --replace 25 50 --apply
 
 Prefix a write with --summary for a final 🐻 EditBear line with the action,
-verified file count and elapsed command time. No stopwatch needed.
+verified file count and elapsed command time. Groups of three or more
+simple filenames share a directory and extension. For example, "Changed
+.cs files in Models" followed by "Item Order Tax" lists Models/Item.cs,
+Models/Order.cs and Models/Tax.cs. Order{3..6} means Order3 through Order6,
+inclusive. Gaps and padded numbers stay explicit. Use --preview for paths.
 Copy or combine successful lines at the end of the final reply. Keep builds
 and tests separate. Previews, verification alone and failures have no line.
 In interactive batches this line replaces Applied after each successful :apply.
@@ -24,7 +28,9 @@ Repeat for additional assemblies. Only metadata is read. Paths start at
 the working directory. No restore, build targets or package discovery run.
 
 ## install
-Extract the source ZIP. In the project root with the .NET 10 SDK, run
+Extract the source ZIP from main.
+https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip
+In the project root with the .NET 10 SDK, run
 dotnet build and use dotnet ./bin/Debug/net10.0/EditBear.dll.
 For offline builds set DOTNET_CLI_TELEMETRY_OPTOUT=1 and
 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true in the environment.
@@ -98,13 +104,15 @@ edits still reject directives. VB inspect and body edits accept a preceding
 interface and Class X : Implements I with single-line declarations.
 
 ## refactor
-refactor rename Store.Load Fetch --then change-signature 'Store.Fetch(int)' --add 'bool active' --argument false --apply
-refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --preview
+refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --preview
+
+refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --rename sum total --apply
 
 Separate C# commands with --then. Use rename, change-signature, change-calls,
 add-dependency, extract-interface and edit. Supply one final --preview or
 --apply, optionally preceded by --root Directory. Resolve paths from that
 directory. Use the updated names, signatures and line numbers in later steps.
+To update one method, see change-signature --help for a single pass.
 All steps share one in-memory project. New C# compiler errors stop the
 entire plan. Each changed file is written once. Use --summary before refactor.
 As with other writes, I/O failures can leave earlier files changed.
@@ -201,8 +209,12 @@ change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply  # Class s
 Change an exact bool, int or string literal by one-based parameter position.
 Named arguments follow the declared parameter. Keep C# quotes in string
 arguments. Include all callers under the current directory or --root.
+Append --rename-method Fetch to rename the method and all its bound uses
+in the same pass. The literal match still has to succeed.
 
 ## change-signature
+change-signature 'Job.Run(int)' --add 'bool log' --argument false --replace-argument 1 5 10 --rename-method Start --apply
+
 change-signature 'Service.Load(int)' --add 'bool active' --argument false --apply
 change-signature 'Service.Load(int,bool)' --rename active enabled --preview
 change-signature 'Service.Load(int,bool)' --reorder enabled,id --preview
@@ -216,9 +228,16 @@ Arguments stay in evaluation order using names. Remove only an unused
 parameter passed simple values without side effects. Use required parameters
 without params. Ambiguous calls and unsupported method groups stop writes.
 
-## add-dependency
-add-dependency Service IClock --argument clock --root . --apply  # Adds _clock and updates constructor calls under --root.
+After any parameter change, optionally add --replace-argument POSITION OLD NEW
+or --rename-method NAME or both. Positions refer to the original declaration,
+starting at one. Only matching literals change. A removed parameter cannot
+be targeted. No match, a name conflict or changed binding stops the whole edit.
+Use --rename for a parameter and --rename-method for the method itself.
 
+## add-dependency
+add-dependency Job IClock --argument clock --apply
+
+Include all callers in the working directory or supply --root Directory.
 Add a field and a constructor parameter. Forward an existing compatible
 parameter, field or local at bound calls, including aliases and target-typed
 new. Qualify types with their namespace when needed. Choose a resolvable

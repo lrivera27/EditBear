@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ResolveAssemblyReferencesFindRelatedSatellites>false</ResolveAssemblyReferencesFindRelatedSatellites>
-    <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;**/bin/**;**/obj/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;eng/**;**/bin/**;**/obj/**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PublishProfile)' != 'Native'">
     <UseAppHost>false</UseAppHost>

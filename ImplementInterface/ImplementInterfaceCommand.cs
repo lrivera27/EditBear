@@ -29,14 +29,15 @@ internal class ImplementInterfaceCommand
             Preview = flags.Contains("--preview"),
         };
         var result = new ImplementInterfaceOrchestrator().Orchestrate(request);
-        var report = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
+        var verification = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
+        var report = (string?)null;
         if (request.Apply && summary != null)
         {
             var classes = WriteSummary.Count(result.VerifiedFiles, "class", "classes");
             var properties = WriteSummary.Count(result.Properties, "property", "properties");
-            report = summary.Format(result.Files, $"created {classes} with {properties}") ?? report;
+            report = summary.Format(result.Files, $"created {classes} with {properties}");
         }
 
-        return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
+        return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report, verification);
     }
 }
