@@ -65,6 +65,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [DEPLOY-03] Exclude personal details, build paths and debug symbols from release archives - Keep developer and machine identifiers out of distributed files.
 - [DEPLOY-04] Ship source only. Keep the default CLI build offline with the installed .NET 10 SDK. Isolate test and native build dependencies from it - Let people build without downloading packages or prebuilt executables.
 - [DEPLOY-05] Refuse Windows replacements of encrypted files and files with protected or explicit access rules before staging - A new sibling can inherit broader permissions than the original.
+- [DEPLOY-06] Keep source downloads to production C# files, EditBear.csproj and the skill folder. Test the exported archive with an empty package cache - A clean download must build independently of developer files.
 
 ## Maintaining these rules
 

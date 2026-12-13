@@ -3,14 +3,16 @@ obj/
 *.editbear-backup
 .editbear-*.backup
 .editbear-*.tmp
-/work/
 /Benchmarks/
+__pycache__/
+*.pyc
+
+# Local experiments and validation reports
+/work/
 /BenchmarkMoveFixture/
 /eng/benchmark/
 /eng/codex_trials/
 *.py
-*.pyc
-__pycache__/
 *.csv
 *.ipynb
 .venv/

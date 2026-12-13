@@ -171,6 +171,18 @@ The standalone commands still support class previews and single-file enum extrac
 - Each operation owns its vertical slice and exposes `Execute`. Add a thin `Orchestrate` boundary when distinct use cases need to coordinate.
 - Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
 
+## Developer verification
+
+In a Git checkout, run the NUnit suite and test a clean source archive separately.
+
+~~~powershell
+dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release
+git archive HEAD --format=zip --output=bin/source.zip
+~~~
+
+The archive contains only the CLI sources, project file and skill. Extract it into an empty directory, point `NUGET_PACKAGES` at an empty folder, then run `dotnet build` and `dotnet ./bin/Debug/net10.0/EditBear.dll map`. The result should list only EditBear.csproj.
+
+
 ## Direction
 
 Measure total agent tokens and elapsed time against equivalent direct edits. Grow the command set around recurring work. Keep the CLI as the first interface and add a thin MCP adapter if a client needs it.
