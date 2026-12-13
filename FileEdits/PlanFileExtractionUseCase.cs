@@ -40,18 +40,9 @@ internal class PlanFileExtractionUseCase
                 return planned;
             }
 
-            var extraction = planned.Content;
-            var sourceDirectory = Path.GetDirectoryName(sourcePath)!;
-            var destinationDirectory = sourceDirectory;
-            var subdirectory = request.DestinationSubdirectory;
-            if (subdirectory.Length > 0 && !string.Equals(Path.GetFileName(sourceDirectory), subdirectory, StringComparison.OrdinalIgnoreCase))
-            {
-                destinationDirectory = Path.Combine(sourceDirectory, subdirectory);
-            }
-
             if (request.DiscoverNames)
             {
-                var nameError = ValidateNames(extraction.Sources.Keys, request.DeclarationKind);
+                var nameError = ValidateNames(planned.Content.Sources.Keys, request.DeclarationKind);
                 if (nameError.Length > 0)
                 {
                     planned.Error = $"'{sourcePath}': {nameError}";
@@ -59,23 +50,33 @@ internal class PlanFileExtractionUseCase
                 }
             }
 
-            var destinationError = ValidateDestinations(sourcePath, destinationDirectory, extraction);
-            if (destinationError.Length > 0)
-            {
-                planned.Error = destinationError;
-                return planned;
-            }
-
-            var destinations = extraction.Sources.Keys.Select(name => Path.Combine(destinationDirectory, name + SourceExtension)).ToList();
-            planned.DestinationDirectory = destinationDirectory;
-            planned.Destinations = destinations;
-            planned.PreviewPaths.AddRange(destinations.Where(destination => !File.Exists(destination)));
+            return PlanDestinations(planned, request.DestinationSubdirectory);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             planned.Error = $"Could not plan extraction for '{request.SourcePath}'. {exception.Message}";
         }
 
+        return planned;
+    }
+
+    private static PlannedSourceEdit PlanDestinations(PlannedSourceEdit planned, string subdirectory)
+    {
+        var directory = planned.DestinationDirectory;
+        if (subdirectory.Length > 0 && !string.Equals(Path.GetFileName(directory), subdirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            directory = Path.Combine(directory, subdirectory);
+        }
+
+        planned.Error = ValidateDestinations(planned.SourcePath, directory, planned.Content);
+        if (planned.Error.Length > 0)
+        {
+            return planned;
+        }
+
+        planned.DestinationDirectory = directory;
+        planned.Destinations = planned.Content.Sources.Keys.Select(name => Path.Combine(directory, name + SourceExtension)).ToList();
+        planned.PreviewPaths.AddRange(planned.Destinations.Where(destination => !File.Exists(destination)));
         return planned;
     }
 

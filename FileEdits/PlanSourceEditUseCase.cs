@@ -8,9 +8,8 @@ internal class PlanSourceEditUseCase
         try
         {
             var sourcePath = Path.GetFullPath(path);
-            var extension = Path.GetExtension(sourcePath);
-            if (!extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
-                && !extension.Equals(".vb", StringComparison.OrdinalIgnoreCase))
+            var directory = Path.GetDirectoryName(sourcePath);
+            if (directory == null || !SourceFiles.IsSource(sourcePath))
             {
                 planned.Error = "Choose a .cs or .vb source file.";
                 return planned;
@@ -35,7 +34,7 @@ internal class PlanSourceEditUseCase
             }
 
             planned.SourcePath = sourcePath;
-            planned.DestinationDirectory = Path.GetDirectoryName(sourcePath)!;
+            planned.DestinationDirectory = directory;
             planned.OriginalBytes = sourceBytes;
             planned.Encoding = encoding;
             planned.Content = content;

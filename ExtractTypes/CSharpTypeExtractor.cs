@@ -33,19 +33,10 @@ internal class CSharpTypeExtractor
             return Failure("Type extraction requires a source file without file-local types.");
         }
 
-        var names = request.TypeNames;
-        if (request.ExtractAll)
+        var names = request.ExtractAll ? DiscoverTypes(scope, request.SourcePath) : request.TypeNames;
+        if (request.ExtractAll && names.Count == 0)
         {
-            var sourceName = Path.GetFileNameWithoutExtension(request.SourcePath);
-            names = scope.Members.OfType<TypeDeclarationSyntax>()
-                .Where(type => type is ClassDeclarationSyntax or RecordDeclarationSyntax)
-                .Select(type => type.Identifier.ValueText)
-                .Where(name => !string.Equals(name, sourceName, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            if (names.Count == 0)
-            {
-                return Failure("No top-level classes or records need a separate file.");
-            }
+            return Failure("No top-level classes or records need a separate file.");
         }
 
         var requestedNames = names.ToHashSet(StringComparer.Ordinal);
@@ -78,6 +69,24 @@ internal class CSharpTypeExtractor
             }
         }
 
+        return SplitSource(source, CopyHeader(source, root, scope), selected);
+    }
+
+    private static List<string> DiscoverTypes(FileScopedNamespaceDeclarationSyntax scope, string path)
+    {
+        var sourceName = Path.GetFileNameWithoutExtension(path);
+        return scope.Members.OfType<TypeDeclarationSyntax>()
+            .Where(type => type is ClassDeclarationSyntax or RecordDeclarationSyntax)
+            .Select(type => type.Identifier.ValueText)
+            .Where(name => !string.Equals(name, sourceName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private static SourceEditContent SplitSource(
+        string source,
+        string header,
+        Dictionary<string, MemberDeclarationSyntax> selected)
+    {
         var lineBreak = "\n";
         var firstLineFeed = source.IndexOf('\n');
         if (firstLineFeed > 0 && source[firstLineFeed - 1] == '\r')
@@ -85,13 +94,12 @@ internal class CSharpTypeExtractor
             lineBreak = "\r\n";
         }
 
-        var header = CopyHeader(source, root, scope);
         var result = new SourceEditContent();
-        foreach (var (name, declaration) in selected)
+        foreach (var entry in selected)
         {
-            var span = declaration.FullSpan;
+            var span = entry.Value.FullSpan;
             var declarationSource = source[span.Start..span.End].Trim('\r', '\n');
-            result.Sources.Add(name, header + lineBreak + lineBreak + declarationSource + lineBreak);
+            result.Sources.Add(entry.Key, header + lineBreak + lineBreak + declarationSource + lineBreak);
         }
 
         var remaining = new StringBuilder(source);

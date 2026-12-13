@@ -4,42 +4,59 @@ namespace EditBear.InspectSource;
 
 internal class InspectMethodCommand
 {
+    private const string Usage = "Usage: inspect File.cs [Method ...] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
+
     public int Run(IReadOnlyList<string> arguments)
     {
-        const string usage = "Usage: inspect File.cs [Method ...] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
         if (arguments.Count < 2)
         {
-            Console.Error.WriteLine(usage);
+            Console.Error.WriteLine(Usage);
             return 1;
         }
 
         var folder = arguments.Count == 2 && Directory.Exists(arguments[1]);
         if (folder)
         {
-            const int maxFiles = 12;
-            try
+            var files = ListFolder(arguments[1]);
+            if (files == null)
             {
-                var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-                var files = Directory.EnumerateFiles(arguments[1], "*", options)
-                    .Where(SourceFiles.IsSource)
-                    .Take(maxFiles + 1)
-                    .Order(StringComparer.Ordinal)
-                    .ToList();
-                if (files.Count is 0 or > maxFiles)
-                {
-                    Console.Error.WriteLine($"Choose a folder with 1 to {maxFiles} top-level .cs or .vb files, or use find Name Directory.");
-                    return 1;
-                }
-
-                arguments = ["inspect", .. files];
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"Could not list source files. {error.Message}");
                 return 1;
             }
+
+            arguments = ["inspect", .. files];
         }
 
+        return InspectGroups(arguments, folder);
+    }
+
+    private static List<string>? ListFolder(string directory)
+    {
+        const int maxFiles = 12;
+        try
+        {
+            var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+            var files = Directory.EnumerateFiles(directory, "*", options)
+                .Where(SourceFiles.IsSource)
+                .Take(maxFiles + 1)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (files.Count is 0 or > maxFiles)
+            {
+                Console.Error.WriteLine($"Choose a folder with 1 to {maxFiles} top-level .cs or .vb files, or use find Name Directory.");
+                return null;
+            }
+
+            return files;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not list source files. {error.Message}");
+            return null;
+        }
+    }
+
+    private static int InspectGroups(IReadOnlyList<string> arguments, bool folder)
+    {
         var inspect = new InspectSourceUseCase();
         var index = 1;
         while (index < arguments.Count)
@@ -71,7 +88,7 @@ internal class InspectMethodCommand
 
             if (shared && (selectors is not [string method] || method.StartsWith("--", StringComparison.Ordinal)))
             {
-                Console.Error.WriteLine(usage);
+                Console.Error.WriteLine(Usage);
                 return 1;
             }
 
@@ -94,7 +111,7 @@ internal class InspectMethodCommand
                 index++;
                 if (index == arguments.Count || !SourceFiles.IsSource(arguments[index]))
                 {
-                    Console.Error.WriteLine(usage);
+                    Console.Error.WriteLine(Usage);
                     return 1;
                 }
             }
@@ -107,25 +124,33 @@ internal class InspectMethodCommand
                 var result = shared || file == lastPath
                     ? inspect.Execute(path, selectors, around)
                     : inspect.Execute(path);
-                if (result.RemainingSource.Length > 0)
-                {
-                    if (showPath)
-                    {
-                        Console.WriteLine(path);
-                    }
-
-                    Console.WriteLine(result.RemainingSource);
-                }
-
+                Report(path, result, showPath);
                 if (result.Error.Length > 0)
                 {
-                    Console.Error.WriteLine($"{path}: {result.Error}");
                     return 1;
                 }
             }
         }
 
         return 0;
+    }
+
+    private static void Report(string path, SourceEditContent result, bool showPath)
+    {
+        if (result.RemainingSource.Length > 0)
+        {
+            if (showPath)
+            {
+                Console.WriteLine(path);
+            }
+
+            Console.WriteLine(result.RemainingSource);
+        }
+
+        if (result.Error.Length > 0)
+        {
+            Console.Error.WriteLine($"{path}: {result.Error}");
+        }
     }
 
     private static bool StartsGroup(string argument)
