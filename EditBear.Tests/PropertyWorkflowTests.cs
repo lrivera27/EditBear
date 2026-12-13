@@ -117,6 +117,21 @@ public class PropertyWorkflowTests
         Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
     }
 
+    [TestCase("Guid Title", "Map.cs", "Supply one primitive property")]
+    [TestCase("string 1Title", "Map.cs", "Supply one primitive property")]
+    [TestCase("int Title", "Map.vb", "Supply two C# classes")]
+    public async Task Propagate_InvalidRequestReportsTheProblemWithoutWriting(
+        string property,
+        string mapping,
+        string diagnostic)
+    {
+        var result = await TestCli.Run(_root,
+            ["--summary", "propagate", property, "Model.cs", "Dto.cs", "--map", mapping, "--apply"], 1);
+
+        Assert.That(result, Does.Contain(diagnostic).And.Not.Contain("Verified"));
+        AssertOriginals();
+    }
+
     [TestCase("Store", "Model")]
     [TestCase("Other", "Dto")]
     public async Task Propagate_IncompatibleClassesPreventAllWrites(string scope, string type)

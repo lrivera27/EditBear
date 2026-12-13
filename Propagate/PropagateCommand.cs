@@ -20,8 +20,10 @@ internal class PropagateCommand
             Mappings = arguments[5..^1],
             Preview = arguments[^1] == "--preview",
         };
-        var result = new PropagateOrchestrator().Orchestrate(request, out var propertyName);
-        var report = summary?.Format(result, $"propagated {propertyName} through the model, DTO and {WriteSummary.Count(request.Mappings.Count, "mapping file")}");
-        return FileEditReport.Print(result, Directory.GetCurrentDirectory(), request.Preview, report);
+
+        var result = new PropagateOrchestrator().Orchestrate(request);
+        var report = summary?.Format(result.Files,
+            $"propagated {result.PropertyName} through the model, DTO and {WriteSummary.Count(request.Mappings.Count, "mapping file")}");
+        return FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
     }
 }
