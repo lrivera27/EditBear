@@ -4,6 +4,7 @@ using EditBear.EditSource;
 using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.Batch;
 
@@ -93,67 +94,44 @@ internal class WriteSummary
     }
 
     // Use the same expanded requests as the writer. Never repeat a search or print edit operands
-    public string? FormatSteps(FileEditResult result, IEnumerable<IFileEditRequest> steps)
+    public string? FormatSteps(FileEditResult result, IReadOnlyList<IFileEditRequest> steps)
     {
-        if (!result.Succeeded)
-        {
-            return null;
-        }
-
-        return Format(result, DescribeSteps(steps));
+        return result.Succeeded ? Format(result, DescribeSteps(steps)) : null;
     }
 
-    public static string DescribeSteps(IEnumerable<IFileEditRequest> steps)
+    public static string DescribeSteps(IReadOnlyList<IFileEditRequest> steps)
     {
         var edits = new Dictionary<EditOperation, long>();
         var scope = (string?)null;
         var helper = string.Empty;
-        var types = 0;
-        var enums = 0;
-        var classes = 0;
-        foreach (var step in steps)
+        foreach (var change in steps.OfType<EditSourceRequest>().SelectMany(edit => edit.Changes))
         {
-            switch (step)
+            var selector = change.Operation == EditOperation.Body ? change.Find : change.Scope;
+            scope ??= selector;
+            if (scope != selector)
             {
-                case EditSourceRequest edit:
-                    foreach (var change in edit.Changes)
-                    {
-                        var selector = change.Operation == EditOperation.Body ? change.Find : change.Scope;
-                        scope ??= selector;
-                        if (scope != selector)
-                        {
-                            scope = string.Empty;
-                        }
-
-                        var operation = change.Operation == EditOperation.After ? EditOperation.Before : change.Operation;
-                        if (operation is EditOperation.Extract or EditOperation.ExtractLines)
-                        {
-                            helper = change.Text;
-                        }
-
-                        var count = operation switch
-                        {
-                            EditOperation.Replace => change.ExpectedMatches,
-                            EditOperation.Properties => change.Properties.Count,
-                            _ => 1,
-                        };
-                        edits[operation] = edits.GetValueOrDefault(operation) + count;
-                    }
-
-                    break;
-                case ExtractTypesRequest extraction:
-                    types += extraction.TypeNames.Count;
-                    break;
-                case ExtractEnumsRequest extraction:
-                    enums += extraction.EnumNames.Count;
-                    break;
-                case CreateClassFilesRequest creation:
-                    classes += creation.Classes.ClassNames.Count;
-                    break;
+                scope = string.Empty;
             }
+
+            var operation = change.Operation == EditOperation.After ? EditOperation.Before : change.Operation;
+            if (operation is EditOperation.Extract or EditOperation.ExtractLines)
+            {
+                helper = change.Text;
+            }
+
+            var count = operation switch
+            {
+                EditOperation.Replace => change.ExpectedMatches,
+                EditOperation.Properties => change.Properties.Count,
+                _ => 1,
+            };
+            edits[operation] = edits.GetValueOrDefault(operation) + count;
         }
 
         var actions = edits.Select(edit => Describe(edit.Key, edit.Value)).ToList();
+        var types = steps.OfType<ExtractTypesRequest>().Sum(step => (long)step.TypeNames.Count);
+        var enums = steps.OfType<ExtractEnumsRequest>().Sum(step => (long)step.EnumNames.Count);
+        var classes = steps.OfType<CreateClassFilesRequest>().Sum(step => (long)step.Classes.ClassNames.Count);
         if (types > 0)
         {
             actions.Add($"extracted {Count(types, "type")}");
@@ -174,23 +152,22 @@ internal class WriteSummary
             0 => "applied the batch",
             1 => actions[0],
             2 => $"{actions[0]} and {actions[1]}",
-            _ => string.Join(", ", actions.Take(actions.Count - 1)) + ", and " + actions[^1],
+            _ => string.Join(", ", actions.SkipLast(1)) + ", and " + actions[^1],
         };
-        if (!string.IsNullOrEmpty(scope) && types == 0 && enums == 0 && classes == 0)
+        if (string.IsNullOrEmpty(scope) || types > 0 || enums > 0 || classes > 0)
         {
-            var method = new MethodSelector(scope).Method;
-            if (Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(method))
-            {
-                if (edits.Count == 1 && edits.Values.Single() == 1 && Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(helper))
-                {
-                    return $"extracted {helper} from {method}";
-                }
-
-                action += $" in {method}";
-            }
+            return action;
         }
 
-        return action;
+        var method = new MethodSelector(scope).Method;
+        if (!SyntaxFacts.IsValidIdentifier(method))
+        {
+            return action;
+        }
+
+        return edits.Count == 1 && edits.Values.Single() == 1 && SyntaxFacts.IsValidIdentifier(helper)
+            ? $"extracted {helper} from {method}"
+            : $"{action} in {method}";
     }
 
     private static string Describe(EditOperation operation, long count)

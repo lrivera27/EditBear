@@ -95,6 +95,37 @@ public class ProjectRefactorTests
         Assert.That(result.Split("🐻").Length - 1, Is.EqualTo(apply ? 1 : 0));
     }
 
+    [TestCase(true, "--preview")]
+    [TestCase(true, "--apply")]
+    [TestCase(false, "--apply")]
+    public async Task Edit_ValidatesAdjacentReplacementsTogether(bool fromProject, string mode)
+    {
+        const string source = "class Item { int Run() => 5; }";
+        Write("App.csproj", "<Project />");
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "Models")).FullName;
+        var path = Path.Combine("Models", "Item.cs");
+        Write(path, source);
+
+        var directory = fromProject ? _directory : folder;
+        var file = fromProject ? path : "Item.cs";
+        await TestCli.Run(directory, ["edit", file, "--replace", "=>", "{ return", "--replace", "5;", "5; }", mode], 0);
+
+        var expected = mode == "--apply" ? "class Item { int Run() { return 5; } }" : source;
+        Assert.That(Read(path), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Edit_BindsLocalAfterReplacementsAndUsesRenamedLocalInLaterEdits()
+    {
+        Write("Item.cs", "class Item { int Run() => 5; }");
+
+        await TestCli.Run(_directory, ["edit", "Item.cs", "--replace", "=>", "{ var count =",
+            "--replace", "5;", "5; return count; }", "--in", "Run", "--rename", "count", "total",
+            "--replace", "return total;", "return total + 1;", "--apply"], 0);
+
+        Assert.That(Read("Item.cs"), Is.EqualTo("class Item { int Run() { var total = 5; return total + 1; } }"));
+    }
+
     [TestCase("edit", "missingName", "CS0103")]
     [TestCase("edit", "true", "CS0029")]
     [TestCase("edit", "Other()", "CS1955")]
