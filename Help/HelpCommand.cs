@@ -5,7 +5,7 @@ internal class HelpCommand
     public int Overview(bool missingCommand)
     {
         var output = missingCommand ? Console.Error : Console.Out;
-        output.WriteLine("""
+        var overview = """
             Use --help COMMAND ... for examples or COMMAND --help for details.
             Prefix a write command with --summary for a timed, shareable result.
             Add --reference Library.dll before a semantic command for local metadata.
@@ -14,7 +14,8 @@ internal class HelpCommand
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Batch      batch edits.yaml --preview|--apply or batch --interactive
             Setup      setup [project-folder] --preview|--apply
-            """);
+            """.ReplaceLineEndings();
+        output.WriteLine(overview);
         return missingCommand ? 1 : 0;
     }
 
