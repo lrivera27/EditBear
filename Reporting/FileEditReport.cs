@@ -20,7 +20,7 @@ internal static class FileEditReport
             label = preview ? "Would delete" : "Deleted";
         }
         var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(baseDirectory, file));
-        if (!preview && summary != null)
+        if (!preview && summary != null && result.ChangedFilePaths.Count >= MinimumGroupSize)
         {
             paths = GroupPaths(paths);
         }
