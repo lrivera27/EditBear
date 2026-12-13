@@ -73,6 +73,62 @@ public class EditSourceCliTests
         }
     }
 
+    [TestCase("if (ready)\n{\n    Run();\n}\n\nFinish();")]
+    [TestCase("if (ready)\n        {\n            Run();\n        }\n\n        Finish();")]
+    [TestCase("        if (ready)\n        {\n            Run();\n        }\n\n        Finish();")]
+    public async Task Replace_IndentsRelativeLinesOnceAtTheAnchor(string replacement)
+    {
+        const string source = "class A\r\n{\r\n    void Work()\r\n    {\r\n        Run();\r\n    }\r\n}";
+        const string expected = "if (ready)\r\n        {\r\n            Run();\r\n        }\r\n\r\n        Finish();";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", path, "--in", "Work", "--replace", "Run();", replacement, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("Run();", expected)));
+    }
+
+    [Test]
+    public async Task Replace_UsesEachVisualBasicMatchIndentation()
+    {
+        const string head = "Class A\n\tSub Work()\n";
+        const string tail = "\tEnd Sub\nEnd Class";
+        const string body = "\t\tRun()\n\t\tIf ready Then\n\t\t\tRun()\n\t\tEnd If\n";
+        const string expected = "\t\tLog()\n\t\tRun()\n\t\tIf ready Then\n\t\t\tLog()\n\t\t\tRun()\n\t\tEnd If\n";
+        var path = Path.Combine(_directory, "A.vb");
+        File.WriteAllText(path, head + body + tail);
+
+        await TestCli.Run(_directory, ["edit", path, "--in", "Work", "--replace=2", "Run()", "Log()\nRun()", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(head + expected + tail));
+    }
+
+    [TestCase(false, "Run();", "Start();\nFinish();")]
+    [TestCase(true, "Run();", "Log(@\"a\nb\");")]
+    [TestCase(true, "Run();", "Log(\"\"\"\na\n\"\"\");")]
+    [TestCase(true, "Run();", "Log($@\"a\n{b}\");")]
+    [TestCase(true, "Run", "Log\n")]
+    [TestCase(true, "();", "();\nFinish();")]
+    public async Task Replace_PreservesLiteralTextOutsideRelativeBlocks(
+        bool scoped,
+        string find,
+        string replacement)
+    {
+        const string source = "class A\n{\n    void Work()\n    {\n        Run();\n    }\n}";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var command = new List<string> { "edit", path };
+        if (scoped)
+        {
+            command.AddRange(["--in", "Work"]);
+        }
+
+        await TestCli.Run(_directory, [.. command, "--replace", find, replacement, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace(find, replacement)));
+    }
+
     [TestCase("--before", "    Log();\r\n    if (ready)\r\n        Run();")]
     [TestCase("--after", "    if (ready)\r\n        Run();\r\n        Log();")]
     public async Task Edit_InsertsBesideTheFirstOrLastMatchedLine(string operation, string expected)

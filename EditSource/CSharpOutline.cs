@@ -16,12 +16,12 @@ internal static class CSharpOutline
     {
         if (name is not null)
         {
-            return CSharpMethod.TryFind(source, name, out var method, out var message)
+            return CSharpMethod.TryFind(source, name, out var method, out var message, forInspection: true)
                 ? new SourceEditContent { RemainingSource = method.ToString() }
                 : new SourceEditContent { Error = message };
         }
 
-        if (!CSharpMethod.TryParse(source, out var root, out var error))
+        if (!CSharpMethod.TryParse(source, out var root, out var error, forInspection: true))
         {
             return new SourceEditContent { Error = error };
         }

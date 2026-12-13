@@ -42,6 +42,11 @@ internal static class CSharpMembers
 
         if (anchorName.Length == 0)
         {
+            if (UsesBlankLines(target, target.Members.Count) && !StartsWithBlankLine(target.CloseBraceToken.LeadingTrivia))
+            {
+                code = newline + code;
+            }
+
             return Append(source, target, code, newline);
         }
 
@@ -60,6 +65,20 @@ internal static class CSharpMembers
         var indent = MemberIndent(target);
         var line = anchor.SyntaxTree.GetText().Lines.GetLineFromPosition(position);
         var block = SourceIndentation.Apply(code, indent, newline) + newline;
+        var index = target.Members.IndexOf(anchor) + (before ? 0 : 1);
+        if (UsesBlankLines(target, index))
+        {
+            // The next member already owns the original blank line
+            if (index > 0)
+            {
+                block = newline + block;
+            }
+            else if (!StartsWithBlankLine(anchor.GetLeadingTrivia()))
+            {
+                block += newline;
+            }
+        }
+
         if (line.Start != position)
         {
             var followingIndent = position == target.CloseBraceToken.SpanStart ? Indent(target.Keyword) : indent;
@@ -67,6 +86,24 @@ internal static class CSharpMembers
         }
 
         return Validate(source.Insert(position, block));
+    }
+
+    private static bool UsesBlankLines(ClassDeclarationSyntax target, int insertionIndex)
+    {
+        if (target.Members.Count < 2)
+        {
+            return false;
+        }
+
+        // At either end of the class, copy the nearest gap between two members
+        var next = Math.Clamp(insertionIndex, 1, target.Members.Count - 1);
+        return StartsWithBlankLine(target.Members[next].GetLeadingTrivia());
+    }
+
+    private static bool StartsWithBlankLine(SyntaxTriviaList trivia)
+    {
+        var first = trivia.FirstOrDefault(item => !item.IsKind(SyntaxKind.WhitespaceTrivia));
+        return first.IsKind(SyntaxKind.EndOfLineTrivia);
     }
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)

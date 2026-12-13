@@ -7,6 +7,7 @@ public class MethodCliTests
 {
     private const string Overloads = "class A { int Get() => 1; int Get(int value) => value; }";
     private const string Block = "class A { int Get() { return 1; } }";
+    private const string Conditional = "class A {\n#if DEBUG\nint Get() => 1;\n#else\nint Get() => 2;\n#endif\n}";
     private string _directory = string.Empty;
 
     [SetUp]
@@ -127,10 +128,67 @@ public class MethodCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
+    [TestCase("GetCellWidth")]
+    [TestCase("Other")]
+    public async Task Inspect_PrintsOriginalMethodWithDirectivesInsideOrElsewhere(string name)
+    {
+        const string method = "public int GetCellWidth() => 1;";
+        const string other = "int Other() {\n#if LEGACY\nreturn 2;\n#else\nreturn 3;\n#endif\n}";
+        var source = $"#nullable enable\nclass A {{ {method} {other} }}";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", name], 0);
+
+        var expected = name == "GetCellWidth" ? method : other;
+        Assert.That(output.Trim(), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("", 5, 2)]
+    [TestCase("#define DEBUG\n", 4, 1)]
+    public async Task Inspect_UsesFileSymbolsForOutlineAndMethod(string prefix, int line, int expected)
+    {
+        var source = prefix + Conditional;
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "--outline", "Get"], 0);
+
+        Assert.That(output, Does.Contain($"{line} int Get()"));
+        Assert.That(output.Trim(), Does.EndWith($"int Get() => {expected};"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Inspect_ExplainsWhyAnInactiveMethodIsMissing()
+    {
+        const string source = "class A {\n#if DEBUG\nint Get() => 1;\n#endif\n}";
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "Get"], 1);
+
+        Assert.That(output, Does.Contain("inactive branches"));
+    }
+
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    public async Task ScopedEdits_StillRejectDirectives(string mode)
+    {
+        const string source = Conditional;
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Get", "--replace", "2", "3", mode], 1);
+
+        Assert.That(output, Does.Contain("preprocessor directives"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [TestCase(Overloads, "Missing")]
     [TestCase(Overloads, "Get")]
-    [TestCase("class A {\n#if DEBUG\nint Get() => 1;\n#else\nint Get() => 2;\n#endif\n}", "Get")]
-    public async Task Inspect_RequiresOneUnconditionalDeclaration(string source, string name)
+    [TestCase("class A {\n#if DEBUG\nint Get() => 1;\n}", "Get")]
+    public async Task Inspect_RequiresValidSyntaxAndOneMatchingDeclaration(string source, string name)
     {
         var path = Path.Combine(_directory, "A.cs");
         File.WriteAllText(path, source);

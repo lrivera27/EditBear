@@ -13,7 +13,8 @@ internal static class CSharpMethod
         string source,
         out CompilationUnitSyntax root,
         out string error,
-        string path = "")
+        string path = "",
+        bool forInspection = false)
     {
         root = CSharpSyntaxTree.ParseText(source, path: path).GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -23,7 +24,8 @@ internal static class CSharpMethod
             return false;
         }
 
-        if (root.ContainsDirectives)
+        // Roslyn only sees active declarations, so edits cannot validate every branch
+        if (root.ContainsDirectives && !forInspection)
         {
             error = "Choose a C# file without preprocessor directives.";
             return false;
@@ -37,7 +39,8 @@ internal static class CSharpMethod
         string source,
         string name,
         [NotNullWhen(true)] out MethodDeclarationSyntax? method,
-        out string error)
+        out string error,
+        bool forInspection = false)
     {
         method = null;
         if (string.IsNullOrWhiteSpace(name))
@@ -46,7 +49,7 @@ internal static class CSharpMethod
             return false;
         }
 
-        if (!TryParse(source, out var root, out error))
+        if (!TryParse(source, out var root, out error, forInspection: forInspection))
         {
             return false;
         }
@@ -61,6 +64,11 @@ internal static class CSharpMethod
         if (matches.Count == 0)
         {
             error = $"Could not find a method named '{name}'.";
+            if (root.ContainsDirectives && root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+            {
+                error += " Inspection skips inactive branches and uses no project preprocessor symbols.";
+            }
+
             return false;
         }
 
