@@ -12,22 +12,38 @@ internal static class CSharpOutline
             .OfType<MemberDeclarationSyntax>();
     }
 
-    internal static SourceEditContent Inspect(string source, string? name)
+    internal static IEnumerable<SourceEditContent> Inspect(string source, List<string?> selectors)
+    {
+        CompilationUnitSyntax? root = null;
+        foreach (var name in selectors.DefaultIfEmpty())
+        {
+            if (name is not null && string.IsNullOrWhiteSpace(name))
+            {
+                yield return new SourceEditContent { Error = CSharpMethod.MissingName };
+                yield break;
+            }
+
+            if (root is null && !CSharpMethod.TryParse(source, out root, out var error, forInspection: true))
+            {
+                yield return new SourceEditContent { Error = error };
+                yield break;
+            }
+
+            yield return Inspect(root, name);
+        }
+    }
+
+    private static SourceEditContent Inspect(CompilationUnitSyntax root, string? name)
     {
         if (name is not null)
         {
-            return CSharpMethod.TryFind(source, name, out var method, out var message, forInspection: true)
+            return CSharpMethod.TryFind(root, name, out var method, out var message)
                 ? new SourceEditContent
                 {
                     RemainingSource = method.ToString(),
                     FirstLine = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                 }
                 : new SourceEditContent { Error = message };
-        }
-
-        if (!CSharpMethod.TryParse(source, out var root, out var error, forInspection: true))
-        {
-            return new SourceEditContent { Error = error };
         }
 
         var lines = new List<string>();

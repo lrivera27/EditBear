@@ -36,16 +36,18 @@ In one checkout, split work by file. EditBear locks affected files during apply.
 Keep project scans stable. Inspect conflicts before retrying. Separate commands
 have no shared transaction.
 
-## find references callers
+## find definitions references callers
 find GetOrders
+definitions GetOrders Services
 references GetOrders Services
 callers GetOrders
 
-Use a bare name and an optional directory or file. Search starts in the
+Use a bare name and an optional directory or file. Search defaults to the
 current directory. Indented hits share the preceding path.
-References exclude recognized declarations. Callers
-shows likely calls with short source lines. Matches can include unrelated
-types or overloads. VB uses single-line heuristics. Inspect uncertain matches.
+Use find for all name matches, definitions for recognized declarations,
+references for other uses and callers for likely calls with short source
+lines. Matches can include unrelated types or overloads.
+VB uses single-line heuristics. Inspect uncertain matches.
 
 ## inspect
 inspect Order.cs Legacy.vb

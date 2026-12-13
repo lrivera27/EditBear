@@ -45,6 +45,7 @@ public class SetupCliTests
     }
 
     [TestCase("edit", "--properties")]
+    [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("inspect", "inspect Order.cs Legacy.vb")]
     [TestCase("extract-enums", "Writes immediately")]
@@ -145,6 +146,7 @@ public class SetupCliTests
     }
 
     [TestCase("change-signature", "--add")]
+    [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("extract-enums", "Writes immediately")]
     public async Task Help_CompactExamplesKeepWarningsAndFilterSharedTopics(string topic, string expected)

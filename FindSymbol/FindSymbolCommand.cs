@@ -27,8 +27,7 @@ internal class FindSymbolCommand
         {
             foreach (var match in search.Execute(arguments[1], path))
             {
-                if (arguments[0] == "references" && match.Kind == MatchKind.Definition
-                    || arguments[0] == "callers" && match.Kind != MatchKind.Call)
+                if (!Includes(arguments[0], match.Kind))
                 {
                     continue;
                 }
@@ -49,6 +48,17 @@ internal class FindSymbolCommand
 
         Console.WriteLine($"{arguments[1]} name candidates: {count}");
         return 0;
+    }
+
+    private static bool Includes(string command, MatchKind kind)
+    {
+        return command switch
+        {
+            "definitions" => kind == MatchKind.Definition,
+            "references" => kind != MatchKind.Definition,
+            "callers" => kind == MatchKind.Call,
+            _ => true,
+        };
     }
 
     private static string CallLine(SymbolMatch match)

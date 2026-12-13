@@ -29,15 +29,23 @@ internal static class VisualBasicSource
         return Reserved.Contains($" {name} ", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static SourceEditContent Inspect(string source, string? name, out bool isModule)
+    internal static IEnumerable<SourceEditContent> Inspect(
+        string source,
+        List<string?> selectors,
+        out bool isModule)
     {
         isModule = false;
         if (!TryRead(source, out var members, bodyOnly: true))
         {
-            return new SourceEditContent { Error = Unsupported };
+            return [new SourceEditContent { Error = Unsupported }];
         }
 
         isModule = members[0].Kind == "MODULE";
+        return selectors.DefaultIfEmpty().Select(name => Inspect(source, members, name));
+    }
+
+    private static SourceEditContent Inspect(string source, List<VisualBasicMember> members, string? name)
+    {
         if (name is null)
         {
             var outline = members.Select(member =>
@@ -77,13 +85,28 @@ internal static class VisualBasicSource
 
     internal static Func<TextSpan, bool> CodeFilter(string body)
     {
-        var excluded = Regex.Matches(body, @"""(?:""""|[^""\r\n])*""|'[^\r\n]*|\bREM\b[^\r\n]*",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return span => !excluded.Any(match =>
+        const string pattern = $"""
+            "(?:""|[^"{FileContent.LineBreakCharacters}])*"|(?:'|(?<!\[)\bREM\b)[^{FileContent.LineBreakCharacters}]*
+            """;
+        var first = Regex.Match(body, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return span =>
         {
-            var token = new TextSpan(match.Index, match.Length);
-            return span.OverlapsWith(token) && (body[token.Start] != '"' || !span.Contains(token));
-        });
+            // Matches arrive left to right but can overlap. Retire only tokens before this span
+            while (first.Success && first.Index + first.Length <= span.Start)
+            {
+                first = first.NextMatch();
+            }
+
+            for (var token = first; token.Success && token.Index < span.End; token = token.NextMatch())
+            {
+                if (body[token.Index] != '"' || !span.Contains(new TextSpan(token.Index, token.Length)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        };
     }
 
     internal static SourceEditContent Scope(string source, string name, Func<string, int, SourceEditContent> edit)

@@ -20,7 +20,25 @@ public class FindSymbolCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("find", "Definition Ledger.cs:2", 2)]
+    [TestCase("definitions", "Definition Ledger.cs:2", 1)]
+    [TestCase("references", "Call Ledger.cs:2 in Read", 1)]
+    [TestCase("callers", "Call Ledger.cs:2 in Read", 1)]
+    public async Task Search_MatchesIdentifiersWithEmbeddedFormattingCharacters(
+        string command,
+        string firstHit,
+        int count)
+    {
+        const string source = "// résumé\nclass Ledger { int Lo\u200Cad() => 1; int Read() => Lo\u200Cad(); }";
+        File.WriteAllText(Path.Combine(_directory, "Ledger.cs"), source);
+
+        var output = await TestCli.Run(_directory, [command, "Load"], 0);
+
+        Assert.That(output, Does.StartWith(firstHit).And.Contain($"Load name candidates: {count}"));
+    }
+
     [TestCase("find", 2, 2, 1)]
+    [TestCase("definitions", 2, 0, 0)]
     [TestCase("references", 0, 2, 1)]
     [TestCase("callers", 0, 2, 0)]
     public async Task Search_SeparatesDeclarationsInvocationsAndOtherUses(
@@ -56,6 +74,22 @@ public class FindSymbolCliTests
         Assert.That(lines[^1], Is.EqualTo($"Limit name candidates: {definitions + calls + uses}"));
         Assert.That(lines, Has.Length.EqualTo(definitions + calls + uses + 1));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Definitions_LabelsTheFirstDeclarationAfterAnEarlierUseInEachFile()
+    {
+        const string cs = "class Order {\nvoid Run() { Save(); }\nvoid Save() {}\n}";
+        const string vb = "Class Report\nSub Run()\nSave()\nEnd Sub\nSub SAVE()\nEnd Sub\nEnd Class";
+        var src = Directory.CreateDirectory(Path.Combine(_directory, "Src")).FullName;
+        File.WriteAllText(Path.Combine(src, "Order.cs"), cs);
+        File.WriteAllText(Path.Combine(src, "Report.vb"), vb);
+        File.WriteAllText(Path.Combine(_directory, "Other.cs"), cs);
+
+        var output = await TestCli.Run(_directory, ["definitions", "Save", "Src"], 0);
+
+        Assert.That(output.Replace('\\', '/').TrimEnd(), Is.EqualTo(string.Join(Environment.NewLine,
+            "Definition Src/Order.cs:3", "Definition Src/Report.vb:5", "Save name candidates: 2")));
     }
 
     [Test]
