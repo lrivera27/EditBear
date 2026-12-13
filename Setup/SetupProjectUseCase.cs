@@ -127,6 +127,15 @@ internal class SetupProjectUseCase
 
         if (existing.ReplaceLineEndings() != updated.ReplaceLineEndings())
         {
+            if (original != null)
+            {
+                var error = NewFileWriter.ValidateReplacement(path);
+                if (error.Length > 0)
+                {
+                    return error;
+                }
+            }
+
             files.Add(new SetupFile { Path = path, Original = original, Updated = FileContent.Encode(updated, encoding) });
         }
 

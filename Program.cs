@@ -15,7 +15,7 @@ using EditBear.Setup;
 var arguments = args.ToList();
 if (arguments is ["--help"] or ["setup", "--help"])
 {
-    Console.WriteLine("EditBear.exe setup [project-folder] --preview|--apply");
+    Console.WriteLine("dotnet EditBear.dll setup [project-folder] --preview|--apply");
     Console.WriteLine("Configure AGENTS.md and .agents/skills/editbear. Use --preview to check the project first.");
     Console.WriteLine("Use find Name, inspect File.cs or edit File.cs --replace Old New --preview to get started.");
     return 0;
@@ -28,7 +28,7 @@ if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedir
 
 if (arguments.Count == 0)
 {
-    Console.Error.WriteLine("Run EditBear.exe setup [project-folder] --preview or --apply to configure local agent instructions.");
+    Console.Error.WriteLine("Run dotnet EditBear.dll setup [project-folder] --preview or --apply to configure local agent instructions.");
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
     Console.Error.WriteLine("Run change-signature 'Type.Method(int)' --add 'bool flag' --argument false [--root Directory] --preview|--apply.");
     Console.Error.WriteLine("Run rename Service.Load Fetch or change-calls 'Service.Load(int)' --argument 1 --replace 25 50 [--root Directory] --preview|--apply.");

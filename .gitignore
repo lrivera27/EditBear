@@ -1,5 +1,8 @@
 bin/
 obj/
+*.editbear-backup
+.editbear-*.backup
+.editbear-*.tmp
 /work/
 /Benchmarks/
 /BenchmarkMoveFixture/

@@ -7,9 +7,9 @@ description: Use EditBear on Windows x64 to inspect .NET projects, refactor C# m
 
 ## Build from source
 
-Download and extract the [source ZIP](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. From its root with the .NET 10 SDK already installed, run `dotnet build`, then `dotnet ./bin/Debug/net10.0/EditBear.dll map`. The CLI uses the SDK's Roslyn assemblies and builds offline with no NuGet downloads. Keep the output folder together.
+Download the source ZIP from an approved [release](https://github.com/lrivera27/EditBear/releases) or check out its tag. From the extracted root with the .NET 10 SDK already installed, run `dotnet build`, then `dotnet ./bin/Debug/net10.0/EditBear.dll map`. The CLI uses the SDK's Roslyn assemblies and builds offline with no NuGet packages. Keep the output folder together.
 
-For a personal Claude Code skill, build directly into a fresh skill folder instead. Move any older installation aside first. Run this only on an explicit install request.
+For an offline build, set `DOTNET_CLI_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true` in the build environment to disable SDK telemetry and workload checks. For a personal Claude Code skill, build directly into a fresh skill folder. Move any older installation aside first. Run this only on an explicit install request.
 
 ~~~powershell
 dotnet build -c Release -o "$HOME/.claude/skills/editbear"
@@ -18,6 +18,8 @@ dotnet build -c Release -o "$HOME/.claude/skills/editbear"
 Start a new session and try `/editbear find the callers of GetOrders`. For a project skill, use the target project's absolute `.claude/skills/editbear` path as the output folder. Follow local software policy and keep restricted data within approved environments.
 
 ## Use
+
+Work only in trusted, approved folders. Source text and diagnostics can enter agent transcripts. Keep sensitive data out of commands and worktrees. Stop on permission or encryption errors. Never weaken file protections or retry a blocked write with a different editor.
 
 In Claude Code run `dotnet "${CLAUDE_SKILL_DIR}/EditBear.dll"` from the target project root. If project instructions specify a local command, use that command instead.
 
