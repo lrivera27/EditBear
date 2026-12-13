@@ -2,6 +2,9 @@ namespace EditBear.EditSource;
 
 internal class MethodSelector
 {
+    public const string OutlineHint = " Run inspect with just the file path to list declarations.";
+    public const string MissingName = "Choose a nonblank method name." + OutlineHint;
+
     private readonly string _signature;
 
     public string? Owner { get; }
@@ -36,14 +39,14 @@ internal class MethodSelector
         return string.Join(",", parameters);
     }
 
-    public static string Suggestions(IEnumerable<string> candidates)
+    public static string Suggestions(IEnumerable<string> candidates, string fallback = "")
     {
         var choices = candidates.Take(2).ToList();
         return choices switch
         {
             [var first, var second] when first != second => $" Try '{first}' or '{second}'.",
             [var only] => $" Try '{only}'.",
-            _ => string.Empty,
+            _ => fallback,
         };
     }
 }

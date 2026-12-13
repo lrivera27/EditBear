@@ -121,7 +121,9 @@ As with other writes, I/O failures can leave earlier files changed.
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
 
 ### apply preview next
-List files once per group before edits. --next starts a new group.
+List files before edits. Repeat the path after --next even for the same file.
+Pass each value as one argument. In PowerShell arrays, wrap concatenated
+values in parentheses, e.g. @('--replace', $old, ($new + $newline)).
 Groups see earlier edits. Each file is written once. Preview * and ?
 patterns first. Apply expands them again.
 End with --preview (paths only) or --apply (verified bytes).
@@ -134,13 +136,18 @@ edit --check A.cs --in Read --replace OLD NEW --preview
 Check for new compiler errors under the working directory. Automatic for
 C# edits when the working directory contains a .csproj, local renames and
 statement extractions. Use --check for loose C# files. VB is not compiled.
+For external types, put --reference Library.dll before edit. Use a trusted
+local assembly. See --reference --help.
 
 ### replace
 edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
 --replace Old New expects one exact match per file. Use =N for N matches
 or --replace=1,2 in expanded path order. --in skips comments and string
-contents. Match whole quoted literals. At a line's first token use relative
-indentation for new blocks. File-wide edits are literal.
+contents. For a plain string use --replace '"old"' '"new"'. At a line's
+first token use relative indentation for new blocks. File-wide edits are literal.
+Old must contain non-whitespace text. To remove a blank line, keep
+the nearby code in both arguments, e.g. --replace "Run();`n`n" "Run();`n"
+in PowerShell.
 
 ### before after
 --before Anchor Text and --after Anchor Text copy the first or last

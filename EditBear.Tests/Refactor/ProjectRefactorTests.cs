@@ -131,15 +131,16 @@ public class ProjectRefactorTests
     [TestCase("edit", "Other()", "CS1955")]
     public async Task ProjectEdit_RejectsNewCompilerErrorsBeforeAnyWrite(string command, string value, string code)
     {
-        const string source = "class Item { int Run() => 5; }";
+        // An unrelated missing field type or another file's import should not trigger a DLL suggestion
+        const string source = "class Item { MissingType broken; int Run() => 5; }";
         Write("App.csproj", "<Project />");
         Write("Item.cs", source);
-        Write("Other.cs", "class Other { MissingType broken; int Id = 1; }");
+        Write("Other.cs", "using MissingPackage; class Other { int Id = 1; }");
 
         var output = await TestCli.Run(_directory, [command, "Other.cs", "--replace", "Id = 1", "Id = 2",
             "--next", "Item.cs", "--in", "Run", "--replace", "5", value, "--apply"], 1);
 
-        Assert.That(output, Does.Contain(code).And.Not.Contain("Verified"));
+        Assert.That(output, Does.Contain(code).And.Not.Contain("Verified").And.Not.Contain("--reference"));
         Assert.That(Read("Other.cs"), Does.Contain("Id = 1"));
         Assert.That(Read("Item.cs"), Is.EqualTo(source));
     }
@@ -269,16 +270,16 @@ public class ProjectRefactorTests
             .And.Contain("where U : class").And.Not.Contain("Secret"));
     }
 
-    [Test]
-    public async Task Reference_SuppliesMissingTypesForAnOfflineCheck()
+    [TestCase("Assert.That(1, Is.EqualTo(1));", "CS0103")]
+    [TestCase("var marker = new TestAttribute();", "CS0246")]
+    public async Task Reference_SuppliesMissingTypesForAnOfflineCheck(string body, string code)
     {
         const string source = "using NUnit.Framework; class Example { void Verify() { } }";
         Write("Example.cs", source);
-        const string body = "Assert.That(1, Is.EqualTo(1));";
         var edit = new List<string> { "edit", "--check", "Example.cs", "--body", "Verify", body, "--apply" };
 
         var failure = await TestCli.Run(_directory, edit, 1);
-        Assert.That(failure, Does.Contain("compiler error"));
+        Assert.That(failure, Does.Contain(code).And.Contain("No files written").And.Contain("--reference Library.dll"));
         Assert.That(Read("Example.cs"), Is.EqualTo(source));
 
         var library = typeof(Assert).Assembly.Location;

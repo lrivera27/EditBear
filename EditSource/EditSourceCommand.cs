@@ -49,16 +49,30 @@ internal class EditSourceCommand
                 paths.Add(arguments[index++]);
             }
 
+            if (paths.Count == 0)
+            {
+                var message = groups.Count == 0 ? Usage : "Supply a file path after --next, even for the same file.";
+                Console.Error.WriteLine(message);
+                return null;
+            }
+
             // A separator is special only in option position. Any literal can be "--next"
             var changes = new List<SourceChange>();
             var scope = string.Empty;
             while (index < modeIndex && arguments[index] != "--next")
             {
+                if (changes.Count > 0 && !arguments[index].StartsWith("--", StringComparison.Ordinal))
+                {
+                    Console.Error.WriteLine($"Unexpected argument after change {changes.Count} in group {groups.Count + 1}. "
+                        + "Pass each value as one argument. Use --next before another file.");
+                    return null;
+                }
+
                 if (arguments[index] == "--in")
                 {
                     if (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1]))
                     {
-                        Console.Error.WriteLine(Usage);
+                        Console.Error.WriteLine("Use --in Method followed by an edit." + MethodSelector.OutlineHint);
                         return null;
                     }
 
@@ -91,7 +105,7 @@ internal class EditSourceCommand
                 index += length;
             }
 
-            if (paths.Count == 0 || changes.Count == 0)
+            if (changes.Count == 0)
             {
                 Console.Error.WriteLine(Usage);
                 return null;
@@ -138,7 +152,8 @@ internal class EditSourceCommand
     {
         if (length < 2)
         {
-            Console.Error.WriteLine(Usage);
+            var message = arguments[index] == "--between" ? "Use --between Left Right Text." : Usage;
+            Console.Error.WriteLine(message);
             return null;
         }
 

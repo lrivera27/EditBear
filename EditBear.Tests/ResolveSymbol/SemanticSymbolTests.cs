@@ -359,11 +359,16 @@ public class SemanticSymbolTests
     [Test]
     public async Task QualifiedLookup_ReportsBrokenTargetDeclarations()
     {
-        Write("Service.cs", "class Widget { public Missing Read() => default; }");
+        Write("Service.cs", "using NUnit.Framework; class Widget { public TestAttribute Read() => default; }");
 
         var output = await TestCli.Run(_directory, ["references", "Widget.Read"], 1);
 
-        Assert.That(output, Does.Contain("Search incomplete").And.Contain("CS0246"));
+        Assert.That(output, Does.Contain("Search incomplete").And.Contain("CS0246").And.Contain("--reference Library.dll"));
+
+        var library = typeof(Assert).Assembly.Location;
+        var retry = await TestCli.Run(_directory, ["--reference", library, "references", "Widget.Read"], 0);
+
+        Assert.That(retry, Does.Contain("bound references: 0").And.Not.Contain("Search incomplete"));
     }
 
     [Test]

@@ -1,5 +1,6 @@
 using EditBear.EditSource;
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 
 namespace EditBear.ResolveSymbol;
@@ -47,10 +48,12 @@ internal static class SymbolCoverage
             foreach (var part in owner.DeclaringSyntaxReferences)
             {
                 var model = resolution.Snapshot.GetSemanticModel(part.SyntaxTree);
-                var error = model.GetDeclarationDiagnostics(part.Span).FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+                var diagnostics = model.GetDeclarationDiagnostics(part.Span);
+                var error = diagnostics.FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
                 if (error != null)
                 {
-                    return $"Fix the C# declaration first. {error}";
+                    var hint = CompilerCheck.ReferenceHint(error, diagnostics);
+                    return $"Fix the C# declaration first. {error}{hint}";
                 }
             }
         }
