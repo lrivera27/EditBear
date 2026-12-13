@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.Refactor;
 

@@ -1,5 +1,5 @@
-using EditBear.Batch;
 using EditBear.EditSource;
+using EditBear.Reporting;
 
 namespace EditBear.Refactor;
 
@@ -46,7 +46,7 @@ internal class RefactorCommand
 
         if (!result.Files.Succeeded || summary == null)
         {
-            return BatchCommand.Report(result.Files, Environment.CurrentDirectory, preview);
+            return FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview);
         }
 
         var contracts = result.Outcomes.Select(item => item.Plan.InterfaceName).Where(name => name.Length > 0).Distinct().ToList();
@@ -57,7 +57,7 @@ internal class RefactorCommand
 
         var actions = string.Join(", then ", result.Outcomes.Select(Describe));
         var report = summary.Format(result.Files, actions);
-        return BatchCommand.Report(result.Files, Environment.CurrentDirectory, preview, report);
+        return FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
     }
 
     private static void PrintPlan(RefactorOutcome outcome)

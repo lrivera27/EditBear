@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.EditSource;
 
@@ -25,7 +25,7 @@ internal class EditSourceCommand
         var preview = arguments[^1] != "--apply";
         var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references, out var requests);
         var report = summary?.FormatSteps(result, requests);
-        var status = BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview, report);
+        var status = FileEditReport.Print(result, Directory.GetCurrentDirectory(), preview, report);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");

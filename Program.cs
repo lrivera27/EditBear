@@ -11,6 +11,7 @@ using EditBear.MoveMethod;
 using EditBear.ProjectMap;
 using EditBear.Propagate;
 using EditBear.Refactor;
+using EditBear.Reporting;
 using EditBear.Setup;
 
 var arguments = args.ToList();

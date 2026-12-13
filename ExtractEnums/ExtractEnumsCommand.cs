@@ -1,4 +1,4 @@
-using EditBear.Batch;
+using EditBear.Reporting;
 
 namespace EditBear.ExtractEnums;
 
@@ -32,7 +32,7 @@ internal class ExtractEnumsCommand
         }
 
         var report = summary?.Format(result, $"extracted {WriteSummary.Count(result.FilePaths.Count, "enum")}");
-        Console.WriteLine(report ?? BatchCommand.VerificationSummary(result.ChangedFilePaths.Count));
+        Console.WriteLine(report ?? FileEditReport.VerificationSummary(result.ChangedFilePaths.Count));
         return 0;
     }
 }
