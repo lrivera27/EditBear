@@ -25,9 +25,7 @@ internal class SignatureTarget
         List<SyntaxToken> types)
     {
         // Implicit calls and inherited object methods are invisible to a name scan
-        if (selector.Method is "Main" or "Equals" or "ReferenceEquals" or "ToString" or "GetHashCode" or "GetType"
-            or "GetEnumerator" or "GetAsyncEnumerator" or "MoveNext" or "MoveNextAsync" or "Dispose" or "DisposeAsync"
-            or "GetAwaiter" or "GetResult" or "Add" or "Deconstruct" or "GetPinnableReference")
+        if (IsImplicitName(selector.Method))
         {
             return null;
         }
@@ -36,7 +34,7 @@ internal class SignatureTarget
         if (implementations is not [var target] || target.Parent is not ClassDeclarationSyntax owner
             || owner.Identifier.ValueText != selector.Owner || !IsSimpleType(owner)
             || types.Count(token => token.ValueText == selector.Owner) != 1
-            || !selector.MatchesSignature(CSharpMethod.Signature(target))
+            || selector.HasSignature && !selector.MatchesSignature(CSharpMethod.Signature(target))
             || target.Body == null && target.ExpressionBody == null)
         {
             return null;
@@ -48,7 +46,8 @@ internal class SignatureTarget
                 || method.Modifiers.Any(token => token.Kind() is SyntaxKind.VirtualKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.PartialKeyword)
                 || method.ParameterList.Parameters.Any(parameter => parameter.Type == null || parameter.Type.ToString() == "dynamic"
                     || parameter.Default != null || parameter.Modifiers.Count > 0)
-                || method.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == parameterName))
+                || parameterName.Length > 0 && method.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken)
+                    && token.ValueText == parameterName))
             {
                 return null;
             }
@@ -64,7 +63,7 @@ internal class SignatureTarget
         if (methods.Count != 2 || contracts is not [var contract]
             || contract.Parent is not InterfaceDeclarationSyntax type || !IsSimpleType(type)
             || owner.BaseList?.Types is not [var baseType] || baseType.Type.ToString() != type.Identifier.Text
-            || type.BaseList != null || !SameNamespace(owner, type))
+            || type.BaseList != null || !CSharpProject.SameNamespace(owner, type))
         {
             return null;
         }
@@ -74,7 +73,7 @@ internal class SignatureTarget
         if (otherBindings || contract.Modifiers.Any(SyntaxKind.StaticKeyword)
             || contract.Body != null || contract.ExpressionBody != null
             || !target.Modifiers.Any(SyntaxKind.PublicKeyword) || target.Modifiers.Any(SyntaxKind.StaticKeyword)
-            || !selector.MatchesSignature(CSharpMethod.Signature(contract))
+            || CSharpMethod.Signature(contract) != CSharpMethod.Signature(target)
             || contract.ReturnType.ToString() != target.ReturnType.ToString())
         {
             return null;
@@ -83,23 +82,38 @@ internal class SignatureTarget
         return new SignatureTarget(target, owner, type.Identifier.Text);
     }
 
+    public static bool IsImplicitName(string name)
+    {
+        return name is "Main" or "Equals" or "ReferenceEquals" or "ToString" or "GetHashCode" or "GetType"
+            or "Finalize" or "MemberwiseClone" or "GetEnumerator" or "GetAsyncEnumerator" or "MoveNext" or "MoveNextAsync"
+            or "Dispose" or "DisposeAsync" or "GetAwaiter" or "GetResult" or "Add" or "Deconstruct" or "GetPinnableReference"
+            or "Select" or "SelectMany" or "Where" or "GroupBy" or "Join" or "GroupJoin" or "OrderBy" or "OrderByDescending"
+            or "ThenBy" or "ThenByDescending" or "Cast" or "AppendLiteral" or "AppendFormatted"
+            || name.StartsWith("get_", StringComparison.Ordinal) || name.StartsWith("set_", StringComparison.Ordinal)
+            || name.StartsWith("add_", StringComparison.Ordinal) || name.StartsWith("remove_", StringComparison.Ordinal);
+    }
+
+    public bool CanReplaceArgument(ChangeSignatureRequest request)
+    {
+        var parameters = _method.ParameterList.Parameters;
+        if (request.ArgumentIndex < 0 || request.ArgumentIndex >= parameters.Count || request.OldArgument == request.Argument)
+        {
+            return false;
+        }
+
+        var type = parameters[request.ArgumentIndex].Type!.ToString();
+        return SignatureArgument.IsLiteral(type, request.OldArgument) && SignatureArgument.IsLiteral(type, request.Argument);
+    }
+
     private static bool IsSimpleType(TypeDeclarationSyntax type)
     {
         return type.Parent is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax
             && type.TypeParameterList == null && !type.Modifiers.Any(SyntaxKind.PartialKeyword);
     }
 
-    private static bool SameNamespace(SyntaxNode first, SyntaxNode second)
-    {
-        static IEnumerable<string> Names(SyntaxNode node) =>
-            node.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Select(item => item.Name.ToString());
-
-        return Names(first).SequenceEqual(Names(second));
-    }
-
     public InvocationExpressionSyntax? ResolveCall(SyntaxToken token)
     {
-        if (token.Parent is not IdentifierNameSyntax name || !SameNamespace(_owner, name))
+        if (token.Parent is not IdentifierNameSyntax name || !CSharpProject.SameNamespace(_owner, name))
         {
             return null;
         }

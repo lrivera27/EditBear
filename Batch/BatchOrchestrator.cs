@@ -18,7 +18,12 @@ internal class BatchOrchestrator
             return new FileEditResult { Error = plan.Error };
         }
 
-        return ValidateAndApply(plan.Files, request.Preview, rejectUnmappedDevicePaths: true, new ApplySourceEditUseCase().Execute);
+        return Orchestrate(plan.Files, request.Preview);
+    }
+
+    public FileEditResult Orchestrate(IReadOnlyList<PlannedSourceEdit> plans, bool preview)
+    {
+        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, new ApplySourceEditUseCase().Execute);
     }
 
     public ImplementationResult Orchestrate(ImplementInterfaceRequest request)
@@ -81,8 +86,7 @@ internal class BatchOrchestrator
             plans[index] = plan(requests[index]);
         });
 
-        var apply = new ApplySourceEditUseCase();
-        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, apply.Execute);
+        return Orchestrate(plans, preview);
     }
 
     public FileEditResult Orchestrate(IReadOnlyList<IFileEditRequest> steps, bool preview)

@@ -34,6 +34,23 @@ matched the planned bytes when read back, including the encoding preamble.
 If verification fails, stop and review the reported paths and recovery copy.
 Preview only lists the targets. It never writes files or verifies a write.
 
+Share one executable across projects and worktrees
+
+    & 'D:\Approved Tools\EditBear.exe' map
+    & 'D:\Approved Tools\EditBear.exe' map 'D:\Projects\My App'
+
+Relative paths start at the current working directory. Run each agent in
+its own checkout. A personal skill can serve all of them. The same relative
+path in two worktrees refers to two independent files. Git still has to
+merge the resulting changes. In a shared checkout, source edits lock their
+affected files during apply. Overlapping writers can fail. Inspect the
+current files before retrying. Separate commands do not share a transaction.
+Keep a project scan's scope stable while it runs.
+
+Map lists .csproj and .vbproj files and explicit ProjectReference and
+PackageReference Include attributes. Conditions are unevaluated. It skips
+imports, transitive dependencies, build output folders and linked folders.
+
 Locate C# and VB.NET code without writing files
 
     .\EditBear.exe find GetOrders
@@ -46,6 +63,20 @@ Callers shows likely calls and short source lines. Keep output local.
 Name matches can include unrelated types and overloads. VB matches use
 single-line heuristics. Inspect uncertain candidates before editing.
 
+Update C# methods and constructors across a source tree
+
+    .\EditBear.exe rename Service.Load Fetch --preview
+    .\EditBear.exe change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
+    .\EditBear.exe inject Service IClock --argument clock --root Services --preview
+
+These are independent examples. Rename requires an unused destination
+identifier. Change-calls replaces an exact bool, int or string literal at
+the one-based position. Keep C# quotes in string arguments. Injection
+adds a field and a constructor parameter. It forwards the supplied typed
+parameter at direct new Service(...) calls. Use one concrete class with
+at most one simple constructor and explicit same-namespace calls. Use
+edit --inject for a class-only change. The scope limits below also apply.
+
 Append a required parameter and forward a literal to direct C# calls
 
     .\EditBear.exe change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
@@ -57,6 +88,18 @@ Use a single non-overloaded class method, an optional direct interface
 and simple calls in the same namespace. Supply bool, int or string with
 a matching literal. Ambiguous callers and possible VB matches block the
 plan. The scan cannot verify external, implicit or generated callers.
+
+Propagate a property and extract an interface
+
+    .\EditBear.exe propagate 'string Title' Item.cs ItemDto.cs --map Mapper.cs --preview
+    .\EditBear.exe extract-interface Item.cs IItem.cs --preview
+
+Use --apply to write. List every mapping file after --map. Use one simple
+C# class per file in the same namespace and direct projections such as
+ItemDto Convert(Item item) => new ItemDto { Id = item.Id }. Both directions
+are supported. Extraction attaches the contract to one public C# class
+without inheritance. Pass a filename for the sibling interface. It covers
+public instance primitive auto-properties with get or get/set accessors.
 
 Generate C# and VB.NET classes from an existing C# interface
 
@@ -116,9 +159,9 @@ name matches. Review the diff and test behavior across files. For --add-method
 supply one complete declaration. For --inject choose a simple class with at
 most one ordinary constructor. Update its callers separately.
 
-Rename targets a local in a simple calculation. Extract moves one return
-expression to a private helper. VB supports numeric functions with typed
-arguments and, for rename, one Dim followed by Return. These operations do
+Rename targets a local in a simple calculation. Extract moves a calculation
+to a private helper. VB classes and modules support numeric functions with
+typed arguments and a sequence of Dim calculations followed by Return. These operations do
 not resolve symbols across projects. Build and test behavior afterwards.
 
 To filter a plain English build log, save the build status separately.

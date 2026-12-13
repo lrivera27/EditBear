@@ -29,13 +29,15 @@ internal static class VisualBasicSource
         return Reserved.Contains($" {name} ", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static SourceEditContent Inspect(string source, string? name)
+    internal static SourceEditContent Inspect(string source, string? name, out bool isModule)
     {
+        isModule = false;
         if (!TryRead(source, out var members, allowPartialClass: true))
         {
             return new SourceEditContent { Error = Unsupported };
         }
 
+        isModule = members[0].Kind == "MODULE";
         if (name is null)
         {
             var outline = members.Select(member =>
@@ -250,6 +252,8 @@ internal static class VisualBasicSource
         foreach (var property in members.Where(member => member.Kind == "PROPERTY"))
         {
             names.Add("_" + property.Name);
+            names.Add("GET_" + property.Name);
+            names.Add("SET_" + property.Name);
         }
 
         foreach (var added in edited.Skip(members.Count))

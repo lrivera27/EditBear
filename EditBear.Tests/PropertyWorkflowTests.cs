@@ -1,0 +1,141 @@
+using NUnit.Framework;
+
+namespace EditBear.Tests;
+
+[TestFixture]
+public class PropertyWorkflowTests
+{
+    private const string Model = "namespace Store; public class Model { public int Id { get; set; } }";
+    private const string Dto = "namespace Store; public class Dto { public int Id { get; set; } }";
+    private const string Map = "namespace Store; class Map { Dto Convert(Model item) => new Dto { Id = item.Id }; }";
+    private string _root = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _root = Directory.CreateTempSubdirectory("editbear-properties-").FullName;
+        Write("Model.cs", Model);
+        Write("Dto.cs", Dto);
+        Write("Map.cs", Map);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [TestCase(",")]
+    [TestCase("")]
+    public async Task Propagate_UpdatesBothDirectionsAndPreservesOtherText(string trailingComma)
+    {
+        var reverse = """
+            namespace Store;
+            class Reverse
+            {
+                // new Model { Id = dto.Id }
+                Model Convert(Dto dto)
+                {
+                    return new Model
+                    {
+                        Id = dto.Id, // Keep the key
+                    };
+                }
+            }
+            """.ReplaceLineEndings("\r\n").Replace("dto.Id,", "dto.Id" + trailingComma);
+        Write("Reverse.cs", reverse);
+        var arguments = new List<string> { "propagate", "string Title", "Model.cs", "Dto.cs", "--map", "Map.cs", "Reverse.cs" };
+        var preview = await TestCli.Run(_root, [.. arguments, "--preview"], 0);
+        Assert.That(preview, Does.Contain("Would change Reverse.cs"));
+        AssertOriginals();
+        Assert.That(Read("Reverse.cs"), Is.EqualTo(reverse));
+
+        var result = await TestCli.Run(_root, [.. arguments, "--apply"], 0);
+        Assert.That(result, Does.Contain("Verified 4 written files"));
+        const string property = "public string Title { get; set; } = string.Empty;";
+        Assert.That(Read("Model.cs"), Does.Contain(property));
+        Assert.That(Read("Dto.cs"), Does.Contain(property));
+        Assert.That(Read("Map.cs"), Is.EqualTo(Map.Replace("Id = item.Id", "Id = item.Id, Title = item.Title")));
+        var expected = reverse.Replace("Id = dto.Id" + trailingComma + " // Keep the key",
+            "Id = dto.Id, // Keep the key\r\n            Title = dto.Title" + trailingComma);
+        Assert.That(Read("Reverse.cs"), Is.EqualTo(expected));
+    }
+
+    [TestCase("Dto Convert(Model item) => new Dto { Id = item.Id, Title = item.Title };")]
+    [TestCase("Dto Convert(Model item) => new Dto { Id = other.Id };")]
+    [TestCase("Dto Convert(Model item) => new Dto { Id = item.Id + 1 };")]
+    [TestCase("Dto Convert(Model item, Model other) => new Dto { Id = item.Id };")]
+    [TestCase("Dto Convert(Other item) => new Dto { Id = item.Id };")]
+    [TestCase("string Decoy = \"new Dto { Id = item.Id }\";")]
+    public async Task Propagate_UnresolvedMappingPreventsAllWrites(string member)
+    {
+        var other = $"namespace Store; class OtherMap {{ {member} }}";
+        Write("OtherMap.cs", other);
+        await TestCli.Run(_root, ["propagate", "int Title", "Model.cs", "Dto.cs", "--map", "Map.cs", "OtherMap.cs", "--apply"], 1);
+        AssertOriginals();
+        Assert.That(Read("OtherMap.cs"), Is.EqualTo(other));
+    }
+
+    [Test]
+    public async Task ExtractInterface_PreservesClassAndGeneratesReusableContract()
+    {
+        const string source = "namespace Store; public sealed class Model { public int Id { get; } public string Title { get; set; } = string.Empty; private int Hidden { get; set; } }";
+        Write("Model.cs", source);
+        var preview = await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--preview"], 0);
+        Assert.That(preview, Does.Contain("Would change IModel.cs"));
+        Assert.That(Read("Model.cs"), Is.EqualTo(source));
+        Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
+
+        var result = await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--apply"], 0);
+        Assert.That(result, Does.Contain("Verified 2 written files"));
+        Assert.That(Read("Model.cs"), Is.EqualTo(source.Replace("class Model", "class Model : IModel")));
+        Assert.That(Read("IModel.cs"), Is.EqualTo("namespace Store;\n\npublic interface IModel\n{\n    int Id { get; }\n    string Title { get; set; }\n}\n"));
+        await TestCli.Run(_root, ["implement", "IModel.cs", "Copy.cs", "Legacy.vb", "--apply"], 0);
+        Assert.That(Read("Legacy.vb"), Does.Contain("Implements [IModel].[Title]"));
+    }
+
+    [TestCase("int Id => 42;")]
+    [TestCase("int Id { get; private set; }")]
+    [TestCase("int Id { get; init; }")]
+    [TestCase("Guid Id { get; set; }")]
+    [TestCase("int IModel { get; set; }")]
+    public async Task ExtractInterface_RejectsUnsupportedContracts(string member)
+    {
+        var source = $"namespace Store; public class Model {{ public {member} }}";
+        Write("Model.cs", source);
+        await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--apply"], 1);
+        Assert.That(Read("Model.cs"), Is.EqualTo(source));
+        Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
+    }
+
+    [Test]
+    public async Task Propagate_ExistingPropertyBlocksEveryWrite()
+    {
+        var existing = Dto.Replace("int Id", "int Title");
+        Write("Dto.cs", existing);
+        await TestCli.Run(_root, ["propagate", "int Title", "Model.cs", "Dto.cs", "--map", "Map.cs", "--apply"], 1);
+        Assert.That(Read("Dto.cs"), Is.EqualTo(existing));
+        Assert.That(Read("Model.cs"), Is.EqualTo(Model));
+        Assert.That(Read("Map.cs"), Is.EqualTo(Map));
+    }
+
+    [Test]
+    public async Task ExtractInterface_ConflictingDestinationLeavesSourceUntouched()
+    {
+        const string original = "// existing";
+        Write("IModel.cs", original);
+        await TestCli.Run(_root, ["extract-interface", "Model.cs", "IModel.cs", "--apply"], 1);
+        Assert.That(Read("IModel.cs"), Is.EqualTo(original));
+        AssertOriginals();
+    }
+
+    private void AssertOriginals()
+    {
+        Assert.That(Read("Model.cs"), Is.EqualTo(Model));
+        Assert.That(Read("Dto.cs"), Is.EqualTo(Dto));
+        Assert.That(Read("Map.cs"), Is.EqualTo(Map));
+    }
+
+    private void Write(string name, string content) => File.WriteAllText(Path.Combine(_root, name), content);
+    private string Read(string name) => File.ReadAllText(Path.Combine(_root, name));
+}
