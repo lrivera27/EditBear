@@ -249,6 +249,14 @@ Folders describe the work. Class names identify each role. For example, [Refacto
 
 Shared file checks and writes live in [FileEdits](FileEdits/). [Reporting](Reporting/) formats verified results and prints changed paths. Keep feature-specific wording with its command. See [AGENTS.md](AGENTS.md) for code conventions.
 
+### Reading a workflow from the top down
+
+Keep each method at one level of detail. A session shows when work happens, an orchestrator shows which operations depend on each other, and `Execute` shows the steps of one operation. Keep guards and simple expressions visible. Give a substantial step a private method when its name makes the caller easier to read.
+
+For example, [CreateClassesUseCase](CreateClasses/CreateClassesUseCase.cs) calls `ValidateDefinitions`, returns early on failure, then uses `GenerateClass` for each definition. Its caller receives one [CreateClassesResult](CreateClasses/CreateClassesResult.cs) with `Succeeded`, `Error` and `Classes`.
+
+Return a single value directly. Group related outputs in a named result and keep tuples out of the code. Prefer ordinary parameters over by-reference parameters in our own methods. Calls to framework APIs such as `TryGetValue` can use `out` directly without a wrapper.
+
 ### Keeping EditBear small
 
 Before adding a command, flag or layer, name the recurring task it improves and the step it removes. If one agent guessed the wrong syntax, first try a clearer example or error message. A reproducible wrong edit warrants a fix even if it happened only once.
