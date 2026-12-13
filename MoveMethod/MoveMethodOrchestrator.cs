@@ -10,25 +10,24 @@ internal class MoveMethodOrchestrator(
 {
     public FileEditResult Orchestrate(MoveMethodRequest request)
     {
-        var removal = planRemoval.Execute(request.Source, request.Selector);
+        var removal = planRemoval.Execute(request);
         if (removal.Edit.Error.Length > 0)
         {
             return new FileEditResult { Error = removal.Edit.Error };
         }
 
-        var insertion = PlanInsertion(request, removal.Declaration);
+        var insertion = PlanInsertion(request, removal);
 
         // Use ordered writes so a failed destination never removes the original
         List<FileEditPlan> ordered = [insertion, removal.Edit];
         return applyEdits.Execute(ordered, request.Preview);
     }
 
-    private PlannedSourceEdit PlanInsertion(MoveMethodRequest request, string declaration)
+    private PlannedSourceEdit PlanInsertion(MoveMethodRequest request, MethodRemovalPlan removal)
     {
         return planSourceEdit.Execute(request.Destination, text =>
         {
-            var newline = FileContent.GetLineBreak(text);
-            return CSharpMembers.Add(text, declaration, newline, request.Anchor, request.Before);
+            return CSharpMembers.InsertMethods(text, removal.Methods, request.Anchor, request.Before, request.TestsOnly);
         });
     }
 }

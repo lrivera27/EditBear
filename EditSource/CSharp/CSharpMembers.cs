@@ -1,18 +1,72 @@
+using System.Text;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
 internal static class CSharpMembers
 {
-    internal static SourceEditContent Add(
+    internal static SourceEditContent Add(string source, string code, string newline)
+    {
+        code = code.Trim();
+        if (SyntaxFactory.ParseMemberDeclaration(code) is not MethodDeclarationSyntax method
+            || method.ContainsDiagnostics || method.ContainsDirectives
+            || method.Body == null && method.ExpressionBody == null)
+        {
+            return Failure("Supply one complete C# method with a body and compatible modifiers.");
+        }
+
+        var selection = FindTarget(source);
+        if (selection.Node is not { } target)
+        {
+            return Failure(selection.Error);
+        }
+
+        var names = UsedNames(target);
+        var error = ValidateMethod(target, method, names, allowMultiline: false);
+        if (error.Length > 0)
+        {
+            return Failure(error);
+        }
+
+        var indent = MemberIndent(target);
+        var block = SourceIndentation.Apply(code, indent, newline);
+        return AppendMethods(source, target, block, newline);
+    }
+
+    private static string ValidateMethod(
+        ClassDeclarationSyntax target,
+        MethodDeclarationSyntax method,
+        HashSet<string> names,
+        bool allowMultiline)
+    {
+        if (target.Modifiers.Any(SyntaxKind.StaticKeyword) && !method.Modifiers.Any(SyntaxKind.StaticKeyword))
+        {
+            return "Supply one complete C# method with a body and compatible modifiers.";
+        }
+
+        if (!allowMultiline && method.DescendantTokens().Any(token => token.Text.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0))
+        {
+            return "Use an exact edit for multiline string literals.";
+        }
+
+        if (!names.Add(method.Identifier.ValueText))
+        {
+            return $"'{method.Identifier}' is already used in '{target.Identifier}'. If adding calls in this edit, add the method first.";
+        }
+
+        return string.Empty;
+    }
+
+    internal static SourceEditContent InsertMethods(
         string source,
-        string code,
-        string newline,
-        string anchorName = "",
-        bool before = false)
+        List<MethodDeclarationSyntax> methods,
+        string anchorName,
+        bool before,
+        bool allowMultiline)
     {
         var selection = FindTarget(source);
         if (selection.Node is not { } target)
@@ -20,34 +74,26 @@ internal static class CSharpMembers
             return Failure(selection.Error);
         }
 
-        code = code.Trim();
-        if (SyntaxFactory.ParseMemberDeclaration(code) is not MethodDeclarationSyntax method
-            || method.ContainsDiagnostics || method.ContainsDirectives
-            || method.Body == null && method.ExpressionBody == null
-            || target.Modifiers.Any(SyntaxKind.StaticKeyword) && !method.Modifiers.Any(SyntaxKind.StaticKeyword))
+        var names = UsedNames(target);
+        var newline = FileContent.GetLineBreak(source);
+        var indent = MemberIndent(target);
+        var declarations = new List<string>();
+        foreach (var method in methods)
         {
-            return Failure("Supply one complete C# method with a body and compatible modifiers.");
-        }
-
-        // Reindenting multiline strings can change their value
-        if (method.DescendantTokens().Any(token => token.Text.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0))
-        {
-            return Failure("Use an exact edit for multiline string literals.");
-        }
-
-        if (UsedNames(target).Contains(method.Identifier.ValueText))
-        {
-            return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'. If adding calls in this edit, add the method first.");
-        }
-
-        if (anchorName.Length == 0)
-        {
-            if (UsesBlankLines(target, target.Members.Count) && !StartsWithBlankLine(target.CloseBraceToken.LeadingTrivia))
+            var error = ValidateMethod(target, method, names, allowMultiline);
+            if (error.Length > 0)
             {
-                code = newline + code;
+                return Failure(error);
             }
 
-            return Append(source, target, code, newline);
+            var declaration = FormatMethod(method, indent, newline);
+            declarations.Add(declaration);
+        }
+
+        var block = string.Join(newline + newline, declarations);
+        if (anchorName.Length == 0)
+        {
+            return AppendMethods(source, target, block, newline);
         }
 
         var selector = new MethodSelector(anchorName);
@@ -62,9 +108,8 @@ internal static class CSharpMembers
 
         // Keep documentation and trailing comments with their original method
         var position = before ? anchor.FullSpan.Start : anchor.FullSpan.End;
-        var indent = MemberIndent(target);
         var line = anchor.SyntaxTree.GetText().Lines.GetLineFromPosition(position);
-        var block = SourceIndentation.Apply(code, indent, newline) + newline;
+        block += newline;
         var index = target.Members.IndexOf(anchor) + (before ? 0 : 1);
         if (UsesBlankLines(target, index))
         {
@@ -91,6 +136,51 @@ internal static class CSharpMembers
 
         var updated = source.Insert(position, block);
         return Validate(updated);
+    }
+
+    private static string FormatMethod(MethodDeclarationSyntax method, string indent, string newline)
+    {
+        var text = method.SyntaxTree.GetText();
+        var first = text.Lines.GetLineFromPosition(method.SpanStart);
+        var oldIndent = SourceIndentation.Leading(first);
+        var declaration = method.ToFullString();
+        var lines = SourceText.From(declaration).Lines;
+        var block = new StringBuilder();
+        foreach (var line in lines)
+        {
+            var part = line.ToString();
+            if (line.Start > 0)
+            {
+                // Preserve the original newline and whitespace inside raw and verbatim literal tokens
+                var previous = method.FullSpan.Start + line.Start - 1;
+                if (method.FindToken(previous).Span.Contains(previous))
+                {
+                    var priorLine = lines[line.LineNumber - 1];
+                    block.Append(declaration, priorLine.End, line.End - priorLine.End);
+                    continue;
+                }
+
+                block.Append(newline);
+            }
+
+            if (!string.IsNullOrWhiteSpace(part))
+            {
+                var relative = part.StartsWith(oldIndent, StringComparison.Ordinal) ? part[oldIndent.Length..] : part;
+                block.Append(indent).Append(relative);
+            }
+        }
+
+        return indent + block.ToString().Trim();
+    }
+
+    private static SourceEditContent AppendMethods(string source, ClassDeclarationSyntax target, string block, string newline)
+    {
+        if (UsesBlankLines(target, target.Members.Count) && !StartsWithBlankLine(target.CloseBraceToken.LeadingTrivia))
+        {
+            block = newline + block;
+        }
+
+        return AppendBlock(source, target, block, newline);
     }
 
     private static bool UsesBlankLines(ClassDeclarationSyntax target, int insertionIndex)
@@ -269,6 +359,11 @@ internal static class CSharpMembers
     {
         var indent = MemberIndent(target);
         var block = SourceIndentation.Apply(code, indent, newline);
+        return AppendBlock(source, target, block, newline);
+    }
+
+    private static SourceEditContent AppendBlock(string source, ClassDeclarationSyntax target, string block, string newline)
+    {
         var close = target.CloseBraceToken;
         var line = close.SyntaxTree!.GetText().Lines.GetLineFromPosition(close.SpanStart);
         if (source.AsSpan(line.Start, close.SpanStart - line.Start).IsWhiteSpace())

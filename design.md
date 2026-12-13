@@ -182,6 +182,14 @@ To place the method beside an existing method use `--before Validate` or `--afte
 
 Use `move-method Source.cs 'Source.Load(int)' Target.cs --preview` to plan a move, then `--apply` to write. The target must contain one nonpartial top-level class. EditBear moves the declaration with its attached comments, adjusts indentation and preserves each file's encoding. The source is removed only after the destination write verifies. If the second write fails, inspect both files for duplicate declarations. Resolve callers, imports and access to other members separately.
 
+### Moving tests and managing source files
+
+Use `move-tests OldTests.cs Saves 'Loads(int)' NewTests.cs --preview` to select one or more C# test methods. The same placement options as `move-method` apply. The planner resolves all selectors against the original file, preserves source order and moves attached attributes and comments. Newlines inside multiline string tokens retain their original spelling. The destination must accept each new name. Test attributes are recognized by syntax. Review imports, setup, data providers and fixture dependencies before running the tests.
+
+Use `move-file OldTests.cs Billing/OldTests.cs --preview` to relocate a whole C# or VB file. The destination must be new and keep the same extension. Apply creates missing directories and verifies the destination bytes before removing the original. Project entries and namespaces stay unchanged.
+
+Use `delete-files Obsolete.cs Legacy.vb --preview` to review explicit paths, then replace `--preview` with `--apply` for permanent removal. Both file commands use the source locks and recheck the planned bytes. Removal checks the file again under a temporary sibling name before discarding it. An I/O failure can leave a partial deletion or both copies of a moved file. Check the reported paths before retrying.
+
 ## Interactive batches
 
 An edit step accepts an optional `in: MethodName` or a quoted selector such as `in: 'Stock.Load(Integer)'`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.

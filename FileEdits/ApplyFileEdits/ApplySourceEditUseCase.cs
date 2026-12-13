@@ -1,3 +1,5 @@
+using EditBear.ManageFiles;
+
 namespace EditBear.FileEdits;
 
 internal class ApplySourceEditUseCase
@@ -61,7 +63,9 @@ internal class ApplySourceEditUseCase
     {
         try
         {
-            var sourceError = PlanSourceEditUseCase.ValidateSource(plan.SourcePath);
+            var sourceError = plan.RemoveSource
+                ? PlanFileRemovalUseCase.Validate(plan)
+                : PlanSourceEditUseCase.ValidateSource(plan.SourcePath);
             if (sourceError.Length > 0)
             {
                 return sourceError;
@@ -71,6 +75,11 @@ internal class ApplySourceEditUseCase
             if (!currentBytes.AsSpan().SequenceEqual(plan.OriginalBytes))
             {
                 return SourceChangedError(plan.SourcePath);
+            }
+
+            if (plan.RemoveSource)
+            {
+                return string.Empty;
             }
 
             return PlanFileExtractionUseCase.ValidateDestinations(plan.SourcePath, plan.DestinationDirectory, plan.Content);
@@ -83,6 +92,11 @@ internal class ApplySourceEditUseCase
 
     private static FileEditResult ApplyPlan(PlannedSourceEdit plan)
     {
+        if (plan.RemoveSource)
+        {
+            return ApplyRemoval(plan);
+        }
+
         var sourcePath = plan.SourcePath;
         var createdFiles = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var result = new FileEditResult();
@@ -122,7 +136,7 @@ internal class ApplySourceEditUseCase
             {
                 foreach (var file in createdFiles)
                 {
-                    result.Error += RemoveGeneratedFile(file.Key, file.Value);
+                    result.Error += RemoveIfUnchanged(file.Key, file.Value);
                 }
             }
         }
@@ -161,21 +175,63 @@ internal class ApplySourceEditUseCase
         return string.Empty;
     }
 
-    private static string RemoveGeneratedFile(string path, byte[] expected)
+    private static FileEditResult ApplyRemoval(PlannedSourceEdit plan)
+    {
+        var result = new FileEditResult();
+        try
+        {
+            // Keep the original until its new copy verifies
+            if (plan.Destinations is [var target])
+            {
+                Directory.CreateDirectory(plan.DestinationDirectory);
+                FileWriter.Write(target, plan.OriginalBytes);
+                result.ChangedFilePaths.Add(target);
+                if (!FileContent.Matches(target, plan.OriginalBytes))
+                {
+                    result.Error = $"Verification failed. '{target}' differs from the plan.";
+                    return result;
+                }
+            }
+
+            result.Error = RemoveIfUnchanged(plan.SourcePath, plan.OriginalBytes);
+            if (result.Error.Length == 0)
+            {
+                result.ChangedFilePaths.Add(plan.SourcePath);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            result.Error = $"Could not move '{plan.SourcePath}'. {exception.Message}";
+        }
+
+        return result;
+    }
+
+    private static string RemoveIfUnchanged(string path, byte[] expected)
     {
         // Check the exact file removed from the project before discarding it
         var temporary = FileWriter.TemporaryPath(path);
         try
         {
             File.Move(path, temporary);
-            if (FileContent.Matches(temporary, expected))
+            try
             {
+                if (!FileContent.Matches(temporary, expected) || Path.Exists(path))
+                {
+                    return $" Preserved changes to '{path}'.";
+                }
+
                 File.Delete(temporary);
-                return string.Empty;
+            }
+            finally
+            {
+                if (Path.Exists(temporary))
+                {
+                    File.Move(temporary, path);
+                }
             }
 
-            File.Move(temporary, path);
-            return $" Preserved changes to '{path}'.";
+            return Path.Exists(path) ? $" Verification failed. '{path}' still exists." : string.Empty;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

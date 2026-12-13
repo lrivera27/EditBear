@@ -62,6 +62,9 @@ public class HelpCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("delete-files", "delete-files ")]
+    [TestCase("move-file", "move-file ")]
+    [TestCase("move-tests", "move-tests ")]
     [TestCase("edit", "--properties")]
     [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
