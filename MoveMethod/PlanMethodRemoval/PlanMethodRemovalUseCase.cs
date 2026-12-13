@@ -13,9 +13,10 @@ internal class PlanMethodRemovalUseCase
         var declaration = string.Empty;
         var edit = new PlanSourceEditUseCase().Execute(path, source =>
         {
-            if (!CSharpMethod.TryFind(source, selector, out var method, out var error))
+            var lookup = CSharpMethod.Find(source, selector);
+            if (lookup.Node is not { } method)
             {
-                return new SourceEditContent { Error = error };
+                return new SourceEditContent { Error = lookup.Error };
             }
 
             if (method.Parent is not ClassDeclarationSyntax || method.ExplicitInterfaceSpecifier != null

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -11,60 +10,39 @@ internal static class CSharpMethod
 {
     internal const string MissingName = "Choose a nonblank method name.";
 
-    internal static bool TryParse(
-        string source,
-        out CompilationUnitSyntax root,
-        out string error,
-        string path = "",
-        bool forInspection = false)
+    internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool forInspection = false)
     {
-        root = CSharpSyntaxTree.ParseText(source, path: path).GetCompilationUnitRoot();
+        var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         if (syntaxError is not null)
         {
-            error = $"Fix the C# syntax error first. {syntaxError}";
-            return false;
+            return new SyntaxSelection<CompilationUnitSyntax> { Error = $"Fix the C# syntax error first. {syntaxError}" };
         }
 
         // Roslyn only sees active declarations, so edits cannot validate every branch
         if (root.ContainsDirectives && !forInspection)
         {
-            error = "Choose a C# file without preprocessor directives.";
-            return false;
+            return new SyntaxSelection<CompilationUnitSyntax> { Error = "Choose a C# file without preprocessor directives." };
         }
 
-        error = string.Empty;
-        return true;
+        return new SyntaxSelection<CompilationUnitSyntax> { Node = root };
     }
 
-    internal static bool TryFind(
-        string source,
-        string name,
-        [NotNullWhen(true)] out MethodDeclarationSyntax? method,
-        out string error)
+    internal static SyntaxSelection<MethodDeclarationSyntax> Find(string source, string name)
     {
-        method = null;
         if (string.IsNullOrWhiteSpace(name))
         {
-            error = MissingName;
-            return false;
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = MissingName };
         }
 
-        if (!TryParse(source, out var root, out error))
-        {
-            return false;
-        }
-
-        return TryFind(root, name, out method, out error);
+        var parsed = Parse(source);
+        return parsed.Node is { } root
+            ? Find(root, name)
+            : new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
     }
 
-    internal static bool TryFind(
-        CompilationUnitSyntax root,
-        string name,
-        [NotNullWhen(true)] out MethodDeclarationSyntax? method,
-        out string error)
+    internal static SyntaxSelection<MethodDeclarationSyntax> Find(CompilationUnitSyntax root, string name)
     {
-        method = null;
         var selector = new MethodSelector(name);
         var candidates = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
             .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
@@ -75,7 +53,7 @@ internal static class CSharpMethod
             .ToList();
         if (matches.Count == 0)
         {
-            error = $"Could not find a method named '{name}'.";
+            var error = $"Could not find a method named '{name}'.";
             if (selector.HasSignature)
             {
                 error += MethodSelector.Suggestions(candidates.Select(QualifiedName));
@@ -86,28 +64,25 @@ internal static class CSharpMethod
                 error += " Inspection skips inactive branches and uses no project preprocessor symbols.";
             }
 
-            return false;
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = error };
         }
 
         if (matches.Count > 1)
         {
             var first = QualifiedName(matches[0]);
             var second = QualifiedName(matches[1]);
-            error = first == second
+            var error = first == second
                 ? $"'{name}' is ambiguous even with parameter types. Inspect the file and use an exact edit."
                 : $"'{name}' is ambiguous. Try '{first}' or '{second}'.";
-            return false;
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = error };
         }
 
         if (matches[0] is { Body: null, ExpressionBody: null })
         {
-            error = $"Method '{name}' has no body.";
-            return false;
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = $"Method '{name}' has no body." };
         }
 
-        method = matches[0];
-        error = string.Empty;
-        return true;
+        return new SyntaxSelection<MethodDeclarationSyntax> { Node = matches[0] };
     }
 
     private static string QualifiedName(MethodDeclarationSyntax method)
@@ -133,9 +108,10 @@ internal static class CSharpMethod
         string name,
         Func<string, int, Func<TextSpan, bool>, SourceEditContent> edit)
     {
-        if (!TryFind(source, name, out var method, out var error))
+        var lookup = Find(source, name);
+        if (lookup.Node is not { } method)
         {
-            return new SourceEditContent { Error = error };
+            return new SourceEditContent { Error = lookup.Error };
         }
 
         var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
@@ -148,9 +124,10 @@ internal static class CSharpMethod
 
         // Keep the original closing brace or semicolon at the end of the same declaration
         var edited = string.Concat(source.AsSpan(0, start), result.RemainingSource, source.AsSpan(end));
-        if (!TryFind(edited, name, out var updated, out error))
+        var revised = Find(edited, name);
+        if (revised.Node is not { } updated)
         {
-            return new SourceEditContent { Error = error };
+            return new SourceEditContent { Error = revised.Error };
         }
 
         if (updated.Span.End != method.Span.End + edited.Length - source.Length)
@@ -197,9 +174,10 @@ internal static class CSharpMethod
             return new SourceEditContent { Error = "Supply a nonblank method body." };
         }
 
-        if (!TryFind(source, name, out var method, out var error))
+        var lookup = Find(source, name);
+        if (lookup.Node is not { } method)
         {
-            return new SourceEditContent { Error = error };
+            return new SourceEditContent { Error = lookup.Error };
         }
 
         var replacement = text.Trim().ReplaceLineEndings(newline);
