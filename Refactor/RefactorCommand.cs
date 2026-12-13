@@ -1,8 +1,5 @@
 using EditBear.Batch;
-using EditBear.ChangeSignature;
 using EditBear.EditSource;
-using EditBear.ExtractInterface;
-using EditBear.Rename;
 
 namespace EditBear.Refactor;
 

@@ -1,12 +1,11 @@
 using System.Text.RegularExpressions;
 using EditBear.EditSource;
 using EditBear.FileEdits;
-using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.ExtractInterface;
+namespace EditBear.Refactor;
 
 internal class ExtractInterfaceUseCase
 {

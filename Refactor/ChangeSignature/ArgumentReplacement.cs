@@ -1,4 +1,4 @@
-namespace EditBear.ChangeSignature;
+namespace EditBear.Refactor;
 
 internal class ArgumentReplacement
 {

@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.ChangeSignature;
+namespace EditBear.Refactor;
 
 internal static class SignatureArgument
 {

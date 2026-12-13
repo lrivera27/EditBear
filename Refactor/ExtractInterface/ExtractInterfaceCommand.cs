@@ -1,4 +1,4 @@
-namespace EditBear.ExtractInterface;
+namespace EditBear.Refactor;
 
 internal static class ExtractInterfaceCommand
 {
