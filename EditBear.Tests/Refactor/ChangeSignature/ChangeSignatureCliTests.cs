@@ -1,7 +1,7 @@
 using System.Text;
 using NUnit.Framework;
 
-namespace EditBear.Tests.ChangeSignature;
+namespace EditBear.Tests.Refactor.ChangeSignature;
 
 [TestFixture]
 public class ChangeSignatureCliTests

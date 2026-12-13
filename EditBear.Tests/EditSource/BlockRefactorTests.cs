@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.EditSource;
 
 [TestFixture]
 public class BlockRefactorTests

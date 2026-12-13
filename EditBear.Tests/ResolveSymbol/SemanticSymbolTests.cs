@@ -1,7 +1,7 @@
 using System.Text;
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.ResolveSymbol;
 
 [TestFixture]
 public class SemanticSymbolTests

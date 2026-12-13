@@ -2,7 +2,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using NUnit.Framework;
 
-namespace EditBear.Tests;
+namespace EditBear.Tests.FileEdits;
 
 [TestFixture]
 public class ReplacementPermissionTests
