@@ -14,7 +14,7 @@ from compare_extract_types import PROJECT, implementations
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLICES = ("Batch", "BuildDiagnostics", "ChangeSignature", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface")
+SLICES = ("Batch", "BuildDiagnostics", "ChangeSignature", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface", "Setup")
 CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
 
 
@@ -27,7 +27,9 @@ def check(folder):
     project.mkdir()
     exe = folder / "EditBear.exe"
     shutil.copyfile(ROOT / "bin/native/EditBear.exe", exe)
-    for name in ("EditBear.csproj", "Program.cs"):
+    for name in ("EditBear.csproj", "Program.cs", "Properties/AGENTS.editbear.md",
+                 ".agents/skills/editbear/SKILL.md", ".agents/skills/editbear/agents/openai.yaml"):
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, project / name)
     for name in SLICES:
         shutil.copytree(ROOT / name, project / name)
@@ -57,6 +59,7 @@ def check(folder):
     system = os.environ["SystemRoot"]
     env = {"SystemRoot": system, "PATH": str(Path(system) / "System32"),
            "TEMP": str(folder), "TMP": str(folder), "DOTNET_ROOT": str(folder / "absent")}
+    check_setup(folder, exe, env)
     # Read and restore a real method using only the candidate executable.
     target = Path("FileEdits/FileContent.cs")
     before = snapshot(project)
@@ -105,6 +108,31 @@ def check(folder):
     implementations.verify(fixture, original)
     print("Verified C# and VB.NET implementations.", flush=True)
     check_members(folder / "members", exe, env)
+
+
+def check_setup(folder, exe, env):
+    project = folder / "Sample project"
+    project.mkdir()
+    tool = project / "Team's tools" / "EditBear.exe"
+    tool.parent.mkdir()
+    shutil.copyfile(exe, tool)
+    command = [tool, "setup", project]
+    before = snapshot(project)
+    subprocess.run([*command, "--preview"], cwd=folder, env=env, check=True)
+    if snapshot(project) != before:
+        raise RuntimeError("Setup preview modified the project")
+    subprocess.run([*command, "--apply"], cwd=folder, env=env, check=True)
+    installed = snapshot(project)
+    rules = installed[Path("AGENTS.md")].decode()
+    if r"& '.\Team''s tools\EditBear.exe'" not in rules or str(folder) in rules:
+        raise RuntimeError("Expected a portable, quoted PowerShell invocation")
+    for name in ("SKILL.md", "agents/openai.yaml"):
+        path = Path(".agents/skills/editbear") / name
+        if installed[path] != (ROOT / path).read_bytes():
+            raise RuntimeError(f"Unexpected skill contents in {path}")
+    subprocess.run([tool, "setup", "--apply"], cwd=project, env=env, check=True)
+    if snapshot(project) != installed:
+        raise RuntimeError("Repeated setup changed project files")
 
 
 def check_members(project, exe, env):
@@ -202,6 +230,7 @@ public class Clock {}
 
 
 def package(exe):
+    check_privacy(exe.name, exe.read_bytes())
     assets = json.loads((ROOT / "obj/aot/project.assets.json").read_text(encoding="utf-8-sig"))
     framework = next(iter(assets["project"]["frameworks"].values()))
     runtime_name = "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64"
@@ -228,7 +257,19 @@ def package(exe):
     with ZipFile(archive) as bundle:
         if bundle.testzip() or bundle.read("EditBear.exe") != exe.read_bytes():
             raise RuntimeError("Archive verification failed")
+        for name in bundle.namelist():
+            check_privacy(name, bundle.read(name))
     print(archive, archive.stat().st_size, "bytes", sha256(archive.read_bytes()).hexdigest())
+
+
+def check_privacy(name, content):
+    if name.lower().endswith((".pdb", ".log", ".jsonl")):
+        raise RuntimeError(f"Development artifact in package: {name}")
+    markers = [str(Path.home()), str(ROOT), "\\Users\\", "/Users/", "/home/"]
+    lowered = content.lower()
+    for encoding in ("utf-8", "utf-16-le", "utf-16-be"):
+        if any(marker.encode(encoding).lower() in lowered for marker in markers):
+            raise RuntimeError(f"Local path in package: {name}")
 
 
 if __name__ == "__main__":

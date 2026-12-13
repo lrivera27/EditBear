@@ -4,11 +4,27 @@ Extract the archive into an approved folder and run EditBear.exe from there.
 The CLI needs no installation, account, network connection or separate .NET runtime.
 The executable is unsigned. Follow your organization's software approval process.
 
-To make EditBear the preferred tool in an agent project, merge the text
-from AGENTS.editbear.md into its AGENTS.md or equivalent project rules.
-Set the executable path in that text to your approved copy. For clients
-with skill discovery, copy .agents/skills/editbear into the project's
-matching directory. Preserve existing project instructions.
+Quick start for coding agents
+
+1. Double-click EditBear.exe and paste the project folder when prompted.
+2. Review the proposed files and type y to confirm.
+3. Start a fresh agent session in that project. Ask it to use EditBear.
+   Clients that support project skills can also use $editbear.
+
+Or run one command in PowerShell from the extracted folder.
+
+    .\EditBear.exe setup 'D:\Projects\My App' --apply
+
+Use --preview first to see the files without changing them. Omit the
+folder to target the current directory. Setup adds a managed section to
+AGENTS.md and creates .agents/skills/editbear. Keep your own instructions
+outside the marked section. A conflicting skill stops setup before writes.
+The supplied templates also work for manual configuration.
+
+Keep the executable in place. If you move it, run setup again. Project
+instructions reference the executable, using a project-relative path or
+$HOME where possible. Review paths before sharing your project. Setup
+does not edit PATH, install software, or change user or machine settings.
 
 All writes are verified automatically. A successful apply means each file
 matched the planned bytes when read back, including the encoding preamble.

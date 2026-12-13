@@ -59,8 +59,9 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 
 ## Deployment
 
-- [DEPLOY-01] Keep the work-PC CLI portable and fully offline. Require no installation, administrator rights, runtime downloads, network calls, or account on the target machine - The workstation handles PHI and restricts software installation.
+- [DEPLOY-01] Keep the CLI portable and fully offline. Require no installation, administrator rights, runtime downloads, network calls, or account on the target machine - Support restricted environments and keep sensitive data local.
 - [DEPLOY-02] Keep development tools and online benchmarks out of the portable package. Use synthetic inputs for online benchmarks - Keep workstation data local and the runtime lightweight.
+- [DEPLOY-03] Exclude personal details, build paths and debug symbols from the portable archive - Keep developer and machine identifiers out of distributed files.
 
 
 ## Maintaining these rules

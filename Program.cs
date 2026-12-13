@@ -7,10 +7,25 @@ using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
 using EditBear.FindSymbol;
 using EditBear.ImplementInterface;
+using EditBear.Setup;
 
 var arguments = args.ToList();
+if (arguments is ["--help"] or ["setup", "--help"])
+{
+    Console.WriteLine("EditBear.exe setup [project-folder] --preview|--apply");
+    Console.WriteLine("Configure AGENTS.md and .agents/skills/editbear. Use --preview to check the project first.");
+    Console.WriteLine("Use find Name, inspect File.cs or edit File.cs --replace Old New --preview to get started.");
+    return 0;
+}
+
+if (arguments.Count == 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
+{
+    return new SetupCommand().Prompt();
+}
+
 if (arguments.Count == 0)
 {
+    Console.Error.WriteLine("Run EditBear.exe setup [project-folder] --preview or --apply to configure local agent instructions.");
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
     Console.Error.WriteLine("Run change-signature 'Type.Method(int)' --add 'bool flag' --argument false [--root Directory] --preview|--apply.");
     Console.Error.WriteLine("Run find|references|callers Name [directory|file] for C# and VB name candidates.");
@@ -29,6 +44,7 @@ if (arguments.Count == 0)
 
 return arguments[0] switch
 {
+    "setup" => new SetupCommand().Run(arguments),
     "change-signature" => new ChangeSignatureCommand().Run(arguments),
     "find" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
     "inspect" => new InspectMethodCommand().Run(arguments),
