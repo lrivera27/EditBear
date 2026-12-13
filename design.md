@@ -293,6 +293,39 @@ All five EditBear sessions used exactly two shell calls. Each inspected once, th
 
 Across five pairs, EditBear took 59.104 s through build versus 72.292 s direct, used 225,460 tokens versus 294,375 and cost an estimated $0.04292 versus $0.06179. It cost less in every pair and finished the build first in four. The first mixed run took 3.214 s longer than direct. Counting each task once using the first three pairs, build time fell 3.4%, full turn time rose 1.3% and estimated cost fell 26.2%. These synthetic tasks give stronger evidence for fewer calls and lower cost than for a consistent time saving.
 
+### Terra trials across project refactors
+
+Five fresh pairs used `5f0d5e0` in separate synthetic .NET 10 workspaces. Each pair ran concurrently, once per task. The EditBear prompt named the relevant commands and included the shipped skill. Agents chose their own syntax and inspection tools. All EditBear writes used the CLI. Direct agents could script or patch. Neither side used Git. This tests execution when the command is known. Discovering the right command independently could cost more.
+
+| Task | Required work | Affected files |
+| --- | --- | ---: |
+| Implement | `implement` a 12-property read-only C# contract in C# and VB with ordered constructors | 2 |
+| Rename and calls | `rename` a catalog method across a class, interface and six callers. Use `change-calls` for four page sizes, preserving the other limits and a legacy label | 8 |
+| Signature | `change-signature` on one pricing overload, pass false at four callers and implement conditional freight. Keep the string overload intact | 5 |
+| Dependency | `add-dependency` for a clock, forward it from four factories and use it in the dispatch date check | 5 |
+| Mappings and interface | `propagate` priority through two models and both mapping directions, then `extract-interface` from the updated model | 5 |
+
+The harness checked changed paths and existing line comments, rebuilt each project and ran hidden behavior checks in separate copies. These exercised constructor assignments and accessors, old and new prices, clock identity and date boundaries, call results and a round trip with a changed priority. All ten passed. The CLI verified all 25 affected files across its five sessions.
+
+Build time runs from launch through the agent's successful build. Turn time includes its answer. Calls count shell invocations. Direct editing also used one patch operation each on the dependency and mapping tasks. Costs estimate completed-turn usage at [standard Terra API rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra), with no cache writes. Independent checks ran outside both timers.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Implement | Direct | 25.050 | 27.581 | 3 | 5,032 | 54,400 | 984 | 60,416 | $0.012672 |
+| Implement | EditBear | 9.114 | 12.905 | 2 | 5,159 | 39,936 | 326 | 45,421 | $0.008786 |
+| Rename and calls | Direct | 18.645 | 21.366 | 5 | 5,957 | 84,992 | 599 | 91,548 | $0.013202 |
+| Rename and calls | EditBear | 16.312 | 19.213 | 4 | 6,726 | 71,296 | 520 | 78,542 | $0.012891 |
+| Signature | Direct | 16.655 | 19.381 | 4 | 5,170 | 68,864 | 535 | 74,569 | $0.011288 |
+| Signature | EditBear | 24.891 | 29.554 | 4 | 8,250 | 75,136 | 562 | 83,948 | $0.014817 |
+| Dependency | Direct | 22.310 | 25.425 | 3 | 5,254 | 68,736 | 609 | 74,599 | $0.011736 |
+| Dependency | EditBear | 14.905 | 17.314 | 3 | 6,232 | 56,320 | 507 | 63,059 | $0.011583 |
+| Mappings and interface | Direct | 22.838 | 26.070 | 3 | 5,147 | 68,608 | 619 | 74,374 | $0.011672 |
+| Mappings and interface | EditBear | 15.572 | 17.991 | 4 | 8,027 | 75,008 | 465 | 83,500 | $0.014102 |
+
+EditBear finished the build first in four pairs and cost less in three. Total build time fell from 105.498 s to 80.794 s. Estimated cost rose from $0.06057 to $0.06218. Generated tokens fell 28.9% but uncached input increased 29.5%. Without the large implementation win, the other four tasks took 10.9% less time and cost 11.5% more.
+
+Both higher-cost runs read the full command reference. The signature agent then looked up the specific help too. The mapping agent retried `extract-interface` with a filename after passing a path to the same directory. The rename agent retried a search that returned no matches. These observations suggest testing focused command help before adding more operations.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
