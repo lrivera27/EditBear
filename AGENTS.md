@@ -19,9 +19,10 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-04] Give each use case one operation and expose it through `Execute` - Give callers a focused operation with a clear contract.
 - [ARCH-05] Call a single use case directly. Keep planning and applying one operation's edits in that use case. Add an orchestrator only when multiple use cases need coordination, such as passing results between operations or ordering dependent writes - Avoid a forwarding layer for shared preview and write handling.
 - [ARCH-06] Route CLI commands from `Program.cs` and keep command-specific input translation and reporting in the owning slice - Keep the entry point focused on dispatch.
-- [ARCH-07] Put the command and orchestrator at the feature root. Give each use case owned by that workflow an operation subfolder with its supporting types, such as `Propagate/PlanProperties/PlanPropertiesUseCase.cs`. Keep single-operation features flat and reference shared use cases from their owning slice - Make the folder structure show which operations the workflow coordinates without duplicating code.
+- [ARCH-07] Name folders for features and operations. Use class and file names for roles such as `Session`, `Orchestrator` and `UseCase`. Keep the workflow entry points at the feature root and group each owned operation with its supporting types, as in `Refactor/AddDependency/`. Keep single-operation features flat and reference shared use cases from their owning slice - Make related code easy to find without duplicating it.
 - [ARCH-08] Share text planning across standalone edits, batches and project checks. Validate combined replacements before writing and check intermediate syntax only when the next operation needs it - Keep valid grouped edits independent of the working directory.
 - [ARCH-09] Use one timing and summary path based on verified operation results - Avoid duplicating command logic or rereading source to report a change.
+- [ARCH-10] Introduce a session only when state must survive across interactions. Commands and sessions may call an orchestrator or a use case directly - Keep one-shot requests independent of interactive state.
 
 ## Explicit flow
 
