@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using EditBear.FileEdits;
 
 namespace EditBear.FindSymbol;
@@ -8,17 +9,33 @@ internal class FindSymbolUseCase
     {
         var root = new DirectoryInfo(path);
         var files = root.Exists ? SourceFiles.Enumerate(root) : [new FileInfo(path)];
-        foreach (var file in files)
+
+        // Limit how much source is held while streaming results in discovery order
+        foreach (var batch in files.Chunk(Environment.ProcessorCount))
         {
-            var relative = Path.GetRelativePath(Environment.CurrentDirectory, file.FullName);
-            var source = SourceFiles.Read(file.FullName);
-            var matches = file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
-                ? CSharpMatches.Find(source, name)
-                : VisualBasicMatches.Find(source, name);
-            foreach (var match in matches)
+            var matches = new IEnumerable<SymbolMatch>[batch.Length];
+            var failures = SourceFiles.AnalyzeInParallel(batch.Length, index =>
             {
-                match.Path = relative;
-                yield return match;
+                var file = batch[index];
+                var source = SourceFiles.Read(file.FullName);
+                matches[index] = file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                    ? CSharpMatches.Find(source, name)
+                    : VisualBasicMatches.Find(source, name);
+            });
+
+            for (var index = 0; index < batch.Length; index++)
+            {
+                if (failures[index] is { } failure)
+                {
+                    ExceptionDispatchInfo.Throw(failure);
+                }
+
+                var relative = Path.GetRelativePath(Environment.CurrentDirectory, batch[index].FullName);
+                foreach (var match in matches[index])
+                {
+                    match.Path = relative;
+                    yield return match;
+                }
             }
         }
     }

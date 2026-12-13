@@ -1,4 +1,4 @@
-"""Offline, scripted comparison. Run with Python 3, pwsh, the .NET 10 SDK and two native builds."""
+"""Offline comparison using Python 3, pwsh, the .NET 10 SDK and two EditBear DLLs or executables."""
 
 import argparse
 import hashlib
@@ -233,9 +233,17 @@ def run(directory, *args):
     return result.stdout
 
 
+def invocation(tool):
+    return ["dotnet", tool] if tool.suffix.lower() == ".dll" else [tool]
+
+
+def script_for(tool, script):
+    return script.replace("& $tool ", "dotnet $tool ") if tool.suffix.lower() == ".dll" else script
+
+
 def trial(fixture, mode, tool):
     before, after, commands, answer = fixture
-    command = commands[mode]
+    command = script_for(tool, commands[mode]) if mode else commands[mode]
     with tempfile.TemporaryDirectory(prefix="editbear-trial-") as directory:
         root = Path(directory)
         (root / "Demo.csproj").write_text(PROJECT, encoding="utf-8")
@@ -243,7 +251,7 @@ def trial(fixture, mode, tool):
             (root / path).write_text(text, encoding="utf-8", newline="\n")
 
         run(root, "dotnet", "restore", "--nologo", "-v:q")
-        # PowerShell is already running when timing starts. Include native process startup.
+        # PowerShell is already running when timing starts. Include EditBear process startup.
         driver = """$ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $tool = $args[0]
@@ -294,7 +302,7 @@ def invalid_edit(mode, tool):
                 "Set-Content Order.cs ((Get-Content Order.cs -Raw).Replace('25','missingTax')) -NoNewline")
             edit_status = 0
         else:
-            edit = subprocess.run([tool, "--summary", "edit", "Order.cs", "--in", "Get",
+            edit = subprocess.run([*invocation(tool), "--summary", "edit", "Order.cs", "--in", "Get",
                                    "--replace", "25", "missingTax", "--apply"],
                                   cwd=root, capture_output=True, timeout=30)
             edit_status = edit.returncode
@@ -315,8 +323,11 @@ def main():
     parser.add_argument("current", type=Path)
     parser.add_argument("fix", type=Path)
     parser.add_argument("--rounds", type=int, default=6)
-    parser.add_argument("--combined", action="store_true",
-                        help="Compare the original semantic commands against the single-pass method update.")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--combined", action="store_true",
+                            help="Compare the original semantic commands against the single-pass method update.")
+    comparison.add_argument("--matched", action="store_true",
+                            help="Run the same single-pass commands on both builds to isolate implementation changes.")
     parser.add_argument("--callers", type=int, default=12, help="Number of caller files for the signature task.")
     parser.add_argument("--task", choices=["signature", "dependency", "extraction", "project"],
                         help="Run one task, or use project to combine all three under one root.")
@@ -327,16 +338,16 @@ def main():
         parser.error("Use at least one round and two caller files.")
     if args.named and args.callers > len(LABELS):
         parser.error(f"Choose at most {len(LABELS)} callers with --named.")
-    if args.task == "project" and not args.combined:
-        parser.error("Use --combined for the single-project comparison.")
+    if args.task == "project" and not (args.combined or args.matched):
+        parser.error("Use --combined or --matched for the single-project comparison.")
     tools = ["none", args.current.resolve(strict=True), args.fix.resolve(strict=True)]
     os.environ.update(DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="true")
     rows = []
     fixtures = dict(signature=signature(args.callers, args.named), dependency=dependency(args.named), extraction=extraction())
-    if args.combined:
-        # An unchanged task uses the identical semantic command on both binaries.
+    if args.combined or args.matched:
         for _, _, commands, _ in fixtures.values():
-            commands[:] = [commands[0], commands[2], commands[-1]]
+            current = commands[-1] if args.matched else commands[2]
+            commands[:] = [commands[0], current, commands[-1]]
     if args.task == "project":
         fixtures = {"project": project(fixtures.values())}
     tasks = [args.task] if args.task else list(fixtures)
@@ -374,12 +385,14 @@ def main():
     guard = [invalid_edit(mode, tool) for mode, tool in enumerate(tools)]
     print("Invalid edit, outside the timed trials", guard)
     binaries = {mode: hashlib.sha256(tool.read_bytes()).hexdigest() for mode, tool in zip(MODES[1:], tools[1:])}
-    report = dict(combined=args.combined, callers=args.callers, named=args.named, sha256=binaries, trials=rows, guard=guard)
-    if args.combined and not args.task:
+    report = dict(combined=args.combined, matched=args.matched, callers=args.callers, named=args.named,
+                  sha256=binaries, trials=rows, guard=guard)
+    if (args.combined or args.matched) and not args.task:
         # Keep optional help separate from the timed, prewritten scripts.
         topics = ["--help", "change-signature", "refactor", "add-dependency"]
         report["examples"] = {
-            mode: dict(command="& $tool " + " ".join(topics), output=run(Path.cwd(), tool, *topics).rstrip())
+            mode: dict(command=script_for(tool, "& $tool " + " ".join(topics)),
+                       output=run(Path.cwd(), *invocation(tool), *topics).rstrip())
             for mode, tool in zip(MODES[1:], tools[1:])
         }
     args.json.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")

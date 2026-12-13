@@ -76,12 +76,26 @@ internal class RefactorProject
 
     public string Change(SourceChanges changes)
     {
-        var updated = Snapshot.Compilation;
-        foreach (var file in changes.Files)
+        // Prepare independent trees together, then update the compilation in the original edit order
+        var files = changes.Files.ToList();
+        var replacements = new SyntaxTree[files.Count];
+        var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
-            var tree = file.Key;
-            var text = tree.GetText().WithChanges(file.Value);
-            var next = tree.WithChangedText(text);
+            var file = files[index];
+            var text = file.Key.GetText().WithChanges(file.Value);
+            replacements[index] = file.Key.WithChangedText(text);
+        });
+
+        var updated = Snapshot.Compilation;
+        for (var index = 0; index < files.Count; index++)
+        {
+            if (failures[index] is { } failure)
+            {
+                return $"Cannot complete refactoring. {failure.Message}";
+            }
+
+            var tree = files[index].Key;
+            var next = replacements[index];
             if (next.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error) is { } error)
             {
                 return $"Invalid C# edit. {error}";

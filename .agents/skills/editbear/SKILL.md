@@ -3,11 +3,15 @@ name: editbear
 description: Inspect and edit C# and VB.NET on Windows.
 ---
 
+Skip inspection for clear edits. Apply and build in one call.
+
 ~~~powershell
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs B.vb --in Read --replace OLD NEW --apply
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs --in 'Read(int)' --replace OLD NEW --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
 ~~~
 
-Use `inspect A.cs Read --around TEXT` for context, `--help change-signature refactor` for examples. Group edits with `--next` and refactors with `--then`. Include callers. Preview wildcards. `extract-enums` writes immediately. Stop on access or encryption errors.
+Group wildcard `--preview` and lookups in one call (`inspect A.cs 'Read(int)' --around TEXT`, `--help change-signature`).
 
-Prefix writes with `--summary`. Check paths. After verified writes, end the final reply with one 🐻 EditBear line naming changes, total writes and summed times. Report builds and tests separately.
+Batch edits with `--next`, C# refactors with `--then`. Include callers. `extract-enums` writes immediately. Stop on access or encryption errors.
+
+Check verified paths. After writes, end the final reply with the timed 🐻 line. Report builds/tests separately.

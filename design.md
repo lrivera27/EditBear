@@ -27,7 +27,9 @@ All commands that write files reread each final path and compare its bytes with 
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
-For a precisely specified change, run the apply and project build together in one shell call, checking the exit code before building. Review the paths, verification report and build result. Inspect source if any check fails or the requested change is ambiguous. Use targeted tests for behavior.
+When the files, scope and change are clear, skip the preliminary inspection and preview. In one shell call, apply the edit with `--summary` and run the build only if the edit succeeds. Review the paths, verified count and build result. Use targeted tests for behavior.
+
+If context is missing, group independent lookups and command help in one shell call. Include declared parameter types for overloads. Preview wildcards with `--preview` and review the matches before applying. Check each command's result because a later success can hide an earlier error.
 
 ### Sharing the result
 
@@ -98,11 +100,11 @@ When changing one method, select its original overload once. This command change
 
 `--replace-argument` and `--rename-method` are optional after a parameter change. The one-based position refers to the original declaration even for reordered or named arguments. A missing match or a replacement on the removed parameter blocks the entire edit. To keep the signature, append `--rename-method Fetch` to `change-calls`. Use `--rename` for the parameter itself.
 
-Use `refactor` to apply several operations to the same source. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths.
+For related C# changes in one project, use one `refactor` command and build once. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths. For text edits alone, group paths and replacements with `edit ... --next ...`.
 
 ~~~powershell
-.\EditBear.exe --summary refactor change-calls 'Sales.Store.Load(int)' --argument 1 --replace 25 50 --then change-signature 'Sales.Store.Load(int)' --add 'bool active' --argument false --then rename 'Sales.Store.Load(int,bool)' Fetch --preview
-.\EditBear.exe --summary refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --preview
+.\EditBear.exe --summary refactor edit Totals.cs --in Score --extract-lines 6-10 SumPositive --then extract-interface Totals.cs ITotals.cs --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
 ~~~
 
 Supported steps are `edit` (C#), `rename`, `change-calls`, `change-signature`, `add-dependency` and `extract-interface`. The planner reuses compiler references and replaces changed syntax trees in memory. It compares compiler errors against the original project, then submits the final text of each changed file once. A failed step or a new compiler error prevents every write. An I/O failure can still leave completed writes on disk.
@@ -348,6 +350,60 @@ python eng/refactor_tokens.py bin/comparison.json C:\Local\o200k_base.tiktoken C
 ~~~
 
 For the additional checks, use `--named --rounds 1`, `--task project` or `--task signature --callers 360` with the comparison script and a separate output path for each run.
+
+### Parallel project reads and edits
+
+EditBear reads independent source files and managed framework references in parallel. It prepares changed syntax trees together, then updates the compilation in edit order. A later file finishing first cannot hide an earlier syntax or read error. Bare name searches read one batch at a time so they can report early matches without retaining all the project text. The managed CLI also turns off [dynamic profile-guided optimization](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation#profile-guided-optimization) because these commands are short-lived.
+
+The `--matched` comparison runs the same commands on the previous build (`c7281e6`) and the new build. Each row below uses all six execution orders of direct PowerShell, previous EditBear and new EditBear on Windows x64 with SDK 10.0.102. The DLL came from a source export built with an empty package cache. Native is a separate developer build. Times are medians in milliseconds. Each pair shows **edit / edit plus build**.
+
+| Workload | CLI | Direct | Previous | New |
+| --- | --- | ---: | ---: | ---: |
+| Original three projects, 29 files total | DLL | 41 / 1,641 | 1,114 / 2,732 | 1,032 / 2,642 |
+| Original three projects, 29 files total | Native | 41 / 1,650 | 347 / 1,966 | 348 / 1,951 |
+| Three refactors in one project, 29 files | DLL | 32 / 565 | 466 / 998 | 429 / 966 |
+| Three refactors in one project, 29 files | Native | 36 / 584 | 150 / 697 | 147 / 696 |
+| Signature change, 360 callers, 362 files | DLL | 454 / 1,094 | 802 / 1,451 | 716 / 1,364 |
+| Signature change, 360 callers, 362 files | Native | 509 / 1,157 | 785 / 1,432 | 477 / 1,122 |
+
+All 180 trials passed the file, build and runtime checks. The first two rows sum three tasks per round, each with its own build. The other rows use one build per round. The direct control ran separately for each CLI and varied between runs. On the larger native case the median paired saving through build was 27 ms against direct and 318 ms against the previous CLI. The smaller native cases showed no consistent change through build. Direct scripts remained faster on all DLL tasks. In a separate invalid-edit probe, both EditBear builds rejected `missingTax` before writing. The direct script wrote it and the build failed.
+
+To isolate batching, a separate replay used the new build for both approaches and built the same 29-file project once. It ran the signature, dependency and extraction commands separately or joined them with `refactor ... --then ...`. Grouping won all six rounds on both builds. Median time through build fell from 1,629 to 990 ms for the DLL and from 891 to 681 ms for native. All 36 trials including direct controls passed. The skill still takes 180 tokens with the local `o200k_base` counter.
+
+These prepared scripts include process startup and exclude discovery, model time and restore. In a separate six-round DLL replay, hashing the filenames removed the predictable `View*.cs` pattern. The CLI script read the skill, requested `--help change-signature`, ran `definitions Load` and applied the change. The direct script scanned the C# files using known source patterns. At 360 callers the medians through build were 1,111 ms direct, 1,631 ms previous and 1,492 ms new. Neither replay measured an agent writing commands or recovering from mistakes.
+
+Keep each DLL beside its own runtime configuration and compiler assemblies. To reproduce the table, supply the two Release builds or substitute two native executables.
+
+~~~powershell
+python eng/compare_refactors.py C:\Old\EditBear.dll .\bin\Release\net10.0\EditBear.dll --matched --rounds 6 --json bin/separate.json
+python eng/compare_refactors.py C:\Old\EditBear.dll .\bin\Release\net10.0\EditBear.dll --matched --task project --rounds 6 --json bin/project.json
+python eng/compare_refactors.py C:\Old\EditBear.dll .\bin\Release\net10.0\EditBear.dll --matched --task signature --callers 360 --rounds 6 --json bin/callers.json
+~~~
+
+### Small edits with Astra
+
+Agents using the revised skill spent **14.1% less time reaching a passing build** than agents editing directly. They finished first in eight of 12 comparisons. The fully specified C# edit saved the most time. It took one shell call every time. Direct editing won all three VB comparisons.
+
+Each task ran three times with fresh GPT-6.3 Astra sessions in Codex CLI 0.177.1. The three workflows ran concurrently in separate synthetic .NET 10 projects. Direct editing allowed patches and scripts. Both EditBear groups used the same Release DLL from the local source ZIP. Their prompts included either the previous skill with the bare `Read` example or the revised skill with `Read(int)`. Both templates measured 180 tokens with `o200k_base`. The task descriptions supplied no EditBear syntax.
+
+| Task | Files changed | Direct | Previous skill | Revised skill | Wins vs direct |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Change one C# limit, preserving another overload, a comment and a string | 1 | 13.149 | 17.014 | 6.964 | 3/3 |
+| Find and change the VB cap for code 500 in an overload | 1 | 12.512 | 17.609 | 13.486 | 0/3 |
+| Rename a C# method, add a parameter and update callers via the class and interface | 4 | 12.598 | 19.662 | 11.397 | 3/3 |
+| Change one method in files matching `Defaults/Region*.cs` | 3 | 14.340 | 19.017 | 12.812 | 2/3 |
+
+Times above are median seconds from session launch through the successful build command, including lookups, help and retries. Restore ran before timing. Totals below sum the 12 sessions per workflow. Turn time includes the final reply. Total tokens include cached input.
+
+| Workflow | Through build (s) | Full turn (s) | Shell calls | Failed calls | Uncached input | Output | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 158.632 | 205.706 | 25 | 0 | 64,629 | 4,018 | 524,967 |
+| Previous skill | 228.353 | 279.730 | 43 | 8 | 72,200 | 5,560 | 788,800 |
+| Revised skill | 136.296 | 188.266 | 22 | 0 | 57,054 | 3,647 | 479,517 |
+
+Direct agents also used two patch calls. In all 12 runs with the revised skill, agents applied the edit and ran the build on success in one shell call. Only the three wildcard runs previewed, each alongside a file lookup. The previous skill's eight failed calls involved an ambiguous overload, an omitted mode or both. All 36 projects matched the expected source and file list after normalizing line endings and the UTF-8 preamble. The agent-built programs and independent Release rebuilds passed the runtime checks.
+
+The revised skill reduced total tokens by 8.7% across all tasks. Only the explicit C# task saved tokens against direct editing. Excluding it, time through build fell 5.3%, full turn time was nearly tied and total tokens rose 2.1%. Two pilot rounds informed the wording and are excluded. Nine additional VB sessions tested a reminder to avoid rereading. It saved time through build but needed one retry and used more total tokens, so the skill stayed unchanged.
 
 ### Model overhead
 

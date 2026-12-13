@@ -19,9 +19,21 @@ internal static class SourceCompilation
         var implicitUsings = false;
         var usesCompilerApi = false;
         var directory = new DirectoryInfo(path);
-        var files = directory.Exists ? SourceFiles.Enumerate(directory, IsInput) : [new FileInfo(path)];
-        foreach (var file in files)
+        var files = directory.Exists ? SourceFiles.Enumerate(directory, IsInput).ToList() : [new FileInfo(path)];
+        var parsed = new SyntaxTree[files.Count];
+        var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
+            var file = files[index];
+            if (file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                var source = SourceFiles.Read(file.FullName);
+                parsed[index] = CSharpSyntaxTree.ParseText(source, path: file.FullName);
+            }
+        });
+
+        for (var index = 0; index < files.Count; index++)
+        {
+            var file = files[index];
             if (file.Extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase))
             {
                 implicitUsings |= HasImplicitUsings(file);
@@ -34,10 +46,16 @@ internal static class SourceCompilation
                 continue;
             }
 
-            var source = SourceFiles.Read(file.FullName);
+            if (failures[index] is { } failure)
+            {
+                error = $"Search incomplete. {failure.Message}";
+                return null;
+            }
+
+            var tree = parsed[index];
+            var source = tree.GetText().ToString();
             // Most target projects never reference the SDK's compiler API assemblies
             usesCompilerApi |= source.Contains("CodeAnalysis") || source.Contains(@"\u") || source.Contains(@"\U");
-            var tree = CSharpSyntaxTree.ParseText(source, path: file.FullName);
             var root = tree.GetRoot();
             if (root.ContainsDiagnostics)
             {
@@ -70,7 +88,12 @@ internal static class SourceCompilation
                 """));
         }
 
-        var references = FrameworkReferences(usesCompilerApi).ToList();
+        var references = FrameworkReferences(usesCompilerApi, out error);
+        if (error.Length > 0)
+        {
+            return null;
+        }
+
         if (references.Count == 0)
         {
             error = "Missing offline framework metadata. Rebuild EditBear with the .NET SDK.";
@@ -122,40 +145,42 @@ internal static class SourceCompilation
         return name is "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll";
     }
 
-    private static IEnumerable<MetadataReference> FrameworkReferences(bool usesCompilerApi)
+    private static IReadOnlyList<MetadataReference> FrameworkReferences(bool usesCompilerApi, out string error)
     {
+        error = string.Empty;
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string paths && paths.Length > 0)
         {
-            foreach (var path in paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Distinct())
+            var libraries = paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Distinct()
+                .Where(path => usesCompilerApi || !IsCompilerLibrary(Path.GetFileName(path)))
+                .ToList();
+            var references = new MetadataReference[libraries.Count];
+            var failures = SourceFiles.AnalyzeInParallel(libraries.Count, index =>
             {
-                if (!usesCompilerApi && IsCompilerLibrary(Path.GetFileName(path)))
-                {
-                    continue;
-                }
+                references[index] = MetadataReference.CreateFromFile(libraries[index]);
+            });
 
-                yield return MetadataReference.CreateFromFile(path);
+            if (failures.FirstOrDefault(item => item != null) is { } failure)
+            {
+                error = $"Search incomplete. {failure.Message}";
+                return [];
             }
 
-            yield break;
+            return references;
         }
 
         // Native AOT has no managed runtime assemblies on disk
         using var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("metadata.zip");
         if (stream == null)
         {
-            yield break;
+            return [];
         }
 
         using var archive = new ZipArchive(stream);
-        foreach (var entry in archive.Entries)
-        {
-            if (!usesCompilerApi && IsCompilerLibrary(entry.Name))
-            {
-                continue;
-            }
-
-            yield return ReadMetadata(entry);
-        }
+        return archive.Entries
+            .Where(entry => usesCompilerApi || !IsCompilerLibrary(entry.Name))
+            .Select(ReadMetadata)
+            .ToList();
     }
 
     private static MetadataReference ReadMetadata(ZipArchiveEntry entry)
