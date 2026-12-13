@@ -8,6 +8,6 @@ EditBear is an offline CLI for coding agents that edit C# and VB.NET. An agent c
 
 The scrolling code illustrates the task. Each file icon appears at the recorded time when a monitor first found that file matching its expected contents. Both clocks slow together during those bursts. Session time includes the agent's build. Token counts appear at session end. Both projects then passed independent checks of all 72 C# files and a rebuild.
 
-The results describe this single pair. Direct editing used six shell calls and 132,570 total tokens. EditBear used one shell call and 32,657 total tokens. Totals include cached input, uncached input and model output. [Prompts, fixture, file timings and token counts](work/benchmark.json)
+The results describe this single pair. Direct editing used six shell calls and 132,570 total tokens. EditBear used one shell call and 32,657 total tokens. Totals include cached input, uncached input and model output.
 
 [Build from source](design.md#source-workflow) · [Try an interactive batch](design.md#interactive-batches) · [Agent skill](.agents/skills/editbear/SKILL.md)
