@@ -11,16 +11,16 @@ internal class BatchOrchestrator
     public FileEditResult Orchestrate(
         IReadOnlyList<IFileEditRequest> steps,
         bool preview,
-        string? batchDirectory = null)
+        string batchDirectory)
     {
         var requireOrdinaryPaths = steps.Any(step => step is not ExtractEnumsRequest);
         var plans = steps.Select(step => Plan(step, batchDirectory));
         return new ApplyFileEditsUseCase().Execute(plans, preview, requireOrdinaryPaths);
     }
 
-    private static FileEditPlan Plan(IFileEditRequest step, string? batchDirectory)
+    private static FileEditPlan Plan(IFileEditRequest step, string batchDirectory)
     {
-        string Resolve(string path) => batchDirectory == null ? path : Path.GetFullPath(path, batchDirectory);
+        string Resolve(string path) => Path.GetFullPath(path, batchDirectory);
 
         switch (step)
         {

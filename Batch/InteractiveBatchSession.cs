@@ -15,7 +15,7 @@ internal class InteractiveBatchSession
         var parser = new BatchYamlParser();
         while (true)
         {
-            var parsed = parser.TryParse(ReadYamlLine, out var steps, out var error, PreviewStep, CompleteEdit);
+            var batch = parser.Parse(ReadYamlLine, PreviewStep, CompleteEdit);
             if (_lastLine is null)
             {
                 return 0;
@@ -27,25 +27,31 @@ internal class InteractiveBatchSession
                 continue;
             }
 
-            if (!parsed || _lastLine != ":apply")
+            if (batch.Error.Length > 0 || _lastLine != ":apply")
             {
-                Console.Error.WriteLine(error);
+                Console.Error.WriteLine(batch.Error);
                 return 1;
             }
 
-            // Revalidate the whole batch against current files before writing
-            var summary = includeSummary ? new WriteSummary() : null;
-            var status = BatchCommand.RunAndReport(steps, _directory, preview: false, summary);
+            var status = Apply(batch.Steps, includeSummary);
             if (status != 0)
             {
                 return status;
             }
-
-            if (!includeSummary)
-            {
-                Console.WriteLine("Applied");
-            }
         }
+    }
+
+    private int Apply(List<IFileEditRequest> steps, bool includeSummary)
+    {
+        // Revalidate the whole batch against current files before writing
+        var summary = includeSummary ? new WriteSummary() : null;
+        var status = BatchCommand.RunAndReport(steps, _directory, preview: false, summary);
+        if (status == 0 && !includeSummary)
+        {
+            Console.WriteLine("Applied");
+        }
+
+        return status;
     }
 
     private string? ReadYamlLine()

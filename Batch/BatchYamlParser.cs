@@ -26,16 +26,12 @@ internal class BatchYamlParser
     private static readonly Regex CountValue = new(@"\A(?<plain>[0-9]+)(?: +\#.*)?\z");
     private static readonly Regex LiteralValue = new(@"\A'(?<quoted>(?:[^']|'')*)'(?: +\#.*)?\z");
 
-    public bool TryParse(
+    public BatchParseResult Parse(
         Func<string?> readLine,
-        out List<IFileEditRequest> steps,
-        out string error,
         Action<IFileEditRequest>? preview = null,
         Action<string, string>? complete = null)
     {
-        steps = [];
-        error = string.Empty;
-
+        var steps = new List<IFileEditRequest>();
         var hasHeader = false;
         var lineNumber = 0;
         var stepLineNumber = 0;
@@ -58,8 +54,7 @@ internal class BatchYamlParser
 
             if (!hasHeader && !Header.IsMatch(line))
             {
-                error = $"Line {lineNumber}: expected 'steps:'.";
-                return false;
+                return new BatchParseResult { Error = $"Line {lineNumber}: expected 'steps:'." };
             }
 
             if (!hasHeader)
@@ -69,9 +64,13 @@ internal class BatchYamlParser
             }
 
             var step = Step.Match(line);
-            if (step.Success && operation.Length > 0 && !TryFinishStep(operation, fields, steps.Add, stepLineNumber, out error))
+            if (step.Success && operation.Length > 0)
             {
-                return false;
+                var stepError = FinishStep(operation, fields, steps.Add, stepLineNumber);
+                if (stepError.Length > 0)
+                {
+                    return new BatchParseResult { Error = stepError };
+                }
             }
 
             if (step.Success)
@@ -84,13 +83,16 @@ internal class BatchYamlParser
 
             if (operation.Length == 0)
             {
-                error = $"Line {lineNumber}: expected an indented '- edit:', '- extract-enums:', '- extract-types:', or '- create-classes:' step.";
-                return false;
+                return new BatchParseResult
+                {
+                    Error = $"Line {lineNumber}: expected an indented '- edit:', '- extract-enums:', '- extract-types:', or '- create-classes:' step.",
+                };
             }
 
-            if (!TryReadField(operation, line, fields, lineNumber, out error))
+            var fieldError = ReadField(operation, line, fields, lineNumber);
+            if (fieldError.Length > 0)
             {
-                return false;
+                return new BatchParseResult { Error = fieldError };
             }
 
             if (preview is not null)
@@ -101,11 +103,13 @@ internal class BatchYamlParser
 
         if (operation.Length == 0)
         {
-            error = "The batch must have 'steps:' and at least one supported step.";
-            return false;
+            return new BatchParseResult { Error = "The batch must have 'steps:' and at least one supported step." };
         }
 
-        return TryFinishStep(operation, fields, steps.Add, stepLineNumber, out error);
+        var finalError = FinishStep(operation, fields, steps.Add, stepLineNumber);
+        return finalError.Length > 0
+            ? new BatchParseResult { Error = finalError }
+            : new BatchParseResult { Steps = steps };
     }
 
     private static void PreviewField(
@@ -121,17 +125,15 @@ internal class BatchYamlParser
         }
 
         // An unfinished step is valid while typing. Only commit it at a step boundary
-        TryFinishStep(operation, fields, preview, stepLineNumber, out _);
+        FinishStep(operation, fields, preview, stepLineNumber);
     }
 
-    private static bool TryReadField(
+    private static string ReadField(
         string operation,
         string line,
         Dictionary<string, string> fields,
-        int lineNumber,
-        out string error)
+        int lineNumber)
     {
-        error = string.Empty;
         var field = Field.Match(line);
         var key = field.Groups["key"].Value;
         var pattern = key switch
@@ -157,102 +159,97 @@ internal class BatchYamlParser
                 Edit => "from: Path.cs, find: 'literal', and one single-quoted replace, before or after value",
                 _ => "'from: Path.cs' or 'names: [FirstName, NextName]'",
             };
-            error = $"Line {lineNumber}: expected {expected} under the step. Use single quotes for paths with spaces or special characters.";
-            return false;
+            return $"Line {lineNumber}: expected {expected} under the step. Use single quotes for paths with spaces or special characters.";
         }
 
         var quoted = valueMatch.Groups["quoted"];
         var value = quoted.Success ? quoted.Value.Replace("''", "'") : valueMatch.Groups["plain"].Value;
         if (!fields.TryAdd(key, value))
         {
-            error = $"Line {lineNumber}: '{key}' already appears in this step.";
-            return false;
+            return $"Line {lineNumber}: '{key}' already appears in this step.";
         }
 
-        return true;
+        return string.Empty;
     }
 
-    private static bool TryFinishStep(
+    private static string FinishStep(
         string operation,
         Dictionary<string, string> fields,
         Action<IFileEditRequest> accept,
-        int lineNumber,
-        out string error)
+        int lineNumber)
     {
-        if (operation == CreateClasses)
+        return operation switch
         {
-            return TryFinishCreation(fields, accept, lineNumber, out error);
+            CreateClasses => FinishCreation(fields, accept, lineNumber),
+            Edit => FinishEdit(fields, accept, lineNumber),
+            _ => FinishExtraction(operation, fields, accept, lineNumber),
+        };
+    }
+
+    private static string FinishEdit(
+        Dictionary<string, string> fields,
+        Action<IFileEditRequest> accept,
+        int lineNumber)
+    {
+        var expectedMatches = 1;
+        var hasCount = fields.TryGetValue("count", out var count);
+        if (hasCount
+            && (!fields.ContainsKey("replace") || !SourceChange.TryParseCount(count, out expectedMatches)))
+        {
+            return $"Line {lineNumber}: count requires replace and a positive number of matches.";
         }
 
-        error = string.Empty;
         var from = fields.GetValueOrDefault("from", string.Empty);
-        if (operation == Edit)
+        var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find" or "count" or "in")) ?? string.Empty;
+        var edit = SourceChange.ParseOperation(key);
+        var expectedFields = 3 + (hasCount ? 1 : 0) + (fields.ContainsKey("in") ? 1 : 0);
+        if (!edit.HasValue || fields.Count != expectedFields || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
         {
-            var expectedMatches = 1;
-            var hasCount = fields.TryGetValue("count", out var count);
-            if (hasCount
-                && (!fields.ContainsKey("replace") || !SourceChange.TryParseCount(count, out expectedMatches)))
-            {
-                error = $"Line {lineNumber}: count requires replace and a positive number of matches.";
-                return false;
-            }
-
-            var key = fields.Keys.FirstOrDefault(key => key is not ("from" or "find" or "count" or "in")) ?? string.Empty;
-            var edit = SourceChange.ParseOperation(key);
-            var expectedFields = 3 + (hasCount ? 1 : 0) + (fields.ContainsKey("in") ? 1 : 0);
-            if (!edit.HasValue || fields.Count != expectedFields || string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("find", out var find))
-            {
-                error = $"Line {lineNumber}: edit needs 'from', 'find' and exactly one of 'replace', 'before' or 'after'.";
-                return false;
-            }
-
-            var change = new SourceChange
-            {
-                Scope = fields.GetValueOrDefault("in", string.Empty),
-                Find = find,
-                Operation = edit.Value,
-                Text = fields[key],
-                ExpectedMatches = expectedMatches,
-            };
-            accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
-            return true;
+            return $"Line {lineNumber}: edit needs 'from', 'find' and exactly one of 'replace', 'before' or 'after'.";
         }
 
+        var change = new SourceChange
+        {
+            Scope = fields.GetValueOrDefault("in", string.Empty),
+            Find = find,
+            Operation = edit.Value,
+            Text = fields[key],
+            ExpectedMatches = expectedMatches,
+        };
+        accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
+        return string.Empty;
+    }
+
+    private static string FinishExtraction(
+        string operation,
+        Dictionary<string, string> fields,
+        Action<IFileEditRequest> accept,
+        int lineNumber)
+    {
+        var from = fields.GetValueOrDefault("from", string.Empty);
         if (string.IsNullOrWhiteSpace(from) || !fields.TryGetValue("names", out var names))
         {
-            error = $"Line {lineNumber}: each '{operation}' step needs 'from' and 'names'.";
-            return false;
+            return $"Line {lineNumber}: each '{operation}' step needs 'from' and 'names'.";
         }
 
         var declarationNames = names.Split(',', StringSplitOptions.TrimEntries).ToList();
-        if (operation == ExtractTypes)
-        {
-            accept(new ExtractTypesRequest { SourcePath = from, TypeNames = declarationNames });
-            return true;
-        }
-
-        accept(new ExtractEnumsRequest
-        {
-            SourcePath = from,
-            EnumNames = declarationNames,
-        });
-        return true;
+        accept(operation == ExtractTypes
+            ? new ExtractTypesRequest { SourcePath = from, TypeNames = declarationNames }
+            : new ExtractEnumsRequest { SourcePath = from, EnumNames = declarationNames });
+        return string.Empty;
     }
 
-    private static bool TryFinishCreation(
+    private static string FinishCreation(
         Dictionary<string, string> fields,
         Action<IFileEditRequest> accept,
-        int lineNumber,
-        out string error)
+        int lineNumber)
     {
-        error = string.Empty;
         var directory = fields.GetValueOrDefault("directory", string.Empty);
         if (string.IsNullOrWhiteSpace(directory)
             || !fields.TryGetValue("namespace", out var classNamespace)
             || !fields.TryGetValue("names", out var names))
         {
-            error = $"Line {lineNumber}: each 'create-classes' step needs 'directory', 'namespace', and 'names'.";
-            return false;
+            return $"Line {lineNumber}: each 'create-classes' step needs 'directory', 'namespace', and 'names'.";
         }
 
         var accessibility = fields.GetValueOrDefault("accessibility") switch
@@ -264,8 +261,7 @@ internal class BatchYamlParser
         };
         if (!accessibility.HasValue)
         {
-            error = $"Line {lineNumber}: 'accessibility' must be 'public' or 'internal'.";
-            return false;
+            return $"Line {lineNumber}: 'accessibility' must be 'public' or 'internal'.";
         }
 
         var modifier = fields.GetValueOrDefault("modifier") switch
@@ -279,8 +275,7 @@ internal class BatchYamlParser
         };
         if (!modifier.HasValue)
         {
-            error = $"Line {lineNumber}: 'modifier' must be 'plain', 'sealed', 'abstract', or 'static'.";
-            return false;
+            return $"Line {lineNumber}: 'modifier' must be 'plain', 'sealed', 'abstract', or 'static'.";
         }
 
         accept(new CreateClassFilesRequest
@@ -294,6 +289,6 @@ internal class BatchYamlParser
                 Modifier = modifier.Value,
             },
         });
-        return true;
+        return string.Empty;
     }
 }

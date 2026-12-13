@@ -5,49 +5,46 @@ namespace EditBear.Setup;
 
 internal class SetupProjectUseCase
 {
+    private static readonly List<string> SkillFiles =
+    [
+        ".agents/skills/editbear/SKILL.md",
+        ".agents/skills/editbear/agents/openai.yaml",
+    ];
+
     public FileEditResult Execute(string project, bool preview)
     {
-        var result = new FileEditResult();
         if (!Directory.Exists(project))
         {
-            result.Error = "Choose an existing project folder.";
-            return result;
+            return new FileEditResult { Error = "Choose an existing project folder." };
         }
 
+        var result = new FileEditResult();
         try
         {
             var root = Path.GetFullPath(project);
             if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
             {
-                result.Error = "Choose the project folder directly instead of a link.";
-                return result;
+                return new FileEditResult { Error = "Choose the project folder directly instead of a link." };
             }
 
+            // Check every destination before installing either file
             var command = Invocation(root);
             var files = new List<SetupFile>();
-            var targets = new List<string>
+            foreach (var relative in SkillFiles)
             {
-                ".agents/skills/editbear/SKILL.md",
-                ".agents/skills/editbear/agents/openai.yaml",
-            };
-            foreach (var relative in targets)
-            {
-                result.Error = Plan(root, relative, command, files);
-                if (!result.Succeeded)
+                var error = Plan(root, relative, command, files);
+                if (error.Length > 0)
                 {
-                    return result;
+                    return new FileEditResult { Error = error };
                 }
             }
 
             foreach (var file in files)
             {
-                if (!preview)
+                result.Error = preview ? string.Empty : file.Write();
+                if (!result.Succeeded)
                 {
-                    result.Error = file.Write();
-                    if (!result.Succeeded)
-                    {
-                        return result;
-                    }
+                    return result;
                 }
 
                 result.ChangedFilePaths.Add(file.Path);

@@ -22,25 +22,36 @@ internal class BatchCommand
                 return new InteractiveBatchSession().Run(summary != null);
             }
 
-            var batchPath = Path.GetFullPath(arguments[1]);
-            var batchDirectory = Path.GetDirectoryName(batchPath)!;
-            var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
-            using var reader = new StreamReader(batchPath, encoding, detectEncodingFromByteOrderMarks: false);
-
-            var parser = new BatchYamlParser();
-            if (!parser.TryParse(reader.ReadLine, out var steps, out var error))
-            {
-                Console.Error.WriteLine(error);
-                return 1;
-            }
-
-            return RunAndReport(steps, batchDirectory, arguments[2] == "--preview", summary);
+            return RunFile(arguments[1], arguments[2] == "--preview", summary);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             Console.Error.WriteLine($"Could not read the batch or resolve its paths. {exception.Message}");
             return 1;
         }
+    }
+
+    private static int RunFile(string path, bool preview, WriteSummary? summary)
+    {
+        var batchPath = Path.GetFullPath(path);
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+        using var reader = new StreamReader(batchPath, encoding, detectEncodingFromByteOrderMarks: false);
+
+        var batch = new BatchYamlParser().Parse(reader.ReadLine);
+        if (batch.Error.Length > 0)
+        {
+            Console.Error.WriteLine(batch.Error);
+            return 1;
+        }
+
+        var batchDirectory = Path.GetDirectoryName(batchPath);
+        if (batchDirectory == null)
+        {
+            Console.Error.WriteLine("Choose a batch file inside a directory.");
+            return 1;
+        }
+
+        return RunAndReport(batch.Steps, batchDirectory, preview, summary);
     }
 
     internal static int RunAndReport(
