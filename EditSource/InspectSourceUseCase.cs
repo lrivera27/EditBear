@@ -17,7 +17,7 @@ internal class InspectSourceUseCase
             var source = FileContent.Decode(File.ReadAllBytes(path), out _);
             return extension == ".cs"
                 ? CSharpOutline.Inspect(source, name)
-                : VisualBasicSource.Inspect(source, name);
+                : VisualBasicSource.Inspect(source, name, out _);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

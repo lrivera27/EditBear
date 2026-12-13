@@ -213,6 +213,30 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
 
+### Project edits and concurrent writers
+
+The [mixed project trials](work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, injected a dependency at construction sites, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
+
+Three of five attempted pairs produced two independently verified results. Totals include all three complete pairs. The first used the initial guidance, the others used command examples. The Sol agent used all seven operations in one complete pair. Both successful Terra runs mixed direct edits with EditBear, reporting three changed paths through the tool. These figures measure the workflow with the skill available.
+
+| Combined across complete pairs | Ordinary | EditBear available |
+| --- | ---: | ---: |
+| Seconds through build | 112.852 | 80.702 |
+| Shell calls | 15 | 12 |
+| Output tokens | 3,965 | 2,159 |
+| Total tokens | 284,328 | 265,842 |
+| Uncached input tokens | 24,107 | 38,147 |
+
+Elapsed time fell 28.5% and output tokens fell 45.5%. Total tokens fell 6.5%, while uncached input rose 58.2%. This small trial does not establish lower cost. In pair 2 the ordinary workflow built but omitted the interface on Stock. The runner stopped before recording its counterpart. In pair 5 the EditBear workflow built but a subsequent git diff outside a repository failed the combined shell command, preventing independent verification. The runner now retains successful counterpart results and stages a disposable Git baseline for future runs.
+
+~~~powershell
+python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --model gpt-6.2-sol --compare ordinary project --project-rules --pairs 1 --parallel
+~~~
+
+Three processes sharing one executable edited the same relative path in separate Git worktrees for 12 rounds. All 36 writes verified on both versions. In a shared folder, three processes editing distinct files succeeded 20 of 60 times on v0.1.0 and 60 of 60 times with per-file locks. When each process also edited a shared target, one group succeeded per round across 20 rounds on both versions, with no partial changes observed. Grouped source edits acquire all target locks before rechecking original bytes. Keep discovery inputs stable during project-wide changes. There is no snapshot isolation or group rollback after an I/O failure.
+
+The Windows x64 executable grew from 12,079,616 to 12,892,672 bytes. Project inspection reads XML declarations directly with DTDs prohibited and no resolver. Disabling the default network resolver at publish time kept the HTTP client out of the native package.
+
 ### Appending a required parameter
 
 `change-signature` scans C# syntax within a directory and checks possible VB callers. It admits one non-overloaded class method and at most one directly implemented interface declaration in the same namespace. It validates each name occurrence and stops at the first unresolved reference. An accepted call uses a simple receiver and positional arguments whose types can be checked from literals or the immediate method's parameters. The command handles one new bool, int or string parameter with a literal argument. It does not change the method's logic.

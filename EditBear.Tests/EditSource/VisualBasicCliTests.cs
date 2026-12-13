@@ -87,6 +87,27 @@ public class VisualBasicCliTests
         }
     }
 
+    [TestCase("Class", "Private Shared Function")]
+    [TestCase("Module", "Private Function")]
+    public async Task NumericRefactoring_MovesLocalCalculationsAndPreservesComments(string kind, string modifier)
+    {
+        var source = $"' Example\nPublic {kind} Item\n    Public Function Cost(x As Integer) As Integer\n" +
+            "        Dim fee = x + 1 ' fee\n        Dim sum As Integer = FEE * 3\n" +
+            $"        ' fee\n        Return sum + fee\n    End Function\nEnd {kind}";
+        File.WriteAllText(_path, source.ReplaceLineEndings("\r"));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Cost",
+            "--rename", "fee", "baseFee", "--extract", "Calculate", "--apply"], 0);
+
+        var result = File.ReadAllText(_path).ReplaceLineEndings("\n");
+        Assert.That(result, Does.Contain("Return Calculate(x)").And.Contain(modifier + " Calculate(x As Integer) As Integer"));
+        Assert.That(result, Does.Contain("Dim baseFee = x + 1 ' fee").And.Contain("Dim sum As Integer = baseFee * 3"));
+        Assert.That(result, Does.Contain("' fee\n        Return sum + baseFee"));
+    }
+
+    [TestCase("Dim sum = x + 1\n        Dim SUM = x\n        Return sum", "--rename", "sum", "total")]
+    [TestCase("Dim sum = x + 1\n        Dim cost = Other(sum)\n        Return cost", "--extract", "Calculate")]
+    [TestCase("Dim sum = later + 1\n        Dim later = x\n        Return sum", "--rename", "sum", "total")]
     [TestCase("Dim sum = x + 1\n        Return NameOf(sum)", "--rename", "sum", "total")]
     [TestCase("Dim sum = x + 1\n        Return sum", "--rename", "sum", "X")]
     [TestCase("Return x + Cap", "--extract", "Combine")]
@@ -123,6 +144,16 @@ public class VisualBasicCliTests
         var output = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);
 
         Assert.That(output, Does.Contain("Cap As Integer").And.Contain("Function Read").And.Not.Contain("25").And.Not.Contain("note"));
+    }
+
+    [TestCase("--add-method", "Public Sub set_Fee()\nEnd Sub")]
+    [TestCase("--add-method", "Public Sub get_Fee()\nEnd Sub")]
+    public async Task Insert_RejectsGeneratedPropertyAccessors(string operation, string method)
+    {
+        var source = Source.Replace("Private Const Cap As Integer = 25", "Public Property Fee As Integer");
+        File.WriteAllText(_path, source);
+        await TestCli.Run(_directory, ["edit", "Item.vb", operation, method, "--apply"], 1);
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
     }
 
     [TestCase("--property", "Name As End")]

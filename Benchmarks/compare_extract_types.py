@@ -6,6 +6,7 @@ from difflib import unified_diff
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
@@ -14,11 +15,12 @@ import threading
 import time
 
 import implementations
+import project_edits
 import source_edits
 
 
 # These tasks each have their own fixture and compare only against ordinary editing.
-PAIRED_EDITS = ("counted", "next", "between", "members", "callers", "overloads", "signature")
+PAIRED_EDITS = ("counted", "next", "between", "members", "callers", "overloads", "signature", "project")
 SOURCE_EDITS = ("edit", "patterns", *PAIRED_EDITS, "literal", "method")
 HEADER = "using System;\n\nnamespace Inventory;\n\n"
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
@@ -132,8 +134,8 @@ def check_files(directory, expected):
             raise RuntimeError(f"Source differs: {relative_path}\n" + "\n".join(diff)[:1000])
 
 
-def verify(directory, expected):
-    check_files(directory, expected)
+def verify(directory, expected, check=check_files):
+    check(directory, expected)
     subprocess.run(
         ["dotnet", "build", "--no-restore", "--nologo", "-t:Rebuild"],
         cwd=directory,
@@ -168,6 +170,13 @@ def replay(directory, args, workflow):
     elif method_task:
         expected = seed_method(directory)
         task = METHOD_TASK
+    elif "project" in args.compare:
+        expected = project_edits.seed(directory, PROJECT)
+        task = project_edits.TASK
+        # Give agents a baseline for git diff without creating a commit.
+        subprocess.run(["git", "init", "--quiet"], cwd=directory, check=True)
+        subprocess.run(["git", "add", "--", "Inventory", "Shipping", "Models", "Legacy", "Inventory.csproj"],
+                       cwd=directory, check=True, stderr=subprocess.PIPE)
     elif "signature" in args.compare:
         expected = source_edits.seed_signature(directory, PROJECT)
         task = source_edits.SIGNATURE_TASK
@@ -392,7 +401,13 @@ def replay(directory, args, workflow):
         if line.startswith("Changed ")
     }
     reported_both_sources = {"Changed Small/Models.cs", "Changed Large/Models.cs"} <= reported_paths
-    if workflow != "ordinary" and (mixed_edits or implementation_task):
+    if workflow == "project":
+        operations = ("map", "rename", "change-calls", "inject", "propagate", "extract-interface", "edit")
+        used = [name for name in operations if any(
+            item.get("exit_code") == 0 and re.search(
+                rf"""editbear\.exe['"]?\s+['"]?{name}\b""", item["command"], re.I)
+            for item in completed_commands)]
+    elif workflow != "ordinary" and (mixed_edits or implementation_task):
         outputs = implementations.OUTPUTS if implementation_task else expected
         if callers:
             outputs = source_edits.CALL_SITES
@@ -453,11 +468,14 @@ def replay(directory, args, workflow):
 
     if implementation_task:
         implementations.verify(directory, expected)
+    elif "project" in args.compare:
+        verify(directory, expected, project_edits.check)
     else:
         verify(directory, expected)
     cached_input_tokens = usage.get("cached_input_tokens", 0)
     return {
         "workflow": workflow,
+        **({"commands_seen": used, "paths_reported": len(reported_paths)} if workflow == "project" else {}),
         "seconds": round(seconds, 3),
         "command_seconds": round(command_seconds, 3),
         "shell_commands": len(completed_commands),
@@ -496,6 +514,8 @@ def main():
     args.cli = args.cli.resolve(strict=True)
     if args.project_rules and (args.discover or len(args.compare) != 2 or "ordinary" not in args.compare):
         parser.error("--project-rules compares ordinary with one EditBear workflow")
+    if ("project" in args.compare or args.discover == "project") and not args.project_rules:
+        parser.error("Use --project-rules for the mixed project task")
     if (args.discover or args.project_rules) and (os.name != "nt" or args.cli.suffix.lower() != ".exe"):
         parser.error("Project guidance uses the Windows portable executable")
     if args.discover:
@@ -521,9 +541,17 @@ def main():
         for index in range(args.pairs):
             offset = index % len(args.compare)
             order = args.compare[offset:] + args.compare[:offset]
-            for run in pool.map(lambda workflow: run_trial(args, workflow), order):
+            trials = {workflow: pool.submit(run_trial, args, workflow) for workflow in order}
+            failures = []
+            for workflow, trial in trials.items():
+                if trial.exception():
+                    failures.append(f"{workflow}: {trial.exception()}")
+                    continue
+                run = trial.result()
                 runs.append(run)
                 print(json.dumps({"pair": index + 1, "model": args.model or "Codex CLI default", **run}), flush=True)
+            if failures:
+                raise RuntimeError("\n".join(failures))
 
     for workflow in args.compare:
         matching = [run for run in runs if run["workflow"] == workflow]

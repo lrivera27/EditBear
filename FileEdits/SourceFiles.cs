@@ -24,7 +24,7 @@ internal static class SourceFiles
         return Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".vb";
     }
 
-    internal static IEnumerable<FileInfo> Enumerate(DirectoryInfo directory)
+    internal static IEnumerable<FileInfo> Enumerate(DirectoryInfo directory, Func<string, bool>? include = null)
     {
         foreach (var entry in directory.EnumerateFileSystemInfos().OrderBy(item => item.Name, StringComparer.Ordinal))
         {
@@ -33,14 +33,14 @@ internal static class SourceFiles
                 continue;
             }
 
-            if (entry is FileInfo file && IsSource(file.Name))
+            if (entry is FileInfo file && (include ?? IsSource)(file.Name))
             {
                 yield return file;
             }
 
             if (entry is DirectoryInfo child && !IgnoredDirectories.Contains(child.Name))
             {
-                foreach (var source in Enumerate(child))
+                foreach (var source in Enumerate(child, include))
                 {
                     yield return source;
                 }

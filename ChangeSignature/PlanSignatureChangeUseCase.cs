@@ -12,18 +12,25 @@ internal class PlanSignatureChangeUseCase
     public SignaturePlan Execute(ChangeSignatureRequest request)
     {
         var selector = request.Selector;
-        if (string.IsNullOrEmpty(selector.Owner) || !selector.HasSignature || !SyntaxFacts.IsValidIdentifier(selector.Method)
+        if (string.IsNullOrEmpty(selector.Owner) || !SyntaxFacts.IsValidIdentifier(selector.Method)
+            || !selector.HasSignature && request.Operation != MethodEdit.Rename
             || !Directory.Exists(request.Directory))
         {
             return new SignaturePlan { Error = "Select Type.Method(types) in an existing directory." };
         }
 
         var parts = request.Parameter.Split(' ');
-        if (parts.Length != 2 || !SyntaxFacts.IsValidIdentifier(parts[1])
-            || SyntaxFactory.ParseToken(parts[1]).ValueText != parts[1] || SyntaxFacts.GetKeywordKind(parts[1]) != SyntaxKind.None
-            || !SignatureArgument.IsLiteral(parts[0], request.Argument))
+        if (request.Operation == MethodEdit.AddParameter && (parts.Length != 2 || !IsIdentifier(parts[1])
+            || !SignatureArgument.IsLiteral(parts[0], request.Argument)))
         {
             return new SignaturePlan { Error = "Add a bool, int or string parameter and a matching C# literal." };
+        }
+
+        if (request.Operation == MethodEdit.Rename && (!IsIdentifier(request.NewName)
+            || SyntaxFacts.GetContextualKeywordKind(request.NewName) != SyntaxKind.None
+            || SignatureTarget.IsImplicitName(request.NewName)))
+        {
+            return new SignaturePlan { Error = "Choose an unused, non-special C# method name." };
         }
 
         var references = new List<SyntaxToken>();
@@ -42,13 +49,28 @@ internal class PlanSignatureChangeUseCase
         }
 
         var methods = references.Select(token => token.Parent).OfType<MethodDeclarationSyntax>().ToList();
-        var target = SignatureTarget.Resolve(methods, selector, parts[1], types);
+        var parameterName = request.Operation == MethodEdit.AddParameter ? parts[1] : string.Empty;
+        var target = SignatureTarget.Resolve(methods, selector, parameterName, types);
         if (target == null)
         {
             return new SignaturePlan { Error = $"Choose one non-overloaded C# method without name conflicts. Run find {selector.Method} to review declarations." };
         }
 
-        var plan = new SignaturePlan { Declarations = methods.Count };
+        if (request.Operation == MethodEdit.ReplaceArgument && !target.CanReplaceArgument(request))
+        {
+            return new SignaturePlan { Error = "Choose a one-based argument and two distinct bool, int or string literals of its type." };
+        }
+
+        return PlanEdits(request, target, references);
+    }
+
+    private static SignaturePlan PlanEdits(
+        ChangeSignatureRequest request,
+        SignatureTarget target,
+        List<SyntaxToken> references)
+    {
+        var callsOnly = request.Operation == MethodEdit.ReplaceArgument;
+        var plan = new SignaturePlan();
         foreach (var group in references.GroupBy(token => token.SyntaxTree!))
         {
             var changes = new List<TextChange>();
@@ -56,7 +78,16 @@ internal class PlanSignatureChangeUseCase
             {
                 if (token.Parent is MethodDeclarationSyntax declaration)
                 {
-                    changes.Add(Append(declaration.ParameterList.CloseParenToken, declaration.ParameterList.Parameters.Count, request.Parameter));
+                    if (callsOnly)
+                    {
+                        continue;
+                    }
+
+                    var parameters = declaration.ParameterList;
+                    changes.Add(request.Operation == MethodEdit.Rename
+                        ? new TextChange(token.Span, request.NewName)
+                        : Append(parameters.CloseParenToken, parameters.Parameters.Count, request.Parameter));
+                    plan.Declarations++;
                     continue;
                 }
 
@@ -64,34 +95,48 @@ internal class PlanSignatureChangeUseCase
                 if (call == null)
                 {
                     var line = token.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                    return new SignaturePlan { Error = $"Review unresolved '{selector.Method}' at {group.Key.FilePath}:{line}. No files written." };
+                    return new SignaturePlan { Error = $"Review unresolved '{request.Selector.Method}' at {group.Key.FilePath}:{line}. No files written." };
                 }
 
-                changes.Add(Append(call.ArgumentList.CloseParenToken, call.ArgumentList.Arguments.Count, request.Argument));
+                var arguments = call.ArgumentList;
+                if (callsOnly)
+                {
+                    var expression = arguments.Arguments[request.ArgumentIndex].Expression;
+                    if (expression is not LiteralExpressionSyntax literal || literal.Token.Text != request.OldArgument)
+                    {
+                        continue;
+                    }
+
+                    changes.Add(new TextChange(literal.Span, request.Argument));
+                }
+                else
+                {
+                    changes.Add(request.Operation == MethodEdit.Rename
+                        ? new TextChange(token.Span, request.NewName)
+                        : Append(arguments.CloseParenToken, arguments.Arguments.Count, request.Argument));
+                }
+
                 plan.Calls++;
             }
 
-            plan.Files.Add(PlanFile(group.Key, changes));
+            if (changes.Count > 0)
+            {
+                plan.Files.Add(CSharpProject.PlanFile(group.Key, changes));
+            }
+        }
+
+        if (callsOnly && plan.Calls == 0)
+        {
+            plan.Error = "No call sites matched the requested argument.";
         }
 
         return plan;
     }
 
-    private static PlannedSourceEdit PlanFile(SyntaxTree tree, List<TextChange> changes)
+    private static bool IsIdentifier(string name)
     {
-        var original = tree.GetText();
-        var updated = original.WithChanges(changes.OrderBy(change => change.Span.Start)).ToString();
-        return new PlanSourceEditUseCase().Execute(tree.FilePath, source =>
-        {
-            if (source != original.ToString())
-            {
-                return new SourceEditContent { Error = "Source changed during lookup. Retry the request." };
-            }
-
-            return CSharpMethod.TryParse(updated, out _, out var error)
-                ? new SourceEditContent { RemainingSource = updated }
-                : new SourceEditContent { Error = error };
-        });
+        return SyntaxFacts.IsValidIdentifier(name) && SyntaxFactory.ParseToken(name).ValueText == name
+            && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
     }
 
     private static TextChange Append(SyntaxToken close, int count, string value)
@@ -105,20 +150,21 @@ internal class PlanSignatureChangeUseCase
         List<SyntaxToken> types)
     {
         var selector = request.Selector;
-        foreach (var file in SourceFiles.Enumerate(new DirectoryInfo(request.Directory)))
+        foreach (var file in CSharpProject.Files(request.Directory))
         {
             var source = SourceFiles.Read(file.FullName);
             if (file.Extension.Equals(".vb", StringComparison.OrdinalIgnoreCase))
             {
                 if (source.Contains(selector.Method, StringComparison.OrdinalIgnoreCase))
                 {
-                    return $"Review possible VB reference in '{file.FullName}'. Signature changes require C# callers.";
+                    return $"Review possible VB reference in '{file.FullName}'. Method edits require C# callers.";
                 }
 
                 continue;
             }
 
             if (!source.Contains(selector.Method) && !source.Contains(selector.Owner!)
+                && (request.Operation != MethodEdit.Rename || !source.Contains(request.NewName))
                 && !source.Contains("interface") && !source.Contains("global") && !source.Contains(':')
                 && !source.Contains(@"\u") && !source.Contains(@"\U") && System.Text.Ascii.IsValid(source))
             {
@@ -141,6 +187,11 @@ internal class PlanSignatureChangeUseCase
                     || token.Parent?.Parent is BaseTypeSyntax)
                 {
                     types.Add(token);
+                }
+
+                if (request.Operation == MethodEdit.Rename && token.ValueText == request.NewName)
+                {
+                    return $"Review existing identifier '{request.NewName}' in '{file.FullName}'.";
                 }
 
                 if (token.ValueText == selector.Method)

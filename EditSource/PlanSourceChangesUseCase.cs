@@ -169,7 +169,7 @@ internal class PlanSourceChangesUseCase
             : $"found more than {expected} matches.";
     }
 
-    private static string GetLineBreak(string source)
+    internal static string GetLineBreak(string source)
     {
         var firstBreak = source.AsSpan().IndexOfAny(LineBreakCharacters);
         if (firstBreak < 0 || source[firstBreak] == '\n')

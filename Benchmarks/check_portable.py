@@ -10,11 +10,12 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from compare_extract_types import PROJECT, implementations
+from compare_extract_types import PROJECT, implementations, project_edits, verify
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SLICES = ("Batch", "BuildDiagnostics", "ChangeSignature", "CreateClasses", "EditSource", "ExtractEnums", "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface", "Setup")
+SLICES = ("Batch", "BuildDiagnostics", "ChangeSignature", "CreateClasses", "EditSource", "ExtractEnums",
+          "ExtractTypes", "FileEdits", "FindSymbol", "ImplementInterface", "Inject", "ProjectMap", "Propagate", "Setup")
 CACHE = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
 
 
@@ -27,6 +28,8 @@ def check(folder):
     project.mkdir()
     exe = folder / "EditBear.exe"
     shutil.copyfile(ROOT / "bin/native/EditBear.exe", exe)
+    if b"System.Net.Http.dll" in exe.read_bytes():
+        raise RuntimeError("Unexpected HTTP client in offline package")
     for name in ("EditBear.csproj", "Program.cs", "Properties/AGENTS.editbear.md",
                  ".agents/skills/editbear/SKILL.md", ".agents/skills/editbear/agents/openai.yaml"):
         (project / name).parent.mkdir(parents=True, exist_ok=True)
@@ -108,6 +111,34 @@ def check(folder):
     implementations.verify(fixture, original)
     print("Verified C# and VB.NET implementations.", flush=True)
     check_members(folder / "members", exe, env)
+    check_project(folder / "refactors", exe, env)
+
+
+def check_project(project, exe, env):
+    project.mkdir()
+    expected = project_edits.seed(project, PROJECT)
+    before = snapshot(project)
+    report = subprocess.check_output([exe, "map"], cwd=project, env=env, text=True)
+    if "Inventory.csproj -> Legacy/Legacy.vbproj" not in report or snapshot(project) != before:
+        raise RuntimeError("Expected read-only project and dependency inspection")
+    for command in (
+        ["rename", "StockService.ReadStock", "FetchStock", "--root", "Inventory"],
+        ["change-calls", "StockService.FetchStock(int)", "--argument", "1", "--replace", "25", "50", "--root", "Inventory"],
+        ["inject", "Dispatch", "IClock", "--argument", "clock", "--root", "Shipping"],
+        ["propagate", "int Rank", "Models/Stock.cs", "Models/StockDto.cs", "--map", "Models/Mapper.cs"],
+        ["extract-interface", "Models/Stock.cs", "IStock.cs"],
+        ["edit", "Legacy/Cost.vb", "--in", "Total", "--rename", "fee", "baseFee", "--extract", "Calculate"],
+    ):
+        before = snapshot(project)
+        subprocess.run([exe, *command, "--preview"], cwd=project, env=env, check=True, stdout=subprocess.PIPE)
+        if snapshot(project) != before:
+            raise RuntimeError(f"{command[0]} preview modified the project")
+        output = subprocess.check_output([exe, *command, "--apply"], cwd=project, env=env, text=True)
+        if "Verified " not in output:
+            raise RuntimeError(f"Missing write verification for {command[0]}")
+    subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
+    verify(project, expected, project_edits.check)
+    print("Verified project refactors and independently rebuilt both projects.", flush=True)
 
 
 def check_setup(folder, exe, env):

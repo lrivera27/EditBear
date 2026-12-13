@@ -7,6 +7,8 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;**/bin/**;**/obj/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Keep the offline project reader from bringing an HTTP client into the native package -->
+    <RuntimeHostConfigurationOption Include="System.Xml.XmlResolver.IsNetworkingEnabledByDefault" Value="false" Trim="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <EmbeddedResource Include="Properties/AGENTS.editbear.md" LogicalName="AGENTS.editbear.md" />
     <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
