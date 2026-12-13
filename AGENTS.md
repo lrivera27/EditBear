@@ -20,6 +20,8 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-05] Call a single use case directly. Keep planning and applying one operation's edits in that use case. Add an orchestrator only when multiple use cases need coordination, such as passing results between operations or ordering dependent writes - Avoid a forwarding layer for shared preview and write handling.
 - [ARCH-06] Route CLI commands from `Program.cs` and keep command-specific input translation and reporting in the owning slice - Keep the entry point focused on dispatch.
 - [ARCH-07] Put the command and orchestrator at the feature root. Give each use case owned by that workflow an operation subfolder with its supporting types, such as `Propagate/PlanProperties/PlanPropertiesUseCase.cs`. Keep single-operation features flat and reference shared use cases from their owning slice - Make the folder structure show which operations the workflow coordinates without duplicating code.
+- [ARCH-08] Share text planning across standalone edits, batches and project checks. Validate combined replacements before writing and check intermediate syntax only when the next operation needs it - Keep valid grouped edits independent of the working directory.
+- [ARCH-09] Use one timing and summary path based on verified operation results - Avoid duplicating command logic or rereading source to report a change.
 
 ## Explicit flow
 
