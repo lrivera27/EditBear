@@ -23,6 +23,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-08] Share text planning across standalone edits, batches and project checks. Validate combined replacements before writing and check intermediate syntax only when the next operation needs it - Keep valid grouped edits independent of the working directory.
 - [ARCH-09] Use one timing and summary path based on verified operation results - Avoid duplicating command logic or rereading source to report a change.
 - [ARCH-10] Introduce a session only when state must survive across interactions. Commands and sessions may call an orchestrator or a use case directly - Keep one-shot requests independent of interactive state.
+- [ARCH-11] Check callers before moving a type. Keep operation-specific types beside the operation and shared types at the narrowest feature that owns their rules. Preserve the feature namespace for moves within it - Let readers find the responsible code without adding folders or imports solely for symmetry.
 
 ## Explicit flow
 

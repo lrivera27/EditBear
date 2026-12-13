@@ -247,7 +247,9 @@ Folders describe the work. Class names identify each role. For example, [Refacto
 - **Orchestrators** coordinate operations when their results or order matter. `PropagateOrchestrator` passes the planned properties to the mapping planner. A mapping failure prevents every write. `MoveMethodOrchestrator` orders the writes so a failed insertion cannot remove the original method.
 - **Sessions** keep state across interactions. [InteractiveBatchSession](Batch/InteractiveBatchSession.cs) accepts steps until `:apply`, `:reset` or end of input. It calls inspection directly for `:complete` and uses the batch workflow for previews and writes. Each apply rechecks the full batch against current files.
 
-Shared file checks and writes live in [FileEdits](FileEdits/). [Reporting](Reporting/) formats verified results and prints changed paths. Keep feature-specific wording with its command. See [AGENTS.md](AGENTS.md) for code conventions.
+[EditSource](EditSource/) owns the [property rules](EditSource/PropertyTypes.cs) shared by VB editing, interface generation and propagation. [FileEdits](FileEdits/) handles path checks and writes. [Reporting](Reporting/) formats verified results and prints changed paths. [Help](Help/) owns the CLI overview, examples and command reference lookup.
+
+[ResolveSymbol/Compilation](ResolveSymbol/Compilation/) loads source and creates compilation snapshots. [Refactor/ProjectChanges](Refactor/ProjectChanges/) tracks edits and checks the updated project. Keep types shared across refactoring operations, such as [SignaturePlan](Refactor/SignaturePlan.cs), at the feature root. See [AGENTS.md](AGENTS.md) for code conventions.
 
 ### Reading a workflow from the top down
 
