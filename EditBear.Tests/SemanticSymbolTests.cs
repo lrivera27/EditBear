@@ -57,6 +57,30 @@ public class SemanticSymbolTests
         return path;
     }
 
+    [Test]
+    public async Task QualifiedLookup_ReportsFilesAndFirstUnresolvedUseInSourceOrder()
+    {
+        Write("Store.cs", Store);
+        Write("Z.cs", "class Z { int Get(dynamic value) => value.Load(1); }");
+        Write("A.cs", "class A { int Get(dynamic value) => value.Load(2); }");
+        const int count = 24;
+        for (var index = count - 1; index >= 0; index--)
+        {
+            Write($"Page{index:D2}.cs", $"class Page{index} {{ int Get(Stock.Store s) => s.Load({index}); }}");
+        }
+
+        var output = await TestCli.Run(_directory, ["callers", "Stock.Store.Load(int)"], 1);
+
+        var calls = output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Call ")).ToList();
+        Assert.That(calls, Has.Count.EqualTo(count));
+        for (var index = 0; index < count; index++)
+        {
+            Assert.That(calls[index], Does.StartWith($"Call Page{index:D2}.cs:1"));
+        }
+
+        Assert.That(output, Does.Contain("A.cs:1").And.Not.Contain("Z.cs:1"));
+    }
+
     [TestCase("callers", "int", 10, 12)]
     [TestCase("references", "int", 10, 12)]
     [TestCase("callers", "string", 11, 13)]

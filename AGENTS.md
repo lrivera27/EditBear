@@ -58,6 +58,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [GEN-03] Stage replacements beside the target, recheck the original bytes and rename over the target in one operation - Keep the original path available without creating backup files.
 - [GEN-04] Keep this repository's style rules local. Leave project instructions untouched during setup and generate property initializers only when requested - Let each target project choose its conventions and default values.
 - [GEN-05] Resolve C# refactoring steps against the current in-memory project and check the final plan for new compiler errors before writing each file once - Let later operations use earlier changes without leaving partial work after a planning failure.
+- [GEN-06] Reuse semantic models only within one compilation and collect parallel analysis results in source order - An unchanged file can bind differently after another file changes, and worker timing should never select the first diagnostic.
 
 ## Testing
 

@@ -12,9 +12,9 @@ namespace EditBear.ChangeSignature;
 internal class ChangeSignatureUseCase
 {
     public SignaturePlan Execute(
-        RefactorProject project,
         SymbolResolution resolution,
-        ChangeSignatureRequest request)
+        ChangeSignatureRequest request,
+        SourceChanges changes)
     {
         if (resolution.Target is not IMethodSymbol target || CSharpMethod.IsImplicitName(target.Name))
         {
@@ -28,9 +28,6 @@ internal class ChangeSignatureUseCase
             return plan;
         }
 
-        var changes = new SourceChanges();
-        var models = resolution.Declarations.Keys.Concat(resolution.References.Keys)
-            .Select(token => token.SyntaxTree!).Distinct().ToDictionary(tree => tree, tree => resolution.Compilation.GetSemanticModel(tree));
         foreach (var token in resolution.Declarations.Keys)
         {
             if (request.Operation == MethodEdit.ReplaceArgument)
@@ -43,7 +40,7 @@ internal class ChangeSignatureUseCase
                 return new SignaturePlan { Error = "Unsupported method declaration." };
             }
 
-            plan.Error = ChangeDeclaration(request, method, changes, models[token.SyntaxTree!]);
+            plan.Error = ChangeDeclaration(request, method, changes, resolution.Snapshot.GetSemanticModel(token.SyntaxTree!));
             if (plan.Error.Length > 0)
             {
                 return plan;
@@ -52,12 +49,12 @@ internal class ChangeSignatureUseCase
             plan.Declarations++;
         }
 
-        foreach (var token in resolution.References.Keys)
+        foreach (var token in resolution.References)
         {
             var expression = token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
                 ? token.Parent.Parent
                 : token.Parent;
-            var model = models[token.SyntaxTree!];
+            var model = resolution.Snapshot.GetSemanticModel(token.SyntaxTree!);
             if (expression?.Parent is not InvocationExpressionSyntax call || call.Expression != expression)
             {
                 if (request.Operation is MethodEdit.ReplaceArgument or MethodEdit.RenameParameter
@@ -69,27 +66,16 @@ internal class ChangeSignatureUseCase
                 return new SignaturePlan { Error = "Review a method group before changing its signature." };
             }
 
-            plan.Error = ChangeCall(request, model, call, changes, out var changed);
+            plan.Error = ChangeCall(request, model, call, changes, plan);
             if (plan.Error.Length > 0)
             {
                 return plan;
             }
-
-            if (changed)
-            {
-                plan.Calls++;
-            }
         }
 
-        if (request.Operation == MethodEdit.ReplaceArgument && plan.Calls == 0)
+        if (request.Replacement != null && plan.Replacements == 0)
         {
             return new SignaturePlan { Error = "No call sites matched the requested argument." };
-        }
-
-        plan.Error = project.Change(changes);
-        if (plan.Error.Length == 0)
-        {
-            plan.Error = BindingCheck.Verify(resolution.Compilation, project, changes, [target.Name]);
         }
 
         return plan;
@@ -103,6 +89,26 @@ internal class ChangeSignatureUseCase
             return "Review variable argument lists before editing.";
         }
 
+        if (request.Replacement is { } replacement)
+        {
+            if (replacement.Index < 0 || replacement.Index >= parameters.Length || replacement.OldValue == replacement.NewValue)
+            {
+                return "Choose a one-based argument and two distinct literals.";
+            }
+
+            var parameter = parameters[replacement.Index];
+            var type = parameter.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            if (!SignatureArgument.IsLiteral(type, replacement.OldValue) || !SignatureArgument.IsLiteral(type, replacement.NewValue))
+            {
+                return "Use two bool, int or string literals matching the parameter type.";
+            }
+
+            if (request.Operation == MethodEdit.RemoveParameter && request.Parameter == parameter.Name)
+            {
+                return "Cannot replace an argument of a removed parameter.";
+            }
+        }
+
         switch (request.Operation)
         {
             case MethodEdit.AddParameter:
@@ -112,19 +118,9 @@ internal class ChangeSignatureUseCase
                     return "Add a bool, int or string parameter and a matching C# literal.";
                 }
 
+                request.AddedParameterName = parts[1];
                 break;
             case MethodEdit.ReplaceArgument:
-                if (request.ArgumentIndex < 0 || request.ArgumentIndex >= parameters.Length || request.OldArgument == request.Argument)
-                {
-                    return "Choose a one-based argument and two distinct literals.";
-                }
-
-                var type = parameters[request.ArgumentIndex].Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
-                if (!SignatureArgument.IsLiteral(type, request.OldArgument) || !SignatureArgument.IsLiteral(type, request.Argument))
-                {
-                    return "Use two bool, int or string literals matching the parameter type.";
-                }
-
                 break;
             case MethodEdit.Reorder:
                 var names = request.Parameter.Split(',', StringSplitOptions.TrimEntries).ToList();
@@ -187,7 +183,7 @@ internal class ChangeSignatureUseCase
         }
 
         var adding = request.Operation == MethodEdit.AddParameter;
-        var newName = adding ? request.Parameter.Split(' ')[1] : request.Argument;
+        var newName = adding ? request.AddedParameterName : request.Argument;
         if (newName.Length > 0 && method.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == newName))
         {
             return $"Review existing parameter or identifier '{newName}'.";
@@ -241,39 +237,54 @@ internal class ChangeSignatureUseCase
         SemanticModel model,
         InvocationExpressionSyntax call,
         SourceChanges changes,
-        out bool changed)
+        SignaturePlan plan)
     {
-        changed = false;
+        var changed = false;
         var list = call.ArgumentList;
         var arguments = list.Arguments;
         if (request.Operation == MethodEdit.AddParameter)
         {
-            var name = request.Parameter.Split(' ')[1];
+            var name = request.AddedParameterName;
             var value = arguments.Any(item => item.NameColon != null) ? $"{name}: {request.Argument}" : request.Argument;
             Append(changes, list.CloseParenToken, arguments.Count, value);
+            if (request.Replacement == null)
+            {
+                plan.Calls++;
+                return string.Empty;
+            }
+
             changed = true;
-            return string.Empty;
         }
 
         for (var index = 0; index < arguments.Count; index++)
         {
             var argument = arguments[index];
+            var matched = argument.Expression is LiteralExpressionSyntax literal && literal.Token.Text == request.Replacement?.OldValue
+                ? literal
+                : null;
+            if (matched == null && request.Operation is MethodEdit.AddParameter or MethodEdit.ReplaceArgument)
+            {
+                continue;
+            }
+
             if (model.GetOperation(argument) is not IArgumentOperation { Parameter: { } parameter } supplied)
             {
                 return $"Cannot resolve argument at '{call.SyntaxTree.FilePath}'.";
             }
 
-            if (request.Operation == MethodEdit.Reorder)
+            // Name existing arguments in place to preserve evaluation order and comments
+            if (request.Operation == MethodEdit.Reorder && argument.NameColon == null)
             {
-                // Name existing arguments in place to preserve evaluation order and comments
-                if (argument.NameColon == null)
-                {
-                    var name = SyntaxFacts.GetKeywordKind(parameter.Name) == SyntaxKind.None ? parameter.Name : "@" + parameter.Name;
-                    changes.Insert(call.SyntaxTree, argument.SpanStart, name + ": ");
-                    changed = true;
-                }
+                var name = SyntaxFacts.GetKeywordKind(parameter.Name) == SyntaxKind.None ? parameter.Name : "@" + parameter.Name;
+                changes.Insert(call.SyntaxTree, argument.SpanStart, name + ": ");
+                changed = true;
+            }
 
-                continue;
+            if (matched != null && request.Replacement is { } replacement && parameter.Ordinal == replacement.Index)
+            {
+                changes.Replace(matched.Token, replacement.NewValue);
+                plan.Replacements++;
+                changed = true;
             }
 
             if (parameter.Ordinal != request.ArgumentIndex)
@@ -281,38 +292,31 @@ internal class ChangeSignatureUseCase
                 continue;
             }
 
-            switch (request.Operation)
+            if (request.Operation == MethodEdit.RenameParameter && argument.NameColon != null)
             {
-                case MethodEdit.ReplaceArgument:
-                    if (argument.Expression is LiteralExpressionSyntax literal && literal.Token.Text == request.OldArgument)
-                    {
-                        changes.Replace(literal.Token, request.Argument);
-                        changed = true;
-                    }
-
-                    break;
-                case MethodEdit.RemoveParameter:
-                    if (argument.RefKindKeyword.RawKind != 0 || supplied.InConversion.IsUserDefined
-                        || argument.Expression is not LiteralExpressionSyntax
-                        && model.GetSymbolInfo(argument.Expression).Symbol is not (ILocalSymbol or IParameterSymbol))
-                    {
-                        return "Remove only arguments with no side effects, such as literals or simple locals.";
-                    }
-
-                    Remove(changes, arguments, index);
-                    changed = true;
-                    break;
-                case MethodEdit.RenameParameter:
-                    if (argument.NameColon != null)
-                    {
-                        changes.Replace(argument.NameColon.Name.Identifier, request.Argument);
-                        changed = true;
-                    }
-
-                    break;
+                changes.Replace(argument.NameColon.Name.Identifier, request.Argument);
+                changed = true;
             }
 
-            break;
+            if (request.Operation != MethodEdit.RemoveParameter)
+            {
+                continue;
+            }
+
+            if (argument.RefKindKeyword.RawKind != 0 || supplied.InConversion.IsUserDefined
+                || argument.Expression is not LiteralExpressionSyntax
+                && model.GetSymbolInfo(argument.Expression).Symbol is not (ILocalSymbol or IParameterSymbol))
+            {
+                return "Remove only arguments with no side effects, such as literals or simple locals.";
+            }
+
+            Remove(changes, arguments, index);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            plan.Calls++;
         }
 
         return string.Empty;

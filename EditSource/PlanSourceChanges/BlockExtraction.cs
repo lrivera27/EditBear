@@ -33,7 +33,7 @@ internal static class BlockExtraction
 
         var first = selected[0];
         var last = selected[^1];
-        var model = project.Compilation.GetSemanticModel(tree);
+        var model = project.Snapshot.GetSemanticModel(tree);
         if (model.GetDiagnostics(method.Span).Any(item => item.Severity == DiagnosticSeverity.Error))
         {
             return "Fix the method's compiler errors before extracting statements.";

@@ -2,7 +2,6 @@ using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.Refactor;
 
@@ -10,23 +9,24 @@ internal static class BindingCheck
 {
     // A competing overload or a hidden member can compile and still call the wrong declaration
     public static string Verify(
-        CSharpCompilation original,
+        CompilationSnapshot original,
         RefactorProject project,
         SourceChanges changes,
         List<string> names)
     {
         var positions = changes.Files.ToDictionary(file => file.Key, file => new PositionMap(file.Value));
-        foreach (var tree in original.SyntaxTrees)
+        var errors = original.Compilation.AnalyzeFiles(CheckFile);
+        return errors.FirstOrDefault(error => error.Length > 0) ?? string.Empty;
+
+        string CheckFile(SyntaxTree tree)
         {
             if (tree.FilePath.Length == 0)
             {
-                continue;
+                return string.Empty;
             }
 
-            var next = project.Find(tree.FilePath)!;
-            var oldModel = original.GetSemanticModel(tree);
-            var newModel = project.Compilation.GetSemanticModel(next);
-            var root = next.GetRoot();
+            var oldModel = (SemanticModel?)null;
+            var newModel = (SemanticModel?)null;
             foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
             {
                 if (!names.Contains(name.Identifier.ValueText) || name.Parent is NameEqualsSyntax { Parent: UsingDirectiveSyntax })
@@ -41,8 +41,10 @@ internal static class BindingCheck
                     continue;
                 }
 
+                oldModel ??= original.GetSemanticModel(tree);
+                newModel ??= project.Snapshot.GetSemanticModel(project.Find(tree.FilePath)!);
                 var before = MemberFamily.BoundSymbol(oldModel.GetSymbolInfo(name));
-                var current = root.FindToken(position).Parent as SimpleNameSyntax;
+                var current = newModel.SyntaxTree.GetRoot().FindToken(position).Parent as SimpleNameSyntax;
                 var after = current == null ? null : MemberFamily.BoundSymbol(newModel.GetSymbolInfo(current));
                 if (!SameBinding(before, after))
                 {
@@ -50,9 +52,9 @@ internal static class BindingCheck
                     return $"Edit would change binding at {tree.FilePath}:{line}.";
                 }
             }
-        }
 
-        return string.Empty;
+            return string.Empty;
+        }
 
         int Map(SyntaxTree tree, int position)
         {

@@ -29,6 +29,22 @@ public class ProjectRefactorTests
         return File.ReadAllText(Path.Combine(_directory, path));
     }
 
+    [Test]
+    public async Task Batch_RebindsAnUnchangedCallerAfterTheDeclarationChanges()
+    {
+        Write("Store.cs", "class Store { public int Load(object id) => 0; }");
+        Write("Page.cs", "class Page { int Get(Store s) => s.Load(25); }");
+        Write("Other.cs", "class Other { int Load(int id) => id; int Get() => Load(25); }");
+
+        await TestCli.Run(_directory, ["refactor", "rename", "Other.Load", "Read",
+            "--then", "edit", "Store.cs", "--replace", "object id", "int id",
+            "--then", "change-calls", "Store.Load(int)", "--argument", "1", "--replace", "25", "50", "--apply"], 0);
+
+        Assert.That(Read("Store.cs"), Does.Contain("Load(int id)"));
+        Assert.That(Read("Page.cs"), Does.Contain("s.Load(50)"));
+        Assert.That(Read("Other.cs"), Does.Contain("Read(25)"));
+    }
+
     [TestCase("--preview")]
     [TestCase("--apply")]
     public async Task Batch_UsesUpdatedSymbolsAndWritesEachFileOnce(string mode)

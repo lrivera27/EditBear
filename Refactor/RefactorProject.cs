@@ -12,7 +12,7 @@ internal class RefactorProject
     private readonly Dictionary<string, SyntaxTree> _trees;
     private readonly Dictionary<string, string> _generated = new(StringComparer.OrdinalIgnoreCase);
 
-    public CSharpCompilation Compilation { get; private set; }
+    public CompilationSnapshot Snapshot { get; private set; }
     public string Incomplete { get; }
     public List<string> VisualBasicFiles { get; }
     public string Root { get; }
@@ -20,7 +20,7 @@ internal class RefactorProject
     private RefactorProject(CSharpCompilation original, string root, string incomplete, List<string> visualBasicFiles)
     {
         _original = original;
-        Compilation = original;
+        Snapshot = new CompilationSnapshot(original);
         Root = root;
         Incomplete = incomplete;
         VisualBasicFiles = visualBasicFiles;
@@ -76,7 +76,7 @@ internal class RefactorProject
 
     public string Change(SourceChanges changes)
     {
-        var updated = Compilation;
+        var updated = Snapshot.Compilation;
         foreach (var file in changes.Files)
         {
             var tree = file.Key;
@@ -91,7 +91,7 @@ internal class RefactorProject
             _trees[tree.FilePath] = next;
         }
 
-        Compilation = updated;
+        Snapshot = new CompilationSnapshot(updated);
         return string.Empty;
     }
 
@@ -103,7 +103,7 @@ internal class RefactorProject
         }
 
         var tree = CSharpSyntaxTree.ParseText(source, path: path);
-        Compilation = Compilation.AddSyntaxTrees(tree);
+        Snapshot = new CompilationSnapshot(Snapshot.Compilation.AddSyntaxTrees(tree));
         _trees.Add(path, tree);
         _generated.Add(owner, path);
         return string.Empty;
@@ -116,51 +116,49 @@ internal class RefactorProject
             return Incomplete;
         }
 
-        return CompilerCheck.NewErrors(_original, Compilation);
+        return CompilerCheck.NewErrors(_original, Snapshot.Compilation);
     }
 
     public List<PlannedSourceEdit> Plans()
     {
-        var plans = new List<PlannedSourceEdit>();
-        foreach (var original in _original.SyntaxTrees)
+        return _original.AnalyzeFiles(PlanFile).OfType<PlannedSourceEdit>().ToList();
+    }
+
+    private PlannedSourceEdit? PlanFile(SyntaxTree original)
+    {
+        if (!_trees.TryGetValue(original.FilePath, out var next) || original == next)
         {
-            if (!_trees.TryGetValue(original.FilePath, out var next) || original == next)
-            {
-                continue;
-            }
-
-            var source = original.GetText().ToString();
-            var updated = next.GetText().ToString();
-            if (source == updated && !_generated.ContainsKey(original.FilePath))
-            {
-                continue;
-            }
-
-            var content = new SourceEditContent { RemainingSource = updated };
-            if (_generated.TryGetValue(original.FilePath, out var destination))
-            {
-                content.Sources.Add(Path.GetFileNameWithoutExtension(destination), _trees[destination].GetText().ToString());
-            }
-
-            SourceEditContent Plan(string current) => current == source
-                ? content
-                : new SourceEditContent { Error = "Source changed during lookup. Retry the request." };
-
-            if (content.Sources.Count == 0)
-            {
-                plans.Add(new PlanSourceEditUseCase().Execute(original.FilePath, Plan));
-                continue;
-            }
-
-            var extraction = new FileExtractionRequest
-            {
-                SourcePath = original.FilePath,
-                Names = content.Sources.Keys.ToList(),
-                DeclarationKind = "interface",
-            };
-            plans.Add(new PlanFileExtractionUseCase().Execute(extraction, Plan));
+            return null;
         }
 
-        return plans;
+        var source = original.GetText().ToString();
+        var updated = next.GetText().ToString();
+        if (source == updated && !_generated.ContainsKey(original.FilePath))
+        {
+            return null;
+        }
+
+        var content = new SourceEditContent { RemainingSource = updated };
+        if (_generated.TryGetValue(original.FilePath, out var destination))
+        {
+            content.Sources.Add(Path.GetFileNameWithoutExtension(destination), _trees[destination].GetText().ToString());
+        }
+
+        SourceEditContent Plan(string current) => current == source
+            ? content
+            : new SourceEditContent { Error = "Source changed during lookup. Retry the request." };
+
+        if (content.Sources.Count == 0)
+        {
+            return new PlanSourceEditUseCase().Execute(original.FilePath, Plan);
+        }
+
+        var extraction = new FileExtractionRequest
+        {
+            SourcePath = original.FilePath,
+            Names = content.Sources.Keys.ToList(),
+            DeclarationKind = "interface",
+        };
+        return new PlanFileExtractionUseCase().Execute(extraction, Plan);
     }
 }

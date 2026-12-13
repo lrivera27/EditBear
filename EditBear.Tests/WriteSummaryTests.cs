@@ -51,6 +51,68 @@ public class WriteSummaryTests
         Assert.That(Directory.GetFileSystemEntries(_root), Has.Length.EqualTo(2));
     }
 
+    [TestCase("--apply", true)]
+    [TestCase("--preview", true)]
+    [TestCase("--apply", false)]
+    public async Task Edit_GroupsExactFilenamesOnlyForSuccessfulSummaries(string mode, bool summary)
+    {
+        const string folder = "Order Lines";
+        Directory.CreateDirectory(Path.Combine(_root, folder));
+        var paths = new List<string> { "Tax.cs", "Item1.cs", "Item3.cs", "Base.Model.cs", "Item1.vb", "Item3.vb", "Item Four.vb" };
+        var arguments = new List<string> { "edit" };
+        if (summary)
+        {
+            arguments.Insert(0, "--summary");
+        }
+
+        foreach (var path in paths)
+        {
+            var relative = Path.Combine(folder, path);
+            Write(relative, path.EndsWith(".cs") ? "class Item { int Rate = 25; }" : "Public Class Item\nDim Rate = 25\nEnd Class");
+            arguments.Add(relative);
+        }
+
+        var output = await TestCli.Run(_root, [.. arguments, "--replace", "25", "50", mode], 0);
+        var compact = summary && mode == "--apply";
+        var label = mode == "--apply" ? "Changed" : "Would change";
+        if (compact)
+        {
+            Assert.That(output, Does.Contain($"Changed .cs files in {folder}{Environment.NewLine}  Tax Item1 Item3 Base.Model"));
+            Assert.That(output, Does.Contain("Verified 7 files").And.Not.Contain("Item2"));
+        }
+
+        foreach (var path in paths)
+        {
+            var relative = Path.Combine(folder, path);
+            var listed = output.Contains($"{label} {relative}");
+            Assert.That(listed, Is.EqualTo(!compact || path.EndsWith(".vb")), output);
+            Assert.That(File.ReadAllText(Path.Combine(_root, relative)), Does.Contain(mode == "--apply" ? "50" : "25"));
+        }
+    }
+
+    [TestCase("9 10 11 12", "Order{9..12}")]
+    [TestCase("3 1 2", "Order{1..3}")]
+    [TestCase("1 3 4", "Order1 Order3 Order4")]
+    [TestCase("01 02 03", "Order01 Order02 Order03")]
+    [TestCase("0 1 2147483648", "Order0 Order1 Order2147483648")]
+    public async Task Summary_OnlyShortensCompleteNumberedSeries(string suffixes, string expected)
+    {
+        var paths = suffixes.Split(' ').Select(suffix => $"Order{suffix}.cs").ToList();
+        foreach (var path in paths)
+        {
+            Write(path, "class Order { int Rate = 25; }");
+        }
+
+        var output = await Apply(["edit", .. paths, "--replace", "25", "50", "--apply"],
+            $"made {paths.Count} replacements. Verified {paths.Count} files");
+
+        Assert.That(output, Does.StartWith($"Changed .cs files{Environment.NewLine}  {expected}{Environment.NewLine}"));
+        foreach (var path in paths)
+        {
+            Assert.That(File.ReadAllText(Path.Combine(_root, path)), Does.Contain("50"));
+        }
+    }
+
     [Test]
     public async Task Edit_GroupsMixedOperationsAcrossLanguages()
     {

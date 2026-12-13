@@ -1,6 +1,7 @@
 """Offline, scripted comparison. Run with Python 3, pwsh, the .NET 10 SDK and two native builds."""
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -22,9 +23,11 @@ PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
 """
 
 MODES = ["No skill", "Current", "Fix"]
+LABELS = ["North", "East", "South", "West", "Central", "Coast", "Retail", "Market",
+          "Wholesale", "Premium", "Outlet", "Online"]
 
 
-def signature():
+def signature(callers=12, named=False):
     before = {
         "IStore.cs": "namespace Shop; public interface IStore { int Load(int id); }",
         "Store.cs": """namespace Shop;
@@ -38,8 +41,8 @@ public class Store : IStore
     after = dict(before)
     for path in ("IStore.cs", "Store.cs"):
         after[path] = after[path].replace("Load(int id)", "Fetch(int id, bool active)")
-    for i in range(12):
-        path = f"View{i}.cs"
+    for i in range(callers):
+        path = f"View{LABELS[i] if named else i}.cs"
         kind = "IStore" if i % 2 else "Store"
         caller = f"""using Shop;
 using static System.Math;
@@ -68,11 +71,12 @@ foreach ($f in [IO.Directory]::GetFiles('.','View*.cs')) {
 }""",
         """& $tool --summary edit IStore.cs Store.cs --replace 'Load(int id)' 'Fetch(int id, bool active)' --next 'View*.cs' --in Read --replace 'source.Load(id: 25)' 'source.Fetch(id: 50, active: false)' --replace 'local.Load(Abs(amount))' 'local.Fetch(Abs(amount), false)' --apply""",
         """& $tool --summary refactor change-calls 'Shop.Store.Load(int)' --argument 1 --replace 25 50 --then change-signature 'Shop.Store.Load(int)' --add 'bool active' --argument false --then rename 'Shop.Store.Load(int,bool)' Fetch --apply""",
+        """& $tool --summary change-signature 'Shop.Store.Load(int)' --add 'bool active' --argument false --replace-argument 1 25 50 --rename-method Fetch --apply""",
     ]
     return before, after, commands, "110"
 
 
-def dependency():
+def dependency(named=False):
     before = {
         "Clock.cs": "namespace Shipping; public interface IClock {} public class Clock : IClock {}",
         "Dispatch.cs": "namespace Shipping; public class Dispatch { public Dispatch(int id) { Id = id; } public int Id { get; } }",
@@ -85,7 +89,7 @@ def dependency():
                                   ("Named", "new Shipping.Dispatch(id: 7)", "new Shipping.Dispatch(id: 7, clock: clock)"),
                                   ("Short", "new(7)", "new(7, clock)")):
         for i in range(4):
-            path = f"{style}{i}.cs"
+            path = f"{style}{LABELS[i] if named else i}.cs"
             code = f"""using Job = Shipping.Dispatch;
 using Shipping;
 namespace Screens;
@@ -190,6 +194,38 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
     ]
     return before, after, commands, "8"
 
+def project(tasks):
+    """Use one project and one invocation per approach, with all three runtime checks."""
+    before, after = {}, {}
+    program = ["using Shop;", "using Screens;"]
+    direct, current, fix, answers = [], [], [], []
+    for index, (sources, expected, commands, answer) in enumerate(tasks):
+        for path, content in expected.items():
+            if path == "Program.cs":
+                program.extend(line for line in content.splitlines() if not line.startswith("using "))
+                continue
+            # Two fixtures have unrelated classes in Archive.cs
+            destination = f"Archive{index}.cs" if path == "Archive.cs" else path
+            if destination in after:
+                raise ValueError(f"Repeated fixture path {destination}")
+            if path in sources:
+                before[destination] = sources[path]
+            after[destination] = content
+
+        direct.append(commands[0])
+        for parts, script in [(current, commands[1]), (fix, commands[2])]:
+            step = script.removeprefix("& $tool --summary ").removeprefix("refactor ").removesuffix(" --apply")
+            parts.append(step)
+        answers.append(answer)
+    before["Program.cs"] = after["Program.cs"] = "\n".join(program)
+
+    def refactor(parts):
+        return "& $tool --summary refactor " + " --then ".join(parts) + " --apply"
+
+    commands = ["\n".join(direct), refactor(current), refactor(fix)]
+    return before, after, commands, "\n".join(answers)
+
+
 def run(directory, *args):
     result = subprocess.run(args, cwd=directory, capture_output=True, text=True, encoding="utf-8", timeout=90)
     if result.returncode:
@@ -198,7 +234,7 @@ def run(directory, *args):
 
 
 def trial(fixture, mode, tool):
-    before, after, commands, answer = fixture()
+    before, after, commands, answer = fixture
     command = commands[mode]
     with tempfile.TemporaryDirectory(prefix="editbear-trial-") as directory:
         root = Path(directory)
@@ -279,12 +315,31 @@ def main():
     parser.add_argument("current", type=Path)
     parser.add_argument("fix", type=Path)
     parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--combined", action="store_true",
+                        help="Compare the original semantic commands against the single-pass method update.")
+    parser.add_argument("--callers", type=int, default=12, help="Number of caller files for the signature task.")
+    parser.add_argument("--task", choices=["signature", "dependency", "extraction", "project"],
+                        help="Run one task, or use project to combine all three under one root.")
+    parser.add_argument("--named", action="store_true", help="Give caller files descriptive suffixes instead of numbers.")
     parser.add_argument("--json", type=Path, required=True)
     args = parser.parse_args()
+    if args.rounds < 1 or args.callers < 2:
+        parser.error("Use at least one round and two caller files.")
+    if args.named and args.callers > len(LABELS):
+        parser.error(f"Choose at most {len(LABELS)} callers with --named.")
+    if args.task == "project" and not args.combined:
+        parser.error("Use --combined for the single-project comparison.")
     tools = ["none", args.current.resolve(strict=True), args.fix.resolve(strict=True)]
     os.environ.update(DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="true")
     rows = []
-    tasks = [signature, dependency, extraction]
+    fixtures = dict(signature=signature(args.callers, args.named), dependency=dependency(args.named), extraction=extraction())
+    if args.combined:
+        # An unchanged task uses the identical semantic command on both binaries.
+        for _, _, commands, _ in fixtures.values():
+            commands[:] = [commands[0], commands[2], commands[-1]]
+    if args.task == "project":
+        fixtures = {"project": project(fixtures.values())}
+    tasks = [args.task] if args.task else list(fixtures)
     orders = list(itertools.permutations(range(len(MODES))))
     for turn in range(args.rounds):
         for offset in range(len(tasks)):
@@ -292,9 +347,9 @@ def main():
             task = tasks[task_index]
             order = orders[(turn + 2 * task_index) % len(orders)]
             for position, mode in enumerate(order):
-                row = dict(turn=turn+1, task=task.__name__, position=position+1, mode=MODES[mode])
+                row = dict(turn=turn+1, task=task, position=position+1, mode=MODES[mode])
                 try:
-                    row.update(trial(task, mode, tools[mode]))
+                    row.update(trial(fixtures[task], mode, tools[mode]))
                     print(row["turn"], row["task"], row["mode"], round(row["edit_ms"], 1), "ms verified", flush=True)
                 except (AssertionError, RuntimeError, subprocess.TimeoutExpired) as error:
                     row["error"] = str(error)
@@ -306,14 +361,28 @@ def main():
         valid = [r for r in rows if r["mode"] == mode and "error" not in r]
         print(mode, len(valid), "/", len(tasks)*args.rounds, "verified")
         for task in tasks:
-            matches = [r for r in valid if r["task"] == task.__name__]
+            matches = [r for r in valid if r["task"] == task]
             if matches:
-                print(" ", task.__name__, "median ms editing / through build, script characters",
+                print(" ", task, "median ms editing / through build, script characters",
                       *(round(statistics.median(r[k] for r in matches), 1)
                         for k in ("edit_ms", "through_build_ms", "command_chars")))
+        if len(valid) == len(tasks) * args.rounds:
+            totals = [[r for r in valid if r["turn"] == turn] for turn in range(1, args.rounds + 1)]
+            print("  all tasks, median ms editing / through build",
+                  *(round(statistics.median(sum(r[k] for r in group) for group in totals), 2)
+                    for k in ("edit_ms", "through_build_ms")))
     guard = [invalid_edit(mode, tool) for mode, tool in enumerate(tools)]
     print("Invalid edit, outside the timed trials", guard)
-    args.json.write_text(json.dumps(dict(trials=rows, guard=guard), indent=2, ensure_ascii=False), encoding="utf-8")
+    binaries = {mode: hashlib.sha256(tool.read_bytes()).hexdigest() for mode, tool in zip(MODES[1:], tools[1:])}
+    report = dict(combined=args.combined, callers=args.callers, named=args.named, sha256=binaries, trials=rows, guard=guard)
+    if args.combined and not args.task:
+        # Keep optional help separate from the timed, prewritten scripts.
+        topics = ["--help", "change-signature", "refactor", "add-dependency"]
+        report["examples"] = {
+            mode: dict(command="& $tool " + " ".join(topics), output=run(Path.cwd(), tool, *topics).rstrip())
+            for mode, tool in zip(MODES[1:], tools[1:])
+        }
+    args.json.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     if any("error" in row for row in rows):
         raise SystemExit(1)
 

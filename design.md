@@ -4,9 +4,11 @@ EditBear gives coding agents compact commands for repeatable source edits. The a
 
 ## Source workflow
 
-Download the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. With the .NET 10 SDK installed, run `dotnet build` in the project root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. See the [skill](.agents/skills/editbear/SKILL.md) for Claude Code setup.
+Download the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. With the .NET 10 SDK installed, run `dotnet build` in the project root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. Run `install --help` on that CLI for Claude Code setup.
 
 The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sources and requires no NuGet packages. Keep the whole output directory together. The developer solution in `eng/EditBear.slnx` also includes NUnit tests. Tests and optional local Native AOT benchmarks have separate prerequisites. Run online benchmarks on synthetic inputs only.
+
+The optional Native profile runs [PackReferences](eng/PackReferences.cs) at publish time. It embeds the metadata Roslyn needs for binding and omits the method bodies. This reduced the Windows x64 executable from 36.2 MB to 25.1 MB here. The executable works by itself. To exercise a particular local build in the CLI tests, set `EDITBEAR_TEST_CLI` to its absolute path before running `dotnet test EditBear.Tests/EditBear.Tests.csproj`. Leave it unset to test the managed project build.
 
 Each `.cs` argument starts a new group. When the paths and names are known, request the moves together, check the reported paths, then run the project's usual build. Inspect the affected declarations if a name or scope is uncertain. There is no need to reproduce their bodies in a prompt or patch.
 
@@ -30,6 +32,8 @@ For a precisely specified change, run the apply and project build together in on
 ### Sharing the result
 
 Prefix a write with `--summary`, for example `.\EditBear.exe --summary rename 'Store.Load(int)' Fetch --apply`. The CLI keeps the path list and ends a successful write with a short line an agent can post. One example is “🐻 EditBear renamed Store.Load(int) to Fetch (2 calls). Verified 2 files in 254 ms.”
+
+In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires every number. Gaps and zero padding stay explicit. Previews and the default output keep individual paths.
 
 Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. Interactive batches start a fresh timer at each `:apply`. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
 
@@ -86,6 +90,14 @@ To supply a missing dependency, use `--reference path/to/Library.dll` before the
 
 ### Combining C# refactorings
 
+When changing one method, select its original overload once. This command changes first-parameter literals from 25 to 50, adds a required parameter and renames the method. It covers the bound interface, implementations and callers together.
+
+~~~powershell
+.\EditBear.exe --summary change-signature 'Sales.Store.Load(int)' --add 'bool active' --argument false --replace-argument 1 25 50 --rename-method Fetch --preview
+~~~
+
+`--replace-argument` and `--rename-method` are optional after a parameter change. The one-based position refers to the original declaration even for reordered or named arguments. A missing match or a replacement on the removed parameter blocks the entire edit. To keep the signature, append `--rename-method Fetch` to `change-calls`. Use `--rename` for the parameter itself.
+
 Use `refactor` to apply several operations to the same source. Each step sees the previous step's result, including newly extracted interfaces. Separate operations with `--then` and give one final mode. An optional `--root Directory` immediately before the mode selects the source tree and the base for relative paths.
 
 ~~~powershell
@@ -94,6 +106,8 @@ Use `refactor` to apply several operations to the same source. Each step sees th
 ~~~
 
 Supported steps are `edit` (C#), `rename`, `change-calls`, `change-signature`, `add-dependency` and `extract-interface`. The planner reuses compiler references and replaces changed syntax trees in memory. It compares compiler errors against the original project, then submits the final text of each changed file once. A failed step or a new compiler error prevents every write. An I/O failure can still leave completed writes on disk.
+
+Reference searches, binding checks and final file plans can run across files in parallel. Results are collected in source order. Each compilation owns its semantic models. Changing even one file starts a fresh set because it can change what a name in another file refers to.
 
 For signatures, select the declared overload. Use `--add 'bool active' --argument false` to append a required parameter, `--rename active enabled` to rename a parameter, `--reorder enabled,id` to reorder by name or `--remove enabled` to drop an unused parameter. Reordering adds argument names to preserve evaluation order. Removal refuses expressions that could have side effects. Optional and variable argument lists are outside this scope. The one-based argument index in `change-calls` identifies a parameter even when callers use named arguments. The supported replacement literals are bool, int and string.
 
@@ -260,7 +274,7 @@ The [local harness](eng/compare_refactors.py) uses three synthetic .NET 10 tasks
 
 - **No skill** uses direct PowerShell edits with known filenames and text.
 - **Current** uses the native CLI from `1980739`. Its scripts use targeted replacement groups, member generation and a direct write for the method interface. They include the working fallbacks without time spent on failed attempts.
-- **Fix** uses semantic refactoring, constructor forwarding and statement extraction. All three approaches have their commands prepared in advance.
+- **Fix** uses semantic refactoring, constructor forwarding and statement extraction from `bb7a09f`. All three approaches have their commands prepared in advance.
 
 Times below are medians of the six per-round totals, each summing all three tasks. The edit timer starts inside PowerShell and includes EditBear startup. The build runs separately with a prepared restore. The totals exclude fixture creation, PowerShell startup, independent source comparison and runtime checks. Token counts use the local `o200k_base` vocabulary with LF line endings. The skill column counts loading the text once. No agent sessions, model reasoning, account usage or pricing enter these figures.
 
@@ -287,6 +301,40 @@ Run the harness with Python 3, PowerShell 7, the .NET 10 SDK and the two native 
 ~~~powershell
 python eng/compare_refactors.py C:\Old\EditBear.exe .\bin\native\EditBear.exe --rounds 6 --json bin/comparison.json
 ~~~
+
+### Single-pass refactor comparison
+
+The same three projects and direct scripts ran again with the previous semantic CLI (`bb7a09f`) as **Current**. **Fix** selected the method once with `--replace-argument` and `--rename-method`. The other two commands were identical across CLI versions. The six execution orders, preparation and independent checks are the same as in the [original comparison](#local-comparison-of-c-refactorings). Each row reports medians of six rounds. Each round changes 29 files across the three projects.
+
+| Approach | Passed | Edit ms | Edit + build ms | Commands | CLI output | Skill once | Total text tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No skill | 18/18 | 41.97 | 1,658.82 | 467 | 0 | 0 | 467 |
+| Current | 18/18 | 451.29 | 2,071.59 | 112 | 256 | 487 | 855 |
+| Fix | 18/18 | 350.41 | 1,972.99 | 92 | 145 | 180 | 417 |
+
+The fix cut edit time by 22.4% and combined text by 51.2% versus Current. Direct editing finished 314 ms sooner through build. It printed nothing and relied on the harness to detect mistakes. In the separate invalid-edit probe, both CLI versions rejected `missingTax` before writing. Direct editing wrote the error and the build failed.
+
+The token advantage depends on sharing the skill across tasks. With the skill loaded already, commands and reports totaled 237 tokens. Loading it afresh for each individual task would cost 277, 247 and 253 tokens respectively, compared with 137, 150 and 180 for the prepared direct scripts. One extra `--help change-signature refactor add-dependency` lookup added 86 tokens to the three-task comparison, bringing the fix to 503. These counts cover local text only. They exclude model reasoning, file discovery and the time to compose commands.
+
+| Additional check | Direct | Current | Fix |
+| --- | ---: | ---: | ---: |
+| Descriptive filenames, all three tasks, text tokens | 467 | 856 | 444 |
+| Same 29 edits in one project, text tokens | 467 | 819 | 371 |
+| Same 29 edits in one project, edit ms | 35.24 | 203.08 | 152.97 |
+| Same 29 edits in one project, edit + build ms | 582.50 | 741.09 | 693.65 |
+| One method with 360 caller files, edit ms | 539.41 | 1,443.66 | 810.58 |
+| One method with 360 caller files, text tokens | 137 | 2,416 | 277 |
+
+The descriptive-filename check ran once with suffixes such as `North` and `East` instead of numbers. The other checks used six orders. The one-project variant gave each approach one invocation and one build. EditBear used `refactor` with `--then`. The larger method edit changed 362 files including the class and interface. Its short report depends on the complete numbered filename series. All 45 additional trials passed the file, build and runtime checks.
+
+Use `--combined` for this version of the comparison. Supply the old executable and skill from the same build. The [optional token counter](eng/refactor_tokens.py) requires an existing local `o200k_base.tiktoken` vocabulary and checks its hash. It supports the character set used by these fixtures. Neither script calls a model or downloads a vocabulary.
+
+~~~powershell
+python eng/compare_refactors.py C:\Old\EditBear.exe .\bin\native\EditBear.exe --combined --rounds 6 --json bin/comparison.json
+python eng/refactor_tokens.py bin/comparison.json C:\Local\o200k_base.tiktoken C:\Old\SKILL.md .agents/skills/editbear/SKILL.md --json bin/metrics.json
+~~~
+
+For the additional checks, use `--named --rounds 1`, `--task project` or `--task signature --callers 360` with the comparison script and a separate output path for each run.
 
 ### Model overhead
 

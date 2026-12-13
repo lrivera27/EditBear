@@ -103,7 +103,8 @@ public class SetupCliTests
         var output = await TestCli.Run(_root, ["setup", _project, "--apply"], 0);
         var skill = Path.Combine(_project, ".agents/skills/editbear");
         Assert.That(output, Does.Contain("Verified 2 written files"));
-        Assert.That(File.ReadAllText(Path.Combine(skill, "SKILL.md")), Does.Contain("EditBear.dll").And.Not.Contain("CLAUDE_SKILL_DIR"));
+        var installed = File.ReadAllText(Path.Combine(skill, "SKILL.md"));
+        Assert.That(installed, Does.Contain(Path.GetFileName(TestCli.CliPath)).And.Not.Contain("CLAUDE_SKILL_DIR"));
         Assert.That(File.Exists(Path.Combine(skill, "agents/openai.yaml")), Is.True);
 
         var rerun = await TestCli.Run(_project, ["setup", "--apply"], 0);

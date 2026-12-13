@@ -38,7 +38,7 @@ internal class FindSymbolCommand
                 return 1;
             }
 
-            var matches = resolved.References.Keys.Select(token =>
+            var matches = resolved.References.Select(token =>
             {
                 var match = CSharpMatches.Describe(token);
                 match.Path = Path.GetRelativePath(Environment.CurrentDirectory, token.SyntaxTree!.FilePath);
