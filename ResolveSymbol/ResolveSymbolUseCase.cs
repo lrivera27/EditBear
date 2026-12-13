@@ -1,6 +1,5 @@
-using EditBear.FileEdits;
-using EditBear.Refactor;
 using EditBear.EditSource;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -30,16 +29,7 @@ internal class ResolveSymbolUseCase
         var compilation = project.Snapshot.Compilation;
         var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
         var candidates = Candidates(types, request, selector);
-        var matches = candidates;
-        if (request.HasSignature)
-        {
-            matches = candidates.Where(member =>
-            {
-                var signature = Signature(member);
-                return request.MatchesSignature(signature);
-            }).ToList();
-        }
-
+        var matches = MatchSignature(candidates, request);
         if (matches is not [var target])
         {
             return new SymbolLookup { Error = SelectionError(selector, candidates, matches) };
@@ -48,41 +38,9 @@ internal class ResolveSymbolUseCase
         var result = new SymbolResolution(project.Snapshot, target) { Incomplete = project.Incomplete };
         var family = MemberFamily.Find(target, types);
         CollectDeclarations(result, family);
-        result.Incomplete = CheckCoverage(result, types, family, project.VisualBasicFiles, request.Method);
+        result.Incomplete = SymbolCoverage.Check(result, types, family, project.VisualBasicFiles, request.Method);
         CollectReferences(result, family);
         return new SymbolLookup { Resolution = result };
-    }
-
-    private static string CheckCoverage(
-        SymbolResolution result,
-        List<INamedTypeSymbol> types,
-        HashSet<ISymbol> family,
-        List<string> visualBasicFiles,
-        string method)
-    {
-        var target = result.Target;
-        var incomplete = result.Incomplete;
-
-        if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
-        {
-            incomplete = $"Review unresolved base types related to '{target}'.";
-        }
-
-        if (incomplete.Length == 0)
-        {
-            incomplete = DeclarationError(result);
-        }
-
-        foreach (var file in visualBasicFiles)
-        {
-            var source = SourceFiles.Read(file);
-            if (VisualBasicSource.MayReferenceMethod(source, method))
-            {
-                return $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
-            }
-        }
-
-        return incomplete;
     }
 
     private static List<ISymbol> Candidates(List<INamedTypeSymbol> types, MethodSelector request, string selector)
@@ -103,6 +61,20 @@ internal class ResolveSymbolUseCase
         return candidates;
     }
 
+    private static List<ISymbol> MatchSignature(List<ISymbol> candidates, MethodSelector request)
+    {
+        if (!request.HasSignature)
+        {
+            return candidates;
+        }
+
+        return candidates.Where(member =>
+        {
+            var signature = Signature(member);
+            return request.MatchesSignature(signature);
+        }).ToList();
+    }
+
     private static string SelectionError(string selector, List<ISymbol> candidates, List<ISymbol> matches)
     {
         var reason = matches.Count == 0 ? "Could not find" : "Ambiguous";
@@ -119,54 +91,6 @@ internal class ResolveSymbolUseCase
         return member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is MethodDeclarationSyntax method
             ? CSharpMethod.Signature(method)
             : string.Empty;
-    }
-
-    private static string DeclarationError(SymbolResolution resolution)
-    {
-        var owners = resolution.Declarations.Values.Select(member => member as INamedTypeSymbol ?? member.ContainingType)
-            .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        foreach (var owner in owners)
-        {
-            foreach (var part in owner.DeclaringSyntaxReferences)
-            {
-                var model = resolution.Snapshot.GetSemanticModel(part.SyntaxTree);
-                var error = model.GetDeclarationDiagnostics(part.Span).FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
-                if (error != null)
-                {
-                    return $"Fix the C# declaration first. {error}";
-                }
-            }
-        }
-
-        return string.Empty;
-    }
-
-    private static bool HasUnknownContract(List<INamedTypeSymbol> types, HashSet<ISymbol> family)
-    {
-        var owners = family.Select(member => member.ContainingType).ToHashSet(SymbolEqualityComparer.Default);
-        foreach (var type in types)
-        {
-            if (type.BaseType?.TypeKind != TypeKind.Error && type.Interfaces.All(contract => contract.TypeKind != TypeKind.Error))
-            {
-                continue;
-            }
-
-            // A derived class can use an inherited method to implement another contract
-            if (type.AllInterfaces.Any(contract => owners.Contains(contract.OriginalDefinition)))
-            {
-                return true;
-            }
-
-            for (var current = type; current != null; current = current.BaseType)
-            {
-                if (owners.Contains(current.OriginalDefinition))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     private static void CollectDeclarations(SymbolResolution result, HashSet<ISymbol> family)
