@@ -229,84 +229,43 @@ public class ExtractEnumsTests
     }
 
     [Test]
-    public void Execute_WithPendingSourceBackup_PreservesRecoveryCopy()
+    public void Execute_LeavesExistingSiblingUntouched()
     {
-        var original = File.ReadAllBytes(SourcePath);
-        var backup = ExtractionFileWriter.SourceBackupPath(SourcePath);
-        File.Move(SourcePath, backup);
+        var sibling = SourcePath + ".editbear-backup";
+        File.WriteAllText(sibling, "unrelated");
 
-        var result = Execute(new List<string> { "ClassAccessibility" });
+        var result = Execute(["ClassAccessibility"]);
+
+        Assert.That(result.Succeeded, Is.True, () => result.Error);
+        Assert.That(File.ReadAllText(sibling), Is.EqualTo("unrelated"));
+        Assert.That(Directory.GetFiles(_directory), Is.EquivalentTo(new[] { SourcePath, sibling }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Execute_WhenReplacementIsBlocked_LeavesOnlyOriginalFiles(bool existingOutput)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Windows file sharing controls replacement.");
+        }
+
+        if (existingOutput)
+        {
+            Directory.CreateDirectory(TypesDirectory);
+            File.WriteAllText(Path.Combine(TypesDirectory, "ClassAccessibility.cs"), AccessibilitySource.ReplaceLineEndings("\n") + "\n");
+        }
+
+        var original = File.ReadAllBytes(SourcePath);
+        var files = Directory.GetFiles(_directory, "*", SearchOption.AllDirectories);
+        using var reader = File.OpenRead(SourcePath);
+
+        var result = Execute(["ClassAccessibility", "ClassModifier"]);
 
         Assert.That(result.Succeeded, Is.False);
-        Assert.That(result.Error, Does.Contain(backup));
-        Assert.That(File.ReadAllBytes(backup), Is.EqualTo(original));
-        Assert.That(Directory.Exists(TypesDirectory), Is.False);
-    }
-
-    [Test]
-    public void ReplaceSource_WhenStagedBytesDifferFromPlan_PreservesBackupAndReportsFailure()
-    {
-        var original = File.ReadAllBytes(SourcePath);
-        var staged = Path.Combine(_directory, "different.tmp");
-        File.WriteAllText(staged, "unexpected content");
-        var expected = System.Text.Encoding.UTF8.GetBytes("expected content");
-
-        var result = new ExtractionFileWriter().ReplaceSource(staged, SourcePath, original, expected);
-
-        Assert.That(result.Applied, Is.True);
-        Assert.That(result.Error, Does.Contain("Verification failed"));
-        Assert.That(File.ReadAllBytes(ExtractionFileWriter.SourceBackupPath(SourcePath)), Is.EqualTo(original));
-        Assert.That(File.ReadAllText(SourcePath), Is.EqualTo("unexpected content"));
-    }
-
-    [Test]
-    public void ReplaceSource_WithNewerSource_RestoresTheVersionItCaptured()
-    {
-        var originalBytes = File.ReadAllBytes(SourcePath);
-        var newerSource = File.ReadAllText(SourcePath) + "\n// A newer save\n";
-        var stagedSource = Path.Combine(_directory, "staged.tmp");
-        File.WriteAllText(SourcePath, newerSource);
-        File.WriteAllText(stagedSource, "namespace EditBear.Sample;\n");
-
-        var writer = new ExtractionFileWriter();
-        var replacement = writer.ReplaceSource(stagedSource, SourcePath, originalBytes);
-
-        Assert.That(replacement.Applied, Is.False);
-        Assert.That(replacement.Error, Does.Contain("changed during extraction"));
-        Assert.That(File.ReadAllText(SourcePath), Is.EqualTo(newerSource));
-        Assert.That(File.Exists(ExtractionFileWriter.SourceBackupPath(SourcePath)), Is.False);
-    }
-
-    [TestCase("User edit", false, false)]
-    [TestCase("Generated text", true, false)]
-    [TestCase("User edit", false, true)]
-    public void RollBackOutput_WithAnEditedFile_PreservesTheCurrentBytes(string currentText, bool emitBom, bool longName)
-    {
-        var name = longName ? new string('A', 243) : "Output";
-        var destination = Path.Combine(_directory, name + ".cs");
-        File.WriteAllText(destination, currentText, new UTF8Encoding(emitBom));
-        var savedBytes = File.ReadAllBytes(destination);
-
-        var writer = new ExtractionFileWriter();
-        var result = writer.RollBackOutput(destination, "Generated text", new UTF8Encoding(false));
-
-        Assert.That(result, Does.Contain("preserved"));
-        Assert.That(File.ReadAllBytes(destination), Is.EqualTo(savedBytes));
-    }
-
-    [Test]
-    public void RollBackOutput_WithALongUnchangedFile_RemovesIt()
-    {
-        var destination = Path.Combine(_directory, new string('A', 243) + ".cs");
-        const string generated = "Generated text";
-        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        File.WriteAllText(destination, generated, encoding);
-
-        var writer = new ExtractionFileWriter();
-        var result = writer.RollBackOutput(destination, generated, encoding);
-
-        Assert.That(result, Is.Empty);
-        Assert.That(File.Exists(destination), Is.False);
+        Assert.That(result.Error, Does.Contain(SourcePath));
+        Assert.That(File.ReadAllBytes(SourcePath), Is.EqualTo(original));
+        Assert.That(Directory.GetFiles(_directory, "*", SearchOption.AllDirectories), Is.EquivalentTo(files));
     }
 
     private FileEditResult Execute(List<string> names)

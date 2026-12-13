@@ -9,25 +9,7 @@ internal static class CSharpProject
 {
     internal static IEnumerable<FileInfo> Files(string directory)
     {
-        foreach (var file in SourceFiles.Enumerate(new DirectoryInfo(directory), IsCandidate))
-        {
-            // A caller may be temporarily absent during replacement or after an interrupted edit
-            if (!SourceFiles.IsSource(file.Name))
-            {
-                throw new IOException($"Review recovery copy '{file.FullName}' before editing this project.");
-            }
-
-            yield return file;
-        }
-    }
-
-    private static bool IsCandidate(string name)
-    {
-        return SourceFiles.IsSource(name)
-            || name.EndsWith(".cs.editbear-backup", StringComparison.OrdinalIgnoreCase)
-            || name.EndsWith(".vb.editbear-backup", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith(".editbear-source-", StringComparison.OrdinalIgnoreCase)
-                && name.EndsWith(".backup", StringComparison.OrdinalIgnoreCase);
+        return SourceFiles.Enumerate(new DirectoryInfo(directory));
     }
 
     internal static bool TryParse(

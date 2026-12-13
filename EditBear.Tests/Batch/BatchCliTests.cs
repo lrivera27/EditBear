@@ -266,34 +266,6 @@ public class BatchCliTests
         Assert.That(Directory.Exists(verbatimDirectory), Is.False);
     }
 
-    [TestCase(false, "affected by multiple steps")]
-    [TestCase(true, "left a recovery copy")]
-    public async Task Apply_WithOccupiedOrPlannedEnumRecoveryPath_RejectsEveryWrite(bool directoryExists, string diagnostic)
-    {
-        const string batch = """
-            steps:
-              - create-classes:
-                  directory: Orders/Order.cs.editbear-backup
-                  namespace: Sample
-                  names: [Catalog]
-              - extract-enums:
-                  from: Orders/Order.cs
-                  names: [OrderStatus]
-            """;
-        var backupPath = Path.Combine(_directory, "Orders", "Order.cs.editbear-backup");
-        if (directoryExists)
-        {
-            Directory.CreateDirectory(backupPath);
-        }
-
-        var output = await RunBatch(batch, "--apply", expectedExitCode: 1);
-
-        Assert.That(output, Does.Contain(diagnostic));
-        Assert.That(Directory.Exists(backupPath), Is.EqualTo(directoryExists));
-        Assert.That(File.Exists(Path.Combine(backupPath, "Catalog.cs")), Is.False);
-        AssertWorkspaceUnchanged();
-    }
-
     [Test]
     public async Task Apply_WithLongValidClassFileName_WritesTheClass()
     {

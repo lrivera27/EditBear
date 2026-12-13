@@ -33,17 +33,6 @@ public class MethodProjectEditTests
         Assert.That(File.ReadAllText(Path.Combine(_directory, "Page.cs")), Is.EqualTo(caller + Decoys));
     }
 
-    [TestCase("Page.cs.editbear-backup")]
-    [TestCase("Page.vb.editbear-backup")]
-    [TestCase(".editbear-source-123.backup")]
-    public async Task Rename_RefusesToSkipDisplacedCallers(string recovery)
-    {
-        File.Move(Path.Combine(_directory, "Page.cs"), Path.Combine(_directory, recovery));
-        var output = await TestCli.Run(_directory, ["rename", "Store.Load", "Fetch", "--apply"], 1);
-        Assert.That(output, Does.Contain(recovery));
-        Assert.That(File.ReadAllText(Path.Combine(_directory, "Store.cs")), Is.EqualTo(Implementation));
-    }
-
     [TestCase("Store.Load", "--apply")]
     [TestCase("Store.Load(int)", "--preview")]
     public async Task Rename_UpdatesDeclarationContractAndDirectCalls(string selector, string mode)

@@ -3,7 +3,7 @@ using System.Security.Principal;
 
 namespace EditBear.FileEdits;
 
-internal static class NewFileWriter
+internal static class FileWriter
 {
     // A staged sibling inherits the directory's permissions, even when the original does not
     public static string ValidateReplacement(string path)
@@ -35,6 +35,26 @@ internal static class NewFileWriter
         {
             File.WriteAllBytes(staged, contents);
             File.Move(staged, destination);
+        }
+        finally
+        {
+            File.Delete(staged);
+        }
+    }
+
+    public static bool TryReplace(string path, byte[] original, byte[] updated)
+    {
+        var staged = TemporaryPath(path);
+        try
+        {
+            File.WriteAllBytes(staged, updated);
+            if (!FileContent.Matches(path, original))
+            {
+                return false;
+            }
+
+            File.Move(staged, path, overwrite: true);
+            return true;
         }
         finally
         {

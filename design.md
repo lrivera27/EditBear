@@ -17,13 +17,13 @@ Each `.cs` argument starts a new group. When the paths and names are known, requ
 
 `--all` selects top-level classes and records except those matching the filename, ignoring case. Other declarations stay put. Moving every declaration can leave a header-only file. A file with nothing to move or an unsupported selection fails validation for the whole request.
 
-Multiple sources are planned in parallel. The command checks all paths and takes the destination directory locks before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place. YAML batches retain their ordered writes.
+Multiple sources are planned in parallel. The command locks the affected files and checks all paths before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place. YAML batches retain their ordered writes.
 
 ## Default write verification
 
 All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes standalone edits, extractions, class generation, YAML and interactive batches. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
 
-The source backup stays in place until the replacement passes verification. On failure, stop and inspect the error and any recovery file. Earlier changes can remain. Verification checks each file when written. Another process can still change it afterward.
+EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
 For a precisely specified change, run the apply and project build together in one shell call, checking the exit code before building. Review the paths, verification report and build result. Inspect source if any check fails or the requested change is ambiguous. Use targeted tests for behavior.
 

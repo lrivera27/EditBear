@@ -24,7 +24,8 @@ does not edit PATH, install software, or change user or machine settings.
 
 All writes are verified automatically. A successful apply means each file
 matched the planned bytes when read back, including the encoding preamble.
-If verification fails, stop and review the reported paths and recovery copy.
+If verification fails, stop and review the reported paths. Earlier edits can
+remain. EditBear keeps no original copy. Avoid simultaneous saves to one file.
 Preview only lists the targets. It never writes files or verifies a write.
 
 Share one build across projects and worktrees
