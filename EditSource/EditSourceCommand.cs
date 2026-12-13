@@ -174,7 +174,7 @@ internal class EditSourceCommand
         {
             foreach (var value in option[countedReplace.Length..].Split(','))
             {
-                if (!SourceChange.TryParseCount(value, out var count))
+                if (SourceChange.ParseCount(value) is not int count)
                 {
                     Console.Error.WriteLine("Use a positive count per file, e.g. --replace=2 or --replace=1,2.");
                     return null;

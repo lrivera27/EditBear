@@ -26,9 +26,11 @@ internal class SourceChange
         return change;
     }
 
-    public static bool TryParseCount(string? value, out int count)
+    public static int? ParseCount(string? value)
     {
-        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count > 0;
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count > 0
+            ? count
+            : null;
     }
 
     public static EditOperation? ParseOperation(string name)

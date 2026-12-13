@@ -191,10 +191,9 @@ internal class BatchYamlParser
         Action<IFileEditRequest> accept,
         int lineNumber)
     {
-        var expectedMatches = 1;
         var hasCount = fields.TryGetValue("count", out var count);
-        if (hasCount
-            && (!fields.ContainsKey("replace") || !SourceChange.TryParseCount(count, out expectedMatches)))
+        var expectedMatches = hasCount ? SourceChange.ParseCount(count) : 1;
+        if (expectedMatches == null || hasCount && !fields.ContainsKey("replace"))
         {
             return $"Line {lineNumber}: count requires replace and a positive number of matches.";
         }
@@ -214,7 +213,7 @@ internal class BatchYamlParser
             Find = find,
             Operation = edit.Value,
             Text = fields[key],
-            ExpectedMatches = expectedMatches,
+            ExpectedMatches = expectedMatches.Value,
         };
         accept(new EditSourceRequest { SourcePath = from, Changes = [change] });
         return string.Empty;
