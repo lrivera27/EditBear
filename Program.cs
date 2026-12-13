@@ -21,6 +21,11 @@ if (arguments is ["edit", "--help", var operation])
     return new HelpCommand().Run("edit", operation);
 }
 
+if (arguments is ["--help", _, ..])
+{
+    return new HelpCommand().RunExamples(arguments[1..]);
+}
+
 if (arguments is [var topic, "--help"])
 {
     return new HelpCommand().Run(topic);
@@ -36,7 +41,7 @@ if (arguments.Count == 0 || arguments is ["--help"])
     var missingCommand = arguments.Count == 0;
     var output = missingCommand ? Console.Error : Console.Out;
     output.WriteLine("""
-        Use COMMAND --help for examples.
+        Use --help COMMAND ... for examples or COMMAND --help for details.
         Inspect    map, find, references, callers, inspect, diagnostics
         Edit       edit, move-method, rename, change-calls, change-signature, add-dependency, propagate
         Generate   implement, extract-interface, extract-types, extract-enums, or supply class names

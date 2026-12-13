@@ -118,4 +118,36 @@ public class SetupCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(original));
         Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(1));
     }
+
+    [Test]
+    public async Task Help_ExamplesFollowRequestedOrderWithoutDetails()
+    {
+        var help = await TestCli.Run(_project, ["--help", "change-calls", "rename"], 0);
+
+        var lines = help.ReplaceLineEndings("\n").TrimEnd().Split('\n');
+        Assert.That(lines, Has.Length.EqualTo(2));
+        Assert.That(lines[0], Does.StartWith("change-calls ").And.Contain("--argument"));
+        Assert.That(lines[1], Does.StartWith("rename "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("change-signature", "--add")]
+    [TestCase("callers", "callers GetOrders")]
+    [TestCase("extract-enums", "Writes immediately")]
+    public async Task Help_CompactExamplesKeepWarningsAndFilterSharedTopics(string topic, string expected)
+    {
+        var help = await TestCli.Run(_project, ["--help", topic], 0);
+
+        Assert.That(help, Does.Contain(expected).And.Not.Contain("find GetOrders").And.Not.Contain("## "));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_RejectsUnknownExamplesWithoutInvokingCommands()
+    {
+        var output = await TestCli.Run(_project, ["--help", "rename", "Missing"], 1);
+
+        Assert.That(output, Does.Contain("Unknown command"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
 }

@@ -2,7 +2,20 @@ namespace EditBear.Setup;
 
 internal class HelpCommand
 {
-    public int Run(string topic, string? operation = null)
+    public int RunExamples(List<string> topics)
+    {
+        foreach (var topic in topics.Distinct())
+        {
+            if (Run(topic, examplesOnly: true) != 0)
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    public int Run(string topic, string? operation = null, bool examplesOnly = false)
     {
         using var stream = typeof(HelpCommand).Assembly.GetManifestResourceStream("commands.txt");
         if (stream is null)
@@ -13,6 +26,7 @@ internal class HelpCommand
 
         using var reader = new StreamReader(stream);
         var inTopic = false;
+        var sharedTopic = false;
         var found = false;
         while (reader.ReadLine() is { } line)
         {
@@ -23,7 +37,9 @@ internal class HelpCommand
                     break;
                 }
 
-                inTopic = line[3..].Split(' ').Contains(topic);
+                var commands = line[3..].Split(' ');
+                inTopic = commands.Contains(topic);
+                sharedTopic = commands.Length > 1;
                 found = inTopic && operation == null;
                 continue;
             }
@@ -44,10 +60,23 @@ internal class HelpCommand
                 continue;
             }
 
-            if (found)
+            if (!found)
             {
-                Console.WriteLine(line);
+                continue;
             }
+
+            // The opening paragraph holds examples and immediate-write warnings
+            if (examplesOnly && line.Length == 0)
+            {
+                break;
+            }
+
+            if (examplesOnly && sharedTopic && !line.StartsWith(topic + " ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Console.WriteLine(line);
         }
 
         if (!found)
