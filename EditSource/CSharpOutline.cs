@@ -47,7 +47,10 @@ internal static class CSharpOutline
             var span = member.GetLocation().GetLineSpan();
             var depth = member.Ancestors().OfType<TypeDeclarationSyntax>().Count();
             var compact = string.Join(" ", signature.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries));
-            lines.Add($"{new string(' ', depth * 2)}{span.StartLinePosition.Line + 1}-{span.EndLinePosition.Line + 1} {compact}");
+            var start = span.StartLinePosition.Line + 1;
+            var end = span.EndLinePosition.Line + 1;
+            var range = start == end ? start.ToString() : $"{start}-{end}";
+            lines.Add($"{new string(' ', depth * 2)}{range} {compact}");
         }
 
         return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, lines) };

@@ -1,221 +1,174 @@
 EditBear for the .NET 10 SDK
 
-Build the source as described in SKILL.md. In PowerShell, set $cli to
-the full path of your locally built EditBear.dll. For the personal skill use
+Use the invocation from SKILL.md followed by a command below.
+For help on one command, run it with --help alone.
 
-    $cli = "$HOME/.claude/skills/editbear/EditBear.dll"
+## setup
+setup 'D:\Projects\My App' --preview
+setup 'D:\Projects\My App' --apply
 
-Optional project setup for clients that use .agents/skills
+For clients using .agents/skills, install the skill into the given folder
+or the current project. Skip this if using the Claude skill. Project
+instructions stay untouched. Conflicting skill files stop setup before writes.
+Keep the build in place. Check the path in the skill before sharing it.
+For Claude, use the build instructions in SKILL.md. For a project-only
+skill, use the project's absolute .claude/skills/editbear path for -o.
 
-Skip this section if you installed the Claude Code skill.
+## map
+map [directory]
 
-    dotnet $cli setup 'D:\Projects\My App' --apply
+List .csproj and .vbproj files and explicit ProjectReference and PackageReference
+Include attributes. Conditions are unevaluated. Imports, transitive dependencies,
+build output folders and linked folders are skipped.
 
-Use --preview first to see the files without changing them. Omit the
-folder to target the current directory. Setup adds the skill under
-.agents/skills/editbear and leaves project instructions alone. A conflicting
-skill stops setup before writes.
+Share a build across worktrees. Relative paths start at the current directory.
+In one checkout, split work by file. EditBear locks affected files during apply.
+Keep project scans stable. Inspect conflicts before retrying. Separate commands
+have no shared transaction.
 
-Keep the build folder in place. The installed skill references the build
-using a project-relative path or $HOME where possible. Review paths before
-sharing your project or moving the build. Setup
-does not edit PATH, install software, or change user or machine settings.
-
-All writes are verified automatically. A successful apply means each file
-matched the planned bytes when read back, including the encoding preamble.
-If verification fails, stop and review the reported paths. Earlier edits can
-remain. EditBear keeps no original copy. Avoid simultaneous saves to one file.
-Preview only lists the targets. It never writes files or verifies a write.
-
-Share one build across projects and worktrees
-
-    dotnet $cli map
-    dotnet $cli map 'D:\Projects\My App'
-
-Relative paths start at the current working directory. Run each agent in
-its own checkout. A personal skill can serve all of them. The same relative
-path in two worktrees refers to two independent files. Git still has to
-merge the resulting changes. In a shared checkout, source edits lock their
-affected files during apply. Overlapping writers can fail. Inspect the
-current files before retrying. Separate commands do not share a transaction.
-Keep a project scan's scope stable while it runs.
-
-Map lists .csproj and .vbproj files and explicit ProjectReference and
-PackageReference Include attributes. Conditions are unevaluated. It skips
-imports, transitive dependencies, build output folders and linked folders.
-
-Locate C# and VB.NET code without writing files
-
-    dotnet $cli find GetOrders
-    dotnet $cli references GetOrders Services
-    dotnet $cli callers GetOrders
+## find references callers
+find GetOrders
+references GetOrders Services
+callers GetOrders
 
 Use a bare name and an optional directory or file. Search starts in the
-current directory by default. References exclude recognized declarations.
-Callers shows likely calls and short source lines. Keep output local.
-Name matches can include unrelated types and overloads. VB matches use
-single-line heuristics. Inspect uncertain candidates before editing.
+current directory. References exclude recognized declarations. Callers
+shows likely calls with short source lines. Matches can include unrelated
+types or overloads. VB uses single-line heuristics. Inspect uncertain matches.
 
-Update C# methods and constructors across a source tree
+## inspect
+inspect Order.cs Legacy.vb
+inspect Stock.cs 'Stock.Load(int)' App.cs Run Item.vb
 
-    dotnet $cli rename Service.Load Fetch --preview
-    dotnet $cli change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
-    dotnet $cli add-dependency Service IClock --argument clock --root Services --preview
+Each file takes an optional method. Omit it for an outline with line ranges.
+For overloads use declared types, e.g. 'Load(Integer)' or 'Load()'. A token
+ending in .cs or .vb starts another file. Include parentheses for a qualified
+method like 'Parser.Cs()'. Choose the partial file containing the method.
+VB supports a simple class or module with single-line declarations.
 
-These are independent examples. Rename requires an unused destination
-identifier. Change-calls replaces an exact bool, int or string literal at
-the one-based position. Keep C# quotes in string arguments. Add-dependency
-adds a field and a constructor parameter. It forwards the supplied typed
-parameter at direct new Service(...) calls. Use one concrete class with
-at most one simple constructor and explicit same-namespace calls. Use
-edit --add-dependency for a class-only change. The scope limits below also apply.
+## edit
+edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --apply
+edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
+edit A.cs --body Get 'return count;' --next B.vb --replace '25' '80' --apply
+edit A.cs --add-dependency IClock --add-method 'public int Year() => _clock.Year;' --apply
 
-Append a required parameter and forward a literal to direct C# calls
+Put each file in one group. List files before changes. Use --next for a
+different group. End with --preview (paths only) or --apply (verified writes).
+Preview * and ? in filenames first. Apply expands patterns again.
 
-    dotnet $cli change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
+--replace[=N] Old New matches exactly N times per file, once by default.
+--before Anchor Text and --after Anchor Text add lines at the anchor's indent.
+--between Left Right Text keeps both anchors and replaces everything inside.
+Anchors must be unique. Literals include comments and strings. Match case.
 
-Use --apply to write. Include the full source set in the current directory
-or pass --root Directory before the final flag. Check the reported files,
-declarations and call count. Build and run behavior tests afterwards.
-Use a single non-overloaded class method, an optional direct interface
-and simple calls in the same namespace. Supply bool, int or string with
-a matching literal. Ambiguous callers and possible VB matches block the
-plan. The scan cannot verify external, implicit or generated callers.
+Put file edits before --in Method. That scope covers the body only until
+another --in or --next. For --body supply statements without enclosing
+braces, or only the expression for =>. For simple calculations use
+--in Total --rename sum subtotal or --in Total --extract ComputeTotal.
 
-Propagate a property and extract an interface
+Use --property or --properties in one class. Initializers are optional.
+C# accepts a single expression. VB accepts quoted strings, integers, True,
+False, Nothing, String.Empty or New Object(). Check nullable settings.
+--add-dependency updates one class only. Update callers separately.
 
-    dotnet $cli propagate 'string Title' Item.cs ItemDto.cs --map Mapper.cs --preview
-    dotnet $cli extract-interface Item.cs IItem.cs --preview
+All groups are checked before writing. Apply compares each file to the
+planned bytes, including any encoding preamble. An I/O failure may leave
+earlier writes. No backups. Avoid concurrent saves. Build and test separately.
 
-Use --apply to write. List every mapping file after --map. Use one simple
-C# class per file in the same namespace and direct projections such as
-ItemDto Convert(Item item) => new ItemDto { Id = item.Id }. Both directions
-are supported. Extraction attaches the contract to one public C# class
-without inheritance. Pass a filename for the sibling interface. It covers
-public instance primitive auto-properties with get or get/set accessors.
+## rename
+rename Service.Load Fetch --root Services --preview
 
-Generate C# and VB.NET classes from an existing C# interface
+Rename a C# method to an unused identifier. Include all callers in the
+current directory or --root. Use a simple class method, optional direct
+interface and explicit same-namespace calls. Check external, implicit and
+generated callers separately. Possible VB matches block the edit. Use
+--apply to write.
 
-    dotnet $cli implement IStockItem.cs StockItem.cs LegacyItem.vb --preview
-    dotnet $cli implement IStockItem.cs StockItem.cs LegacyItem.vb --apply
-    dotnet $cli implement IStockItem.cs StockItem.cs LegacyItem.vb --verify
+## change-calls
+change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
 
-With --apply, EditBear also rereads the interface. Counts describe the plan.
-With --verify alone, EditBear checks existing files without writing. Repeat
-the same --constructor choice. Even formatting changes fail an exact match.
-Verification failure returns a nonzero exit code and leaves files in place.
-Run a separate project build and relevant tests to check correctness.
+Change an exact bool, int or string literal at a one-based position.
+Keep C# quotes in string arguments. Include all callers in the current
+directory or use --root Directory before --preview or --apply. Use a
+single C# method and explicit same-namespace calls. Possible VB matches
+block the edit. Check external, implicit and generated calls separately.
 
-For coding agents
+## change-signature
+change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
 
-When the operation and targets are clear, combine --apply and the
-project build in one shell call. Build only after a zero exit code. Check
-the paths, counts and build result. Inspect source if a check fails or the
-request is ambiguous. Use behavior tests for the constructor mapping.
+Append a required bool, int or string parameter and pass a matching
+literal to direct C# calls. Use a single non-overloaded class method,
+optional direct interface and simple same-namespace calls. Include all
+callers in the current directory or add --root Directory before --apply
+or --preview. Possible VB matches block the edit. Check the declaration
+and call counts. Review external, implicit and generated callers separately.
 
-Use one public interface in a namespace. Give each new file a distinct class
-name starting with an uppercase letter. Use simple built-in C# property types
-like int, bool, decimal and string, with get or get/set. A read-only property
-requires a constructor for all values in declaration order. For writable-only
-contracts add --constructor before the action flags to request one.
-Methods, generic types, inheritance and directives are unsupported.
-Outputs share the interface namespace. Existing files are never overwritten.
+## add-dependency
+add-dependency Service IClock --argument clock --root Services --preview
 
-Inspect and edit C# and VB.NET members
+Add a field and a constructor parameter. Forward the supplied typed
+parameter at direct new Service(...) calls. Use one concrete C# class
+with at most one simple constructor and explicit same-namespace calls.
+Include all callers in the current directory or --root. Use --apply to
+write. For a class-only edit use edit File.cs --add-dependency IClock --apply.
 
-    dotnet $cli inspect Item.vb
-    dotnet $cli inspect Item.cs GetCount
-    dotnet $cli edit Item.cs --body GetCount 'return items.Count;' --apply
-    dotnet $cli edit Item.cs Legacy.vb --properties 'int Id' 'string Name' --in Upper --replace '25' '80' --apply
-    dotnet $cli edit Service.cs --add-dependency IClock --add-method 'public int Year() => _clock.Year;' --apply
-    dotnet $cli edit Item.vb --in Total --rename sum subtotal --apply
-    dotnet $cli edit Item.cs --in Scale --extract ComputeScale --apply
+## propagate
+propagate 'string Title' Item.cs ItemDto.cs --map Mapper.cs --preview
 
-Omit the method name to list declarations with line ranges. For overloads
-use the declared types with inspect, --in or --body. Examples include
-'Stock.Load(int)' in C#, 'Load(Integer)' in VB and 'Load()' for no arguments.
-Choose the partial class file containing the body. Each selector must be
-unique within that file. VB supports one simple Class or Module with
-single-line declarations. VB checks structure only.
-Supply statements without braces. For an expression body (=>), supply only
-the expression, e.g. 'items.Count'. Keep any needed comments in your new
-body. Use exact edits for unsupported signatures and multiline literals.
+Use --apply to add a property to both classes and update direct projections
+such as ItemDto Convert(Item item) => new ItemDto { Id = item.Id }.
+Both directions are supported. Include all mapping files after --map.
+Use one simple C# class per file in the same namespace. Include an initializer
+if wanted, e.g. 'string Title = ""'.
 
-Put file-level edits before --in. That scope applies to the method body
-until another --in or --next. Literal edits still include comments and
-strings. Use --property for one or --properties for several auto-properties
-in a single class. C# primitive aliases work for both languages. VB also
-accepts 'Id As Integer'. Bare declarations and interface implementations
-have no initializer. For edit or propagate, include one when wanted, e.g.
-'string Name = ""' or 'string Name = string.Empty'. C# accepts a single
-expression. VB supports quoted strings, integers, True, False, Nothing,
-String.Empty and New Object(). Member insertion checks names and uses to reduce
-the risk of hiding an inherited or imported member. It can reject harmless
-name matches. Review the diff and test behavior across files. For --add-method
-supply one complete declaration. For --add-dependency choose a simple class with at
-most one ordinary constructor. Update its callers separately.
+## extract-interface
+extract-interface Item.cs IItem.cs --preview
 
-Rename targets a local in a simple calculation. Extract moves a calculation
-to a private helper. VB classes and modules support numeric functions with
-typed arguments and a sequence of Dim calculations followed by Return. These operations do
-not resolve symbols across projects. Build and test behavior afterwards.
+Use --apply to create a sibling interface and attach it to one public
+C# class without inheritance. Pass a filename for the new interface.
+Covers public instance primitive auto-properties with get or get/set.
 
-To filter a plain English build log, save the build status separately.
+## implement
+implement IStock.cs Stock.cs Legacy.vb --constructor --apply
 
-    $log = dotnet build --no-restore --nologo 2>&1
-    $buildStatus = $LASTEXITCODE
-    $log | dotnet $cli diagnostics
+Use one public C# interface in a namespace with simple built-in property
+types. Provide distinct new class names starting with uppercase letters.
+Outputs use the interface namespace. Existing files are never overwritten.
+A read-only property requires --constructor for all values in declaration
+order. Otherwise the flag is optional. Methods, generic types, inheritance
+and directives are unsupported.
 
-This shows distinct warnings and errors. Unknown build results return a
-nonzero status. Inspect the original log for failures or unfamiliar formats.
+Use --preview for paths only. Apply verifies output bytes and rereads
+the interface. For --verify alone repeat the same --constructor choice.
+Even formatting changes fail an exact match. Test the mapping separately.
 
-Edit existing C# and VB.NET files in PowerShell
+## diagnostics
+$log = dotnet build --no-restore --nologo 2>&1
+$buildStatus = $LASTEXITCODE
+$log | dotnet $cli diagnostics
 
-    dotnet $cli edit Limits.cs Limits.vb --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
-    dotnet $cli edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --replace 'Math.Min(n, 25)' 'Math.Min(n, 80)' --preview
-    dotnet $cli edit Limit.cs Limit.vb --replace=2 'Math.Min(n, 25)' 'Math.Min(n, 80)' --apply
-    dotnet $cli edit Limit.cs Limit.vb --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply
-    dotnet $cli edit A.cs --replace 'int id' 'long id' --next B.vb --replace 'id As Integer' 'id As Long' --apply
-    dotnet $cli edit Customer.vb --after 'Public Property Id As Integer' 'Public Property Name As String' --apply
+Set $cli to the built DLL path first. Filter plain English build logs for
+distinct warnings and errors. Preserve the build status. Unknown results
+return a nonzero status. Inspect the original log on failure.
 
-Use --next to start a new group of files with different changes. Each file
-may appear in only one group. Use a single --preview or --apply at the end.
-All groups are checked before writing. Within a group put file paths first.
-Repeat --replace, --before or --after with two arguments
-per change. Each search matches once per file by default, including case.
-The CLI also accepts --between Start End Text. Both literal anchors must
-be unique, ordered and non-overlapping. It keeps both and replaces everything
-inside, including whitespace and comments. Use --replace to check old text.
-Use --replace=2 or another positive count to replace exactly that many
-non-overlapping matches per file. In a YAML edit, use count: 2 alongside
-replace. A count mismatch in any file stops the request before writing.
-Quoted * and ? in filenames select files in one directory. Preview the list
-before applying. The command expands patterns again when applying.
-Matches can include comments and strings. Before and after add lines beside
-the matching line and copy its indentation. Use --preview to check the targets.
+## extract-types
+extract-types --all Orders.cs Invoices.cs --preview
+extract-types Orders.cs OrderLine OrderTotal Invoices.cs InvoiceLine --apply
 
-Preview a split in PowerShell
+Each .cs path starts a group. Move top-level classes or records to sibling
+files. With --all, a type matching the file name stays. Otherwise the source
+may retain only its header. Use file-scoped namespaces. Selected partial
+types, file-local types and preprocessor directives are unsupported.
 
-    dotnet $cli extract-types --all Orders.cs Invoices.cs --preview
+## extract-enums
+extract-enums Orders.cs Status
 
-Move only named classes or records
+Writes immediately. Use the batch command for a preview.
 
-    dotnet $cli extract-types Orders.cs OrderLine OrderTotal Invoices.cs InvoiceLine --apply
-
-Each .cs path starts a new group. With --all, a class or record whose name
-matches the file stays in place. A source with no matching name can be left
-with only its header. Use a file-scoped namespace. Selected partial types,
-file-local types and preprocessor directives are unsupported.
-
-For multiple rounds of edits, run dotnet $cli batch --interactive
-and enter YAML lines with the indentation below. Paths start at the current
-directory. The CLI previews individual steps. Type :apply on its own line
-to check and apply the entire batch, or :reset to discard it. Start each
-new batch with steps:. Closing input discards any pending batch.
-
-An edit can include in: MethodName or in: 'Stock.Load(int)' to scope the literal to a method body.
-Enter :complete on its own line after from: for an outline or after in:
-for a method and the next field. Completion is optional and interactive only.
+## batch
+batch edits.yaml --preview
+batch edits.yaml --apply
+batch --interactive
 
 steps:
   - edit:
@@ -225,9 +178,17 @@ steps:
   - extract-types:
       from: Orders.cs
       names: [OrderLine, OrderTotal]
-:apply
+  - create-classes:
+      directory: Models
+      namespace: Sample.Models
+      names: [Item, Order]
 
-Preview lists affected paths without writing. Apply checks for conflicts
-before editing. An I/O failure can leave some completed changes.
-Review changes and build the edited project using your local tools.
-Keep paths, diagnostics and project contents within the approved environment.
+File paths start at the YAML file's directory. For interactive input
+use the current directory. Start each batch with steps: and keep the
+indentation shown. Use in: MethodName to scope an edit to a method body.
+Use count: 2 alongside replace: for two exact matches.
+
+Interactive mode previews each step. Send :complete on its own line after
+from: for an outline or after in: for a method. Send :apply to check and
+write the batch or :reset to discard. Closing input discards pending edits.
+An I/O failure may leave completed writes. Review changes and build locally.

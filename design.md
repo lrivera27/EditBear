@@ -58,6 +58,8 @@ A generator defect can produce matching bytes and still assign the wrong value. 
 
 ## Editing existing C# and VB.NET files
 
+Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs 'Read(int)' Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Multiple results carry path labels. Single-line outline entries show one line number, longer entries show a range.
+
 Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
 
 `MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.
@@ -194,6 +196,12 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 2. Give implementation and test sessions separate files and the same public contract. Have an independent reviewer try to produce a wrong edit that still succeeds. Use disposable synthetic projects.
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
+
+### Model overhead
+
+Compared with `8aa1d61`, a local .NET 10 Release replay inspected three synthetic C# and VB files, read two method bodies and applied one grouped edit. Combining five lookups into one reduced CLI launches from six to two. Across 11 alternating pairs after warmup, median CLI time fell from 374 ms to 158 ms. Both versions verified the same three writes and produced identical source text.
+
+Using local o200k_base counts with LF line endings, the skill fell from 802 to 414 tokens. With `dotnet $cli` as the invocation, command text fell from 107 to 87 and CLI output grew from 117 to 134 with path labels. The combined total fell from 1,026 to 635 when loading the skill once, or 224 to 221 with the skill already loaded. For 50 single-line properties, outline output fell from 456 to 356 tokens in C# and 507 to 407 in VB. These measurements exclude agent reasoning, tool envelopes, build time and billing.
 
 ### Project edits and concurrent writers
 

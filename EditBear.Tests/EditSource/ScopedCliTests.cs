@@ -24,11 +24,54 @@ public class ScopedCliTests
     }
 
     [Test]
+    public async Task Inspect_GroupsOutlinesAndSelectedMethodsByPath()
+    {
+        var legacy = Path.Combine(_directory, "B.vb");
+        const string vb = "Public Class B\nPublic Property Name As String\nEnd Class";
+        File.WriteAllText(legacy, vb);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "Upper", "B.vb", "A.cs", "Lower"], 0);
+
+        var lines = output.TrimEnd().ReplaceLineEndings("\n");
+        Assert.That(lines, Is.EqualTo("""
+            A.cs
+            int Upper(int n) => n + 25;
+            B.vb
+            1-3 Public Class B
+            2 Public Property Name As String
+            A.cs
+            int Lower(int n) { return n + 25; }
+            """.ReplaceLineEndings("\n")));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+        Assert.That(File.ReadAllText(legacy), Is.EqualTo(vb));
+    }
+
+    [Test]
+    public async Task Inspect_ReportsTheFailingFile()
+    {
+        File.WriteAllText(Path.Combine(_directory, "B.cs"), Source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "B.cs", "Missing"], 1);
+
+        Assert.That(output, Does.Contain("A.cs").And.Contain("B.cs:"));
+    }
+
+    [Test]
+    public async Task Scope_ExplainsWhyTheSignatureDidNotMatch()
+    {
+        var output = await TestCli.Run(_directory,
+            ["edit", "A.cs", "--in", "Upper", "--replace", "Upper(int n)", "Upper(int x)", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("--in excludes the signature"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [Test]
     public async Task Outline_ReportsRangesWithoutInitializersOrBodies()
     {
         var output = await TestCli.Run(_directory, ["inspect", "A.cs"], 0);
 
-        Assert.That(output, Does.Contain("1-6 class A").And.Contain("3-3 int cap").And.Contain("4-4 int Upper(int n)"));
+        Assert.That(output, Does.Contain("1-6 class A").And.Contain("  3 int cap").And.Contain("  4 int Upper(int n)"));
         Assert.That(output, Does.Not.Contain("25"));
         Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
     }
