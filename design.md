@@ -244,6 +244,19 @@ The standalone commands still support class previews and single-file enum extrac
 - Use `Orchestrate` when multiple use cases need coordination. Batch processing selects a planner for each step. Source editing resolves file groups before planning changes. Interface implementation coordinates generation and verification. Method moves write the destination before removing the original. Independent source edits run in parallel.
 - Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
 
+### Keeping EditBear small
+
+Before adding a command, flag or layer, name the recurring task it improves and the step it removes. If one agent guessed the wrong syntax, first try a clearer example or error message. A reproducible wrong edit warrants a fix even if it happened only once.
+
+- **Use one planner for the same edit.** Standalone commands, batches and project checks should agree on the order and meaning of text changes. A pair of literal replacements can leave invalid C# between steps. Check the combined result before writing and check earlier only when the next operation needs valid syntax or symbol information. Test the same edit from the project root and the file's folder.
+- **Keep coordination thin.** A new orchestrator should have a concrete dependency to manage between use cases. Shared preview, verification and reporting already have owners. Call a single use case directly.
+- **Report verified results once.** Take paths, counts and actions from the operation result. Use one timer and one summary path. Avoid replaying the command or rereading source to describe the work.
+- **Keep file replacement simple.** Preserve the [stale-file check, same-directory rename and byte verification](#default-write-verification). Avoid custom source backups, recovery logs and rollback of completed writes.
+- **Leave project policy to the caller.** Setup leaves project instructions untouched. Generate property initializers only on request.
+- **Keep the CLI self-contained.** The source download must build offline with the installed SDK. Reuse analysis within a command before considering a persistent index or background service.
+
+For a speed or token claim, compare the same task through a successful build, including discovery, skill loading, help, retries and output. Report command-only measurements separately. A shorter command can cost more overall if it requires another lookup.
+
 ## Developer verification
 
 In a Git checkout, run the NUnit suite and test a clean source archive separately.
