@@ -60,7 +60,7 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 Use `COMMAND --help` for one section of the bundled skill reference. Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. Multi-file results carry path labels. In `find`, `references` and `callers`, indented matches belong to the preceding path.
 
-Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection lists common type, field, property, constructor and method declarations. VB recognizes one simple class or module with single-line declarations. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
+Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection follows active branches with file-defined symbols only. A method's source includes any directives inside it. VB inspection and body edits accept a simple interface before the class and an inline `Class X : Implements I` header. Declarations must fit on one line. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid VB directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
 
 `MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.
 
@@ -70,7 +70,7 @@ Within a scope, `--rename old new` targets one ordinary local in a simple calcul
 
 The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
 
-For a C# method, read the declaration alone and send only the new body. The spelling and case must match. Both commands use the existing Roslyn parser and reject syntax errors, directives, ambiguous selectors and declarations without bodies. They do not load a solution or resolve symbols.
+For a C# method, read the declaration alone and send only the new body. The spelling and case must match. Syntax-aware C# edits use the existing Roslyn parser and reject syntax errors, directives, ambiguous selectors and declarations without bodies. They do not load a solution or resolve symbols.
 
 ~~~powershell
 .\EditBear.exe inspect Item.cs GetCount
@@ -97,7 +97,8 @@ Put each group's paths before its changes. Use `--next` to refine a selection or
 - Repeat flags to chain edits in a single file. Later searches see previous changes. An empty replacement removes the matched text.
 - `--between Start End Text` keeps both literal anchors. Each must occur exactly once in the file, in order and without overlap. The replacement covers every character inside, including comments and line breaks. Supply indentation explicitly. An empty string clears the span and adjacent anchors allow insertion. Use `--replace` when you need to validate the old contents. This option is specific to the edit CLI.
 - Before and after take a unique fragment spanning one or more lines. They insert beside the first or last nonblank line of the match and inherit its indentation. Repeating an insertion can add another copy.
-- The CLI accepts multiline replacement text. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
+- In a method-scoped `--replace`, match the old text exactly. At the first token on a line, start the new block flush left and use relative indentation. If every nonblank continuation already carries the line's indent, EditBear treats it as explicit. Mid-line matches, multiline string data and file-wide replacements stay literal. The supported YAML shape uses single-line, single-quoted literals. Double a literal apostrophe inside quotes. A batch accepts one step per source.
+- When adding a method or moving a C# method, EditBear follows the nearest gap between members for blank-line spacing. With fewer than two existing members it keeps compact spacing.
 
 ~~~yaml
 steps:

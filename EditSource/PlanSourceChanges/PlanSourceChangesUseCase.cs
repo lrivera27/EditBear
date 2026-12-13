@@ -1,5 +1,6 @@
 using System.Text;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
@@ -42,7 +43,11 @@ internal class PlanSourceChangesUseCase
                 return Literal(text, change, newline);
             }
 
-            SourceEditContent EditBody(string body, Func<TextSpan, bool> isCode) => Literal(body, change, newline, isCode);
+            var alignLines = change.Operation == EditOperation.Replace
+                && change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
+                && (isVisualBasic || !ContainsMultilineString(change.Text));
+            SourceEditContent EditBody(string body, Func<TextSpan, bool> isCode) =>
+                Literal(body, change, newline, isCode, alignLines);
             return isVisualBasic
                 ? VisualBasicSource.Scope(text, change.Scope, body => EditBody(body, VisualBasicSource.CodeFilter(body)))
                 : CSharpMethod.Scope(text, change.Scope, EditBody);
@@ -77,7 +82,8 @@ internal class PlanSourceChangesUseCase
         string text,
         SourceChange change,
         string newline,
-        Func<TextSpan, bool>? isCode = null)
+        Func<TextSpan, bool>? isCode = null,
+        bool alignLines = false)
     {
         var find = change.Find.ReplaceLineEndings(newline);
         if (string.IsNullOrWhiteSpace(find))
@@ -95,7 +101,7 @@ internal class PlanSourceChangesUseCase
         var replacement = change.Text.ReplaceLineEndings(newline);
         if (change.Operation == EditOperation.Replace && (isCode != null || change.ExpectedMatches > 1))
         {
-            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, isCode);
+            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, isCode, alignLines);
         }
 
         if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
@@ -154,7 +160,8 @@ internal class PlanSourceChangesUseCase
         string find,
         string replacement,
         int expected,
-        Func<TextSpan, bool>? isCode)
+        Func<TextSpan, bool>? isCode,
+        bool alignLines)
     {
         var result = new StringBuilder(text.Length);
         var count = 0;
@@ -180,7 +187,8 @@ internal class PlanSourceChangesUseCase
                 return new SourceEditContent { Error = "found overlapping matches. Include more context." };
             }
 
-            result.Append(text, copied, match.Start - copied).Append(replacement);
+            var block = alignLines ? AlignReplacement(text, match.Start, replacement) : replacement;
+            result.Append(text, copied, match.Start - copied).Append(block);
             copied = match.End;
             count++;
         }
@@ -197,6 +205,24 @@ internal class PlanSourceChangesUseCase
 
         result.Append(text.AsSpan(copied));
         return new SourceEditContent { RemainingSource = result.ToString() };
+    }
+
+    private static bool ContainsMultilineString(string replacement)
+    {
+        return replacement.Contains('"') && SyntaxFactory.ParseTokens(replacement)
+            .Any(token => token.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0);
+    }
+
+    private static string AlignReplacement(string text, int start, string replacement)
+    {
+        var lineStart = text.AsSpan(0, start).LastIndexOfAny(FileContent.LineBreakCharacters) + 1;
+        var prefix = text.AsSpan(lineStart, start - lineStart);
+        if (prefix.IsEmpty || !prefix.IsWhiteSpace() || char.IsWhiteSpace(text[start]))
+        {
+            return replacement;
+        }
+
+        return SourceIndentation.AlignContinuations(replacement, prefix.ToString(), FileContent.GetLineBreak(replacement));
     }
 
     private static string InsertLines(

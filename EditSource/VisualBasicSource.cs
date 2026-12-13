@@ -32,7 +32,7 @@ internal static class VisualBasicSource
     internal static SourceEditContent Inspect(string source, string? name, out bool isModule)
     {
         isModule = false;
-        if (!TryRead(source, out var members, allowPartialClass: true))
+        if (!TryRead(source, out var members, bodyOnly: true))
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -92,7 +92,7 @@ internal static class VisualBasicSource
         string name,
         Func<VisualBasicMember, SourceEditContent> edit)
     {
-        if (!TryRead(source, out var members, allowPartialClass: true))
+        if (!TryRead(source, out var members, bodyOnly: true))
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -112,7 +112,7 @@ internal static class VisualBasicSource
         // Keep the original End Sub/Function on its own line, even for literal edits
         var start = method.Start.EndIncludingLineBreak;
         var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
-        if (!TryRead(result, out var edited, allowPartialClass: true)
+        if (!TryRead(result, out var edited, bodyOnly: true)
             || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
         {
             return new SourceEditContent { Error = Unsupported };
@@ -252,7 +252,8 @@ internal static class VisualBasicSource
 
         var container = members[0];
         var indent = members.Count > 1 ? members[1].Indent : ChildIndent(container);
-        var insertion = SourceIndentation.Apply(code, indent, newline) + newline;
+        var separator = method && NeedsMethodSeparator(members) ? newline : string.Empty;
+        var insertion = separator + SourceIndentation.Apply(code, indent, newline) + newline;
         var result = source.Insert(container.End.Start, insertion);
         if (!TryRead(result, out var edited) || edited.Count != members.Count + count
             || edited[0].End.Start != container.End.Start + insertion.Length)
@@ -260,7 +261,8 @@ internal static class VisualBasicSource
             return new SourceEditContent { Error = Unsupported };
         }
 
-        if (method && (edited[^1].Start.Start != container.End.Start || edited[^1].End.EndIncludingLineBreak != edited[0].End.Start))
+        if (method && (edited[^1].Start.Start != container.End.Start + separator.Length
+            || edited[^1].End.EndIncludingLineBreak != edited[0].End.Start))
         {
             return new SourceEditContent { Error = "Supply only a single VB method." };
         }
@@ -284,6 +286,19 @@ internal static class VisualBasicSource
         return new SourceEditContent { RemainingSource = result };
     }
 
+    private static bool NeedsMethodSeparator(List<VisualBasicMember> members)
+    {
+        // The container comes first. Match the last two members' spacing without doubling a trailing gap
+        if (members.Count < 3 || members[0].Start.Text is not { } text)
+        {
+            return false;
+        }
+
+        var previousGap = text.Lines[members[^2].End.LineNumber + 1];
+        var trailingGap = text.Lines[members[^1].End.LineNumber + 1];
+        return string.IsNullOrWhiteSpace(previousGap.ToString()) && !string.IsNullOrWhiteSpace(trailingGap.ToString());
+    }
+
     private static string ChildIndent(VisualBasicMember member)
     {
         var indent = member.Indent;
@@ -297,35 +312,112 @@ internal static class VisualBasicSource
             && !Regex.IsMatch(rest, @"(?:,|\.|\s(?:AS|IMPLEMENTS|HANDLES))$");
     }
 
+    private static string ClassHeader(string code)
+    {
+        if (code.Contains("PARTIAL"))
+        {
+            code = Regex.Replace(code, @"^(?:(?:PUBLIC|FRIEND)\s+)?PARTIAL\s+(?:(?:PUBLIC|FRIEND)\s+)?CLASS\s+", "CLASS ");
+        }
+
+        var separator = code.IndexOf(':');
+        if (separator < 0 || !Regex.IsMatch(code[separator..], $@"^:\s*IMPLEMENTS\s+{Identifier}(?:\.{Identifier})*$"))
+        {
+            return code;
+        }
+
+        var declaration = code[..separator].TrimEnd();
+        var header = Regex.Match(declaration, Header);
+        return header.Groups[1].Value == "CLASS" ? declaration : code;
+    }
+
+    private static string MethodCode(string text)
+    {
+        // Single-line interpolated strings and named arguments cannot delimit a method
+        var code = Regex.Replace(text, @"\$?""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
+        code = code.Replace(":=", "=");
+
+        // Allow an expression lambda passed to a call, never a multiline Function block
+        return Regex.Replace(code, @"(?<=\()\s*FUNCTION\s*\([\w, ]*\)(?=\s+(?!AS\b)[A-Z_])", string.Empty);
+    }
+
+    private static bool IsInterfaceMember(string code)
+    {
+        var header = Regex.Match(code, Header);
+        var rest = header.Groups[3].Value.Trim();
+        return header.Groups[1].Value switch
+        {
+            "SUB" or "FUNCTION" => CompleteSignature(rest),
+            "PROPERTY" => rest.StartsWith("AS "),
+            _ => false,
+        };
+    }
+
+    private static bool IsSingleDeclaration(string rest, bool bodyOnly)
+    {
+        if (!rest.StartsWith("AS "))
+        {
+            return false;
+        }
+
+        // Commas inside a constructor call separate arguments, not field declarations
+        return !rest.Contains(',') || (bodyOnly && Regex.IsMatch(rest, @"^AS NEW [\w.]+\s*\([^()]*\)$"));
+    }
+
     // Recognize a narrow line-oriented subset. Never guess across continuations or embedded languages
     private static bool TryRead(
         string source,
         out List<VisualBasicMember> members,
         HashSet<string>? usedNames = null,
-        bool allowPartialClass = false)
+        bool bodyOnly = false)
     {
         members = [];
         VisualBasicMember? method = null;
         var closed = false;
+        var inInterface = false;
         foreach (var line in SourceText.From(source).Lines)
         {
             var text = line.ToString();
-            var code = Regex.Replace(text, @"""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
+            var code = bodyOnly && method is not null
+                ? MethodCode(text)
+                : Regex.Replace(text, @"""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
             if (code.Length == 0 || code.StartsWith("REM ") || code == "REM")
             {
                 continue;
             }
 
-            // Body edits stay inside this file. New members could conflict with another part
-            if (allowPartialClass && members.Count == 0 && code.Contains("PARTIAL"))
+            // Inspection and body edits need only the local method boundaries
+            if (bodyOnly && members.Count == 0 && !inInterface)
             {
-                code = Regex.Replace(code, @"^(?:(?:PUBLIC|FRIEND)\s+)?PARTIAL\s+(?:(?:PUBLIC|FRIEND)\s+)?CLASS\s+", "CLASS ");
+                code = ClassHeader(code);
             }
 
             if (code.EndsWith('_') || text.Contains('＂')
                 || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[A-Z_!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
             {
                 return false;
+            }
+
+            // Interface signatures have no bodies and must never compete with the class method
+            if (inInterface)
+            {
+                if (code == "END INTERFACE")
+                {
+                    inInterface = false;
+                    continue;
+                }
+
+                if (!IsInterfaceMember(code))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (bodyOnly && members.Count == 0 && Regex.IsMatch(code, $@"^(?:(?:PUBLIC|FRIEND)\s+)?INTERFACE\s+{Identifier}$"))
+            {
+                inInterface = true;
+                continue;
             }
 
             // Imported or inherited members can be used without a local declaration
@@ -372,7 +464,7 @@ internal static class VisualBasicSource
                 || (!constructor && (IsReserved(name) || name == "_"))
                 || (container && rest.Length > 0)
                 || (kind is "SUB" or "FUNCTION" && !CompleteSignature(rest))
-                || (!container && kind is not ("SUB" or "FUNCTION") && (!rest.StartsWith("AS ") || rest.Contains(','))))
+                || (!container && kind is not ("SUB" or "FUNCTION") && !IsSingleDeclaration(rest, bodyOnly)))
             {
                 return false;
             }

@@ -85,6 +85,46 @@ public class MemberCliTests
         Assert.That(output, Does.Contain(apply ? "Verified" : "Would change"));
     }
 
+    [TestCase("", "")]
+    [TestCase("\r\n", "")]
+    [TestCase("\r\n", "\r\n")]
+    public async Task AddMethod_FollowsExistingMemberSpacing(string separator, string trailing)
+    {
+        const string head = "class Order\r\n{\r\n\tvoid First() {}\r\n";
+        const string last = "\t/// Last method\r\n\tvoid Last() {} // end\r\n";
+        const string added = "\t[Test]\r\n\tvoid Added() {}\r\n";
+        var members = head + separator + last;
+        File.WriteAllText(_path, members + trailing + "}");
+
+        await TestCli.Run(_directory, ["edit", _path, "--add-method", "[Test]\nvoid Added() {}", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(members + separator + added + "}"));
+    }
+
+    [TestCase("--before", "First", 0)]
+    [TestCase("--after", "First", 1)]
+    [TestCase("--before", "Last", 1)]
+    [TestCase("--after", "Last", 2)]
+    public async Task MoveMethod_PreservesBlankLinesAndAttachedComments(
+        string placement,
+        string anchor,
+        int index)
+    {
+        var members = new List<string>
+        {
+            "    /// First method\n    void First() {} // first",
+            "    // Last method\n    void Last() {} // last",
+        };
+        var source = Path.Combine(_directory, "Other.cs");
+        File.WriteAllText(source, "class Other { void Moved() {} }");
+        File.WriteAllText(_path, "class Order\n{\n" + string.Join("\n\n", members) + "\n}");
+
+        await TestCli.Run(_directory, ["move-method", source, "Moved", _path, placement, anchor, "--apply"], 0);
+
+        members.Insert(index, "    void Moved() {}");
+        Assert.That(File.ReadAllText(_path), Is.EqualTo("class Order\n{\n" + string.Join("\n\n", members) + "\n}"));
+    }
+
     [TestCase("--add-dependency", "IOrderRepository", "orderRepository")]
     [TestCase("--add-dependency", "Clock", "clock")]
     [TestCase("--inject", "Clock", "clock")]

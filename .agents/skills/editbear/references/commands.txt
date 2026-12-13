@@ -46,7 +46,9 @@ Use --outline before methods to include the outline too.
 For overloads use declared types, e.g. 'Load(Integer)' or 'Load()'. A token
 ending in .cs or .vb starts another file. Include parentheses for a qualified
 method like 'Parser.Cs()'. Choose the partial file containing the method.
-VB supports a simple class or module with single-line declarations.
+C# inspect follows active branches without project symbols. Syntax-aware
+edits still reject directives. VB inspect and body edits accept a preceding
+interface and Class X : Implements I with single-line declarations.
 
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
@@ -68,6 +70,9 @@ multiline match, copying the first or last nonblank line's indent.
 Anchors must be unique. Match case. File-wide edits and anchors are literal.
 With --in, --replace skips comments and string contents. Match a whole
 quoted literal to change it. A comment-only replacement fails in preview too.
+At the first token on a line, supply multiline --in replacements with
+relative indentation. Keep the old text exact. File-wide edits stay literal.
+--add-method follows nearby blank-line spacing.
 
 Put file edits before --in Method. That scope covers the body only until
 another --in or --next. For --body supply statements without enclosing

@@ -37,6 +37,89 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
     }
 
+    [TestCase("Public Interface IItem\n    Function Read(id As Integer) As Integer\nEnd Interface\n", "")]
+    [TestCase("", " : Implements IItem")]
+    [TestCase("Friend Interface IItem\n    Function Read(id As Integer) As Integer\nEnd Interface\n", ":Implements IItem")]
+    public async Task InspectAndScope_OnlySelectTheClassMethod(string prefix, string implements)
+    {
+        var source = prefix + Source.Replace("Public Class Item", "Public Class Item" + implements);
+        File.WriteAllText(_path, source);
+
+        var inspection = await TestCli.Run(_directory, ["inspect", "Item.vb", "Read(Integer)"], 0);
+        Assert.That(inspection.Trim(), Is.EqualTo(Method));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Item.Read(Integer)", "--replace", "25", "42", "--apply"], 0);
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("Return 25", "Return 42")));
+    }
+
+    [Test]
+    public async Task InspectAndScope_KeepAsyncImplementationAndOtherMembersSeparate()
+    {
+        const string source = """
+            Imports System.Threading
+            Public Interface IService
+                Function RefreshAsync() As Task
+            End Interface
+
+            Public Class Service : Implements IService
+                Private ReadOnly gate As New SemaphoreSlim(1, 1)
+
+                Async Function RefreshAsync() As Task Implements IService.RefreshAsync
+                    Await gate.WaitAsync()
+                    Dim path = $"{Guid.NewGuid():N}.tmp"
+                    IO.File.Move(path, target, overwrite:=True)
+                End Function
+
+                Function Total() As Integer
+                    Return values.Sum(Function(x) x.Amount)
+                End Function
+            End Class
+            """;
+        File.WriteAllText(_path, source);
+
+        var outline = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);
+        Assert.That(outline, Does.Contain("9-13 Async Function RefreshAsync").And.Not.Contain("Public Interface"));
+
+        var inspection = await TestCli.Run(_directory, ["inspect", "Item.vb", "RefreshAsync()"], 0);
+        Assert.That(inspection, Does.Contain("Await gate.WaitAsync()").And.Not.Contain("Function Total"));
+
+        const string oldCode = "overwrite:=True";
+        const string newCode = "overwrite:=False";
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "RefreshAsync()", "--replace", oldCode, newCode, "--preview"], 0);
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "RefreshAsync()", "--replace", oldCode, newCode, "--apply"], 0);
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace(oldCode, newCode)));
+    }
+
+    [TestCase("Interface IItem\nEnd Interface\nClass Item")]
+    [TestCase("Class Item : Implements IItem")]
+    public async Task Insert_RejectsInterfaceLayoutsSupportedOnlyForBodyEdits(string header)
+    {
+        var source = Source.Replace("Public Class Item", header);
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--add-method", "Sub Tick()\nEnd Sub", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [TestCase("\r\n", "\r\n", "\r\n\r\n")]
+    [TestCase("\r\n\r\n", "\r\n", "\r\n\r\n")]
+    [TestCase("\r\n", "", "\r\n")]
+    [TestCase("\r\n", "\r\n    ' Comment on Read\r\n", "\r\n\r\n")]
+    [TestCase("\r\n", "    ' Comment on Read\r\n", "\r\n")]
+    public async Task AddMethod_FollowsExistingSpacing(string trailing, string gap, string expected)
+    {
+        var source = Source.Replace("    Public Function Read", gap + "    Public Function Read")
+            .Replace("End Function\r\n", "End Function" + trailing);
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--add-method", "Sub Tick()\nEnd Sub", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Does.Contain("End Function" + expected + "    Sub Tick()"));
+    }
+
     [TestCase("--preview", false)]
     [TestCase("--apply", true)]
     public async Task Edit_ScopesLiteralsAndReindentsMultilineBodies(string mode, bool apply)
@@ -172,6 +255,10 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
     }
 
+    [TestCase("Interface IItem\nClass Item\n" + Method + "\nEnd Class")]
+    [TestCase("Interface IItem\nClass Other\nEnd Class\nEnd Interface\n" + Source)]
+    [TestCase("Class Item : Implements IItem : Public Sub Extra()\nEnd Sub\n" + Method + "\nEnd Class")]
+    [TestCase("Class Item : Inherits Other\n" + Method + "\nEnd Class")]
     [TestCase("Class End\n" + Method + "\nEnd Class")]
     [TestCase("Class Item\n" + Method + " : Public Sub Extra()\nEnd Sub\nEnd Class")]
     public async Task Inspect_RejectsReservedClassNamesAndStatementSeparators(string source)
@@ -222,6 +309,8 @@ public class VisualBasicCliTests
     [TestCase("Dim xml As XElement = <doc>\n" + Method + "\n</doc>")]
     [TestCase("Public Function Read(\n    id As Integer) As Integer\nEnd Function")]
     [TestCase("Public Function Read(values As Integer(),\n    id As Integer) As Integer\nEnd Function")]
+    [TestCase("Public Function Read() As Integer\nDim f = Function()\nReturn 25\nEnd Function\nEnd Function")]
+    [TestCase("Public Function Read() As Integer\nReturn 25 : End Function\nEnd Function")]
     [TestCase("Public Function Read() As Integer\nEnd Sub")]
     public async Task Body_RejectsAmbiguousOrUnsupportedMethodBoundaries(string members)
     {
