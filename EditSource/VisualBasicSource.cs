@@ -71,6 +71,17 @@ internal static class VisualBasicSource
         });
     }
 
+    internal static Func<TextSpan, bool> CodeFilter(string body)
+    {
+        var excluded = Regex.Matches(body, @"""(?:""""|[^""\r\n])*""|'[^\r\n]*|\bREM\b[^\r\n]*",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return span => !excluded.Any(match =>
+        {
+            var token = new TextSpan(match.Index, match.Length);
+            return span.OverlapsWith(token) && (body[token.Start] != '"' || !span.Contains(token));
+        });
+    }
+
     internal static SourceEditContent Scope(string source, string name, Func<string, SourceEditContent> edit)
     {
         return EditBody(source, name, method => edit(source[method.Start.EndIncludingLineBreak..method.End.Start]));

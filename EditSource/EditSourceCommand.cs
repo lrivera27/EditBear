@@ -4,7 +4,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand
 {
-    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --add-dependency Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
+    private const string Usage = "Usage: edit File.cs [File.vb ...] --replace[=count[,count...]]|--before|--after Find Text or --between Start End Text or --body Method Code or --properties 'Type Name' ... or --add-method Code or --add-dependency Type or --in Method --replace Find Text|--rename Old New|--extract Name [more changes] [--next File ... changes] --preview|--apply";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -135,13 +135,18 @@ internal class EditSourceCommand
         }
 
         const string countedReplace = "--replace=";
-        var expectedMatches = 1;
+        var counts = new List<int>();
         if (option.StartsWith(countedReplace, StringComparison.Ordinal))
         {
-            if (!SourceChange.TryParseCount(option[countedReplace.Length..], out expectedMatches))
+            foreach (var value in option[countedReplace.Length..].Split(','))
             {
-                Console.Error.WriteLine("Use a positive count such as --replace=2 for exactly two matches per file.");
-                return null;
+                if (!SourceChange.TryParseCount(value, out var count))
+                {
+                    Console.Error.WriteLine("Use a positive count per file, e.g. --replace=2 or --replace=1,2.");
+                    return null;
+                }
+
+                counts.Add(count);
             }
 
             option = "--replace";
@@ -168,7 +173,8 @@ internal class EditSourceCommand
             Operation = operation.Value,
             Find = arguments[index + 1],
             Text = arguments[index + length - 1],
-            ExpectedMatches = expectedMatches,
+            ExpectedMatches = counts.Count == 1 ? counts[0] : 1,
+            FileCounts = counts.Count > 1 ? counts : [],
         };
     }
 }

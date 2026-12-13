@@ -127,7 +127,54 @@ public class ChangeSignatureCliTests
         Assert.That(File.ReadAllText(other), Is.EqualTo(source));
     }
 
-    [TestCase("public int Load(int x) => x; public int Load(string x) => 2;", "Store.Load(int)")]
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Change_UpdatesOnlyTheSelectedPrimitiveOverloadAndItsCalls(string mode, bool apply)
+    {
+        const string service = "class Service { public int Load(int id) => id; public int Load(string id) => id.Length; }";
+        const string client = "class Client { int Read(Service s, string name) => s.Load(3) + s.Load(name) + s.Load(\"x\"); }";
+        var source = Write("Service.cs", service);
+        var caller = Write("Client.cs", client);
+
+        var output = await TestCli.Run(_directory,
+            ["change-signature", "Service.Load(int)", "--add", "bool active", "--argument", "true", mode], 0);
+
+        Assert.That(output, Does.Contain("declarations: 1, call sites: 1"));
+        Assert.That(File.ReadAllText(source), Is.EqualTo(apply ? service.Replace("int id)", "int id, bool active)") : service));
+        Assert.That(File.ReadAllText(caller), Is.EqualTo(apply ? client.Replace("Load(3)", "Load(3, true)") : client));
+    }
+
+    [TestCase("rename")]
+    [TestCase("change-calls")]
+    public async Task ExplicitOverload_LeavesStringCallsAlone(string operation)
+    {
+        const string source = "class Store { int Load(int id) => id; int Load(string text) => 0; int Run() => Load(3) + Load(\"3\"); }";
+        var path = Write("Store.cs", source);
+        var rename = operation == "rename";
+        var options = rename ? new List<string> { "Fetch" } : ["--argument", "1", "--replace", "3", "4"];
+
+        await TestCli.Run(_directory, [operation, "Store.Load(int)", .. options, "--apply"], 0);
+
+        var expected = rename
+            ? source.Replace("Load(int", "Fetch(int").Replace("Load(3)", "Fetch(3)")
+            : source.Replace("Load(3)", "Load(4)");
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("value + 1")]
+    [TestCase("null")]
+    [TestCase("default")]
+    public async Task Change_RefusesUnresolvedOverloadCalls(string argument)
+    {
+        var source = $"class Store {{ {Method} public int Load(string s) => 1; int Run(int value) => Load(1) + Load({argument}); }}";
+        var path = Write("Store.cs", source);
+
+        await TestCli.Run(_directory, ["change-signature", "Store.Load(int)", "--add", "bool active", "--argument", "true", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("public int Load(int x) => x; public int Load(int x, bool flag) => 2;", "Store.Load(int)")]
     [TestCase("public int Load(int x = 0) => x;", "Store.Load(int)")]
     [TestCase("public static void Load(__arglist) { }", "Store.Load(__arglist)")]
     [TestCase("public int GetEnumerator() => 5;", "Store.GetEnumerator()")]

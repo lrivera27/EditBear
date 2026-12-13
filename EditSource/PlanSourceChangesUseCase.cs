@@ -1,4 +1,6 @@
+using System.Text;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
@@ -42,9 +44,9 @@ internal class PlanSourceChangesUseCase
                 return Literal(text, change, newline);
             }
 
-            SourceEditContent EditBody(string body) => Literal(body, change, newline);
+            SourceEditContent EditBody(string body, Func<TextSpan, bool> isCode) => Literal(body, change, newline, isCode);
             return isVisualBasic
-                ? VisualBasicSource.Scope(text, change.Scope, EditBody)
+                ? VisualBasicSource.Scope(text, change.Scope, body => EditBody(body, VisualBasicSource.CodeFilter(body)))
                 : CSharpMethod.Scope(text, change.Scope, EditBody);
         }
 
@@ -73,7 +75,11 @@ internal class PlanSourceChangesUseCase
         };
     }
 
-    private static SourceEditContent Literal(string text, SourceChange change, string newline)
+    private static SourceEditContent Literal(
+        string text,
+        SourceChange change,
+        string newline,
+        Func<TextSpan, bool>? isCode = null)
     {
         var find = change.Find.ReplaceLineEndings(newline);
         if (string.IsNullOrWhiteSpace(find))
@@ -89,15 +95,9 @@ internal class PlanSourceChangesUseCase
         }
 
         var replacement = change.Text.ReplaceLineEndings(newline);
-        if (change.Operation == EditOperation.Replace && change.ExpectedMatches > 1)
+        if (change.Operation == EditOperation.Replace && (isCode != null || change.ExpectedMatches > 1))
         {
-            var error = ValidateMatchCount(text, find, start, change.ExpectedMatches);
-            if (error.Length > 0)
-            {
-                return new SourceEditContent { Error = error };
-            }
-
-            return new SourceEditContent { RemainingSource = text.Replace(find, replacement, StringComparison.Ordinal) };
+            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, isCode);
         }
 
         if (text.IndexOf(find, start + 1, StringComparison.Ordinal) >= 0)
@@ -151,28 +151,54 @@ internal class PlanSourceChangesUseCase
         return new SourceEditContent { RemainingSource = InsertLines(text, start + offset, change.Operation, replacement, newline) };
     }
 
-    private static string ValidateMatchCount(string text, string find, int start, int expected)
+    private static SourceEditContent ReplaceMatches(
+        string text,
+        string find,
+        string replacement,
+        int expected,
+        Func<TextSpan, bool>? isCode)
     {
-        var previous = start;
-        for (var count = 1; count < expected; count++)
+        var result = new StringBuilder(text.Length);
+        var count = 0;
+        var copied = 0;
+        var index = text.IndexOf(find, StringComparison.Ordinal);
+        while (index >= 0)
         {
-            var next = text.IndexOf(find, previous + 1, StringComparison.Ordinal);
-            if (next < 0)
+            var match = new TextSpan(index, find.Length);
+            index = text.IndexOf(find, index + 1, StringComparison.Ordinal);
+            if (isCode != null && !isCode(match))
             {
-                return $"expected {expected} matches but found {count}.";
+                continue;
             }
 
-            if (next < previous + find.Length)
+            if (count == expected)
             {
-                return "found overlapping matches. Include more context.";
+                var message = expected == 1 ? "matched more than once. Include more context." : $"found more than {expected} matches.";
+                return new SourceEditContent { Error = message };
             }
 
-            previous = next;
+            if (match.Start < copied)
+            {
+                return new SourceEditContent { Error = "found overlapping matches. Include more context." };
+            }
+
+            result.Append(text, copied, match.Start - copied).Append(replacement);
+            copied = match.End;
+            count++;
         }
 
-        return text.IndexOf(find, previous + 1, StringComparison.Ordinal) < 0
-            ? string.Empty
-            : $"found more than {expected} matches.";
+        if (count == 0 && isCode != null)
+        {
+            return new SourceEditContent { Error = "matched only comments or string contents. No code changed." };
+        }
+
+        if (count != expected)
+        {
+            return new SourceEditContent { Error = $"expected {expected} matches but found {count}." };
+        }
+
+        result.Append(text.AsSpan(copied));
+        return new SourceEditContent { RemainingSource = result.ToString() };
     }
 
     internal static string GetLineBreak(string source)
@@ -202,7 +228,7 @@ internal class PlanSourceChangesUseCase
         }
 
         var indent = text[lineStart..indentEnd];
-        var block = indent + replacement.Replace(newline, newline + indent);
+        var block = SourceIndentation.Apply(replacement, indent, newline);
         if (operation == EditOperation.Before)
         {
             return text.Insert(lineStart, block + newline);

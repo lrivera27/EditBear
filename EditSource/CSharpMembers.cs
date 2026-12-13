@@ -8,7 +8,11 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMembers
 {
-    internal static SourceEditContent Add(string source, string code, string newline)
+    internal static SourceEditContent Add(
+        string source,
+        string code,
+        string newline,
+        MoveMethodRequest? move = null)
     {
         if (!TryTarget(source, out var target, out var error))
         {
@@ -35,7 +39,33 @@ internal static class CSharpMembers
             return Failure($"'{method.Identifier}' is already used in '{target.Identifier}'.");
         }
 
-        return Append(source, target, code, newline);
+        if (move == null || move.Anchor.Length == 0)
+        {
+            return Append(source, target, code, newline);
+        }
+
+        var selector = new MethodSelector(move.Anchor);
+        var anchors = target.Members.OfType<MethodDeclarationSyntax>()
+            .Where(member => selector.MatchesName(target.Identifier.ValueText, member.Identifier.ValueText))
+            .Where(member => !selector.HasSignature || selector.MatchesSignature(CSharpMethod.Signature(member)))
+            .Take(2).ToList();
+        if (anchors is not [var anchor])
+        {
+            return Failure($"Choose one destination method for '{move.Anchor}'. Include parameter types for overloads.");
+        }
+
+        // Keep documentation and trailing comments with their original method
+        var position = move.Before ? anchor.FullSpan.Start : anchor.FullSpan.End;
+        var indent = MemberIndent(target);
+        var line = anchor.SyntaxTree.GetText().Lines.GetLineFromPosition(position);
+        var block = SourceIndentation.Apply(code, indent, newline) + newline;
+        if (line.Start != position)
+        {
+            var followingIndent = position == target.CloseBraceToken.SpanStart ? Indent(target.Keyword) : indent;
+            block = newline + block + followingIndent;
+        }
+
+        return Validate(source.Insert(position, block));
     }
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)

@@ -143,6 +143,25 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected.Replace("\n", newline)));
     }
 
+    [TestCase("--replace=1,2", 0)]
+    [TestCase("--replace=2,1", 1)]
+    [TestCase("--replace=1,1", 1)]
+    [TestCase("--replace=1,2,3", 1)]
+    [TestCase("--replace=1,0", 1)]
+    [TestCase("--replace=1,", 1)]
+    public async Task CountedReplace_ChecksExactCountsInFileOrderBeforeWriting(string option, int status)
+    {
+        var first = Path.Combine(_directory, "Z.cs");
+        var second = Path.Combine(_directory, "A.vb");
+        File.WriteAllText(first, "old");
+        File.WriteAllText(second, "old old");
+
+        await TestCli.Run(_directory, ["edit", "Z.cs", "A.vb", option, "old", "new", "--apply"], status);
+
+        Assert.That(File.ReadAllText(first), Is.EqualTo(status == 0 ? "new" : "old"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(status == 0 ? "new new" : "old old"));
+    }
+
     [TestCase("--preview", "Id Id", "Id Id")]
     [TestCase("--apply", "Id Id", "Id2 Id2")]
     [TestCase("--apply", "IdId", "Id2Id2")]

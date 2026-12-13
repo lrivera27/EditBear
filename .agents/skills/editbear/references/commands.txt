@@ -60,10 +60,14 @@ End with --preview (paths only) or --apply (verified writes).
 Preview * and ? in filenames first. Apply expands patterns again.
 
 --replace[=N] Old New matches exactly N times per file, once by default.
+edit A.cs B.vb --replace=1,2 Old New --apply expects one match in A.cs
+and two in B.vb. Counts follow expanded path order within the group.
 --before Anchor Text and --after Anchor Text insert beside a single or
 multiline match, copying the first or last nonblank line's indent.
 --between Left Right Text keeps both anchors and replaces everything inside.
-Anchors must be unique. Literals include comments and strings. Match case.
+Anchors must be unique. Match case. File-wide edits and anchors are literal.
+With --in, --replace skips comments and string contents. Match a whole
+quoted literal to change it. A comment-only replacement fails in preview too.
 
 Put file edits before --in Method. That scope covers the body only until
 another --in or --next. For --body supply statements without enclosing
@@ -80,10 +84,12 @@ planned bytes, including any encoding preamble. An I/O failure may leave
 earlier writes. No backups. Avoid concurrent saves. Build and test separately.
 
 ## move-method
-move-method Source.cs 'Source.Load(int)' Target.cs --preview
+move-method Source.cs 'Source.Load(int)' Target.cs --before Save --preview
+move-method Source.cs Read Target.cs --after 'Load(int)' --apply
 
 Use --apply to move one C# method with its attached comments into an
-existing class. Select an overload by its declared types. The destination
+existing class. Omit placement to append. Select either method by its
+declared parameter types if overloaded. The destination
 must accept a new method name. Update callers, imports and dependencies
 separately. Build both projects. The destination is verified first.
 If the source write fails, both files can contain the method.
@@ -94,7 +100,8 @@ rename Service.Load Fetch --root Services --preview
 Rename a C# method to an unused identifier. Include all callers in the
 current directory or --root. Use a simple class method, optional direct
 interface and explicit same-namespace calls. Check external, implicit and
-generated callers separately. Possible VB references block the edit. Use
+generated callers separately. For simple overloads supply 'Service.Load(int)'.
+Possible VB references block the edit. Use
 --apply to write.
 
 ## change-calls
@@ -103,15 +110,18 @@ change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply
 Change an exact bool, int or string literal at a one-based position.
 Keep C# quotes in string arguments. Include all callers in the current
 directory or use --root Directory before --preview or --apply. Use a
-single C# method and explicit same-namespace calls. Possible VB references
+specific C# signature and explicit same-namespace calls. Possible VB references
 block the edit. Check external, implicit and generated calls separately.
 
 ## change-signature
 change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
 
 Append a required bool, int or string parameter and pass a matching
-literal to direct C# calls. Use a single non-overloaded class method,
-optional direct interface and simple same-namespace calls. Include all
+literal to direct C# calls. For a simple class without a base list, overloads
+can share a parameter count and use distinct int, bool or string signatures.
+Use all instance or all static methods. Calls must resolve from literals or
+typed caller parameters. Unknown calls stop the edit. A direct interface
+is supported for a single signature. Use same-namespace calls. Include all
 callers in the current directory or add --root Directory before --apply
 or --preview. An unrelated simple VB method declaration alone is fine.
 Possible VB references block the edit. Check the declaration
