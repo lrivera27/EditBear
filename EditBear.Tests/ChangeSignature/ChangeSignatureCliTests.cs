@@ -68,6 +68,7 @@ public class ChangeSignatureCliTests
     }
 
     [TestCase("Public Function Apply(amount As Integer) As Integer\nReturn amount - 2\nEnd Function")]
+    [TestCase("Public Sub Save()\nEnd Sub")]
     [TestCase("Private Sub [APPLY]()\nEnd Sub")]
     public async Task Change_IgnoresUnrelatedVisualBasicMethodDeclarations(string member)
     {

@@ -1,3 +1,4 @@
+using EditBear.FileEdits;
 using NUnit.Framework;
 
 namespace EditBear.Tests;
@@ -5,6 +6,29 @@ namespace EditBear.Tests;
 [TestFixture]
 public class ConcurrentEditTests
 {
+    [Test]
+    public void FileWriter_RejectsAnInterveningSaveOfTheSameLength()
+    {
+        var root = Directory.CreateTempSubdirectory("editbear-stale-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "Item.cs");
+            File.WriteAllText(path, "class A {}");
+            var original = File.ReadAllBytes(path);
+            File.WriteAllText(path, "class B {}");
+
+            var replaced = FileWriter.TryReplace(path, original, "class C {}"u8.ToArray());
+
+            Assert.That(replaced, Is.False);
+            Assert.That(File.ReadAllText(path), Is.EqualTo("class B {}"));
+            Assert.That(Directory.GetFiles(root.FullName), Has.Length.EqualTo(1));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ThreeProcessesInOneFolder_CommitOnlyNonConflictingGroups(bool overlap)

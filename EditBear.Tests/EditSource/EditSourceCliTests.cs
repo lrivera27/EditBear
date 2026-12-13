@@ -20,15 +20,21 @@ public class EditSourceCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
-    [TestCase("--preview", false)]
-    [TestCase("--apply", true)]
-    public async Task Edit_WithMixedLanguages_PreservesEncodingAndAppliesChangesInOrder(string mode, bool writes)
+    [TestCase("--preview", false, "utf-16")]
+    [TestCase("--apply", true, "utf-16")]
+    [TestCase("--apply", true, "utf-16BE")]
+    [TestCase("--apply", true, "utf-32")]
+    [TestCase("--apply", true, "utf-32BE")]
+    public async Task Edit_WithMixedLanguages_PreservesEncodingAndAppliesChangesInOrder(
+        string mode,
+        bool writes,
+        string encodingName)
     {
         const string csharp = "class A\n{\n    string Name = \"old\";\n}\n";
         const string vb = "Class B\r\n\tDim Name As String = \"old\"\r\nEnd Class";
         var csPath = Path.Combine(_directory, "A.cs");
         var vbPath = Path.Combine(_directory, "B.vb");
-        var encoding = System.Text.Encoding.Unicode;
+        var encoding = System.Text.Encoding.GetEncoding(encodingName);
         File.WriteAllText(csPath, csharp);
         File.WriteAllText(vbPath, vb, encoding);
 
@@ -83,12 +89,12 @@ public class EditSourceCliTests
     public async Task Edit_UsesSurroundingNewlinesForMatchingOnly()
     {
         var path = Path.Combine(_directory, "Work.vb");
-        File.WriteAllText(path, "Sub Work()\n\tRun()\nEnd Sub");
+        File.WriteAllText(path, "Sub Work()\n\tRun()\n\tFinish()\nEnd Sub");
 
         await TestCli.Run(_directory,
-            ["edit", path, "--before", "\r\n\tRun()\r\n", "Start()", "--after", "\n\tRun()\n", "StopWork()", "--apply"], 0);
+            ["edit", path, "--before", "\r\n\tRun()\r\n", "Start()", "--after", "\n\tRun()\n\t", "StopWork()", "--apply"], 0);
 
-        Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\n\tStart()\n\tRun()\n\tStopWork()\nEnd Sub"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("Sub Work()\n\tStart()\n\tRun()\n\tStopWork()\n\tFinish()\nEnd Sub"));
     }
 
     [TestCase("--before")]
@@ -137,14 +143,18 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected.Replace("\n", newline)));
     }
 
-    [TestCase("--preview", "Id Id")]
-    [TestCase("--apply", "Id2 Id2")]
-    public async Task CountedReplace_ExpandsOncePerOriginalMatchAcrossLanguages(string mode, string expected)
+    [TestCase("--preview", "Id Id", "Id Id")]
+    [TestCase("--apply", "Id Id", "Id2 Id2")]
+    [TestCase("--apply", "IdId", "Id2Id2")]
+    public async Task CountedReplace_ExpandsOncePerOriginalMatchAcrossLanguages(
+        string mode,
+        string source,
+        string expected)
     {
         var files = new List<string> { "Current.cs", "Legacy.vb" };
         foreach (var file in files)
         {
-            File.WriteAllText(Path.Combine(_directory, file), "Id Id");
+            File.WriteAllText(Path.Combine(_directory, file), source);
         }
 
         await TestCli.Run(_directory, ["edit", .. files, "--replace=2", "Id", "Id2", mode], 0);
@@ -307,6 +317,7 @@ public class EditSourceCliTests
     }
 
     [TestCase("Dim aaa = 0", "more than once")]
+    [TestCase("Dim AA = 0", "no exact match")]
     [TestCase("Dim other = 0", "no exact match")]
     public async Task Edit_WhenLaterMatchIsUnsafe_LeavesBothFilesUntouched(string second, string error)
     {
