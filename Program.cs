@@ -26,7 +26,9 @@ if (arguments is ["--help", _, ..])
     return new HelpCommand().RunExamples(arguments[1..]);
 }
 
-if (arguments is [var topic, "--help"])
+// Edit operands and inspect search text can literally be "--help"
+if (arguments is [var topic, .., "--help"] &&
+    (arguments.Count == 2 || topic is not ("edit" or "inspect")))
 {
     return new HelpCommand().Run(topic);
 }

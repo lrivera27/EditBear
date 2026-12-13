@@ -39,7 +39,7 @@ public class MethodProjectEditTests
     {
         var output = await TestCli.Run(_directory, ["rename", selector, "Fetch", mode], 0);
 
-        Assert.That(output, Does.Contain("declarations: 2, call sites: 3"));
+        Assert.That(output, Does.Contain("declarations: 2, call sites: 3").And.Contain("Scope includes IStore callers"));
         Assert.That(output.Contains("Verified 3 written files"), Is.EqualTo(mode == "--apply"));
         var name = mode == "--apply" ? "Fetch" : "Load";
         CheckFiles(Implementation.Replace("Load", name), Contract.Replace("Load", name), Caller.Replace("Load", name));
@@ -52,7 +52,7 @@ public class MethodProjectEditTests
         var output = await TestCli.Run(_directory, ["change-calls", "Store.Load(int)",
             "--argument", "1", "--replace", "25", "50", mode], 0);
 
-        Assert.That(output, Does.Contain("declarations: 0, call sites: 2"));
+        Assert.That(output, Does.Contain("declarations: 0, call sites: 2").And.Contain("Scope includes IStore callers"));
         Assert.That(output.Contains("Verified 2 written files"), Is.EqualTo(mode == "--apply"));
         var value = mode == "--apply" ? "50" : "25";
         CheckFiles(Implementation.Replace("25", value), Contract, Caller.Replace("25", value));

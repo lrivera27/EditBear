@@ -56,6 +56,19 @@ public class SetupCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("add-dependency Service IClock")]
+    [TestCase("rename Service.Load Fetch --apply")]
+    [TestCase("extract-enums Orders.cs Status")]
+    public async Task Help_AfterArgumentsShowsDetailsWithoutRunningTheCommand(string command)
+    {
+        var arguments = command.Split(' ').ToList();
+        var expected = await TestCli.Run(_project, [arguments[0], "--help"], 0);
+        var output = await TestCli.Run(_project, [.. arguments, "--help"], 0);
+
+        Assert.That(output, Is.EqualTo(expected));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
     [Test]
     public async Task Help_RejectsAnUnknownCommand()
     {
@@ -126,8 +139,8 @@ public class SetupCliTests
 
         var lines = help.ReplaceLineEndings("\n").TrimEnd().Split('\n');
         Assert.That(lines, Has.Length.EqualTo(2));
-        Assert.That(lines[0], Does.StartWith("change-calls ").And.Contain("--argument"));
-        Assert.That(lines[1], Does.StartWith("rename "));
+        Assert.That(lines[0], Does.StartWith("change-calls ").And.Contain("--argument").And.Contain("interface calls"));
+        Assert.That(lines[1], Does.StartWith("rename ").And.Contain("once on the class"));
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 

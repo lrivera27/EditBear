@@ -140,6 +140,47 @@ public class ScopedCliTests
     }
 
     [Test]
+    public async Task Inspect_FolderOutlinesOnlyTopLevelSourceFiles()
+    {
+        var child = Directory.CreateDirectory(Path.Combine(_directory, "Nested"));
+        File.WriteAllText(Path.Combine(child.FullName, "Hidden.cs"), Source);
+        File.WriteAllText(Path.Combine(_directory, "Notes.txt"), "Ignore");
+        File.WriteAllText(Path.Combine(_directory, "B.vb"), "Public Class B\nEnd Class");
+
+        var output = await TestCli.Run(_directory, ["inspect", "."], 0);
+
+        Assert.That(output, Does.Contain("A.cs").And.Contain("class A").And.Contain("B.vb").And.Contain("Class B"));
+        Assert.That(output, Does.Not.Contain("Hidden").And.Not.Contain("Notes").And.Not.Contain("25"));
+    }
+
+    [TestCase(0)]
+    [TestCase(13)]
+    public async Task Inspect_FolderRejectsEmptyOrOversizedSelectionsWithoutPartialResults(int count)
+    {
+        var child = Directory.CreateDirectory(Path.Combine(_directory, "Group"));
+        for (var index = 0; index < count; index++)
+        {
+            File.WriteAllText(Path.Combine(child.FullName, $"File{index}.cs"), Source);
+        }
+
+        var output = await TestCli.Run(_directory, ["inspect", "Group"], 1);
+
+        Assert.That(output, Does.Contain("find Name").And.Not.Contain("class A"));
+    }
+
+    [Test]
+    public async Task Help_LiteralTextStillReachesInspectAndEdit()
+    {
+        File.WriteAllText(_path, Source.Replace("n + 25;", "n + /* --help */ 25;"));
+
+        var inspect = await TestCli.Run(_directory, ["inspect", "A.cs", "Upper", "--around", "--help"], 0);
+        var edit = await TestCli.Run(_directory, ["edit", "A.cs", "--replace", "cap", "--help"], 1);
+
+        Assert.That(inspect, Does.Contain("n + /* --help */ 25;"));
+        Assert.That(edit, Does.Contain("No mode. Preview only."));
+    }
+
+    [Test]
     public async Task Outline_ReportsRangesWithoutInitializersOrBodies()
     {
         var output = await TestCli.Run(_directory, ["inspect", "A.cs"], 0);

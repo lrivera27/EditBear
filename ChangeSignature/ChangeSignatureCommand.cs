@@ -19,7 +19,8 @@ internal class ChangeSignatureCommand
         var files = new ChangeSignatureUseCase().Execute(request, out var plan);
         if (files.Succeeded)
         {
-            Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}.");
+            var scope = plan.InterfaceName.Length == 0 ? string.Empty : $" Scope includes {plan.InterfaceName} callers.";
+            Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}.{scope}");
         }
 
         return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview);

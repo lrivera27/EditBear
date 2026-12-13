@@ -9,14 +9,15 @@ internal class SignatureTarget
 {
     private readonly MethodDeclarationSyntax _method;
     private readonly ClassDeclarationSyntax _owner;
-    private readonly string _contract;
     private readonly List<MethodDeclarationSyntax> _overloads = [];
+
+    public string InterfaceName { get; }
 
     private SignatureTarget(MethodDeclarationSyntax method, ClassDeclarationSyntax owner, string contract)
     {
         _method = method;
         _owner = owner;
-        _contract = contract;
+        InterfaceName = contract;
     }
 
     public static SignatureTarget? Resolve(
@@ -219,6 +220,6 @@ internal class SignatureTarget
 
         var parameter = caller.ParameterList.Parameters.FirstOrDefault(item => item.Identifier.ValueText == variable.Identifier.ValueText);
         var type = parameter?.Type?.ToString();
-        return type == _owner.Identifier.Text || type == _contract ? call : null;
+        return type == _owner.Identifier.Text || type == InterfaceName ? call : null;
     }
 }
