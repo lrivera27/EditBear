@@ -1,8 +1,6 @@
-using EditBear.FileEdits;
-
 namespace EditBear.ExtractTypes;
 
-internal class ExtractTypesRequest : IFileEditRequest
+internal class ExtractTypesRequest
 {
     public string SourcePath { get; set; } = string.Empty;
     public List<string> TypeNames { get; set; } = [];

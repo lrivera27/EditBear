@@ -108,7 +108,7 @@ internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteCl
                 return writeClasses.Execute(creation);
             default:
                 var planType = plan.GetType().Name;
-                throw new InvalidOperationException($"Unsupported batch plan '{planType}'.");
+                throw new InvalidOperationException($"Unsupported file plan '{planType}'.");
         }
     }
 
@@ -138,7 +138,7 @@ internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteCl
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return $"Could not compare batch paths. {exception.Message}";
+            return $"Could not compare file paths. {exception.Message}";
         }
     }
 

@@ -178,17 +178,38 @@ internal static class SourceCompilation
     private static IReadOnlyList<MetadataReference> EmbeddedReferences(bool usesCompilerApi)
     {
         // Native AOT has no managed runtime assemblies on disk
-        using var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("metadata.zip");
-        if (stream == null)
+        using var first = OpenReferences();
+        if (first == null)
         {
             return [];
         }
 
-        using var archive = new ZipArchive(stream);
-        return archive.Entries
-            .Where(entry => usesCompilerApi || !IsCompilerLibrary(entry.Name))
-            .Select(ReadMetadata)
-            .ToList();
+        // Each reader needs a separate stream position. Bound the copies of the ZIP directory
+        const int maxReaders = 4;
+        var readers = Math.Min(Environment.ProcessorCount, maxReaders);
+        var references = new MetadataReference?[first.Entries.Count];
+        Parallel.For(0, readers, reader =>
+        {
+            using var additional = reader == 0 ? null : OpenReferences();
+            var entries = (additional ?? first).Entries;
+            for (var index = reader; index < entries.Count; index += readers)
+            {
+                var entry = entries[index];
+                if (usesCompilerApi || !IsCompilerLibrary(entry.Name))
+                {
+                    references[index] = ReadMetadata(entry);
+                }
+            }
+        });
+
+        // Keep manifest order independent of which reader finishes first
+        return references.OfType<MetadataReference>().ToList();
+    }
+
+    private static ZipArchive? OpenReferences()
+    {
+        var stream = typeof(SourceCompilation).Assembly.GetManifestResourceStream("metadata.zip");
+        return stream == null ? null : new ZipArchive(stream);
     }
 
     private static MetadataReference ReadMetadata(ZipArchiveEntry entry)

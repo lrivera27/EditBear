@@ -4,6 +4,26 @@ internal class CreateClassesCommand(CreateClassesUseCase createClasses)
 {
     public int Run(IReadOnlyList<string> arguments)
     {
+        var request = Parse(arguments);
+        if (request == null)
+        {
+            return 1;
+        }
+
+        var result = createClasses.Execute(request);
+        if (!result.Succeeded)
+        {
+            Console.Error.WriteLine(result.Error);
+            return 1;
+        }
+
+        var separator = Environment.NewLine + Environment.NewLine;
+        Console.WriteLine(string.Join(separator, result.Classes));
+        return 0;
+    }
+
+    internal static CreateClassesRequest? Parse(IReadOnlyList<string> arguments)
+    {
         var accessibility = ClassDefinition.DefaultAccessibility;
         var modifier = ClassDefinition.DefaultModifier;
         var classNames = new List<string>();
@@ -32,28 +52,18 @@ internal class CreateClassesCommand(CreateClassesUseCase createClasses)
                     break;
                 case var option when option.StartsWith("--", StringComparison.Ordinal):
                     Console.Error.WriteLine($"Unknown class option '{option}'.");
-                    return 1;
+                    return null;
                 default:
                     classNames.Add(argument);
                     break;
             }
         }
 
-        var request = new CreateClassesRequest
+        return new CreateClassesRequest
         {
             ClassNames = classNames,
             Accessibility = accessibility,
             Modifier = modifier,
         };
-        var result = createClasses.Execute(request);
-        if (!result.Succeeded)
-        {
-            Console.Error.WriteLine(result.Error);
-            return 1;
-        }
-
-        var separator = Environment.NewLine + Environment.NewLine;
-        Console.WriteLine(string.Join(separator, result.Classes));
-        return 0;
     }
 }

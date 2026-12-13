@@ -16,7 +16,6 @@ Models/Order.cs and Models/Tax.cs. Order{3..6} means Order3 through Order6,
 inclusive. Gaps and padded numbers stay explicit. Use --preview for paths.
 Copy or combine successful lines at the end of the final reply. Keep builds
 and tests separate. Previews, verification alone and failures have no line.
-In interactive batches this line replaces Applied after each successful :apply.
 
 ## --reference
 --reference LocalLibrary.dll callers Store.Load
@@ -42,9 +41,9 @@ dotnet build -c Release -o "$HOME/.claude/skills/editbear"
 setup 'D:\Projects\My App' --preview
 setup 'D:\Projects\My App' --apply
 
-For clients using .agents/skills, install the skill into the given folder
-or the current project. Skip this if using the Claude skill. Project
-instructions stay untouched. Conflicting skill files stop setup before writes.
+Install only .agents/skills/editbear/SKILL.md in the given folder or the
+current project. Setup preserves existing files and stops if SKILL.md
+differs. Skip this step if using the Claude skill.
 Keep the build in place. Check the path in the skill before sharing it.
 For Claude, see install --help. For a project-only
 skill, use the project's absolute .claude/skills/editbear path for -o.
@@ -85,20 +84,22 @@ An incomplete search lists known hits and exits 1. See rename --help for scope.
 
 ## inspect
 inspect Order.cs Legacy.vb
+inspect Item.vb 'Load(Integer)' --around quantity
+
 inspect Services  # Outlines up to 12 .cs/.vb files directly in this folder
 inspect Stock.cs --outline 'Stock.Load(int)' Save App.cs Run Item.vb
 inspect A.cs B.cs --in 'Load(int)' --around quantity --next C.vb --in 'Load(Integer)' --around quantity
 
-Use --around after one method per file for up to four lines on either
-side of the first two matching lines. Search text is literal, case-sensitive
-and single-line. Ranges are file line numbers. Comments and strings count.
+--around takes one method per file and a case-sensitive, single-line
+literal. It shows file line numbers and up to four lines on either side
+of the first two matching lines. Comments and strings count.
 
-Share one method across paths with --in. Use --next for another group.
-Without --in, methods follow each path separately. A bare path gives an outline.
-Use --outline before methods to include the outline too.
-For overloads use declared types, e.g. 'Load(Integer)' or 'Load()'. A token
-ending in .cs or .vb starts another file. Include parentheses for a qualified
-method like 'Parser.Cs()'. Choose the partial file containing the method.
+Use --in to share one method across files, --next for another group.
+Otherwise list methods after each path. A path alone gives an outline.
+Add --outline before methods to include both.
+For overloads supply declared types or () for zero parameters. Tokens
+ending in .cs or .vb start files, so write 'Parser.Cs()' for a method.
+Choose the partial file containing the method.
 C# inspect follows active branches without project symbols. Syntax-aware
 edits still reject directives. VB inspect and body edits accept a preceding
 interface and Class X : Implements I with single-line declarations.
@@ -171,7 +172,7 @@ Use a synchronous method with at most one output. Review control flow.
 ### add-method
 edit A.cs --add-method 'public int Year() => _clock.Year;' --apply
 Supply one complete method. Add it before inserting calls to its name
-in the same batch. Spacing follows nearby methods.
+in the same edit. Spacing follows nearby methods.
 
 ### property properties
 Use --property or --properties in one class. Initializers are optional.
@@ -338,33 +339,19 @@ may retain only its header. Use file-scoped namespaces. Selected partial
 types, file-local types and preprocessor directives are unsupported.
 
 ## extract-enums
-extract-enums Orders.cs Status
-Writes immediately. Use the batch command for a preview.
+extract-enums Orders.cs Status Priority --preview
+Writes immediately if the mode is omitted for one source.
 
-## batch
-batch edits.yaml --preview
-batch edits.yaml --apply
-batch --interactive
+Each .cs path starts a group. Supply one or more enum names per source.
+End with --preview or --apply. Multiple sources require a mode.
+Selected enums move to a sibling Types folder.
 
-steps:
-  - edit:
-      from: Customer.vb
-      find: 'Public Property Id As Integer'
-      after: 'Public Property Name As String'
-  - extract-types:
-      from: Orders.cs
-      names: [OrderLine, OrderTotal]
-  - create-classes:
-      directory: Models
-      namespace: Sample.Models
-      names: [Item, Order]
+## create-classes
+create-classes Models Sample.Models Item Order --apply
 
-File paths start at the YAML file's directory. For interactive input
-use the current directory. Start each batch with steps: and keep the
-indentation shown. Use in: MethodName to scope an edit to a method body.
-Use count: 2 alongside replace: for two exact matches.
-
-Interactive mode previews each step. Send :complete on its own line after
-from: for an outline or after in: for a method. Send :apply to check and
-write the batch or :reset to discard. Closing input discards pending edits.
-An I/O failure may leave completed writes. Review changes and build locally.
+Supply a folder, a namespace and one or more class names. Use --next
+before another folder and namespace. End with --preview or --apply.
+Options apply to one group. Choose --public (default) or --internal,
+and --plain (default), --sealed, --abstract or --static.
+All groups are checked before creating files. Existing files are preserved.
+To print declarations without writing, supply class names alone.

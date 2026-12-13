@@ -45,10 +45,10 @@ public class SetupCliTests
 
         var output = await TestCli.Run(_root, ["setup", _project, "--apply"], 0);
         var skill = Path.Combine(_project, ".agents/skills/editbear");
-        Assert.That(output, Does.Contain("Verified 2 written files"));
+        Assert.That(output, Does.Contain("Verified 1 written file"));
         var installed = File.ReadAllText(Path.Combine(skill, "SKILL.md"));
         Assert.That(installed, Does.Contain(Path.GetFileName(TestCli.CliPath)).And.Not.Contain("CLAUDE_SKILL_DIR"));
-        Assert.That(File.Exists(Path.Combine(skill, "agents/openai.yaml")), Is.True);
+        Assert.That(Directory.GetFileSystemEntries(skill), Has.Length.EqualTo(1));
 
         var rerun = await TestCli.Run(_project, ["setup", "--apply"], 0);
         Assert.That(rerun, Does.Contain("already configured"));
@@ -58,12 +58,24 @@ public class SetupCliTests
             Assert.That(File.ReadAllBytes(path), Is.EqualTo(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(rules))));
         }
 
-        Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(existing ? 3 : 2));
+        Assert.That(Directory.GetFiles(_project, "*", SearchOption.AllDirectories), Has.Length.EqualTo(existing ? 2 : 1));
+    }
+
+    [Test]
+    public async Task Setup_PreservesOtherSkillFiles()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_project, ".agents/skills/editbear/agents"));
+        var custom = Path.Combine(folder.FullName, "notes.txt");
+        File.WriteAllText(custom, "Project-specific settings");
+
+        var output = await TestCli.Run(_project, ["setup", "--apply"], 0);
+
+        Assert.That(output, Does.Contain("Verified 1 written file"));
+        Assert.That(File.ReadAllText(custom), Is.EqualTo("Project-specific settings"));
     }
 
     [TestCase(".agents", "Occupied")]
     [TestCase(".agents/skills/editbear/SKILL.md", "My customized skill")]
-    [TestCase(".agents/skills/editbear/agents/openai.yaml", "custom: true")]
     public async Task Setup_RejectsConflictsBeforeWriting(string relative, string original)
     {
         var path = Path.Combine(_project, relative);

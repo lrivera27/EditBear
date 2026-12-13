@@ -11,9 +11,9 @@ internal class HelpCommand
             Add --reference Library.dll before a semantic command for local metadata.
             Inspect    map, find, definitions, references, callers, inspect, diagnostics
             Edit       edit, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
-            Files      move-file, delete-files
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
-            Batch      batch edits.yaml --preview|--apply or batch --interactive
+            Files      create-classes, move-file, delete-files (permanent). Preview with --preview.
+            Group      edit ... --next ... or refactor ... --then ...
             Setup      setup [project-folder] --preview|--apply
             """.ReplaceLineEndings();
         output.WriteLine(overview);

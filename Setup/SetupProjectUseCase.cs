@@ -5,11 +5,8 @@ namespace EditBear.Setup;
 
 internal class SetupProjectUseCase
 {
-    private static readonly List<string> SkillFiles =
-    [
-        ".agents/skills/editbear/SKILL.md",
-        ".agents/skills/editbear/agents/openai.yaml",
-    ];
+    private const string SkillName = "SKILL.md";
+    private const string SkillPath = ".agents/skills/editbear/" + SkillName;
 
     public FileEditResult Execute(string project, bool preview)
     {
@@ -18,50 +15,35 @@ internal class SetupProjectUseCase
             return new FileEditResult { Error = "Choose an existing project folder." };
         }
 
-        var result = new FileEditResult();
         try
         {
             var root = Path.GetFullPath(project);
-            if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
+            var error = ValidatePath(root);
+            if (error.Length > 0)
             {
-                return new FileEditResult { Error = "Choose the project folder directly instead of a link." };
+                return new FileEditResult { Error = error };
             }
 
-            // Check every destination before installing either file
+            var path = Path.GetFullPath(SkillPath, root);
             var command = Invocation(root);
-            var files = new List<SetupFile>();
-            foreach (var relative in SkillFiles)
-            {
-                var error = Plan(root, relative, command, files);
-                if (error.Length > 0)
-                {
-                    return new FileEditResult { Error = error };
-                }
-            }
-
-            foreach (var file in files)
-            {
-                result.Error = preview ? string.Empty : file.Write();
-                if (!result.Succeeded)
-                {
-                    return result;
-                }
-
-                result.ChangedFilePaths.Add(file.Path);
-            }
+            var skill = RenderSkill(command);
+            return Install(path, skill, preview);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            result.Error = $"Could not configure EditBear. {error.Message}";
+            return new FileEditResult { Error = $"Could not configure EditBear. {error.Message}" };
         }
-
-        return result;
     }
 
-    private static string Plan(string root, string relative, string command, List<SetupFile> files)
+    private static string ValidatePath(string root)
     {
+        if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
+        {
+            return "Choose the project folder directly instead of a link.";
+        }
+
         var path = root;
-        foreach (var part in relative.Split('/'))
+        foreach (var part in SkillPath.Split('/'))
         {
             path = Path.Combine(path, part);
             if (Path.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
@@ -69,43 +51,57 @@ internal class SetupProjectUseCase
                 return $"Setup cannot follow links at '{path}'.";
             }
 
-            if (part != Path.GetFileName(relative) && File.Exists(path))
+            if (part != SkillName && File.Exists(path))
             {
                 return $"Expected a folder at '{path}'.";
             }
         }
 
-        if (Directory.Exists(path))
-        {
-            return $"Expected a file at '{path}'.";
-        }
-
-        var fileName = Path.GetFileName(path);
-        var updated = Template(fileName).Replace("dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'", command);
-        if (File.Exists(path))
-        {
-            var existing = File.ReadAllText(path);
-            return existing.ReplaceLineEndings() == updated.ReplaceLineEndings()
-                ? string.Empty
-                : $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(updated);
-        var file = new SetupFile { Path = path, Updated = bytes };
-        files.Add(file);
-        return string.Empty;
+        return Directory.Exists(path) ? $"Expected a file at '{path}'." : string.Empty;
     }
 
-    private static string Template(string name)
+    private static string RenderSkill(string command)
     {
-        using var stream = typeof(SetupProjectUseCase).Assembly.GetManifestResourceStream(name);
+        using var stream = typeof(SetupProjectUseCase).Assembly.GetManifestResourceStream(SkillName);
         if (stream == null)
         {
-            throw new IOException($"Missing setup resource '{name}'.");
+            throw new IOException($"Missing setup resource '{SkillName}'.");
         }
 
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        var template = reader.ReadToEnd();
+        return template.Replace("dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'", command);
+    }
+
+    private static FileEditResult Install(string path, string skill, bool preview)
+    {
+        var result = new FileEditResult();
+        if (File.Exists(path))
+        {
+            var existing = File.ReadAllText(path);
+            if (existing.ReplaceLineEndings() != skill.ReplaceLineEndings())
+            {
+                result.Error = $"Customized skill at '{path}'. No files changed. Review it before retrying setup.";
+            }
+
+            return result;
+        }
+
+        if (!preview)
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            Directory.CreateDirectory(directory);
+            var bytes = Encoding.UTF8.GetBytes(skill);
+            FileWriter.Write(path, bytes);
+            if (!FileContent.Matches(path, bytes))
+            {
+                result.Error = $"Verification failed for '{path}'.";
+                return result;
+            }
+        }
+
+        result.ChangedFilePaths.Add(path);
+        return result;
     }
 
     private static string Invocation(string root)

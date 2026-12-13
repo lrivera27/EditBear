@@ -6,14 +6,14 @@ namespace EditBear.FileEdits;
 internal static class FileWriter
 {
     // A staged sibling inherits the directory's permissions, even when the original does not
-    public static string ValidateReplacement(string path)
+    public static string ValidateReplacement(FileInfo file)
     {
         if (!OperatingSystem.IsWindows())
         {
             return string.Empty;
         }
 
-        var file = new FileInfo(path);
+        var path = file.FullName;
         if (file.Attributes.HasFlag(FileAttributes.Encrypted))
         {
             return $"Cannot safely replace encrypted file '{path}'.";
@@ -30,35 +30,36 @@ internal static class FileWriter
 
     public static void Write(string destination, byte[] contents)
     {
-        var staged = TemporaryPath(destination);
-        try
-        {
-            File.WriteAllBytes(staged, contents);
-            File.Move(staged, destination);
-        }
-        finally
-        {
-            File.Delete(staged);
-        }
+        StageAndMove(destination, contents, original: null);
     }
 
     public static bool TryReplace(string path, byte[] original, byte[] updated)
     {
+        return StageAndMove(path, updated, original);
+    }
+
+    private static bool StageAndMove(string path, byte[] contents, byte[]? original)
+    {
         var staged = TemporaryPath(path);
+        var moved = false;
         try
         {
-            File.WriteAllBytes(staged, updated);
-            if (!FileContent.Matches(path, original))
+            File.WriteAllBytes(staged, contents);
+            if (original != null && !FileContent.Matches(path, original))
             {
                 return false;
             }
 
-            File.Move(staged, path, overwrite: true);
+            File.Move(staged, path, overwrite: original != null);
+            moved = true;
             return true;
         }
         finally
         {
-            File.Delete(staged);
+            if (!moved)
+            {
+                File.Delete(staged);
+            }
         }
     }
 

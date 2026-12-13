@@ -112,7 +112,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
     {
         return outcome.Step switch
         {
-            ProjectEditRequest => WriteSummary.DescribeSteps(outcome.Edits),
+            ProjectEditRequest => WriteSummary.DescribeEdits(outcome.Edits),
             ExtractInterfaceRequest contract => $"extracted interface {contract.Name}",
             AddDependencyRequest dependency => AddDependencyCommand.Describe(dependency, outcome.Plan.Calls),
             RenameRequest rename => RenameCommand.Describe(outcome, rename.NewName),

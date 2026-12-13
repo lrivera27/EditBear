@@ -20,42 +20,11 @@ internal class SetupCommand(SetupProjectUseCase setup)
         return Report(result, project, preview, summary);
     }
 
-    public int Prompt()
-    {
-        Console.WriteLine("EditBear  |  Offline project setup");
-        Console.WriteLine("Keep this build in its approved folder. Setup adds the EditBear skill to the project.");
-        Console.Write("Paste a project folder, or press Enter to cancel: ");
-        var project = Console.ReadLine()?.Trim().Trim('"');
-        if (string.IsNullOrWhiteSpace(project))
-        {
-            return 0;
-        }
-
-        var preview = setup.Execute(project, preview: true);
-        var status = Report(preview, project, preview: true);
-        if (preview.Succeeded && preview.ChangedFilePaths.Count > 0 && ConfirmSetup())
-        {
-            var result = setup.Execute(project, preview: false);
-            status = Report(result, project, preview: false);
-        }
-
-        Console.Write("Press Enter to close.");
-        Console.ReadLine();
-        return status;
-    }
-
-    private static bool ConfirmSetup()
-    {
-        Console.Write("Apply setup? [y/N] ");
-        var answer = Console.ReadLine()?.Trim();
-        return string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static int Report(
         FileEditResult result,
         string project,
         bool preview,
-        WriteSummary? summary = null)
+        WriteSummary? summary)
     {
         if (result.Succeeded && result.ChangedFilePaths.Count == 0)
         {

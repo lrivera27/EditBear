@@ -351,24 +351,18 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(vb), Is.EqualTo(source));
     }
 
-    [TestCase("replace", "2", 0, "new new")]
-    [TestCase("replace", "0", 1, "old old")]
-    [TestCase("before", "2", 1, "old old")]
-    public async Task InteractiveBatch_CountSurvivesPreview(string operation, string count, int exitCode, string expected)
+    [TestCase("--replace=2", 0, "new new")]
+    [TestCase("--replace=0", 1, "old old")]
+    [TestCase("--before=2", 1, "old old")]
+    public async Task Count_PreviewAndApplyUseTheSameValidation(string operation, int exitCode, string expected)
     {
         var path = Path.Combine(_directory, "Item.vb");
         File.WriteAllText(path, "old old");
-        var yaml = $"""
-            steps:
-              - edit:
-                  from: Item.vb
-                  count: {count}
-                  find: 'old'
-                  {operation}: 'new'
-            :apply
-            """;
 
-        await TestCli.Run(_directory, ["batch", "--interactive"], exitCode, yaml);
+        await TestCli.Run(_directory, ["edit", "Item.vb", operation, "old", "new", "--preview"], exitCode);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("old old"));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", operation, "old", "new", "--apply"], exitCode);
         Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
     }
 

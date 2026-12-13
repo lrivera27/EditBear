@@ -1,8 +1,6 @@
-using EditBear.FileEdits;
-
 namespace EditBear.CreateClasses;
 
-internal class CreateClassFilesRequest : IFileEditRequest
+internal class CreateClassFilesRequest
 {
     public string DirectoryPath { get; set; } = string.Empty;
     public string Namespace { get; set; } = string.Empty;

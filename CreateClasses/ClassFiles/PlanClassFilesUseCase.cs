@@ -45,7 +45,8 @@ internal class PlanClassFilesUseCase(CreateClassesUseCase createClasses)
     {
         try
         {
-            var directory = Path.TrimEndingDirectorySeparator(directoryPath);
+            var fullPath = Path.GetFullPath(directoryPath);
+            var directory = Path.TrimEndingDirectorySeparator(fullPath);
             var directoryError = ValidateDirectory(directory);
             if (directoryError.Length > 0)
             {

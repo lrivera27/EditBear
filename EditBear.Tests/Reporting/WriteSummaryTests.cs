@@ -160,27 +160,10 @@ public class WriteSummaryTests
     }
 
     [Test]
-    public async Task Batch_CombinesDifferentActionsInOneLine()
+    public async Task CreateClasses_CombinesFileGroupsInOneLine()
     {
-        Write("Items.cs", "namespace Sample;\n\npublic class Line { }\n");
-        Write("Tax.cs", "class Tax { int Rate() => 10; }");
-        Write("job.yaml", """
-            steps:
-              - extract-types:
-                  from: Items.cs
-                  names: [Line]
-              - edit:
-                  from: Tax.cs
-                  find: '10'
-                  replace: '15'
-              - create-classes:
-                  directory: Jobs
-                  namespace: Sample
-                  names: [Job, TaskItem]
-            """);
-
-        await Apply(["batch", "job.yaml", "--apply"],
-            "made 1 replacement, extracted 1 type, and created 2 classes. Verified 5 files");
+        await Apply(["create-classes", "Jobs", "Sample", "Job", "TaskItem", "--next", "Models", "Sample.Models", "Tax", "--apply"],
+            "created 3 classes. Verified 3 files");
     }
 
     [TestCase("--preview", "10", 0)]
@@ -199,24 +182,12 @@ public class WriteSummaryTests
     [Test]
     public async Task Setup_InstallsFinalReplyGuidanceAndSkipsNoOp()
     {
-        await Apply(["setup", "--apply"], "installed the project skill. Verified 2 files");
+        await Apply(["setup", "--apply"], "installed the project skill. Verified 1 file");
 
         var skill = File.ReadAllText(Path.Combine(_root, ".agents/skills/editbear/SKILL.md"));
         Assert.That(skill, Does.Contain("--summary edit").And.Contain("end the final reply").And.Not.Contain("Stopwatch"));
         var rerun = await TestCli.Run(_root, ["--summary", "setup", "--apply"], 0);
         Assert.That(rerun, Does.Not.Contain("🐻"));
-    }
-
-    [Test]
-    public async Task InteractiveBatch_EndsEachApplyWithItsOwnSummary()
-    {
-        Write("Item.cs", "namespace Shop;\n\npublic class Line { }\n\npublic record Total();\n");
-        const string step = "steps:\n  - extract-types:\n      from: Item.cs\n      names: [Line]\n:apply\n";
-        var output = await TestCli.Run(_root, ["--summary", "batch", "--interactive"], 0, step + step.Replace("Line", "Total"));
-
-        var lines = output.ReplaceLineEndings("\n").TrimEnd().Split('\n');
-        Assert.That(lines.Count(line => line.StartsWith("🐻 EditBear extracted 1 type. Verified 2 files in ")), Is.EqualTo(2));
-        Assert.That(lines[^1], Does.StartWith("🐻 EditBear"));
     }
 
     [Test]
