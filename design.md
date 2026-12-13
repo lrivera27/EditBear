@@ -110,6 +110,10 @@ steps:
       after: 'Public Property Name As String'
 ~~~
 
+### Moving a C# method
+
+Use `move-method Source.cs 'Source.Load(int)' Target.cs --preview` to plan a move, then `--apply` to write. The target must contain one nonpartial top-level class. EditBear moves the declaration with its attached comments, adjusts indentation and preserves each file's encoding. The source is removed only after the destination write verifies. If the second write fails, inspect both files for duplicate declarations. Resolve callers, imports and access to other members separately.
+
 ## Interactive batches
 
 An edit step accepts an optional `in: MethodName` or a quoted selector such as `in: 'Stock.Load(Integer)'`. During interactive editing send `:complete` on its own line after `from:` for the outline or after `in:` for the selected method. This uses the same read-only inspection as the CLI. Completion works on submitted lines and requires a client that can read process output between writes.
@@ -169,8 +173,8 @@ The standalone commands still support class previews and single-file enum extrac
 
 ## Architecture
 
-- The CLI reads the supported YAML shape, resolves paths, and reports results. Direct and batch extraction use the same workflow. Type and enum extraction share filesystem planning and writes.
-- Each operation owns its vertical slice and exposes `Execute`. Add a thin `Orchestrate` boundary when distinct use cases need to coordinate.
+- The CLI translates requests and reports results. Each feature owns its workflow. `BatchOrchestrator` resolves YAML paths and selects the planner for each step. `EditSourceOrchestrator` combines file groups. Interface implementation owns generation and verification.
+- A use case exposes `Execute`. Use `Orchestrate` to coordinate distinct operations within a request. `ApplyFileEditsUseCase` shares path checks and preview handling. Independent source edits run in parallel. Mixed batches and method moves apply in order.
 - Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
 
 ## Developer verification

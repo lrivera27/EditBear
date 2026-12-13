@@ -28,7 +28,7 @@ internal class ImplementInterfaceCommand
             Apply = flags.Contains("--apply"),
             Preview = flags.Contains("--preview"),
         };
-        var result = new BatchOrchestrator().Orchestrate(request);
+        var result = new ImplementInterfaceOrchestrator().Orchestrate(request);
         var report = $"Exact match for {result.VerifiedFiles} files, {result.Properties} properties, {result.Assignments} constructor assignments. Build and tests not run.";
         return BatchCommand.Report(result.Files, Directory.GetCurrentDirectory(), request.Preview, report);
     }

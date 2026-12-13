@@ -19,15 +19,14 @@ internal class AddDependencyCommand
             Dependency = arguments[2],
             Argument = arguments[4],
             Directory = arguments.Count == 8 ? arguments[6] : ".",
+            Preview = arguments[^1] == "--preview",
         };
-        var preview = arguments[^1] == "--preview";
-        var plans = new PlanAddDependencyUseCase().Execute(request, out var calls);
-        var files = new BatchOrchestrator().Orchestrate(plans, preview);
+        var files = new AddDependencyOrchestrator().Orchestrate(request, out var calls);
         if (files.Succeeded)
         {
             Console.WriteLine($"Planned constructors: 1, call sites: {calls}.");
         }
 
-        return BatchCommand.Report(files, Environment.CurrentDirectory, preview);
+        return BatchCommand.Report(files, Environment.CurrentDirectory, request.Preview);
     }
 }

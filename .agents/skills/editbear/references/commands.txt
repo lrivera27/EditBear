@@ -79,6 +79,15 @@ All groups are checked before writing. Apply compares each file to the
 planned bytes, including any encoding preamble. An I/O failure may leave
 earlier writes. No backups. Avoid concurrent saves. Build and test separately.
 
+## move-method
+move-method Source.cs 'Source.Load(int)' Target.cs --preview
+
+Use --apply to move one C# method with its attached comments into an
+existing class. Select an overload by its declared types. The destination
+must accept a new method name. Update callers, imports and dependencies
+separately. Build both projects. The destination is verified first.
+If the source write fails, both files can contain the method.
+
 ## rename
 rename Service.Load Fetch --root Services --preview
 

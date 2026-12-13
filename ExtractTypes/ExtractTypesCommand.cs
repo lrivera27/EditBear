@@ -1,4 +1,5 @@
 using EditBear.Batch;
+using EditBear.FileEdits;
 
 namespace EditBear.ExtractTypes;
 
@@ -41,7 +42,7 @@ internal class ExtractTypesCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = new BatchOrchestrator().Orchestrate(requests, preview);
+        var result = new ApplyFileEditsUseCase().Execute(requests, preview, new PlanTypeExtractionUseCase().Execute);
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 }

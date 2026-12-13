@@ -16,7 +16,7 @@ internal class ChangeSignatureCommand
             return 1;
         }
 
-        var files = new BatchOrchestrator().Orchestrate(request, out var plan);
+        var files = new ChangeSignatureOrchestrator().Orchestrate(request, out var plan);
         if (files.Succeeded)
         {
             Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}.");

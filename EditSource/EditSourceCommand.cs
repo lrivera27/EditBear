@@ -14,7 +14,7 @@ internal class EditSourceCommand
             return 1;
         }
 
-        var requests = new OrderedDictionary<string, EditSourceRequest>(StringComparer.Ordinal);
+        var groups = new List<EditSourceGroup>();
         var modeIndex = arguments.Count - 1;
         var index = 1;
         while (true)
@@ -72,30 +72,7 @@ internal class EditSourceCommand
                 return 1;
             }
 
-            if (!TryResolvePaths(paths, out var files, out var error))
-            {
-                Console.Error.WriteLine(error);
-                return 1;
-            }
-
-            // --next can refine an earlier selection. Never apply a single group twice.
-            var groupPaths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var path in files)
-            {
-                if (!groupPaths.Add(path))
-                {
-                    Console.Error.WriteLine($"'{path}' is affected by multiple steps in the same group.");
-                    return 1;
-                }
-
-                if (!requests.TryGetValue(path, out var request))
-                {
-                    request = new EditSourceRequest { SourcePath = path };
-                    requests.Add(path, request);
-                }
-
-                request.Changes.AddRange(changes);
-            }
+            groups.Add(new EditSourceGroup { Paths = paths, Changes = changes });
 
             if (index == modeIndex)
             {
@@ -106,7 +83,7 @@ internal class EditSourceCommand
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = new BatchOrchestrator().Orchestrate(requests.Values.ToList(), preview);
+        var result = new EditSourceOrchestrator().Orchestrate(groups, preview);
         return BatchCommand.Report(result, Directory.GetCurrentDirectory(), preview);
     }
 
@@ -193,42 +170,5 @@ internal class EditSourceCommand
             Text = arguments[index + length - 1],
             ExpectedMatches = expectedMatches,
         };
-    }
-
-    private static bool TryResolvePaths(List<string> paths, out List<string> files, out string error)
-    {
-        files = [];
-        error = string.Empty;
-        var options = new EnumerationOptions { IgnoreInaccessible = false };
-        try
-        {
-            foreach (var path in paths)
-            {
-                var pattern = Path.GetFileName(path);
-                if (!pattern.Contains('*') && !pattern.Contains('?'))
-                {
-                    files.Add(Path.GetFullPath(path));
-                    continue;
-                }
-
-                // Only expand the filename. Never search subdirectories implicitly
-                var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-                var matches = Directory.EnumerateFiles(directory, pattern, options).Order(StringComparer.Ordinal).ToList();
-                if (matches.Count == 0)
-                {
-                    error = $"No files matched '{path}'.";
-                    return false;
-                }
-
-                files.AddRange(matches);
-            }
-
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            error = $"Could not resolve edit paths. {exception.Message}";
-            return false;
-        }
     }
 }
