@@ -21,10 +21,20 @@ public class HelpCliTests
 
     [TestCase("--help", 0)]
     [TestCase(null, 1)]
-    public async Task Overview_UsesPlatformLineEndings(string? option, int exitCode)
+    public async Task Overview_UsesExpectedStreamAndPlatformLineEndings(string? option, int exitCode)
     {
         var arguments = option == null ? new List<string>() : [option];
-        var output = await TestCli.Run(_project, arguments, exitCode);
+        using var process = TestCli.Start(_project, arguments);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+        process.StandardInput.Close();
+        await process.WaitForExitAsync(timeout.Token);
+
+        var output = option == null ? await stderr : await stdout;
+        var unusedStream = option == null ? await stdout : await stderr;
+        Assert.That(process.ExitCode, Is.EqualTo(exitCode));
+        Assert.That(unusedStream, Is.Empty);
 
         Assert.That(output, Does.StartWith("Use --help").And.Contain("batch --interactive"));
         Assert.That(output, Is.EqualTo(output.ReplaceLineEndings()));
@@ -88,9 +98,9 @@ public class HelpCliTests
     }
 
     [Test]
-    public async Task Help_ExamplesFollowRequestedOrderWithoutDetails()
+    public async Task Help_ExamplesShowEachTopicOnceInRequestedOrderWithoutDetails()
     {
-        var help = await TestCli.Run(_project, ["--help", "change-calls", "rename"], 0);
+        var help = await TestCli.Run(_project, ["--help", "change-calls", "rename", "change-calls"], 0);
 
         var lines = help.ReplaceLineEndings("\n").TrimEnd().Split('\n');
         Assert.That(lines, Has.Length.EqualTo(2));
