@@ -1,3 +1,4 @@
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.Setup;
@@ -14,27 +15,9 @@ internal class SetupCommand
         }
 
         var project = arguments.Count == 3 ? arguments[1] : ".";
-        return Configure(project, arguments[^1] == "--preview", out _, summary);
-    }
-
-    private static int Configure(string project, bool preview, out bool pending, WriteSummary? summary = null)
-    {
+        var preview = arguments[^1] == "--preview";
         var result = new SetupProjectUseCase().Execute(project, preview);
-        pending = result.Succeeded && result.ChangedFilePaths.Count > 0;
-        if (result.Succeeded && !pending)
-        {
-            Console.WriteLine("EditBear is already configured. No files changed.");
-            return 0;
-        }
-
-        var report = summary?.Format(result, "installed the project skill");
-        var status = FileEditReport.Print(result, project, preview, report);
-        if (status == 0 && !preview && summary == null)
-        {
-            Console.WriteLine("Ready. Start a new agent session in this project. Use $editbear in clients that support skills.");
-        }
-
-        return status;
+        return Report(result, project, preview, summary);
     }
 
     public int Prompt()
@@ -48,18 +31,45 @@ internal class SetupCommand
             return 0;
         }
 
-        var status = Configure(project, true, out var pending);
-        if (pending)
+        var setup = new SetupProjectUseCase();
+        var preview = setup.Execute(project, preview: true);
+        var status = Report(preview, project, preview: true);
+        if (preview.Succeeded && preview.ChangedFilePaths.Count > 0 && ConfirmSetup())
         {
-            Console.Write("Apply setup? [y/N] ");
-            if (string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase))
-            {
-                status = Configure(project, false, out _);
-            }
+            var result = setup.Execute(project, preview: false);
+            status = Report(result, project, preview: false);
         }
 
         Console.Write("Press Enter to close.");
         Console.ReadLine();
+        return status;
+    }
+
+    private static bool ConfirmSetup()
+    {
+        Console.Write("Apply setup? [y/N] ");
+        return string.Equals(Console.ReadLine()?.Trim(), "y", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int Report(
+        FileEditResult result,
+        string project,
+        bool preview,
+        WriteSummary? summary = null)
+    {
+        if (result.Succeeded && result.ChangedFilePaths.Count == 0)
+        {
+            Console.WriteLine("EditBear is already configured. No files changed.");
+            return 0;
+        }
+
+        var report = summary?.Format(result, "installed the project skill");
+        var status = FileEditReport.Print(result, project, preview, report);
+        if (status == 0 && !preview && summary == null)
+        {
+            Console.WriteLine("Ready. Start a new agent session in this project. Use $editbear in clients that support skills.");
+        }
+
         return status;
     }
 }
