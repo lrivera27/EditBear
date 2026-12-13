@@ -261,7 +261,7 @@ Return a single value directly. Group related outputs in a named result and keep
 
 Use a nullable return when the caller only needs to know whether a value exists. For example, `ReadClass` returns `ClassDeclarationSyntax?`. The mapping planner checks for absence and supplies a diagnostic through `ProjectionError`. Keep missing and empty values distinct when they have different meanings. Both EditBear projects treat nullable warnings as errors.
 
-Before adding `Succeeded`, ask whether a required item can still carry an error when the flag is true. In that case, name the specific check the result covers. For example, [PropertyMappingPlan](Propagate/PlanPropertyMappings/PropertyMappingPlan.cs) exposes `ProjectionError` for incompatible model and DTO classes. Individual edits can still fail. [ApplyFileEditsUseCase](FileEdits/ApplyFileEditsUseCase.cs) checks each edit and its path in request order, so an earlier duplicate path takes precedence over a later missing file.
+Before adding `Succeeded`, ask whether a required item can still carry an error when the flag is true. In that case, name the specific check the result covers. For example, [PropertyMappingPlan](Propagate/PlanPropertyMappings/PropertyMappingPlan.cs) exposes `ProjectionError` for incompatible model and DTO classes. Individual edits can still fail. [ApplyFileEditsUseCase](FileEdits/ApplyFileEdits/ApplyFileEditsUseCase.cs) checks each edit and its path in request order, so an earlier duplicate path takes precedence over a later missing file.
 
 ### Keeping EditBear small
 
