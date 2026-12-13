@@ -6,7 +6,7 @@ EditBear is an offline CLI for coding agents that edit C# and VB.NET. An agent c
 
 **One model, one run per workflow.** Two GPT-6.2 Sol sessions ran concurrently on the same machine. Each started with a fresh copy of a synthetic C# project and moved 64 named classes from eight source files into 64 individual files. The new files contained 2,432 nonblank lines. Both sessions could batch the edits and build. The direct session could use scripts. The EditBear session received a `batch --interactive` example.
 
-The scrolling code illustrates the task. Each file icon appears at the recorded time when a monitor first found that file matching its expected contents. Both clocks slow together during those bursts. Session time includes the agent's build. Token counts appear at session end. Both projects then passed independent checks of all 72 C# files and a rebuild.
+Each grid tracks 64 new files. An icon lights up when the monitor first finds a file matching its expected contents. Both clocks slow together during bursts of file activity. Session time includes the agent's build. Output token counts appear at session end. Both projects then passed independent checks of all 72 C# files and a rebuild.
 
 The results describe this single pair. Direct editing used six shell calls and 132,570 total tokens. EditBear used one shell call and 32,657 total tokens. Totals include cached input, uncached input and model output.
 
