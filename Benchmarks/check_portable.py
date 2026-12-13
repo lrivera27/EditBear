@@ -131,13 +131,36 @@ def check_members(project, exe, env):
 End Class
 """)
     (vb / "Clock.vb").write_text("Public Class Clock\nEnd Class\n")
+    (project / "Limits.cs").write_text("""public partial class Limits
+{
+    public static int Cap(int x) => x + 25;
+    public static long Cap(long x) => x + 25;
+}
+""")
+    (project / "Limits.Other.cs").write_text("public partial class Limits { public static int Cap() => 25; }")
+    (vb / "Limits.vb").write_text("""Partial Public Class Limits
+    Public Shared Function Cap(x As Integer) As Integer
+        Return x + 25
+    End Function
+    Public Shared Function Cap(x As Long) As Long
+        Return x + 25
+    End Function
+End Class
+""")
+    (vb / "Limits.Other.vb").write_text("Partial Public Class Limits\nPublic Shared Function Cap() As Integer\nReturn 25\nEnd Function\nEnd Class\n")
+    subprocess.run([exe, "edit", "Limits.cs", "--in", "Limits.Cap(int)", "--replace", "25", "80",
+                    "--next", "Legacy/Limits.vb", "--in", "Limits.Cap(Integer)", "--replace", "25", "80",
+                    "--apply"], cwd=project, check=True, env=env)
     (project / "Program.cs").write_text("""var current = new Item(new Clock());
 var legacy = new Legacy.Item(new Legacy.Clock());
 if (!current.Ready() || !legacy.Ready() || current.Name != "" || legacy.Name != "") return 1;
+if (Limits.Cap() != 25 || Legacy.Limits.Cap() != 25) return 4;
 for (var x = -50; x < 50; x++)
 {
     if (current.Total(x) != (x + 1) * 2 || legacy.Total(x) != (x + 1) * 2) return 2;
     if (current.Scale(x) != x * 5 || legacy.Scale(x) != x * 5) return 3;
+    if (Limits.Cap(x) != x + 80 || Legacy.Limits.Cap(x) != x + 80) return 5;
+    if (Limits.Cap((long)x) != x + 25 || Legacy.Limits.Cap((long)x) != x + 25) return 6;
 }
 return 0;
 public class Clock {}
@@ -159,7 +182,7 @@ public class Clock {}
                     "--apply"], cwd=project, check=True, env=env)
     subprocess.run(["dotnet", "restore", "--source", str(CACHE), "-p:NuGetAudit=false"], cwd=project, check=True)
     subprocess.run(["dotnet", "run", "--no-restore", "-c", "Release"], cwd=project, check=True)
-    print("Verified mixed member generation and 100 calculations per language.", flush=True)
+    print("Verified member generation and partial-class overloads on 100 inputs per language.", flush=True)
 
 
 def package(exe):

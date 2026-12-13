@@ -20,6 +20,7 @@ internal class BatchYamlParser
     private static readonly Regex Field = new(@"\A {6}(?<key>[a-z]+): +(?<value>.+)\z");
     private static readonly Regex PathValue = new(@"\A(?:'(?<quoted>(?:[^'\t]|'')+)'|(?<plain>(?:[A-Za-z]:(?=[/\\]))?[\w./\\][\w./\\\-]*))(?: +\#.*)?\z");
     private static readonly Regex NamesValue = new(@"\A\[ *(?<plain>[A-Za-z_][A-Za-z0-9_]*(?: *, *[A-Za-z_][A-Za-z0-9_]*)*) *\](?: +\#.*)?\z");
+    private static readonly Regex MethodValue = new(@"\A(?:'(?<quoted>[^'\t]+)'|(?<plain>[\w.]+))(?: +\#.*)?\z");
     private static readonly Regex NamespaceValue = new(@"\A(?<plain>[\w.]+)(?: +\#.*)?\z");
     private static readonly Regex OptionValue = new(@"\A(?<plain>[a-z]+)(?: +\#.*)?\z");
     private static readonly Regex CountValue = new(@"\A(?<plain>[0-9]+)(?: +\#.*)?\z");
@@ -137,7 +138,7 @@ internal class BatchYamlParser
         {
             "names" when operation != Edit => NamesValue,
             "from" when operation is ExtractEnums or ExtractTypes or Edit => PathValue,
-            "in" when operation == Edit => NamespaceValue,
+            "in" when operation == Edit => MethodValue,
             "find" when operation == Edit => LiteralValue,
             "count" when operation == Edit => CountValue,
             _ when operation == Edit && SourceChange.ParseOperation(key).HasValue => LiteralValue,

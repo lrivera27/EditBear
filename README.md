@@ -63,9 +63,20 @@ Use `--preview` in place of `--apply` to check uncertain targets. Each literal m
 
 **What success means** — EditBear read back each written file and matched it to the plan. Check the reported paths and counts. The project build and behavior tests check correctness separately. If a write fails, review the reported paths and any recovery copies before retrying.
 
-Put file-wide changes before `--in`. Each scope lasts until the next `--in` or `--next`. Method names must be unique. Body edits replace internal comments too. Member generation targets a single simple class. Injection changes the constructor signature, so check its callers. String properties default to empty. VB accepts the same primitive property list or `'Name As String'`.
+Put file-wide changes before `--in`. Each scope lasts until the next `--in` or `--next`. Body edits replace internal comments too. Member generation targets a single simple class. Injection changes the constructor signature, so check its callers. String properties default to empty. VB accepts the same primitive property list or `'Name As String'`.
 
-C# structure-aware edits use the bundled syntax parser. VB support covers a conservative subset of single-line declarations and checks boundaries only. Adding a member can hide an existing imported or inherited reference. EditBear rejects potential name conflicts within the target file, including some harmless matches. Review behavior across files separately. For directives, overloads, multiline literals or unsupported constructs, use exact edits. Rename and extraction are local to simple calculations. Use project-aware tools for broader refactoring.
+C# structure-aware edits use the bundled syntax parser. VB support covers a conservative subset of single-line declarations and checks boundaries only. Adding a member can hide an existing imported or inherited reference. EditBear rejects potential name conflicts within the target file, including some harmless matches. Review behavior across files separately. For directives, multiline literals or unsupported constructs, use exact edits. Rename and extraction are local to simple calculations. Use project-aware tools for broader refactoring.
+
+### Choose an overload or a method in a partial class
+
+~~~powershell
+.\EditBear.exe inspect Stock.cs 'Stock.Load(int)'
+.\EditBear.exe edit Stock.cs --in 'Load(int)' --replace '25' '80' --next Legacy/Stock.vb --in 'Load(Integer)' --replace '25' '80' --apply
+~~~
+
+Use a bare name when unique. For `inspect`, `--in` and `--body`, add the declaring type, the parameter types or both. `Load()` selects the parameterless overload. Copy type spellings from the declaration and include passing modifiers like `ref` or `ByRef`. VB supports simple `name As Type` parameters and ignores case. In YAML quote the selector, e.g. `in: 'Stock.Load(Integer)'`.
+
+Select the file containing the method body. Each selector must match exactly one declaration there. EditBear does not merge partial files, resolve aliases or distinguish generic arity. Adding members to explicitly partial classes remains disabled.
 
 In `batch --interactive`, enter `:complete` after an edit's `from:` for an outline, then after `in: MethodName` for the method. Only `:apply` writes. Pipe plain English build output to `.\EditBear.exe diagnostics` for distinct warnings and errors. Keep the original build exit code and run behavior tests.
 
@@ -79,4 +90,4 @@ On a development machine with an authenticated Codex CLI, this runs one online t
 python -B Benchmarks/compare_extract_types.py --cli bin/native/EditBear.exe --discover edit
 ~~~
 
-Other discovery tasks are `callers`, `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. See the paired results for [unknown file paths](design.md#finding-calls-before-editing) and [model overhead](design.md#model-overhead-with-project-instructions). Each run uses model quota. Keep these benchmarks off restricted workstations.
+Other discovery tasks are `overloads`, `callers`, `counted`, `next`, `between`, `method`, `members`, `grouped` and `implement`. See the paired results for [unknown file paths](design.md#finding-calls-before-editing) and [model overhead](design.md#model-overhead-with-project-instructions). Each run uses model quota. Keep these benchmarks off restricted workstations.

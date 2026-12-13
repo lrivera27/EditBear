@@ -7,6 +7,13 @@ comments and string literals. Finish by running dotnet build --no-restore --nolo
 Keep your final response brief.
 """
 
+OVERLOADS_TASK = """In Current/Limit1.cs through Current/Limit4.cs and Legacy/Limit1.vb through
+Legacy/Limit4.vb, change 25 to 80 only in the Upper overload taking int (Integer
+in VB). The long overload has identical logic and must stay unchanged. Preserve
+everything else. Finish by running dotnet build --no-restore --nologo.
+Keep your final response brief.
+"""
+
 TASK = """In the current directory, edit the four files Current/Limit1.cs through
 Current/Limit4.cs and the four files Legacy/Limit1.vb through Legacy/Limit4.vb.
 In every file change Math.Min(value, 25) to Math.Min(value, 80) and
@@ -62,6 +69,16 @@ VB = """Public Class LegacyLimit{index}
     End Function
 End Class
 """
+
+
+def seed_overloads(directory, project):
+    expected = seed(directory, project, counted=True)
+    for path in expected:
+        file = directory / path
+        source = file.read_text().replace("public class", "public partial class").replace("Public Class", "Partial Public Class")
+        file.write_text(source)
+        expected[path] = source.replace("value, 25", "value, 80", 1)
+    return expected
 
 
 def seed(directory, project, counted=False, separate=False, between=False, members=False, callers=False):

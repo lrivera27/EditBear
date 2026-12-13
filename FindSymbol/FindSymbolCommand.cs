@@ -56,7 +56,7 @@ internal class FindSymbolCommand
         }
 
         var text = match.Line.ToString().Trim();
-        if (text.Contains('"') || text.Contains('\'') || text.Contains("//") || text.Contains("/*"))
+        if (text.Contains('"') || text.Contains('\'') || text.Contains("//") || text.Contains("/*") || text.Contains("*/"))
         {
             return string.Empty;
         }

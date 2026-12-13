@@ -100,6 +100,7 @@ public class FindSymbolCliTests
     [TestCase("vb", "    Call Load(25)", true)]
     [TestCase("cs", "class A { void Run() { Load(\"private\"); } }", false)]
     [TestCase("vb", "    Call Load(25) ' private", false)]
+    [TestCase("cs", "class A { void Run() { /* details\n private */ Load(25); } }", false)]
     public async Task Callers_ShowsShortLinesAndOmitsQuotedTextAndComments(
         string extension,
         string source,
@@ -110,7 +111,7 @@ public class FindSymbolCliTests
 
         var result = await TestCli.Run(_directory, ["callers", "Load"], 0);
 
-        Assert.That(result, Does.StartWith($"Call {file}:1"));
+        Assert.That(result, Does.StartWith($"Call {file}:"));
         Assert.That(result.Contains(source.Trim()), Is.EqualTo(showLine));
         Assert.That(result, Does.Not.Contain("private"));
     }

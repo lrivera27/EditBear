@@ -6,6 +6,12 @@ namespace EditBear.EditSource;
 
 internal static class CSharpOutline
 {
+    internal static IEnumerable<MemberDeclarationSyntax> Declarations(CompilationUnitSyntax root)
+    {
+        return root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax)
+            .OfType<MemberDeclarationSyntax>();
+    }
+
     internal static SourceEditContent Inspect(string source, string? name)
     {
         if (name is not null)
@@ -21,8 +27,7 @@ internal static class CSharpOutline
         }
 
         var lines = new List<string>();
-        foreach (var member in root.DescendantNodes(node => node is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax)
-                     .OfType<MemberDeclarationSyntax>())
+        foreach (var member in Declarations(root))
         {
             var signature = member switch
             {

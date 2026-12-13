@@ -1,0 +1,7 @@
+pair,model,workflow,seconds,command_seconds,shell_commands,shell_output_chars,input_tokens,cached_input_tokens,uncached_input_tokens,output_tokens,total_tokens,result
+1,gpt-6.1-terra,ordinary,23.093,1.069,6,13667,93203,84736,8467,657,93860,pass
+1,gpt-6.1-terra,overloads,12.929,3.001,1,565,29082,24704,4378,215,29297,pass
+2,gpt-6.2-sol,overloads,10.479,0.775,1,565,31315,22784,8531,226,31541,pass
+2,gpt-6.2-sol,ordinary,17.07,0.942,2,2940,47731,42368,5363,493,48224,pass
+3,gpt-6.1-terra,ordinary,19.956,1.07,5,13166,78319,70528,7791,590,78909,pass
+3,gpt-6.1-terra,overloads,13.842,0.905,2,752,43946,39296,4650,332,44278,pass

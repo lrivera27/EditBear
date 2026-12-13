@@ -17,6 +17,9 @@ import implementations
 import source_edits
 
 
+# These tasks each have their own fixture and compare only against ordinary editing.
+PAIRED_EDITS = ("counted", "next", "between", "members", "callers", "overloads")
+SOURCE_EDITS = ("edit", "patterns", *PAIRED_EDITS, "literal", "method")
 HEADER = "using System;\n\nnamespace Inventory;\n\n"
 PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -157,7 +160,7 @@ def replay(directory, args, workflow):
         shutil.copyfile(root / "Properties/AGENTS.editbear.md", directory / "AGENTS.md")
     method_task = bool({"literal", "method"} & set(args.compare))
     callers = "callers" in args.compare
-    mixed_edits = method_task or callers or bool({"edit", "patterns", "counted", "next", "between", "members"} & set(args.compare))
+    mixed_edits = any(workflow in SOURCE_EDITS for workflow in args.compare)
     implementation_task = bool({"implement", "verified"} & set(args.compare))
     if implementation_task:
         expected = implementations.seed(directory, PROJECT)
@@ -165,6 +168,9 @@ def replay(directory, args, workflow):
     elif method_task:
         expected = seed_method(directory)
         task = METHOD_TASK
+    elif "overloads" in args.compare:
+        expected = source_edits.seed_overloads(directory, PROJECT)
+        task = source_edits.OVERLOADS_TASK
     elif callers:
         expected = source_edits.seed(directory, PROJECT, callers=True)
         task = source_edits.CALLERS_TASK
@@ -200,6 +206,11 @@ def replay(directory, args, workflow):
         tool = (
             "Use one EditBear invocation. Read-only properties automatically get a constructor. Syntax:\n"
             f"{cli} implement IModel.cs Model.cs Other.vb --apply"
+        )
+    if workflow == "overloads":
+        tool = (
+            f"Use {cli} edit 'Dir/A?.cs' --in 'Read(int)' --replace 'old' 'new' "
+            "--next 'Other/B?.vb' --in 'Read(Integer)' --replace 'old' 'new' --apply with the requested edits."
         )
     if workflow == "callers":
         tool = (
@@ -284,7 +295,7 @@ def replay(directory, args, workflow):
             "and the build result as your verification. Inspect source or run additional commands "
             "if the apply or build reports a problem."
         )
-    if workflow in ("edit", "patterns", "counted", "next", "between", "members", "callers", "literal", "method", "grouped", "verified"):
+    if workflow in SOURCE_EDITS or workflow in ("grouped", "verified"):
         tool += (
             "\nEditBear checks each written file against the planned bytes. Use the reported paths, "
             "verification and successful build as evidence. Inspect source on failure or ambiguity."
@@ -403,6 +414,10 @@ def replay(directory, args, workflow):
             raise failure("Could not verify both counted replacements.")
         if workflow == "next" and not any("--next" in item["command"] for item in applied):
             raise failure("Could not verify the grouped edit.")
+        if workflow == "overloads" and not any(
+            "upper(int)" in item["command"].lower() and "upper(integer)" in item["command"].lower() for item in applied
+        ):
+            raise failure("Could not verify overload targeting in both languages.")
         if workflow == "between" and not any("--between" in item["command"] for item in applied):
             raise failure("Could not verify the anchored edit.")
         if workflow == "members" and not any("--in " in item["command"] and "--properties" in item["command"] for item in applied):
@@ -463,10 +478,11 @@ def main():
     parser.add_argument("--project-rules", action="store_true",
                         help="Compare identical unhinted prompts. Only EditBear workspaces receive the portable guidance.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--discover", choices=["edit", "counted", "next", "between", "members", "callers", "method", "grouped", "implement"],
+    mode.add_argument("--discover", choices=["edit", *PAIRED_EDITS, "method", "grouped", "implement"],
                       help="Run one task with project instructions and no tool hint in the prompt")
     mode.add_argument(
-        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive", "edit", "patterns", "counted", "next", "between", "members", "callers", "literal", "method", "implement", "verified"],
+        "--compare", nargs="+", choices=["ordinary", "inline", "yaml", "yaml-one-call", "grouped", "interactive",
+                                       *SOURCE_EDITS, "implement", "verified"],
         default=["ordinary", "inline"],
     )
     args = parser.parse_args()
@@ -489,7 +505,7 @@ def main():
         parser.error("Use ordinary, edit or patterns for the mixed C# and VB.NET task")
     if set(args.compare) & {"literal", "method"} and not set(args.compare) <= {"ordinary", "literal", "method"}:
         parser.error("Use ordinary, literal or method for the C# method task")
-    for task in ("counted", "next", "between", "members", "callers"):
+    for task in PAIRED_EDITS:
         if task in args.compare and set(args.compare) != {"ordinary", task}:
             parser.error(f"Use ordinary and {task} for this edit task")
 

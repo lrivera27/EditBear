@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
@@ -20,12 +21,35 @@ internal class VisualBasicMember
         }
     }
 
-    public string Indent
+    public string ParameterSignature()
     {
-        get
+        var list = Regex.Match(Signature.ToUpperInvariant(), @"^[^(]*\(([^()]*)\)");
+        if (!list.Success)
         {
-            var line = Start.ToString();
-            return line[..(line.Length - line.TrimStart().Length)];
+            return string.Empty;
         }
+
+        var parameters = list.Groups[1].Value.Trim();
+        if (parameters.Length == 0)
+        {
+            return "()";
+        }
+
+        var types = new List<string>();
+        foreach (var parameter in parameters.Split(',', StringSplitOptions.TrimEntries))
+        {
+            var match = Regex.Match(parameter, @"^(?:(BYREF|BYVAL)\s+)?\w+\s+AS\s+([\w.]+)$");
+            if (!match.Success)
+            {
+                return string.Empty;
+            }
+
+            var prefix = match.Groups[1].Value == "BYREF" ? "BYREF " : string.Empty;
+            types.Add(prefix + match.Groups[2].Value);
+        }
+
+        return $"({string.Join(", ", types)})";
     }
+
+    public string Indent => SourceIndentation.Leading(Start);
 }
