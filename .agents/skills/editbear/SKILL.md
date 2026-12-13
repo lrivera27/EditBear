@@ -5,22 +5,28 @@ description: Use EditBear on Windows x64 to inspect .NET projects, refactor C# m
 
 # EditBear
 
-## Install in Claude Code
+## Build from source
 
-Download **editbear.zip** from the latest GitHub release. Verify its SHA-256 against the release. Extract the single `editbear` folder into `~/.claude/skills/` for personal use or `.claude/skills/` for one project. Keep `SKILL.md` and `EditBear.exe` together. Start a new session and try `/editbear find the callers of GetOrders`.
+Download and extract the [source ZIP](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. From its root with the .NET 10 SDK already installed, run `dotnet build`, then `dotnet ./bin/Debug/net10.0/EditBear.dll map`. The CLI uses the SDK's Roslyn assemblies and builds offline with no NuGet downloads. Keep the output folder together.
 
-The CLI runs offline without an installer or .NET download. It is unsigned. Use only an approved copy. If blocked, stop and ask IT for review. Keep restricted data within approved tools and environments.
+For a personal Claude Code skill, build directly into a fresh skill folder instead. Move any older installation aside first. Run this only on an explicit install request.
+
+~~~powershell
+dotnet build -c Release -o "$HOME/.claude/skills/editbear"
+~~~
+
+Start a new session and try `/editbear find the callers of GetOrders`. For a project skill, use the target project's absolute `.claude/skills/editbear` path as the output folder. Follow local software policy and keep restricted data within approved environments.
 
 ## Use
 
-From the project root, run the bundled `EditBear.exe` in Claude Code. In Bash use `"${CLAUDE_SKILL_DIR}/EditBear.exe"`. In PowerShell use the example below. If the skill came from project setup instead, use the executable path in the project instructions. In EditBear's own source tree use `.\bin\native\EditBear.exe`.
+In Claude Code run `dotnet "${CLAUDE_SKILL_DIR}/EditBear.dll"` from the target project root. If project instructions specify a local command, use that command instead.
 
 One personal skill can serve many repos and agents. Run from your own worktree with relative paths. In a shared checkout, split work by file and keep the search scope stable during project refactors. If a write conflicts, inspect the latest source before retrying.
 
 When targets are clear, combine apply and the requested build in one shell call. Stop on failure. Check written paths, verified count and build status. Verification checks bytes. Run relevant behavior tests separately.
 
 ~~~powershell
-& '${CLAUDE_SKILL_DIR}/EditBear.exe' edit A.cs B.vb --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' edit A.cs B.vb --properties 'int Rank' 'string Title' --in Score --replace '10' '20' --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 ~~~
 
@@ -34,4 +40,4 @@ if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 - `extract-types A.cs First Second B.cs Third --apply` splits C# types. `implement IModel.cs Model.cs Other.vb --apply` creates classes from a simple C# property interface.
 - `extract-enums A.cs Status` writes immediately. For a preview use a YAML batch. Use `--preview` for uncertain targets. Review recovery files after failed writes. Use ordinary editing for unsupported work or an unavailable tool. Respect explicit user choices.
 
-See `references/commands.txt` in the release for more examples, including YAML batches. Keep the working directory at the project root and substitute the bundled executable path in those examples.
+See `references/commands.txt` for more examples, including YAML batches.

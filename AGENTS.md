@@ -62,8 +62,8 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 
 - [DEPLOY-01] Keep the CLI portable and fully offline. Require no installation, administrator rights, runtime downloads, network calls, or account on the target machine - Support restricted environments and keep sensitive data local.
 - [DEPLOY-02] Keep development tools and online benchmarks out of the portable package. Use synthetic inputs for online benchmarks - Keep workstation data local and the runtime lightweight.
-- [DEPLOY-03] Exclude personal details, build paths and debug symbols from the portable archive - Keep developer and machine identifiers out of distributed files.
-
+- [DEPLOY-03] Exclude personal details, build paths and debug symbols from release archives - Keep developer and machine identifiers out of distributed files.
+- [DEPLOY-04] Ship source only. Keep the default CLI build offline with the installed .NET 10 SDK. Isolate test and native build dependencies from it - Let people build without downloading packages or prebuilt executables.
 
 ## Maintaining these rules
 

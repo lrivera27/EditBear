@@ -2,9 +2,11 @@
 
 EditBear gives coding agents compact commands for repeatable source edits. The agent decides what to change, EditBear does the mechanical work, and the agent reviews the result.
 
-## Portable workflow
+## Source workflow
 
-On an approved Windows x64 workstation, extract `bin/EditBear-win-x64.zip` to an allowed folder. Run `EditBear.exe` directly. The native executable contains the .NET runtime code and Roslyn parser it needs. It requires no installation, network, account, SDK, or separately installed runtime. The build is unsigned and subject to the workstation's execution policy. Keep project data and reports local. The online benchmarks use synthetic inputs and belong on a development machine only.
+Releases contain source only. With the .NET 10 SDK installed, run `dotnet build` in the repository root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. See the [skill](.agents/skills/editbear/SKILL.md) for Claude Code setup.
+
+The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sources and requires no NuGet packages. Keep the whole output directory together. The developer solution in `eng/EditBear.slnx` also includes NUnit tests. Tests and optional local Native AOT builds have separate prerequisites.
 
 Each `.cs` argument starts a new group. When the paths and names are known, request the moves together, check the reported paths, then run the project's usual build. Inspect the affected declarations if a name or scope is uncertain. There is no need to reproduce their bodies in a prompt or patch.
 
