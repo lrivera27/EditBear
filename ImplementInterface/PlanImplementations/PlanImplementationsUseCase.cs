@@ -49,33 +49,42 @@ internal class PlanImplementationsUseCase
             }
 
             var implementation = new Implementation(scope, contract, properties, request.Constructor);
-            var plan = new ImplementationPlan
-            {
-                ContractSource = source,
-                PropertiesPerClass = properties.Count,
-                HasConstructor = implementation.HasConstructor,
-            };
-            var classes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in request.OutputPaths)
-            {
-                var name = Path.GetFileNameWithoutExtension(path);
-                var extension = Path.GetExtension(path).ToLowerInvariant();
-                if (extension is not (".cs" or ".vb") || !Regex.IsMatch(name, @"\A[A-Z][A-Za-z0-9]*\z")
-                    || names.Contains(name) || !classes.Add(name))
-                {
-                    return Failure($"Choose a distinct class name and .cs or .vb extension for '{path}'.");
-                }
-
-                var code = extension == ".vb" ? implementation.VisualBasic(name) : implementation.CSharp(name);
-                plan.Sources.Add(Path.GetFullPath(path), code);
-            }
-
-            return plan;
+            return PlanOutputs(request.OutputPaths, source, implementation, names);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return Failure($"Could not plan implementations. {exception.Message}");
         }
+    }
+
+    private static ImplementationPlan PlanOutputs(
+        List<string> paths,
+        string source,
+        Implementation implementation,
+        HashSet<string> reservedNames)
+    {
+        var plan = new ImplementationPlan
+        {
+            ContractSource = source,
+            PropertiesPerClass = implementation.PropertyCount,
+            HasConstructor = implementation.HasConstructor,
+        };
+        var classes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is not (".cs" or ".vb") || !Regex.IsMatch(name, @"\A[A-Z][A-Za-z0-9]*\z")
+                || reservedNames.Contains(name) || !classes.Add(name))
+            {
+                return Failure($"Choose a distinct class name and .cs or .vb extension for '{path}'.");
+            }
+
+            var code = extension == ".vb" ? implementation.VisualBasic(name) : implementation.CSharp(name);
+            plan.Sources.Add(Path.GetFullPath(path), code);
+        }
+
+        return plan;
     }
 
     private static ImplementationPlan Failure(string error)
