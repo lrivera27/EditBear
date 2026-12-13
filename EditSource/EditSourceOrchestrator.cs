@@ -5,54 +5,75 @@ namespace EditBear.EditSource;
 
 internal class EditSourceOrchestrator
 {
-    public FileEditResult Orchestrate(
+    public EditSourceResult Orchestrate(
         IReadOnlyList<EditSourceGroup> groups,
         bool preview,
         bool check,
-        List<string> references,
-        out List<EditSourceRequest> requests)
+        List<string> references)
     {
-        requests = new ResolveEditTargetsUseCase().Execute(groups, out var error);
-        if (error.Length > 0)
+        var targets = new ResolveEditTargetsUseCase().Execute(groups);
+        if (targets.Error.Length > 0)
         {
-            return new FileEditResult { Error = error };
+            return EditSourceResult.Failure(targets.Error);
         }
 
-        var planner = new PlanSourceChangesUseCase();
-        var csharp = requests.Where(item => item.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToList();
-        if ((check || references.Count > 0) && csharp.Count == 0)
+        var requests = targets.Requests;
+        var csharp = requests.Where(IsCSharp).ToList();
+        var requireCheck = check || references.Count > 0;
+        if (requireCheck && csharp.Count == 0)
         {
-            return new FileEditResult { Error = "--check needs at least one C# source." };
+            return EditSourceResult.Failure("--check needs at least one C# source.");
         }
 
-        var semantic = csharp.Any(item => item.Changes.Any(change => change.RequiresCSharpModel));
-        if (csharp.Count == 0 || !check && references.Count == 0 && !semantic && !Directory.EnumerateFiles(".", "*.csproj").Any())
-        {
-            return new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);
-        }
+        var files = NeedsProject(csharp, requireCheck)
+            ? ApplyProjectEdits(requests, csharp, references, preview)
+            : new ApplyFileEditsUseCase().Execute(requests, preview, new PlanSourceChangesUseCase().Execute);
+        return new EditSourceResult { Requests = requests, Files = files };
+    }
 
-        var project = RefactorProject.Load(".", references, out error);
+    private static bool IsCSharp(EditSourceRequest request)
+    {
+        return request.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool NeedsProject(List<EditSourceRequest> csharp, bool requireCheck)
+    {
+        return csharp.Count > 0 && (requireCheck
+            || csharp.Any(item => item.Changes.Any(change => change.RequiresCSharpModel))
+            || Directory.EnumerateFiles(".", "*.csproj").Any());
+    }
+
+    private static FileEditResult ApplyProjectEdits(
+        List<EditSourceRequest> requests,
+        List<EditSourceRequest> csharp,
+        List<string> references,
+        bool preview)
+    {
+        var project = RefactorProject.Load(".", references, out var error);
         if (project == null)
         {
             return new FileEditResult { Error = error };
         }
 
+        var planner = new PlanSourceChangesUseCase();
         error = planner.Execute(project, csharp);
-        if (error.Length == 0)
-        {
-            error = project.Validate();
-        }
-
         if (error.Length > 0)
         {
             return new FileEditResult { Error = error };
         }
 
+        error = project.Validate();
+        if (error.Length > 0)
+        {
+            return new FileEditResult { Error = error };
+        }
+
+        // Restore the original order across checked C# plans and independent VB edits
         var plans = project.Plans().ToDictionary(item => item.SourcePath, StringComparer.OrdinalIgnoreCase);
         var ordered = new List<PlannedSourceEdit>();
         foreach (var request in requests)
         {
-            if (!request.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            if (!IsCSharp(request))
             {
                 ordered.Add(planner.Execute(request));
                 continue;

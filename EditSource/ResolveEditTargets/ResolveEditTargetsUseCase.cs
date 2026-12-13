@@ -2,58 +2,30 @@ namespace EditBear.EditSource;
 
 internal class ResolveEditTargetsUseCase
 {
-    public List<EditSourceRequest> Execute(IReadOnlyList<EditSourceGroup> groups, out string error)
+    public EditTargets Execute(IReadOnlyList<EditSourceGroup> groups)
     {
-        error = string.Empty;
         var requests = new OrderedDictionary<string, EditSourceRequest>(StringComparer.Ordinal);
         foreach (var group in groups)
         {
-            if (!TryResolvePaths(group.Paths, out var files, out error))
+            var error = ResolveGroup(group, requests);
+            if (error.Length > 0)
             {
-                return [];
-            }
-
-            if (group.Changes.Any(change => change.FileCounts.Count > 0 && change.FileCounts.Count != files.Count))
-            {
-                error = $"Supply one replacement count or one per resolved file ({files.Count}).";
-                return [];
-            }
-
-            // --next can refine an earlier selection. Never apply a single group twice.
-            var groupPaths = new HashSet<string>(StringComparer.Ordinal);
-            for (var index = 0; index < files.Count; index++)
-            {
-                var path = files[index];
-                if (!groupPaths.Add(path))
-                {
-                    error = $"'{path}' is affected by multiple steps in the same group.";
-                    return [];
-                }
-
-                if (!requests.TryGetValue(path, out var request))
-                {
-                    request = new EditSourceRequest { SourcePath = path };
-                    requests.Add(path, request);
-                }
-
-                foreach (var change in group.Changes)
-                {
-                    request.Changes.Add(change.ForFile(index));
-                }
+                return new EditTargets { Error = error };
             }
         }
 
-        return requests.Values.ToList();
+        return new EditTargets { Requests = requests.Values.ToList() };
     }
 
-    private static bool TryResolvePaths(List<string> paths, out List<string> files, out string error)
+    private static string ResolveGroup(
+        EditSourceGroup group,
+        OrderedDictionary<string, EditSourceRequest> requests)
     {
-        files = [];
-        error = string.Empty;
+        var files = new List<string>();
         var options = new EnumerationOptions { IgnoreInaccessible = false };
         try
         {
-            foreach (var path in paths)
+            foreach (var path in group.Paths)
             {
                 var pattern = Path.GetFileName(path);
                 if (!pattern.Contains('*') && !pattern.Contains('?'))
@@ -63,23 +35,61 @@ internal class ResolveEditTargetsUseCase
                 }
 
                 // Only expand the filename. Never search subdirectories implicitly
-                var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+                var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+                if (directory == null)
+                {
+                    return $"No files matched '{path}'.";
+                }
+
                 var matches = Directory.EnumerateFiles(directory, pattern, options).Order(StringComparer.Ordinal).ToList();
                 if (matches.Count == 0)
                 {
-                    error = $"No files matched '{path}'.";
-                    return false;
+                    return $"No files matched '{path}'.";
                 }
 
                 files.AddRange(matches);
             }
-
-            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            error = $"Could not resolve edit paths. {exception.Message}";
-            return false;
+            return $"Could not resolve edit paths. {exception.Message}";
         }
+
+        return AddRequests(group, files, requests);
+    }
+
+    private static string AddRequests(
+        EditSourceGroup group,
+        List<string> files,
+        OrderedDictionary<string, EditSourceRequest> requests)
+    {
+        if (group.Changes.Any(change => change.FileCounts.Count > 0 && change.FileCounts.Count != files.Count))
+        {
+            return $"Supply one replacement count or one per resolved file ({files.Count}).";
+        }
+
+        // --next can refine an earlier selection. Never apply a single group twice.
+        var groupPaths = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < files.Count; index++)
+        {
+            var path = files[index];
+            if (!groupPaths.Add(path))
+            {
+                return $"'{path}' is affected by multiple steps in the same group.";
+            }
+
+            if (!requests.TryGetValue(path, out var request))
+            {
+                request = new EditSourceRequest { SourcePath = path };
+                requests.Add(path, request);
+            }
+
+            foreach (var change in group.Changes)
+            {
+                request.Changes.Add(change.ForFile(index));
+            }
+        }
+
+        return string.Empty;
     }
 }

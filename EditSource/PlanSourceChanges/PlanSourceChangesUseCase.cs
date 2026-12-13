@@ -1,6 +1,7 @@
 using System.Text;
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 
@@ -27,52 +28,69 @@ internal class PlanSourceChangesUseCase
     {
         foreach (var request in requests)
         {
-            var index = 0;
-            while (index < request.Changes.Count)
+            var error = PlanFile(project, request);
+            if (error.Length > 0)
             {
-                var tree = project.Find(request.SourcePath);
-                if (tree == null)
-                {
-                    return $"Choose a C# source in the refactoring root. Review '{request.SourcePath}'.";
-                }
-
-                var change = request.Changes[index];
-                if (change.RequiresCSharpModel)
-                {
-                    var error = change.Operation == EditOperation.Rename
-                        ? LocalRename.Plan(project, tree, change)
-                        : BlockExtraction.Plan(project, tree, change);
-                    if (error.Length > 0)
-                    {
-                        return error;
-                    }
-
-                    index++;
-                    continue;
-                }
-
-                // Adjacent text edits can leave incomplete syntax between replacements
-                var next = request.Changes.FindIndex(index, item => item.RequiresCSharpModel);
-                var end = next < 0 ? request.Changes.Count : next;
-                var result = PlanText(tree.GetText().ToString(), request, index, end);
-                if (result.Error.Length > 0)
-                {
-                    return $"'{request.SourcePath}': {result.Error}";
-                }
-
-                var changes = new SourceChanges();
-                changes.Replace(tree, result.RemainingSource);
-                var update = project.Change(changes);
-                if (update.Length > 0)
-                {
-                    return update;
-                }
-
-                index = end;
+                return error;
             }
         }
 
         return string.Empty;
+    }
+
+    private static string PlanFile(RefactorProject project, EditSourceRequest request)
+    {
+        var index = 0;
+        while (index < request.Changes.Count)
+        {
+            var tree = project.Find(request.SourcePath);
+            if (tree == null)
+            {
+                return $"Choose a C# source in the refactoring root. Review '{request.SourcePath}'.";
+            }
+
+            var change = request.Changes[index];
+            var end = change.RequiresCSharpModel ? index + 1 : EndOfTextChanges(request.Changes, index);
+            var error = change.Operation switch
+            {
+                EditOperation.Rename => LocalRename.Plan(project, tree, change),
+                EditOperation.ExtractLines => BlockExtraction.Plan(project, tree, change),
+                _ => ApplyTextChanges(project, tree, request, index, end),
+            };
+            if (error.Length > 0)
+            {
+                return error;
+            }
+
+            index = end;
+        }
+
+        return string.Empty;
+    }
+
+    private static int EndOfTextChanges(List<SourceChange> changes, int start)
+    {
+        // Adjacent text edits can leave incomplete syntax between replacements
+        var next = changes.FindIndex(start, item => item.RequiresCSharpModel);
+        return next < 0 ? changes.Count : next;
+    }
+
+    private static string ApplyTextChanges(
+        RefactorProject project,
+        SyntaxTree tree,
+        EditSourceRequest request,
+        int start,
+        int end)
+    {
+        var result = PlanText(tree.GetText().ToString(), request, start, end);
+        if (result.Error.Length > 0)
+        {
+            return $"'{request.SourcePath}': {result.Error}";
+        }
+
+        var changes = new SourceChanges();
+        changes.Replace(tree, result.RemainingSource);
+        return project.Change(changes);
     }
 
     private static SourceEditContent PlanText(string source, EditSourceRequest request, int start, int end)
