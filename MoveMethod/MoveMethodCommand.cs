@@ -1,6 +1,6 @@
 using EditBear.Batch;
 
-namespace EditBear.EditSource;
+namespace EditBear.MoveMethod;
 
 internal class MoveMethodCommand
 {

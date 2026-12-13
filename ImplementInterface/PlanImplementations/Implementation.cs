@@ -26,26 +26,6 @@ internal class Implementation
         HasConstructor = constructor || properties.Any(ReadOnly);
     }
 
-    public static bool Supports(PropertyDeclarationSyntax property)
-    {
-        if (!VisualBasicTypes.ContainsKey(property.Type.ToString()) || property.Modifiers.Count != 0
-            || property.ExplicitInterfaceSpecifier != null || property.Initializer != null
-            || property.AccessorList is not { Accessors: var accessors })
-        {
-            return false;
-        }
-
-        if (accessors.Any(a => a.Modifiers.Count > 0 || a.Body != null || a.ExpressionBody != null))
-        {
-            return false;
-        }
-
-        return accessors.Select(a => a.Kind()).ToList() is
-            [SyntaxKind.GetAccessorDeclaration] or
-            [SyntaxKind.GetAccessorDeclaration, SyntaxKind.SetAccessorDeclaration] or
-            [SyntaxKind.SetAccessorDeclaration, SyntaxKind.GetAccessorDeclaration];
-    }
-
     public string CSharp(string name)
     {
         var lines = new List<string>

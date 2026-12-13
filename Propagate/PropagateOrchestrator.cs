@@ -6,7 +6,20 @@ internal class PropagateOrchestrator
 {
     public FileEditResult Orchestrate(PropagateRequest request)
     {
-        var plans = new PlanPropagationUseCase().Execute(request);
-        return new ApplyFileEditsUseCase().Execute(plans, request.Preview);
+        var properties = new PlanPropertiesUseCase().Execute(request, out var error);
+        if (properties == null)
+        {
+            return new FileEditResult { Error = error };
+        }
+
+        var mappings = new PlanPropertyMappingsUseCase().Execute(properties, request.Mappings, out error);
+        if (error.Length > 0)
+        {
+            return new FileEditResult { Error = error };
+        }
+
+        var edits = new List<PlannedSourceEdit> { properties.Model, properties.Dto };
+        edits.AddRange(mappings);
+        return new ApplyFileEditsUseCase().Execute(edits, request.Preview);
     }
 }

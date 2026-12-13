@@ -176,8 +176,9 @@ The standalone commands still support class previews and single-file enum extrac
 
 ## Architecture
 
-- The CLI translates requests and reports results. Each feature owns its workflow. `BatchOrchestrator` resolves YAML paths and selects the planner for each step. `EditSourceOrchestrator` combines file groups. Interface implementation owns generation and verification.
-- A use case exposes `Execute`. Use `Orchestrate` to coordinate distinct operations within a request. `ApplyFileEditsUseCase` shares path checks and preview handling. Independent source edits run in parallel. Mixed batches and method moves apply in order.
+- The CLI translates requests and reports results. For a single operation it calls the use case's `Execute` directly. For example, `AddDependencyUseCase` plans the constructor and call-site edits and uses `ApplyFileEditsUseCase` for path checks, preview and writes.
+- Each workflow owns a feature folder. For example, `Propagate/PropagateOrchestrator.cs` calls `PlanProperties/PlanPropertiesUseCase.cs` to plan the model and DTO edits. It passes those plans to `PlanPropertyMappings/PlanPropertyMappingsUseCase.cs` and submits all edits together to the shared file writer. A mapping error prevents every write.
+- Use `Orchestrate` when multiple use cases need coordination. Batch processing selects a planner for each step. Source editing resolves file groups before planning changes. Interface implementation coordinates generation and verification. Method moves write the destination before removing the original. Independent source edits run in parallel.
 - Type extraction uses the Roslyn C# parser to locate declarations and their surrounding comments. NUnit covers behavior, including the CLI. See [AGENTS.md](AGENTS.md) for code conventions.
 
 ## Developer verification

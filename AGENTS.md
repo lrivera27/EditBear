@@ -16,8 +16,9 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-02] Let the CLI or MCP entry point translate inputs and report results - Let each entry point call the same workflow.
 - [ARCH-03] Expose `Orchestrate` as the orchestrator's only workflow entry point. Use it to call use cases through `Execute` and coordinate their order and side effects - Keep the workflow boundary thin and operation rules in the use cases.
 - [ARCH-04] Give each use case one operation and expose it through `Execute` - Give callers a focused operation with a clear contract.
-- [ARCH-05] Start with one use case. Split distinct operations into use cases and introduce an orchestrator when the workflow needs to coordinate them - Add a workflow boundary when there is coordination for it to own.
+- [ARCH-05] Call a single use case directly. Keep planning and applying one operation's edits in that use case. Add an orchestrator only when multiple use cases need coordination, such as passing results between operations or ordering dependent writes - Avoid a forwarding layer for shared preview and write handling.
 - [ARCH-06] Route CLI commands from `Program.cs` and keep command-specific input translation and reporting in the owning slice - Keep the entry point focused on dispatch.
+- [ARCH-07] Put the command and orchestrator at the feature root. Give each use case owned by that workflow an operation subfolder with its supporting types, such as `Propagate/PlanProperties/PlanPropertiesUseCase.cs`. Keep single-operation features flat and reference shared use cases from their owning slice - Make the folder structure show which operations the workflow coordinates without duplicating code.
 
 ## Explicit flow
 

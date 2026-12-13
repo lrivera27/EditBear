@@ -108,6 +108,21 @@ public class PropertyWorkflowTests
         Assert.That(File.Exists(Path.Combine(_root, "IModel.cs")), Is.False);
     }
 
+    [TestCase("Store", "Model")]
+    [TestCase("Other", "Dto")]
+    public async Task Propagate_IncompatibleClassesPreventAllWrites(string scope, string type)
+    {
+        var incompatible = $"namespace {scope}; public class {type} {{ public int Id {{ get; set; }} }}";
+        Write("Dto.cs", incompatible);
+
+        var result = await TestCli.Run(_root, ["propagate", "int Title", "Model.cs", "Dto.cs", "--map", "Map.cs", "--apply"], 1);
+
+        Assert.That(result, Does.Contain("Choose distinct non-generic classes in the same namespace"));
+        Assert.That(Read("Model.cs"), Is.EqualTo(Model));
+        Assert.That(Read("Dto.cs"), Is.EqualTo(incompatible));
+        Assert.That(Read("Map.cs"), Is.EqualTo(Map));
+    }
+
     [Test]
     public async Task Propagate_ExistingPropertyBlocksEveryWrite()
     {

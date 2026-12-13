@@ -1,6 +1,6 @@
-using EditBear.EditSource;
 using EditBear.ExtractTypes;
 using EditBear.FileEdits;
+using EditBear.InspectSource;
 
 namespace EditBear.Batch;
 

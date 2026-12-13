@@ -21,7 +21,7 @@ internal class AddDependencyCommand
             Directory = arguments.Count == 8 ? arguments[6] : ".",
             Preview = arguments[^1] == "--preview",
         };
-        var files = new AddDependencyOrchestrator().Orchestrate(request, out var calls);
+        var files = new AddDependencyUseCase().Execute(request, out var calls);
         if (files.Succeeded)
         {
             Console.WriteLine($"Planned constructors: 1, call sites: {calls}.");

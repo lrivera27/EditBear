@@ -1,6 +1,6 @@
 using EditBear.FileEdits;
 
-namespace EditBear.EditSource;
+namespace EditBear.InspectSource;
 
 internal class InspectMethodCommand
 {

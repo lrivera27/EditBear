@@ -4,6 +4,19 @@ namespace EditBear.FileEdits;
 
 internal static class FileContent
 {
+    internal const string LineBreakCharacters = "\r\n\u0085\u2028\u2029";
+
+    internal static string GetLineBreak(string source)
+    {
+        var firstBreak = source.AsSpan().IndexOfAny(LineBreakCharacters);
+        if (firstBreak < 0 || source[firstBreak] == '\n')
+        {
+            return "\n";
+        }
+
+        return source.AsSpan(firstBreak).StartsWith("\r\n") ? "\r\n" : source[firstBreak].ToString();
+    }
+
     public static string Decode(ReadOnlySpan<byte> bytes, out Encoding encoding)
     {
         encoding = GetSourceEncoding(bytes);

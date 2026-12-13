@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -38,7 +39,7 @@ internal class PlanImplementationsUseCase
             var properties = new List<PropertyDeclarationSyntax>();
             foreach (var member in contract.Members)
             {
-                if (member is not PropertyDeclarationSyntax property || !Implementation.Supports(property)
+                if (member is not PropertyDeclarationSyntax property || !PropertyTypes.SupportsInterfaceProperty(property)
                     || !names.Add(property.Identifier.ValueText))
                 {
                     return Failure("Use distinct primitive auto-properties with get or get/set only.");
