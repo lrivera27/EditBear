@@ -9,7 +9,7 @@ internal class SetupCommand
         if (arguments.Count is < 2 or > 3 || arguments[^1] is not ("--preview" or "--apply")
             || arguments.Count == 3 && arguments[1].StartsWith("--"))
         {
-            Console.Error.WriteLine("Usage: EditBear.exe setup [project-folder] --preview|--apply");
+            Console.Error.WriteLine("Usage: dotnet EditBear.dll setup [project-folder] --preview|--apply");
             return 1;
         }
 
@@ -39,7 +39,7 @@ internal class SetupCommand
     public int Prompt()
     {
         Console.WriteLine("EditBear  |  Offline project setup");
-        Console.WriteLine("Keep this executable in its approved folder. Setup adds project instructions and the EditBear skill.");
+        Console.WriteLine("Keep this build in its approved folder. Setup adds project instructions and the EditBear skill.");
         Console.Write("Paste a project folder, or press Enter to cancel: ");
         var project = Console.ReadLine()?.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(project))

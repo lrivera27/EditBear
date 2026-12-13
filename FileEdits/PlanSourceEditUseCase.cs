@@ -69,6 +69,6 @@ internal class PlanSourceEditUseCase
             return $"Choose a regular source file. Received '{sourcePath}'.";
         }
 
-        return string.Empty;
+        return NewFileWriter.ValidateReplacement(sourcePath);
     }
 }
