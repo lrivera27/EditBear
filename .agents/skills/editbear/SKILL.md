@@ -5,7 +5,7 @@ description: Use EditBear on Windows x64 to inspect .NET projects and apply veri
 
 # EditBear
 
-Run from the target worktree. Use the project's EditBear command if configured. In Claude Code use `dotnet "${CLAUDE_SKILL_DIR}/EditBear.dll"`. Share one build across worktrees. In a shared checkout split work by file.
+Run the command below from the target worktree. Follow the target project's coding conventions. Share one build across worktrees. In a shared checkout split work by file.
 
 With clear targets, group changes and apply once. Gate the requested build on success.
 
@@ -21,6 +21,7 @@ Check paths, verified count and build status. Verification checks bytes. Run rel
 - Locate names with `find Name [path]`, `references Name` or `callers Name`. Check matches before editing. Use `map [directory]` for declared project dependencies.
 - Read an outline or method with `inspect File.cs [Method]`. Disambiguate overloads using declared types, e.g. `'Load(int)'` or `'Stock.Load(Integer)'`.
 - `edit` accepts paths or filename patterns with `*` and `?`. Put `--properties`, `--add-method Code`, `--add-dependency IClock` and `--body Method Code` before `--in Method`. Start another file group with `--next File ...`.
+- Properties have no initializer unless supplied. Use `'string Name'` for a bare property or `'string Name = ""'` for an empty string. Check the project's nullable settings.
 - Use `--replace[=N] Old New`, `--before Anchor Text`, `--after Anchor Text` or `--between Left Right Text`. Anchors must match once. Between keeps both anchors. For simple calculations use `--rename Old New` or `--extract Helper`.
 - For simple C# projects use `rename Service.Load Fetch`, `change-calls 'Service.Load(int)' --argument 1 --replace 25 50`, `change-signature 'Service.Load(int)' --add 'bool active' --argument false` or `add-dependency Service IClock --argument clock`. Include all callers with `--root Directory` if needed. Check external and implicit calls separately.
 - `propagate 'int Rank' Model.cs Dto.cs --map Mapper.cs`, `extract-interface Model.cs IModel.cs`, `implement IModel.cs Model.cs Legacy.vb` and `extract-types A.cs First Second` handle related files.

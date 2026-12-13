@@ -39,7 +39,7 @@ if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
 
 - Supply one public C# interface inside a block or file-scoped namespace. Use ASCII identifiers starting with a letter. Class names start with an uppercase letter and contain letters or digits. Names must be distinct ignoring case.
 - Supported properties have a getter and an optional setter. Use built-in scalar types such as `int`, `decimal`, `bool`, `string` and `object`. Methods, accessor bodies, inheritance, generics, nullable annotations and preprocessor directives are outside this command's scope.
-- A get-only property triggers a constructor taking every property in source order. With all properties writable, insert `--constructor` before the action flags to request one. Otherwise strings default to empty and objects get fresh instances.
+- A get-only property triggers a constructor taking every property in source order. With all properties writable, insert `--constructor` before the action flags to request one. Otherwise properties use the language defaults. Projects with nullable reference types enabled may require a constructor or explicit initialization.
 - Preview lists paths. Apply only creates new files. Review and build in the target project to check references and naming conflicts. EditBear does not load projects or run the build itself.
 
 ### What verification proves
@@ -62,7 +62,7 @@ Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method s
 
 `MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.
 
-Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Strings default to empty. `--add-method` takes a complete method. `--add-dependency IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
+Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Add an initializer explicitly when needed, such as `'string Title = ""'`. `--add-method` takes a complete method. `--add-dependency IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
 
 Within a scope, `--rename old new` targets one ordinary local in a simple calculation. `--extract Helper` forwards plain arguments to a new private helper for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename. C# rejects uncertain references such as member names, type tests and inferred object member names. These are syntax-based, file-local operations. Build and check behavior separately.
 

@@ -143,15 +143,16 @@ internal static class VisualBasicSource
                 return new SourceEditContent { Error = "Use a VB property such as 'Name As String'." };
             }
 
-            var initial = type.ToUpperInvariant() switch
+            var initial = string.Empty;
+            if (parts.Length == 2)
             {
-                "STRING" => " = String.Empty",
-                "OBJECT" => " = New Object()",
-                _ => string.Empty,
-            };
-            if (parts.Length == 2 && (initial.Length == 0 || !initial[3..].Equals(parts[1], StringComparison.OrdinalIgnoreCase)))
-            {
-                return new SourceEditContent { Error = "Omit initializers. Strings default to String.Empty." };
+                const string value = """\A(?:"(?:[^"\r\n]|"")*"|String\.Empty|New Object\(\)|Nothing|True|False|-?[0-9]+)\z""";
+                if (!Regex.IsMatch(parts[1], value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                {
+                    return new SourceEditContent { Error = "Use a simple VB initializer or an exact edit." };
+                }
+
+                initial = $" = {parts[1]}";
             }
 
             properties.Add($"Public Property {parts[0]}{initial}");

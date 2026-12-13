@@ -33,7 +33,7 @@ public class MemberCliTests
             ["edit", "Order.cs", "--properties", "int Id", "string Name", "--property", "decimal Total",
              "--add-method", "public bool Ready()\n{\n\treturn Count > 0;\n}", mode], 0);
 
-        const string expected = "\tpublic int Id { get; set; }\r\n\tpublic string Name { get; set; } = string.Empty;\r\n" +
+        const string expected = "\tpublic int Id { get; set; }\r\n\tpublic string Name { get; set; }\r\n" +
             "\tpublic decimal Total { get; set; }\r\n\tpublic bool Ready()\r\n\t{\r\n\t\treturn Count > 0;\r\n\t}\r\n";
         Assert.That(File.ReadAllText(_path), Is.EqualTo(apply ? source.Replace("} // end", expected + "} // end") : source));
         Assert.That(output, Does.Contain(apply ? "Verified" : "Would change"));
@@ -75,7 +75,9 @@ public class MemberCliTests
     [TestCase("using static Settings; class Order { int Total() => Rate * 2; }", "--property", "int Rate")]
     [TestCase("class Order : Parent { int Total() => @Rate * 2; }", "--property", "int Rate")]
     [TestCase("using static Settings; class Order { int Due() => GetFee(100); }", "--add-method", "int GetFee(int x) => 0;")]
-    [TestCase(Empty, "--property", "String Name")]
+    [TestCase(Empty, "--property", "string Name =")]
+    [TestCase(Empty, "--property", "string Name = @\"A\nB\"")]
+    [TestCase(Empty, "--property", "int Id = 0; public int Other { get; set; } = 1")]
     [TestCase("class Order { int @Id => 1; }", "--property", "int Id")]
     [TestCase("class Order {} class Other {}", "--property", "int Id")]
     [TestCase("partial class Order {}", "--property", "int Id")]

@@ -55,14 +55,16 @@ internal static class CSharpMembers
         foreach (var declaration in declarations)
         {
             var parts = declaration.Split('=', 2, StringSplitOptions.TrimEntries);
-            var code = $"public {parts[0]} {{ get; set; }}";
-            if (SyntaxFactory.ParseMemberDeclaration(code) is not PropertyDeclarationSyntax property
+            var initial = parts.Length == 2 ? $" = {parts[1]};" : string.Empty;
+            var code = $"public {parts[0]} {{ get; set; }}{initial}";
+            if (declaration.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0
+                || SyntaxFactory.ParseMemberDeclaration(code) is not PropertyDeclarationSyntax property
                 || property.ContainsDiagnostics || property.ContainsDirectives
                 || property.Modifiers.Count != 1 || property.ExplicitInterfaceSpecifier != null
-                || property.Type.ToString() == "void" || property.Type is TupleTypeSyntax or RefTypeSyntax or PointerTypeSyntax
+                || property.Type.ToString() == "void" || property.Type is RefTypeSyntax or PointerTypeSyntax
                 || property.DescendantTrivia().Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia)))
             {
-                return Failure("Supply each property as 'Type Name'.");
+                return Failure("Supply each property as 'Type Name' or 'Type Name = expression'.");
             }
 
             if (!names.Add(property.Identifier.ValueText))
@@ -70,24 +72,7 @@ internal static class CSharpMembers
                 return Failure($"'{property.Identifier}' is already used in '{target.Identifier}'.");
             }
 
-            var type = property.Type.ToString();
-            if (type == "String")
-            {
-                return Failure("Use 'string' for a string property with an empty default.");
-            }
-
-            var initial = type switch
-            {
-                "string" or "System.String" or "global::System.String" => "string.Empty",
-                "object" or "System.Object" or "global::System.Object" => "new object()",
-                _ => string.Empty,
-            };
-            if (parts.Length == 2 && (initial.Length == 0 || parts[1] != initial))
-            {
-                return Failure("Omit initializers. Strings default to string.Empty.");
-            }
-
-            properties.Add(initial.Length == 0 ? code : $"{code} = {initial};");
+            properties.Add(code);
         }
 
         return Append(source, target, string.Join(newline, properties), newline);

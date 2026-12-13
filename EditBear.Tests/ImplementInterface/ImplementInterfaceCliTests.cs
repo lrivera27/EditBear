@@ -50,7 +50,7 @@ public class ImplementInterfaceCliTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public async Task WritableProperties_UseDefaultsUnlessConstructorRequested(bool constructor)
+    public async Task WritableProperties_AssignOnlyWithRequestedConstructor(bool constructor)
     {
         File.WriteAllText(_contract, "namespace Store { public interface IItem { string Name { get; set; } } }");
         var arguments = new List<string> { "implement", "IItem.cs", "Item.cs", "Legacy.vb" };
@@ -65,8 +65,8 @@ public class ImplementInterfaceCliTests
         var vb = File.ReadAllText(Path.Combine(_directory, "Legacy.vb"));
         Assert.That(cs.Contains("public Item("), Is.EqualTo(constructor));
         Assert.That(vb.Contains("Public Sub New("), Is.EqualTo(constructor));
-        Assert.That(cs.Contains(" = string.Empty;"), Is.EqualTo(!constructor));
-        Assert.That(vb.Contains(" = String.Empty"), Is.EqualTo(!constructor));
+        Assert.That(cs, Does.Contain("public string Name { get; set; }\n"));
+        Assert.That(vb, Does.Contain("Property [Name] As String Implements"));
     }
 
     [TestCase(false, 0)]

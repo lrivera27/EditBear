@@ -39,7 +39,7 @@ internal class SetupCommand
     public int Prompt()
     {
         Console.WriteLine("EditBear  |  Offline project setup");
-        Console.WriteLine("Keep this build in its approved folder. Setup adds project instructions and the EditBear skill.");
+        Console.WriteLine("Keep this build in its approved folder. Setup adds the EditBear skill to the project.");
         Console.Write("Paste a project folder, or press Enter to cancel: ");
         var project = Console.ReadLine()?.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(project))

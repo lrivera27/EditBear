@@ -55,7 +55,7 @@ public class VisualBasicCliTests
         await TestCli.Run(_directory, ["edit", "Item.vb", "--properties", "Id As Integer", "Name As String",
             "--add-method", "Public Sub Reset()\n    Id = 0\nEnd Sub", "--apply"], 0);
 
-        var inserted = "    Public Property Id As Integer\r\n    Public Property Name As String = String.Empty\r\n" +
+        var inserted = "    Public Property Id As Integer\r\n    Public Property Name As String\r\n" +
             "    Public Sub Reset()\r\n        Id = 0\r\n    End Sub\r\n";
         Assert.That(File.ReadAllText(_path), Is.EqualTo(Source.Replace("End Class", inserted + "End Class")));
     }
@@ -157,6 +157,8 @@ public class VisualBasicCliTests
     }
 
     [TestCase("--property", "Name As End")]
+    [TestCase("--property", "Name As String =")]
+    [TestCase("--property", "Name As String = Nothing : End Class")]
     [TestCase("--property", "End As String")]
     [TestCase("--property", "cAp As String")]
     [TestCase("--property", "More As Integer : End Class")]

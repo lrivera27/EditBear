@@ -9,7 +9,8 @@ internal class PlanPropagationUseCase
 {
     public List<PlannedSourceEdit> Execute(string property, string model, string dto, List<string> mappings)
     {
-        if (property.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var type, var name]
+        var declaration = property.Split('=', 2)[0];
+        if (declaration.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var type, var name]
             || !PropertyTypes.VisualBasicTypes.ContainsKey(type) || !SyntaxFacts.IsValidIdentifier(name))
         {
             return [new PlannedSourceEdit { Error = "Supply one primitive property such as 'string Title'." }];
