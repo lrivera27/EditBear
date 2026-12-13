@@ -24,6 +24,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-09] Use one timing and summary path based on verified operation results - Avoid duplicating command logic or rereading source to report a change.
 - [ARCH-10] Introduce a session only when state must survive across interactions. Commands and sessions may call an orchestrator or a use case directly - Keep one-shot requests independent of interactive state.
 - [ARCH-11] Check callers before moving a type. Keep operation-specific types beside the operation and shared types at the narrowest feature that owns their rules. Preserve the feature namespace for moves within it - Let readers find the responsible code without adding folders or imports solely for symmetry.
+- [ARCH-12] Start with private methods. Move a group of rules into a supporting class beside its caller when the group has a distinct responsibility and a small set of entry points. Keep sequencing and failure handling visible in the caller - Let readers follow the workflow without splitting files to meet a line count.
 
 ## Explicit flow
 

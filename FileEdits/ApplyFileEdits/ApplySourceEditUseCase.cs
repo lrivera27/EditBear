@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace EditBear.FileEdits;
 
 internal class ApplySourceEditUseCase
@@ -13,10 +10,10 @@ internal class ApplySourceEditUseCase
     public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans)
     {
         // Hold each file mutex on this thread until all independent writes finish
-        var gates = new List<Mutex>();
+        using var locks = new SourceEditLocks();
         try
         {
-            var lockError = LockTargets(plans, gates);
+            var lockError = locks.Acquire(plans);
             if (lockError.Length > 0)
             {
                 return Failure(lockError);
@@ -28,34 +25,6 @@ internal class ApplySourceEditUseCase
         {
             return Failure($"Could not lock the affected files. {exception.Message}");
         }
-        finally
-        {
-            foreach (var gate in gates)
-            {
-                gate.ReleaseMutex();
-                gate.Dispose();
-            }
-        }
-    }
-
-    private static string LockTargets(IReadOnlyList<PlannedSourceEdit> plans, List<Mutex> gates)
-    {
-        var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
-        var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
-        foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
-        {
-            var mutexName = GetMutexName(path);
-            var gate = new Mutex(false, mutexName);
-            if (!TryEnter(gate))
-            {
-                gate.Dispose();
-                return $"Another edit is writing to '{path}'. Retry from the latest version.";
-            }
-
-            gates.Add(gate);
-        }
-
-        return string.Empty;
     }
 
     private static FileEditResult ValidateAndApply(IReadOnlyList<PlannedSourceEdit> plans)
@@ -115,42 +84,19 @@ internal class ApplySourceEditUseCase
     private static FileEditResult ApplyPlan(PlannedSourceEdit plan)
     {
         var sourcePath = plan.SourcePath;
-        var destinationDirectory = plan.DestinationDirectory;
-        var encoding = plan.Encoding;
         var createdFiles = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var result = new FileEditResult();
         var applied = false;
 
         try
         {
-            Directory.CreateDirectory(destinationDirectory);
-            foreach (var entry in plan.Content.Sources)
+            result.Error = WriteDestinations(plan, createdFiles);
+            if (result.Error.Length > 0)
             {
-                var destination = Path.Combine(destinationDirectory, entry.Key + ".cs");
-                var destinationExists = File.Exists(destination);
-                // A previous interrupted run may already have written this exact file
-                if (destinationExists && !PlanFileExtractionUseCase.IsExistingOutput(destination, entry.Value))
-                {
-                    result.Error = $"'{destination}' changed during extraction.";
-                    return result;
-                }
-
-                if (destinationExists)
-                {
-                    continue;
-                }
-
-                var expected = FileContent.Encode(entry.Value, encoding);
-                FileWriter.Write(destination, expected);
-                createdFiles.Add(destination, expected);
-                if (!FileContent.Matches(destination, expected))
-                {
-                    result.Error = $"Verification failed. '{destination}' differs from the plan.";
-                    return result;
-                }
+                return result;
             }
 
-            var updated = FileContent.Encode(plan.Content.RemainingSource, encoding);
+            var updated = FileContent.Encode(plan.Content.RemainingSource, plan.Encoding);
             applied = FileWriter.TryReplace(sourcePath, plan.OriginalBytes, updated);
             if (!applied)
             {
@@ -184,6 +130,37 @@ internal class ApplySourceEditUseCase
         return result;
     }
 
+    private static string WriteDestinations(PlannedSourceEdit plan, Dictionary<string, byte[]> createdFiles)
+    {
+        var destinationDirectory = plan.DestinationDirectory;
+        Directory.CreateDirectory(destinationDirectory);
+        foreach (var entry in plan.Content.Sources)
+        {
+            var destination = Path.Combine(destinationDirectory, entry.Key + ".cs");
+            var destinationExists = File.Exists(destination);
+            // A previous interrupted run may already have written this exact file
+            if (destinationExists && !PlanFileExtractionUseCase.IsExistingOutput(destination, entry.Value))
+            {
+                return $"'{destination}' changed during extraction.";
+            }
+
+            if (destinationExists)
+            {
+                continue;
+            }
+
+            var expected = FileContent.Encode(entry.Value, plan.Encoding);
+            FileWriter.Write(destination, expected);
+            createdFiles.Add(destination, expected);
+            if (!FileContent.Matches(destination, expected))
+            {
+                return $"Verification failed. '{destination}' differs from the plan.";
+            }
+        }
+
+        return string.Empty;
+    }
+
     private static string RemoveGeneratedFile(string path, byte[] expected)
     {
         // Check the exact file removed from the project before discarding it
@@ -209,31 +186,6 @@ internal class ApplySourceEditUseCase
     private static string SourceChangedError(string sourcePath)
     {
         return $"'{sourcePath}' changed during the edit. Try again from its latest version.";
-    }
-
-    private static string GetMutexName(string path)
-    {
-        var key = path;
-        if (OperatingSystem.IsWindows())
-        {
-            key = path.ToUpperInvariant();
-        }
-
-        var keyBytes = Encoding.UTF8.GetBytes(key);
-        var hash = SHA256.HashData(keyBytes);
-        return "EditBear.FileExtraction." + Convert.ToHexString(hash);
-    }
-
-    private static bool TryEnter(Mutex gate)
-    {
-        try
-        {
-            return gate.WaitOne(0);
-        }
-        catch (AbandonedMutexException)
-        {
-            return true;
-        }
     }
 
     private static FileEditResult Failure(string error)

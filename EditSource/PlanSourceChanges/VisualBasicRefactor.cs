@@ -14,7 +14,7 @@ internal static class VisualBasicRefactor
     internal static SourceEditContent Execute(string source, SourceChange change, string newline)
     {
         var name = change.Text;
-        if (!Regex.IsMatch(name, @"\A" + Name + @"\z") || VisualBasicSource.IsReserved(name)
+        if (!Regex.IsMatch(name, @"\A" + Name + @"\z") || VisualBasicSyntax.IsReserved(name)
             || Regex.IsMatch(source, $@"\b{name}\b", IgnoreCase))
         {
             return new SourceEditContent { Error = Unsupported };
@@ -97,7 +97,7 @@ internal static class VisualBasicRefactor
         {
             var local = Regex.Match(code, @"^Dim\s+(" + Name + @")(?:\s+As\s+" + Number + @")?\s*=\s*(.+)$", IgnoreCase);
             var name = local.Groups[1].Value;
-            if (!local.Success || VisualBasicSource.IsReserved(name) || names.Contains(name, StringComparer.OrdinalIgnoreCase)
+            if (!local.Success || VisualBasicSyntax.IsReserved(name) || names.Contains(name, StringComparer.OrdinalIgnoreCase)
                 || !IsCalculation(local.Groups[2].Value, names))
             {
                 return null;
