@@ -26,6 +26,24 @@ These commands are read-only. They skip linked entries and `.git`, `.vs`, `bin`,
 
 Results are **name candidates**. C# uses syntax with default preprocessor settings. VB matches case-insensitively using single-line heuristics, so arrays can resemble calls and implicit calls can be missed. Neither language resolves overloads, receiver types or project references. Inspect ambiguous results before editing.
 
+## Append a required C# parameter
+
+Run from a directory containing the entire change, or specify `--root Directory` before the final flag.
+
+~~~powershell
+.\EditBear.exe change-signature 'OrderService.GetOrders(int)' --add 'bool includeArchived' --argument false --preview
+.\EditBear.exe change-signature 'OrderService.GetOrders(int)' --add 'bool includeArchived' --argument false --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore --nologo }
+~~~
+
+The command appends one required parameter to a single C# method and its direct interface declaration, if present. It passes the supplied literal at each recognized call site and preserves the method body. Review the declaration count, call count and file paths. Run relevant behavior tests after the build.
+
+- Use a non-overloaded method on one top-level, non-partial, non-generic class. The class can implement one simple interface in the same namespace. Existing parameters must be required and passed by value.
+- Supply `bool`, `int` or `string` and a matching literal such as `false`, `5` or `'"ready"'`. Existing arguments must be supported literals or matching method parameters. Supported receivers include the class for static calls, a directly constructed instance and a typed method parameter in the same namespace.
+- Ambiguous references, possible VB callers, named arguments, method groups and unsupported declarations can block the entire plan. Review the reported location or use `find GetOrders` before editing manually.
+
+This is a syntax-based scan of local files using the same traversal rules as `find`. It cannot verify external consumers, reflection, generated or excluded code, or implicit calls. Use it only when you control the callers. Verification checks the written bytes. Changing a public signature can break existing clients.
+
 ## Try a change
 
 Ask the agent to change a limit across two projects.

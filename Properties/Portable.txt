@@ -27,6 +27,18 @@ Callers shows likely calls and short source lines. Keep output local.
 Name matches can include unrelated types and overloads. VB matches use
 single-line heuristics. Inspect uncertain candidates before editing.
 
+Append a required parameter and forward a literal to direct C# calls
+
+    .\EditBear.exe change-signature 'Service.Load(int)' --add 'bool active' --argument false --preview
+
+Use --apply to write. Include the full source set in the current directory
+or pass --root Directory before the final flag. Check the reported files,
+declarations and call count. Build and run behavior tests afterwards.
+Use a single non-overloaded class method, an optional direct interface
+and simple calls in the same namespace. Supply bool, int or string with
+a matching literal. Ambiguous callers and possible VB matches block the
+plan. The scan cannot verify external, implicit or generated callers.
+
 Generate C# and VB.NET classes from an existing C# interface
 
     .\EditBear.exe implement IStockItem.cs StockItem.cs LegacyItem.vb --preview

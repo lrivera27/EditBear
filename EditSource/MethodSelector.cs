@@ -2,23 +2,24 @@ namespace EditBear.EditSource;
 
 internal class MethodSelector
 {
-    private readonly string? _owner;
-    private readonly string _method;
     private readonly string _signature;
+
+    public string? Owner { get; }
+    public string Method { get; }
 
     public MethodSelector(string selector)
     {
         var opening = selector.IndexOf('(');
         var target = opening < 0 ? selector : selector[..opening].TrimEnd();
         var separator = target.IndexOf('.');
-        _owner = separator < 0 ? null : target[..separator];
-        _method = target[(separator + 1)..];
+        Owner = separator < 0 ? null : target[..separator];
+        Method = target[(separator + 1)..];
         _signature = opening < 0 ? string.Empty : Normalize(selector[opening..]);
     }
 
     public bool MatchesName(string owner, string method)
     {
-        return _method == method && (_owner is null || _owner == owner);
+        return Method == method && (Owner is null || Owner == owner);
     }
 
     public bool HasSignature => _signature.Length > 0;

@@ -1,4 +1,5 @@
 using EditBear.Batch;
+using EditBear.ChangeSignature;
 using EditBear.CreateClasses;
 using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
@@ -11,6 +12,7 @@ var arguments = args.ToList();
 if (arguments.Count == 0)
 {
     Console.Error.WriteLine("Run dotnet run -- FirstClass [NextClass ...] to preview a batch of C# classes.");
+    Console.Error.WriteLine("Run change-signature 'Type.Method(int)' --add 'bool flag' --argument false [--root Directory] --preview|--apply.");
     Console.Error.WriteLine("Run find|references|callers Name [directory|file] for C# and VB name candidates.");
     Console.Error.WriteLine("Run dotnet run -- inspect File.cs|File.vb [MethodName] for an outline or one method.");
     Console.Error.WriteLine("Run dotnet run -- edit File.cs [File.vb ...] --replace[=count]|--before|--after Find Text or --between Start End Text or --body MethodName Code or --properties 'Type Name' ... or --add-method Code or --inject Type or --in Method --replace Find Text|--rename Old New|--extract Name [--next File ... changes] --preview or --apply.");
@@ -27,6 +29,7 @@ if (arguments.Count == 0)
 
 return arguments[0] switch
 {
+    "change-signature" => new ChangeSignatureCommand().Run(arguments),
     "find" or "references" or "callers" => new FindSymbolCommand().Run(arguments),
     "inspect" => new InspectMethodCommand().Run(arguments),
     "diagnostics" => new DiagnosticsCommand().Run(arguments),

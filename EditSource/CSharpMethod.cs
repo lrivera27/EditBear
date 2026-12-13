@@ -8,9 +8,13 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMethod
 {
-    internal static bool TryParse(string source, out CompilationUnitSyntax root, out string error)
+    internal static bool TryParse(
+        string source,
+        out CompilationUnitSyntax root,
+        out string error,
+        string path = "")
     {
-        root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
+        root = CSharpSyntaxTree.ParseText(source, path: path).GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         if (syntaxError is not null)
         {
@@ -86,7 +90,7 @@ internal static class CSharpMethod
         return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{Signature(method)}";
     }
 
-    private static string Signature(MethodDeclarationSyntax method)
+    internal static string Signature(MethodDeclarationSyntax method)
     {
         var types = method.ParameterList.Parameters.Select(parameter =>
         {
