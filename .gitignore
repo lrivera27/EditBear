@@ -3,3 +3,6 @@ obj/
 *.editbear-backup
 .editbear-*.backup
 .editbear-*.tmp
+/Benchmarks/
+__pycache__/
+*.pyc

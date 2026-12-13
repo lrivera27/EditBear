@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ResolveAssemblyReferencesFindRelatedSatellites>false</ResolveAssemblyReferencesFindRelatedSatellites>
     <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;**/bin/**;**/obj/**</DefaultItemExcludes>
   </PropertyGroup>
@@ -18,7 +19,7 @@
     <!-- Use the installed SDK's parser so the CLI builds with an empty NuGet cache -->
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
-    <EmbeddedResource Include="Properties/AGENTS.editbear.md" LogicalName="AGENTS.editbear.md" />
+    <EmbeddedResource Include=".agents/skills/editbear/references/AGENTS.editbear.md" LogicalName="AGENTS.editbear.md" />
     <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
     <EmbeddedResource Include=".agents/skills/editbear/agents/openai.yaml" LogicalName="openai.yaml" />
   </ItemGroup>
