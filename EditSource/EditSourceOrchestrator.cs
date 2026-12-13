@@ -25,7 +25,7 @@ internal class EditSourceOrchestrator
             return new FileEditResult { Error = "--check needs at least one C# source." };
         }
 
-        var semantic = csharp.Any(item => item.Changes.Any(change => change.Operation is EditOperation.Rename or EditOperation.ExtractLines));
+        var semantic = csharp.Any(item => item.Changes.Any(change => change.RequiresCSharpModel));
         if (csharp.Count == 0 || !check && references.Count == 0 && !semantic && !Directory.EnumerateFiles(".", "*.csproj").Any())
         {
             return new ApplyFileEditsUseCase().Execute(requests, preview, planner.Execute);

@@ -10,16 +10,25 @@ internal class PlanSourceChangesUseCase
 {
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
-        var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var planner = new PlanSourceEditUseCase();
-        return planner.Execute(request.SourcePath, source => Plan(source, request.Changes, isVisualBasic));
+        return planner.Execute(request.SourcePath, source =>
+        {
+            var result = PlanText(source, request, 0, request.Changes.Count);
+            if (result.Error.Length == 0 && result.RemainingSource == source)
+            {
+                result.Error = "The requested changes leave the source unchanged.";
+            }
+
+            return result;
+        });
     }
 
     public string Execute(RefactorProject project, List<EditSourceRequest> requests)
     {
         foreach (var request in requests)
         {
-            foreach (var change in request.Changes)
+            var index = 0;
+            while (index < request.Changes.Count)
             {
                 var tree = project.Find(request.SourcePath);
                 if (tree == null)
@@ -27,7 +36,8 @@ internal class PlanSourceChangesUseCase
                     return $"Choose a C# source in the refactoring root. Review '{request.SourcePath}'.";
                 }
 
-                if (change.Operation is EditOperation.Rename or EditOperation.ExtractLines)
+                var change = request.Changes[index];
+                if (change.RequiresCSharpModel)
                 {
                     var error = change.Operation == EditOperation.Rename
                         ? LocalRename.Plan(project, tree, change)
@@ -37,11 +47,14 @@ internal class PlanSourceChangesUseCase
                         return error;
                     }
 
+                    index++;
                     continue;
                 }
 
-                var text = tree.GetText().ToString();
-                var result = ApplyChange(text, change, FileContent.GetLineBreak(text), false);
+                // Adjacent text edits can leave incomplete syntax between replacements
+                var next = request.Changes.FindIndex(index, item => item.RequiresCSharpModel);
+                var end = next < 0 ? request.Changes.Count : next;
+                var result = PlanText(tree.GetText().ToString(), request, index, end);
                 if (result.Error.Length > 0)
                 {
                     return $"'{request.SourcePath}': {result.Error}";
@@ -54,19 +67,22 @@ internal class PlanSourceChangesUseCase
                 {
                     return update;
                 }
+
+                index = end;
             }
         }
 
         return string.Empty;
     }
 
-    private static SourceEditContent Plan(string source, IReadOnlyList<SourceChange> changes, bool isVisualBasic)
+    private static SourceEditContent PlanText(string source, EditSourceRequest request, int start, int end)
     {
+        var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var text = source;
         var newline = FileContent.GetLineBreak(source);
-        for (var index = 0; index < changes.Count; index++)
+        for (var index = start; index < end; index++)
         {
-            var result = ApplyChange(text, changes[index], newline, isVisualBasic);
+            var result = ApplyChange(text, request.Changes[index], newline, isVisualBasic);
             if (result.Error.Length > 0)
             {
                 return new SourceEditContent { Error = $"Change {index + 1} {result.Error}" };
@@ -75,9 +91,7 @@ internal class PlanSourceChangesUseCase
             text = result.RemainingSource;
         }
 
-        return text == source
-            ? new SourceEditContent { Error = "The requested changes leave the source unchanged." }
-            : new SourceEditContent { RemainingSource = text };
+        return new SourceEditContent { RemainingSource = text };
     }
 
     private static SourceEditContent ApplyChange(string text, SourceChange change, string newline, bool isVisualBasic)

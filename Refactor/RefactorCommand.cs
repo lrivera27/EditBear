@@ -43,25 +43,24 @@ internal class RefactorCommand
 
         var preview = arguments[^1] == "--preview";
         var result = new RefactorOrchestrator().Orchestrate(steps, root, preview, references);
-        var actions = new List<string>();
         if (result.Files.Succeeded && summary == null)
         {
-            foreach (var outcome in result.Outcomes)
-            {
-                PrintPlan(outcome);
-            }
-        }
-        else if (result.Files.Succeeded)
-        {
-            actions.AddRange(result.Outcomes.Select(Describe));
-            var contracts = result.Outcomes.Select(item => item.Plan.InterfaceName).Where(name => name.Length > 0).Distinct().ToList();
-            if (contracts.Count > 0)
-            {
-                Console.WriteLine($"Scope includes {string.Join(", ", contracts)} callers.");
-            }
+            result.Outcomes.ForEach(PrintPlan);
         }
 
-        var report = summary?.Format(result.Files, string.Join(", then ", actions));
+        if (!result.Files.Succeeded || summary == null)
+        {
+            return BatchCommand.Report(result.Files, Environment.CurrentDirectory, preview);
+        }
+
+        var contracts = result.Outcomes.Select(item => item.Plan.InterfaceName).Where(name => name.Length > 0).Distinct().ToList();
+        if (contracts.Count > 0)
+        {
+            Console.WriteLine($"Scope includes {string.Join(", ", contracts)} callers.");
+        }
+
+        var actions = string.Join(", then ", result.Outcomes.Select(Describe));
+        var report = summary.Format(result.Files, actions);
         return BatchCommand.Report(result.Files, Environment.CurrentDirectory, preview, report);
     }
 
