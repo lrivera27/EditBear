@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using EditBear.FileEdits;
+using EditBear.EditSource;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
