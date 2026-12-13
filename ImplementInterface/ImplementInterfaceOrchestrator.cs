@@ -17,12 +17,7 @@ internal class ImplementInterfaceOrchestrator
 
         if (request.Apply || request.Preview)
         {
-            var planner = new PlanClassFilesUseCase();
-            var files = plan.Sources.Select(output => planner.Execute(
-                Path.GetDirectoryName(output.Key)!,
-                new Dictionary<string, string> { [Path.GetFileName(output.Key)] = output.Value }));
-
-            result.Files = new ApplyFileEditsUseCase().Execute(files, request.Preview);
+            result.Files = new ApplyFileEditsUseCase().Execute(PlanFiles(plan), request.Preview);
         }
 
         if (request.Preview || !result.Files.Succeeded)
@@ -33,11 +28,26 @@ internal class ImplementInterfaceOrchestrator
         result.Files.Error = new VerifyImplementationsUseCase().Execute(request, plan);
         if (result.Files.Succeeded)
         {
-            result.VerifiedFiles = plan.Sources.Count;
-            result.Properties = plan.PropertiesPerClass * result.VerifiedFiles;
-            result.Assignments = plan.HasConstructor ? result.Properties : 0;
+            result.RecordVerification(plan);
         }
 
         return result;
+    }
+
+    private static IEnumerable<PlannedClassFiles> PlanFiles(ImplementationPlan plan)
+    {
+        var planner = new PlanClassFilesUseCase();
+        foreach (var output in plan.Sources)
+        {
+            var directory = Path.GetDirectoryName(output.Key);
+            if (directory == null)
+            {
+                yield return new PlannedClassFiles { Error = $"Choose an output directory for '{output.Key}'." };
+                yield break;
+            }
+
+            var source = new Dictionary<string, string> { [Path.GetFileName(output.Key)] = output.Value };
+            yield return planner.Execute(directory, source);
+        }
     }
 }

@@ -11,6 +11,7 @@ internal class Implementation
     private readonly string _contract;
     private readonly List<PropertyDeclarationSyntax> _properties;
     public bool HasConstructor { get; }
+    public int PropertyCount => _properties.Count;
 
     public Implementation(
         BaseNamespaceDeclarationSyntax scope,
