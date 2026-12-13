@@ -12,61 +12,70 @@ internal class ResolveSymbolUseCase
     private static readonly SymbolDisplayFormat QualifiedType = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
 
-    public SymbolResolution? Execute(string selector, string path, List<string> references, out string error)
+    public SymbolLookup Execute(string selector, string path, List<string> references)
     {
-        var project = RefactorProject.Load(path, references, out error);
-        return project == null ? null : Execute(selector, project, out error);
+        var load = RefactorProject.Load(path, references);
+        return load.Project == null ? new SymbolLookup { Error = load.Error } : Execute(selector, load.Project);
     }
 
-    public SymbolResolution? Execute(string selector, RefactorProject project, out string error)
+    public SymbolLookup Execute(string selector, RefactorProject project)
     {
         var request = new MethodSelector(selector);
         var missingOwner = request.Owner == string.Empty || request.Owner == null && request.HasSignature;
         if (missingOwner || !SyntaxFacts.IsValidIdentifier(request.Method))
         {
-            error = "Choose Type, Type.Member or Type.Method(types).";
-            return null;
+            return new SymbolLookup { Error = "Choose Type, Type.Member or Type.Method(types)." };
         }
 
         var compilation = project.Snapshot.Compilation;
         var types = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>().ToList();
-        var target = Select(types, request, selector, out error);
-        if (target == null)
+        var candidates = Candidates(types, request, selector);
+        var matches = candidates.Where(member => !request.HasSignature || request.MatchesSignature(Signature(member))).ToList();
+        if (matches is not [var target])
         {
-            return null;
+            return new SymbolLookup { Error = SelectionError(selector, candidates, matches) };
         }
 
         var result = new SymbolResolution(project.Snapshot, target) { Incomplete = project.Incomplete };
         var family = MemberFamily.Find(target, types);
         CollectDeclarations(result, family);
+        result.Incomplete = CheckCoverage(result, types, family, project.VisualBasicFiles, request.Method);
+        CollectReferences(result, family);
+        return new SymbolLookup { Resolution = result };
+    }
+
+    private static string CheckCoverage(
+        SymbolResolution result,
+        List<INamedTypeSymbol> types,
+        HashSet<ISymbol> family,
+        List<string> visualBasicFiles,
+        string method)
+    {
+        var target = result.Target;
+        var incomplete = result.Incomplete;
+
         if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
         {
-            result.Incomplete = $"Review unresolved base types related to '{target}'.";
+            incomplete = $"Review unresolved base types related to '{target}'.";
         }
 
-        if (result.Incomplete.Length == 0)
+        if (incomplete.Length == 0)
         {
-            result.Incomplete = DeclarationError(result);
+            incomplete = DeclarationError(result);
         }
 
-        foreach (var file in project.VisualBasicFiles)
+        foreach (var file in visualBasicFiles)
         {
-            if (VisualBasicSource.MayReferenceMethod(SourceFiles.Read(file), request.Method))
+            if (VisualBasicSource.MayReferenceMethod(SourceFiles.Read(file), method))
             {
-                result.Incomplete = $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
-                break;
+                return $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
             }
         }
 
-        CollectReferences(result, family);
-        return result;
+        return incomplete;
     }
 
-    private static ISymbol? Select(
-        List<INamedTypeSymbol> types,
-        MethodSelector request,
-        string selector,
-        out string error)
+    private static List<ISymbol> Candidates(List<INamedTypeSymbol> types, MethodSelector request, string selector)
     {
         var candidates = types
             .Where(type => type.Name == request.Owner || type.ToDisplayString(QualifiedType) == request.Owner)
@@ -80,21 +89,18 @@ internal class ResolveSymbolUseCase
                 && (type.Name == selector || type.ToDisplayString(QualifiedType) == selector)));
         }
 
-        var matches = candidates.Where(member => !request.HasSignature || request.MatchesSignature(Signature(member))).ToList();
-        if (matches is [var target])
-        {
-            error = string.Empty;
-            return target;
-        }
+        return candidates;
+    }
 
+    private static string SelectionError(string selector, List<ISymbol> candidates, List<ISymbol> matches)
+    {
         var reason = matches.Count == 0 ? "Could not find" : "Ambiguous";
         var suggestions = (matches.Count > 0 ? matches : candidates)
             .Select(member => member is INamedTypeSymbol type
                 ? type.ToDisplayString(QualifiedType)
                 : $"{member.ContainingType.ToDisplayString(QualifiedType)}.{member.Name}{Signature(member)}")
             .Order(StringComparer.Ordinal);
-        error = $"{reason} C# member '{selector}'." + MethodSelector.Suggestions(suggestions);
-        return null;
+        return $"{reason} C# member '{selector}'." + MethodSelector.Suggestions(suggestions);
     }
 
     private static string Signature(ISymbol member)

@@ -35,6 +35,25 @@ internal class ExtractInterfaceUseCase
         }
 
         var newline = FileContent.GetLineBreak(tree.GetText().ToString());
+        var members = ContractMembers(model, newline);
+        if (members.Count == 0)
+        {
+            return "Choose a class with public instance methods, properties, events or indexers.";
+        }
+
+        var destination = Path.Combine(Path.GetDirectoryName(tree.FilePath)!, name + ".cs");
+        var source = InterfaceSource(root, scope, model, name, members, newline);
+        var error = project.Generate(tree.FilePath, destination, source);
+        if (error.Length > 0)
+        {
+            return error;
+        }
+
+        return ImplementContract(project, model, name);
+    }
+
+    private static List<string> ContractMembers(ClassDeclarationSyntax model, string newline)
+    {
         var members = new List<string>();
         foreach (var member in model.Members)
         {
@@ -49,12 +68,17 @@ internal class ExtractInterfaceUseCase
                 members.Add(SourceIndentation.Apply(declaration, "    ", newline));
             }
         }
+        return members;
+    }
 
-        if (members.Count == 0)
-        {
-            return "Choose a class with public instance methods, properties, events or indexers.";
-        }
-
+    private static string InterfaceSource(
+        CompilationUnitSyntax root,
+        BaseNamespaceDeclarationSyntax scope,
+        ClassDeclarationSyntax model,
+        string name,
+        List<string> members,
+        string newline)
+    {
         var lines = root.Usings.Where(item => item.GlobalKeyword.RawKind == 0).Select(item => item.ToString()).ToList();
         if (lines.Count > 0)
         {
@@ -69,20 +93,17 @@ internal class ExtractInterfaceUseCase
         lines.Add("{");
         lines.AddRange(members);
         lines.Add("}");
+        return string.Join(newline, lines) + newline;
+    }
 
-        var destination = Path.Combine(Path.GetDirectoryName(tree.FilePath)!, name + ".cs");
-        var error = project.Generate(tree.FilePath, destination, string.Join(newline, lines) + newline);
-        if (error.Length > 0)
-        {
-            return error;
-        }
-
+    private static string ImplementContract(RefactorProject project, ClassDeclarationSyntax model, string name)
+    {
         var parameters = model.TypeParameterList;
         var typeArguments = parameters == null ? string.Empty : $"<{string.Join(", ", parameters.Parameters.Select(item => item.Identifier.Text))}>";
         var position = model.BaseList?.Span.End ?? model.ParameterList?.Span.End ?? parameters?.Span.End ?? model.Identifier.Span.End;
         var separator = model.BaseList == null ? " : " : ", ";
         var changes = new SourceChanges();
-        changes.Insert(tree, position, separator + name + typeArguments);
+        changes.Insert(model.SyntaxTree, position, separator + name + typeArguments);
         return project.Change(changes);
     }
 

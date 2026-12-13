@@ -27,27 +27,51 @@ internal class ChangeSignatureUseCase
             return plan;
         }
 
-        foreach (var token in resolution.Declarations.Keys)
+        if (request.Operation != MethodEdit.ReplaceArgument)
         {
-            if (request.Operation == MethodEdit.ReplaceArgument)
-            {
-                break;
-            }
-
-            if (token.Parent is not MethodDeclarationSyntax method)
-            {
-                return new SignaturePlan { Error = "Unsupported method declaration." };
-            }
-
-            plan.Error = ChangeDeclaration(request, method, changes, resolution.Snapshot.GetSemanticModel(token.SyntaxTree!));
+            plan.Error = ChangeDeclarations(resolution, request, changes, plan);
             if (plan.Error.Length > 0)
             {
                 return plan;
+            }
+        }
+
+        plan.Error = ChangeCalls(resolution, request, changes, plan);
+        return plan;
+    }
+
+    private static string ChangeDeclarations(
+        SymbolResolution resolution,
+        ChangeSignatureRequest request,
+        SourceChanges changes,
+        SignaturePlan plan)
+    {
+        foreach (var token in resolution.Declarations.Keys)
+        {
+            if (token.Parent is not MethodDeclarationSyntax method)
+            {
+                return "Unsupported method declaration.";
+            }
+
+            var model = resolution.Snapshot.GetSemanticModel(method.SyntaxTree);
+            var error = ChangeDeclaration(request, method, changes, model);
+            if (error.Length > 0)
+            {
+                return error;
             }
 
             plan.Declarations++;
         }
 
+        return string.Empty;
+    }
+
+    private static string ChangeCalls(
+        SymbolResolution resolution,
+        ChangeSignatureRequest request,
+        SourceChanges changes,
+        SignaturePlan plan)
+    {
         foreach (var token in resolution.References)
         {
             var expression = token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
@@ -62,22 +86,19 @@ internal class ChangeSignatureUseCase
                     continue;
                 }
 
-                return new SignaturePlan { Error = "Review a method group before changing its signature." };
+                return "Review a method group before changing its signature.";
             }
 
-            plan.Error = ChangeCall(request, model, call, changes, plan);
-            if (plan.Error.Length > 0)
+            var error = ChangeCall(request, model, call, changes, plan);
+            if (error.Length > 0)
             {
-                return plan;
+                return error;
             }
         }
 
-        if (request.Replacement != null && plan.Replacements == 0)
-        {
-            return new SignaturePlan { Error = "No call sites matched the requested argument." };
-        }
-
-        return plan;
+        return request.Replacement != null && plan.Replacements == 0
+            ? "No call sites matched the requested argument."
+            : string.Empty;
     }
 
     private static string Validate(ChangeSignatureRequest request, IMethodSymbol target)

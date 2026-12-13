@@ -10,6 +10,22 @@ internal class RenameUseCase
 {
     public string Execute(SymbolResolution resolution, string newName, SourceChanges changes)
     {
+        var error = ValidateRename(resolution, newName);
+        if (error.Length > 0)
+        {
+            return error;
+        }
+
+        foreach (var token in resolution.Declarations.Keys.Concat(resolution.References))
+        {
+            changes.Replace(token, newName);
+        }
+
+        return string.Empty;
+    }
+
+    private static string ValidateRename(SymbolResolution resolution, string newName)
+    {
         var target = resolution.Target;
         if (!SyntaxFacts.IsValidIdentifier(newName) || SyntaxFactory.ParseToken(newName).ValueText != newName
             || SyntaxFacts.GetKeywordKind(newName) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(newName) != SyntaxKind.None
@@ -43,11 +59,6 @@ internal class RenameUseCase
             {
                 return $"Review existing identifier '{newName}' in '{owner}'.";
             }
-        }
-
-        foreach (var token in resolution.Declarations.Keys.Concat(resolution.References))
-        {
-            changes.Replace(token, newName);
         }
 
         return string.Empty;
