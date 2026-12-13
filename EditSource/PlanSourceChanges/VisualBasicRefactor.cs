@@ -20,13 +20,14 @@ internal static class VisualBasicRefactor
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var inspection = VisualBasicSource.Inspect(source, [change.Scope], out var isModule).Single();
-        if (inspection.Error.Length > 0)
+        var inspection = VisualBasicSource.Inspect(source, [change.Scope]);
+        var method = inspection.Sections.Single();
+        if (method.Error.Length > 0)
         {
-            return inspection;
+            return method;
         }
 
-        var lines = inspection.RemainingSource.ReplaceLineEndings("\n").Split('\n').ToList();
+        var lines = method.RemainingSource.ReplaceLineEndings("\n").Split('\n').ToList();
         var signature = Regex.Match(lines[0], @"^(?:(?:Public|Private|Friend|Protected|Shared|Overloads)\s+)*Function\s+" +
             Name + @"\((" + Parameter + @"(?:\s*,\s*" + Parameter + @")*)\)\s+As\s+(" + Number + @")\s*$", IgnoreCase);
         if (!signature.Success)
@@ -36,26 +37,16 @@ internal static class VisualBasicRefactor
 
         var parameters = signature.Groups[1].Value;
         var arguments = Regex.Matches(parameters, Name + @"(?=\s+As\s+)", IgnoreCase).Select(match => match.Value).ToList();
-        var locals = new List<string>();
         var body = lines[1..^1];
-        if (!IsCalculationBody(body, arguments, locals))
+        var locals = ReadCalculationLocals(body, arguments);
+        if (locals == null)
         {
             return new SourceEditContent { Error = Unsupported };
         }
 
         if (change.Operation == EditOperation.Rename)
         {
-            if (!locals.Contains(change.Find, StringComparer.OrdinalIgnoreCase))
-            {
-                return new SourceEditContent { Error = Unsupported };
-            }
-
-            // Skip comments and preserve the original line endings
-            var pattern = @"'[^\r\n\u0085\u2028\u2029]*|\b" + Regex.Escape(change.Find) + @"\b";
-            return VisualBasicSource.Scope(source, change.Scope, (code, _) => new SourceEditContent
-            {
-                RemainingSource = Regex.Replace(code, pattern, match => match.Value.StartsWith('\'') ? match.Value : name, IgnoreCase),
-            });
+            return RenameLocal(source, change, locals);
         }
 
         if (Regex.IsMatch(source, @"\b(Inherits|Implements)\b", IgnoreCase))
@@ -63,7 +54,7 @@ internal static class VisualBasicRefactor
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var modifier = isModule ? string.Empty : "Shared ";
+        var modifier = inspection.IsModule ? string.Empty : "Shared ";
         var call = $"Return {name}({string.Join(", ", arguments)})";
         var statements = string.Join(newline, body.Select(line => "    " + line.TrimStart()));
         var helper = $"Private {modifier}Function {name}({parameters}) As {signature.Groups[2].Value}{newline}{statements}{newline}End Function";
@@ -76,13 +67,29 @@ internal static class VisualBasicRefactor
         return VisualBasicSource.ReplaceBody(updated.RemainingSource, change.Scope, call, newline);
     }
 
-    private static bool IsCalculationBody(List<string> body, List<string> arguments, List<string> locals)
+    private static SourceEditContent RenameLocal(string source, SourceChange change, List<string> locals)
     {
+        if (!locals.Contains(change.Find, StringComparer.OrdinalIgnoreCase))
+        {
+            return new SourceEditContent { Error = Unsupported };
+        }
+
+        // Skip comments and preserve the original line endings
+        var pattern = @"'[^\r\n\u0085\u2028\u2029]*|\b" + Regex.Escape(change.Find) + @"\b";
+        return VisualBasicSource.Scope(source, change.Scope, (code, _) => new SourceEditContent
+        {
+            RemainingSource = Regex.Replace(code, pattern, match => match.Value.StartsWith('\'') ? match.Value : change.Text, IgnoreCase),
+        });
+    }
+
+    private static List<string>? ReadCalculationLocals(List<string> body, List<string> arguments)
+    {
+        var locals = new List<string>();
         var names = new List<string>(arguments);
         var statements = body.Select(line => line.Split('\'', 2)[0].Trim()).Where(code => code.Length > 0).ToList();
         if (statements.Count == 0)
         {
-            return false;
+            return null;
         }
 
         foreach (var code in statements.SkipLast(1))
@@ -92,7 +99,7 @@ internal static class VisualBasicRefactor
             if (!local.Success || VisualBasicSource.IsReserved(name) || names.Contains(name, StringComparer.OrdinalIgnoreCase)
                 || !IsCalculation(local.Groups[2].Value, names))
             {
-                return false;
+                return null;
             }
 
             names.Add(name);
@@ -100,7 +107,7 @@ internal static class VisualBasicRefactor
         }
 
         var result = Regex.Match(statements[^1], @"^Return\s+(.+)$", IgnoreCase);
-        return result.Success && IsCalculation(result.Groups[1].Value, names);
+        return result.Success && IsCalculation(result.Groups[1].Value, names) ? locals : null;
     }
 
     private static bool IsCalculation(string expression, List<string> names)

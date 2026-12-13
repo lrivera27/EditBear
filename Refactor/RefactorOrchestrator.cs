@@ -81,14 +81,14 @@ internal class RefactorOrchestrator
                 group.Paths = group.Paths.Select(path => Path.GetFullPath(path, project.Root)).ToList();
             }
 
-            var requests = new ResolveEditTargetsUseCase().Execute(edit.Groups, out var problem);
-            if (problem.Length > 0)
+            var targets = new ResolveEditTargetsUseCase().Execute(edit.Groups);
+            if (targets.Error.Length > 0)
             {
-                return problem;
+                return targets.Error;
             }
 
-            outcome.Edits = requests;
-            return new PlanSourceChangesUseCase().Execute(project, requests);
+            outcome.Edits = targets.Requests;
+            return new PlanSourceChangesUseCase().Execute(project, targets.Requests);
         }
 
         var selector = step switch

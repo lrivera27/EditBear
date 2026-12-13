@@ -23,9 +23,9 @@ internal class EditSourceCommand
 
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var preview = arguments[^1] != "--apply";
-        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references, out var requests);
-        var report = summary?.FormatSteps(result, requests);
-        var status = FileEditReport.Print(result, Directory.GetCurrentDirectory(), preview, report);
+        var result = new EditSourceOrchestrator().Orchestrate(groups, preview, check, references);
+        var report = summary?.FormatSteps(result.Files, result.Requests);
+        var status = FileEditReport.Print(result.Files, Directory.GetCurrentDirectory(), preview, report);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
@@ -66,7 +66,8 @@ internal class EditSourceCommand
                     index += 2;
                 }
 
-                var change = ParseChange(arguments, index, modeIndex - index, out var argumentsPerChange);
+                var length = ChangeLength(arguments, index, modeIndex);
+                var change = ParseChange(arguments, index, length);
                 if (change == null)
                 {
                     return null;
@@ -87,7 +88,7 @@ internal class EditSourceCommand
 
                 change.Scope = scope;
                 changes.Add(change);
-                index += argumentsPerChange;
+                index += length;
             }
 
             if (paths.Count == 0 || changes.Count == 0)
@@ -109,36 +110,44 @@ internal class EditSourceCommand
         return groups;
     }
 
-    private static SourceChange? ParseChange(
-        IReadOnlyList<string> arguments,
-        int index,
-        int remaining,
-        out int length)
+    private static int ChangeLength(IReadOnlyList<string> arguments, int index, int end)
     {
-        var option = arguments[index] == "--inject" ? "--add-dependency" : arguments[index];
-        length = option switch
+        var option = arguments[index];
+        if (option == "--properties")
+        {
+            var next = index + 1;
+            while (next < end && !arguments[next].StartsWith("--", StringComparison.Ordinal))
+            {
+                next++;
+            }
+
+            return next - index;
+        }
+
+        var length = option switch
         {
             "--between" => 4,
-            "--add-method" or "--add-dependency" or "--property" or "--properties" or "--extract" => 2,
+            "--add-method" or "--inject" or "--add-dependency" or "--property" or "--extract" => 2,
             _ => 3,
         };
-        if (remaining < length)
+        return index + length <= end ? length : 0;
+    }
+
+    private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, int length)
+    {
+        if (length < 2)
         {
             Console.Error.WriteLine(Usage);
             return null;
         }
 
+        var option = arguments[index] == "--inject" ? "--add-dependency" : arguments[index];
         if (option is "--properties" or "--property")
         {
             if (arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
             {
                 Console.Error.WriteLine(Usage);
                 return null;
-            }
-
-            while (option == "--properties" && length < remaining && !arguments[index + length].StartsWith("--", StringComparison.Ordinal))
-            {
-                length++;
             }
 
             return new SourceChange

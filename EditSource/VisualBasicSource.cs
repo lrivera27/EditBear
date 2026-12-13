@@ -29,19 +29,19 @@ internal static class VisualBasicSource
         return Reserved.Contains($" {name} ", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static IEnumerable<SourceEditContent> Inspect(
-        string source,
-        List<string?> selectors,
-        out bool isModule)
+    internal static VisualBasicInspection Inspect(string source, List<string?> selectors)
     {
-        isModule = false;
-        if (!TryRead(source, out var members, bodyOnly: true))
+        var members = ReadMembers(source, bodyOnly: true);
+        if (members == null)
         {
-            return [new SourceEditContent { Error = Unsupported }];
+            return new VisualBasicInspection { Sections = [new SourceEditContent { Error = Unsupported }] };
         }
 
-        isModule = members[0].Kind == "MODULE";
-        return selectors.DefaultIfEmpty().Select(name => Inspect(source, members, name));
+        return new VisualBasicInspection
+        {
+            IsModule = members[0].Kind == "MODULE",
+            Sections = selectors.DefaultIfEmpty().Select(name => Inspect(source, members, name)),
+        };
     }
 
     private static SourceEditContent Inspect(string source, List<VisualBasicMember> members, string? name)
@@ -58,9 +58,9 @@ internal static class VisualBasicSource
             return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
         }
 
-        var method = FindMethod(members, name, out var error);
+        var method = FindMethod(members, name);
         return method is null
-            ? new SourceEditContent { Error = error }
+            ? MethodError(members, name)
             : new SourceEditContent
             {
                 RemainingSource = source[method.Start.Start..method.End.End].TrimStart(),
@@ -123,15 +123,16 @@ internal static class VisualBasicSource
         string name,
         Func<VisualBasicMember, SourceEditContent> edit)
     {
-        if (!TryRead(source, out var members, bodyOnly: true))
+        var members = ReadMembers(source, bodyOnly: true);
+        if (members == null)
         {
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var method = FindMethod(members, name, out var error);
+        var method = FindMethod(members, name);
         if (method is null)
         {
-            return new SourceEditContent { Error = error };
+            return MethodError(members, name);
         }
 
         var change = edit(method);
@@ -143,8 +144,8 @@ internal static class VisualBasicSource
         // Keep the original End Sub/Function on its own line, even for literal edits
         var start = method.Start.EndIncludingLineBreak;
         var result = string.Concat(source.AsSpan(0, start), change.RemainingSource, source.AsSpan(method.End.Start));
-        if (!TryRead(result, out var edited, bodyOnly: true)
-            || FindMethod(edited, name, out _)?.End.Start != start + change.RemainingSource.Length)
+        var edited = ReadMembers(result, bodyOnly: true);
+        if (edited == null || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -152,25 +153,32 @@ internal static class VisualBasicSource
         return new SourceEditContent { RemainingSource = result };
     }
 
-    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name, out string error)
+    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
     {
         var selector = new MethodSelector(name.ToUpperInvariant());
-        var candidates = members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name));
-        var matches = candidates
+        var matches = MethodCandidates(members, selector)
             .Where(member => !selector.HasSignature || selector.MatchesSignature(member.ParameterSignature()))
             .Take(2)
             .ToList();
-        if (matches.Count == 1)
-        {
-            error = string.Empty;
-            return matches[0];
-        }
+        return matches.Count == 1 ? matches[0] : null;
+    }
 
-        var signatures = candidates.Select(member => member.ParameterSignature())
+    private static IEnumerable<VisualBasicMember> MethodCandidates(List<VisualBasicMember> members, MethodSelector selector)
+    {
+        return members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name));
+    }
+
+    private static SourceEditContent MethodError(List<VisualBasicMember> members, string name)
+    {
+        var selector = new MethodSelector(name.ToUpperInvariant());
+        var signatures = MethodCandidates(members, selector)
+            .Select(member => member.ParameterSignature())
             .Where(signature => signature.Length > 0)
             .Select(signature => selector.Method + signature);
-        error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures);
-        return null;
+        return new SourceEditContent
+        {
+            Error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures),
+        };
     }
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
@@ -217,7 +225,7 @@ internal static class VisualBasicSource
     internal static SourceEditContent AddDependency(string source, string type, string newline)
     {
         if (!Regex.IsMatch(type, @"\A[A-Z][A-Za-z0-9_]*\z") || IsReserved(type)
-            || !TryRead(source, out var members) || members[0].Kind != "CLASS")
+            || ReadMembers(source) is not { } members || members[0].Kind != "CLASS")
         {
             return new SourceEditContent { Error = "Choose a simple VB class and dependency type." };
         }
@@ -264,7 +272,7 @@ internal static class VisualBasicSource
                 .Insert(target.Start.EndIncludingLineBreak, field);
         }
 
-        return TryRead(result, out _)
+        return ReadMembers(result) != null
             ? new SourceEditContent { RemainingSource = result }
             : new SourceEditContent { Error = Unsupported };
     }
@@ -282,7 +290,8 @@ internal static class VisualBasicSource
         bool method)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!TryRead(source, out var members, names))
+        var members = ReadMembers(source, names);
+        if (members == null)
         {
             return new SourceEditContent { Error = Unsupported };
         }
@@ -292,7 +301,8 @@ internal static class VisualBasicSource
         var separator = method && NeedsMethodSeparator(members) ? newline : string.Empty;
         var insertion = separator + SourceIndentation.Apply(code, indent, newline) + newline;
         var result = source.Insert(container.End.Start, insertion);
-        if (!TryRead(result, out var edited) || edited.Count != members.Count + count
+        var edited = ReadMembers(result);
+        if (edited == null || edited.Count != members.Count + count
             || edited[0].End.Start != container.End.Start + insertion.Length)
         {
             return new SourceEditContent { Error = Unsupported };
@@ -401,13 +411,12 @@ internal static class VisualBasicSource
     }
 
     // Recognize a narrow line-oriented subset. Never guess across continuations or embedded languages
-    private static bool TryRead(
+    private static List<VisualBasicMember>? ReadMembers(
         string source,
-        out List<VisualBasicMember> members,
         HashSet<string>? usedNames = null,
         bool bodyOnly = false)
     {
-        members = [];
+        var members = new List<VisualBasicMember>();
         VisualBasicMember? method = null;
         var closed = false;
         var inInterface = false;
@@ -431,7 +440,7 @@ internal static class VisualBasicSource
             if (code.EndsWith('_') || text.Contains('＂')
                 || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[A-Z_!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
             {
-                return false;
+                return null;
             }
 
             // Interface signatures have no bodies and must never compete with the class method
@@ -445,7 +454,7 @@ internal static class VisualBasicSource
 
                 if (!IsInterfaceMember(code))
                 {
-                    return false;
+                    return null;
                 }
 
                 continue;
@@ -473,7 +482,7 @@ internal static class VisualBasicSource
                 else if (!code.EndsWith("EXIT " + method.Kind, StringComparison.Ordinal)
                     && Regex.IsMatch(code, @"\b(SUB|FUNCTION|MODULE|CLASS)\b"))
                 {
-                    return false;
+                    return null;
                 }
 
                 continue;
@@ -503,7 +512,7 @@ internal static class VisualBasicSource
                 || (kind is "SUB" or "FUNCTION" && !CompleteSignature(rest))
                 || (!container && kind is not ("SUB" or "FUNCTION") && !IsSingleDeclaration(rest, bodyOnly)))
             {
-                return false;
+                return null;
             }
 
             var member = new VisualBasicMember
@@ -520,7 +529,7 @@ internal static class VisualBasicSource
             }
         }
 
-        return closed;
+        return closed ? members : null;
     }
 
     internal static bool MayReferenceMethod(string source, string name)
@@ -531,7 +540,8 @@ internal static class VisualBasicSource
         }
 
         var code = source.ToUpperInvariant();
-        if (!TryRead(source, out var members) || Regex.IsMatch(code, @"\b(?:INHERITS|IMPLEMENTS|OVERRIDES|HANDLES)\b"))
+        var members = ReadMembers(source);
+        if (members == null || Regex.IsMatch(code, @"\b(?:INHERITS|IMPLEMENTS|OVERRIDES|HANDLES)\b"))
         {
             return true;
         }

@@ -29,7 +29,7 @@ internal class InspectSourceUseCase
             var source = FileContent.Decode(File.ReadAllBytes(path), out _);
             var results = extension == ".cs"
                 ? CSharpOutline.Inspect(source, selectors)
-                : VisualBasicSource.Inspect(source, selectors, out _);
+                : VisualBasicSource.Inspect(source, selectors).Sections;
 
             var sections = new List<string>();
             foreach (var result in results)
