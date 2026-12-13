@@ -19,6 +19,17 @@ public class HelpCliTests
         Directory.Delete(_project, recursive: true);
     }
 
+    [TestCase("--help", 0)]
+    [TestCase(null, 1)]
+    public async Task Overview_UsesPlatformLineEndings(string? option, int exitCode)
+    {
+        var arguments = option == null ? new List<string>() : [option];
+        var output = await TestCli.Run(_project, arguments, exitCode);
+
+        Assert.That(output, Does.StartWith("Use --help").And.Contain("batch --interactive"));
+        Assert.That(output, Is.EqualTo(output.ReplaceLineEndings()));
+    }
+
     [TestCase("replace", "--replace=1,2")]
     [TestCase("--between", "--between Left Right Text")]
     [TestCase("before", "--before Anchor Text")]
