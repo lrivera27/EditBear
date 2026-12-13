@@ -27,14 +27,14 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 ## Explicit flow
 
 - [EF-01] Validate inputs up front with explicit guards and check for expected absence before dereferencing - Keep the main path clear and operate on valid inputs.
-- [EF-02] Use `Try` methods or return values for expected failures. Use a named result when callers need to distinguish outcomes - Make recovery visible in ordinary control flow.
+- [EF-02] Return expected failures as values. Keep the result check beside the call and guard failures before using the data - Make recovery visible in ordinary control flow.
 - [EF-03] Normalize external nulls at the boundary when the contract defines a safe default. Use `string.Empty` in C#, `String.Empty` in VB, and empty collections where appropriate - Let internal code rely on valid values.
 - [EF-04] Name meaningful conditions and transformations. Use block branches when a decision needs multiple steps - Make decisions and their consequences easy to follow.
 - [EF-05] Name fixed rules and values that carry domain meaning, and name units where needed - Make values understandable at the point of use.
 - [EF-06] Keep statements that perform the same step together. Put one blank line between distinct logic stages and consecutive guard blocks - Make the flow easy to scan.
 - [EF-07] Extract a helper when its name explains a cohesive rule or operation - Make each jump worth following.
 - [EF-08] Explain reasons or label meaningful stages in longer code. Omit the final period in short comments - Give readers context the code alone cannot convey.
-- [EF-09] Write multi-step workflows as a sequence of named results. Pass each result into the next step that needs it and guard failures before continuing - Make data flow and failure points easy to follow.
+- [EF-09] Keep each method at one level of detail. Write session loops, `Orchestrate` and `Execute` as a sequence of named steps with visible guards. Put the details of each substantial step in a private method - Let readers follow the workflow before exploring how each step works.
 - [EF-10] Keep `if` blocks flat and use guard clauses to return, continue, or break early - Keep the main path easy to follow.
 
 ## .NET conventions
@@ -52,6 +52,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [DN-11] Put each enum file in its owning slice's `Types` folder - Keep the slice's named options easy to find.
 - [DN-12] Use named types for grouped values throughout C# and VB.NET. Keep tuple syntax out of the codebase - Make data contracts and defaults explicit.
 - [DN-13] Use lists for string collections. Convert framework-provided arrays at the entry point - Give workflow steps a consistent collection shape.
+- [DN-14] Prefer returning a value directly. For multiple outputs, reuse or define a named result. Avoid by-reference parameters such as C# `ref`, `out` and `in` or VB `ByRef` in our own signatures - Let callers see the full outcome in one place.
 
 
 ## Code generation
