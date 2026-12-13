@@ -247,6 +247,31 @@ Using the same synthetic projects, I replayed commands against the pilot build a
 
 Omitting the mode on a complete `edit` now previews and exits 1. All three previews left the files byte-identical. On the two single-file tasks, the old usage error, repeated command with `--preview` and preview output totaled 140 and 142 tokens. The combined responses took 26 and 27. This assumes the model skips the redundant preview. Counts use `o200k_base` on command and response text, excluding shell wrappers and the unchanged initial edit and final apply. All three applied results matched the original successful edits and built. These were local replays without new model sessions or billing measurements.
 
+### Fresh paired Terra trials after grouped inspection
+
+Ten fresh GPT-6.1 Terra sessions ran in five pairs against `c915300` using Codex CLI 0.177.1. The first three pairs repeated the synthetic C#, VB and six-file tasks above. The last two repeated the identical six-file task to check variability. Each pair ran concurrently in separate workspaces. The direct agents chose PowerShell scripts. The EditBear agents received the current skill and a prebuilt DLL, with no extra instructions about which flags to use. Both sides were told to skip Git commands because the sandbox prevented the earlier Git checks. Compare within these pairs, since that change also affects the baseline.
+
+Build time includes session startup through the agent's successful build. Turn time includes the answer. Calls count shell commands. [Terra API prices](https://developers.openai.com/api/docs/models/gpt-6.1-terra) give estimates using completed-turn usage, including the skill where supplied, at $1 per million uncached input tokens, $0.05 cached and $5 output. There were no cache writes. Actual subscription charges were unavailable.
+
+| Task | Workflow | Build s | Turn s | Calls | Uncached input | Cached input | Output | Total | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C# | Direct | 12.373 | 15.361 | 2 | 5,621 | 39,936 | 419 | 45,976 | $0.009713 |
+| C# | EditBear | 12.372 | 15.529 | 3 | 4,838 | 53,760 | 331 | 58,929 | $0.009181 |
+| VB | Direct | 14.354 | 17.401 | 3 | 5,170 | 54,400 | 495 | 60,065 | $0.010365 |
+| VB | EditBear | 12.347 | 15.042 | 3 | 4,946 | 53,760 | 350 | 59,056 | $0.009384 |
+| Mixed 1 | Direct | 16.720 | 19.078 | 3 | 7,220 | 58,752 | 545 | 66,517 | $0.012883 |
+| Mixed 1 | EditBear | 15.083 | 17.249 | 3 | 5,483 | 55,424 | 516 | 61,423 | $0.010834 |
+| Mixed 2 | Direct | 15.753 | 18.232 | 3 | 7,448 | 59,008 | 550 | 67,006 | $0.013148 |
+| Mixed 2 | EditBear | 14.810 | 16.881 | 3 | 5,466 | 55,424 | 489 | 61,379 | $0.010682 |
+| Mixed 3 | Direct | 18.132 | 20.835 | 4 | 9,069 | 76,032 | 587 | 85,688 | $0.015806 |
+| Mixed 3 | EditBear | 14.532 | 17.542 | 3 | 5,542 | 55,296 | 463 | 61,301 | $0.010622 |
+
+All ten independent rebuilds passed after both sessions in each pair finished. All 58 source and project files matched the expected bytes, including line endings, with no extra source files. Every EditBear agent used focused inspection, a separate preview, then apply and build. None retried a command.
+
+- For one run per task, EditBear took 39.802 s versus 43.447 s through build and cost an estimated $0.02940 versus $0.03296. Total tokens rose 4.0% while uncached input and generated output fell.
+- The six-file edit was faster and cheaper in all three repeats. Combined time through build fell 12.2% and estimated cost fell 23.2%. Single-file C# was effectively tied on build time.
+- Across all five pairs, EditBear took 69.144 s versus 77.332 s through build and cost an estimated $0.05070 versus $0.06191. This weights the mixed task three times. The last direct agent retried a search after using brace expansion in PowerShell. Excluding that pair, time fell 7.75% and estimated cost fell 13.1%, while total tokens rose 0.5%.
+
 ### Project edits and concurrent writers
 
 The [mixed project trials](https://github.com/lrivera27/EditBear/blob/04c6756182afc42a7d30a6d59e4489ffecfa68f2/work/project-trials.csv) paired ordinary editing with portable project guidance on the same synthetic request. Each run identified a project reference, renamed a C# method, changed matching call arguments, added a constructor dependency and updated its callers, propagated a property in both directions, extracted a property interface and refactored a VB calculation. The source check compared the expected files and their contents ignoring whitespace, then rebuilt the two projects. Dependency reporting was checked separately in the offline package test.
