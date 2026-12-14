@@ -1,0 +1,38 @@
+name: EditBear staged portability check
+on:
+  push:
+    branches: [codex/verify-editbear-dec14]
+permissions: {}
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      CANDIDATE: '65ffe319aaa4ae39a03d70273b4013ba1a3683dd'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Build and test exact public commit
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git init source
+          git -C source fetch --depth=1 https://github.com/lrivera27/EditBear.git $env:CANDIDATE
+          git -C source -c core.autocrlf=false checkout --detach FETCH_HEAD
+          Set-Location source
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:CANDIDATE) { throw "Unexpected checkout: $actual" }
+          Write-Host "Verifying $actual on $env:RUNNER_OS"
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10[.]0[.][0-9]+ ' } | Select-Object -Last 1
+          if (-not $sdk) { throw 'No stable .NET 10 SDK on the hosted runner' }
+          $sdkVersion = $sdk.Split(' ')[0]
+          $globalJson = Join-Path (Split-Path -Parent $PWD.Path) global.json
+          @{ sdk = @{ version = $sdkVersion; rollForward = 'disable' } } | ConvertTo-Json -Depth 3 | Set-Content $globalJson
+          dotnet --version
+          dotnet build EditBear.csproj -c Release -p:RestoreSources= -p:NuGetAudit=false
+          dotnet ./bin/Release/net10.0/EditBear.dll --help
+          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --logger 'console;verbosity=normal' -p:NuGetAudit=false
