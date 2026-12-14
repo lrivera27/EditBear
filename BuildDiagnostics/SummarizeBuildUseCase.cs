@@ -6,8 +6,9 @@ internal class SummarizeBuildUseCase
 {
     private static readonly Regex Diagnostic = new(@"\b(error|warning)(?: +\w+)? *:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public int Execute(TextReader input, TextWriter output)
+    public int Execute(TextReader input, TextWriter output, bool includeContext)
     {
+        var context = includeContext ? new DiagnosticContext() : null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var succeeded = false;
         var failed = false;
@@ -17,14 +18,24 @@ internal class SummarizeBuildUseCase
             succeeded |= text == "Build succeeded.";
             failed |= text == "Build FAILED.";
             var match = Diagnostic.Match(text);
-            if (!match.Success || !seen.Add(text))
+            if (!match.Success)
             {
                 continue;
             }
 
-            failed |= match.Groups[1].Value.Equals("error", StringComparison.OrdinalIgnoreCase);
-            output.WriteLine(text);
+            if (match.Groups[1].Value.Equals("error", StringComparison.OrdinalIgnoreCase))
+            {
+                failed = true;
+                context?.Consider(text);
+            }
+
+            if (context == null && seen.Add(text))
+            {
+                output.WriteLine(text);
+            }
         }
+
+        context?.Print(output);
 
         // A pipe does not preserve the upstream process exit code
         if (!succeeded && !failed)
