@@ -180,6 +180,52 @@ public class FindSymbolCliTests
         Assert.That(output, Does.Not.Contain("C.cs").And.Not.Contain("D.cs").And.Not.Contain("name candidates"));
     }
 
+    [TestCase("_limit", 2)]
+    [TestCase("limit", 3)]
+    public async Task Search_SeparatesVisualBasicFieldsAndParametersFromUses(string name, int declarationLine)
+    {
+        const string source = """
+            Class Report
+                Private _count, _limit As Integer
+                Sub Refresh(limit As Integer)
+                    _limit = limit
+                End Sub
+            End Class
+            """;
+        File.WriteAllText(Path.Combine(_directory, "Report.vb"), source);
+
+        var definitions = await TestCli.Run(_directory, ["definitions", name], 0);
+        var references = await TestCli.Run(_directory, ["references", name], 0);
+
+        Assert.That(definitions, Does.StartWith($"Definition Report.vb:{declarationLine}").And.Contain($"{name} name candidates: 1"));
+        Assert.That(references, Does.StartWith("Use Report.vb:4 in Refresh").And.Contain($"{name} name candidates: 1"));
+    }
+
+    [Test]
+    public async Task Callers_FindsVisualBasicInvocationsAndSkipsMultilineStringText()
+    {
+        const string source = """
+            Class Report
+                Function Total() As Integer
+                    Return 1
+                End Function
+                Sub Refresh()
+                    Call Me.Total
+                    Dim sample = "first
+                    Total()
+                    last"
+                    Dim label = $"Total {Total()}"
+                End Sub
+            End Class
+            """;
+        File.WriteAllText(Path.Combine(_directory, "Report.vb"), source);
+
+        var output = await TestCli.Run(_directory, ["callers", "Total"], 0);
+
+        Assert.That(output.TrimEnd(), Is.EqualTo(string.Join(Environment.NewLine,
+            "Call Report.vb:6 in Refresh  Call Me.Total", "  Call 10 in Refresh", "Total name candidates: 2")));
+    }
+
     [TestCase("Missing", "NoSuchFolder")]
     [TestCase("A.B", ".")]
     [TestCase("Find", "bad.vb")]
