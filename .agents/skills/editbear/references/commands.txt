@@ -65,6 +65,7 @@ have no shared transaction.
 
 ## definition
 definition Page.cs 12 18
+definition App/Page.cs 2 7 --project App/App.csproj
 --reference Library.dll definition Page.cs 12 18
 
 Run from the C# source root. Point inside a method or type identifier
@@ -74,6 +75,11 @@ file:line:column, or a metadata result when the source is unavailable.
 Uses the same offline source scan as qualified references. Supply trusted
 local DLLs explicitly. MSBuild, packages and runtime dispatch are outside
 this scan. Use definitions Name for a list of declaration candidates.
+
+With --project, run from the common root and use relative paths. Look up
+one source definition in the caller's single direct ProjectReference.
+Both projects need plain net10.0 Microsoft.NET.Sdk settings and default
+C# sources. No --reference, links, conditional builds or further imports.
 
 ## find definitions references callers
 find GetOrders --next SaveOrder
