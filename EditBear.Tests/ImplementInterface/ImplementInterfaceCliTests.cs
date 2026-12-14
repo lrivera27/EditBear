@@ -1,3 +1,4 @@
+using System.Text;
 using NUnit.Framework;
 
 namespace EditBear.Tests.ImplementInterface;
@@ -19,6 +20,57 @@ public class ImplementInterfaceCliTests
     public void TearDown()
     {
         Directory.Delete(_directory, recursive: true);
+    }
+
+    [Test]
+    public async Task Method_CopiesOnlyTheSelectedSignatureAndPreservesExistingCode()
+    {
+        const string contract = "interface IItem { int Other(); int Total(int count); }";
+        const string start = "class Item : IItem\r\n{\r\n    public int Other() => 7;\r\n";
+        const string source = start + "}\r\n";
+        const string expected = start + "    public int Total(int count)\r\n    {\r\n        return count * Other();\r\n    }\r\n}\r\n";
+        var target = Path.Combine(_directory, "Item.cs");
+        File.WriteAllText(_contract, contract);
+        File.WriteAllText(target, source, Encoding.Unicode);
+        var original = File.ReadAllBytes(target);
+        var args = new List<string> { "implement", "IItem.cs", "Item.cs", "--method", "IItem.Total(int)", "--body", "return count * Other();" };
+
+        var preview = await TestCli.Run(_directory, [.. args, "--preview"], 0);
+        Assert.That(preview, Does.Contain("Would change Item.cs").And.Not.Contain("return"));
+        Assert.That(File.ReadAllBytes(target), Is.EqualTo(original));
+
+        var written = await TestCli.Run(_directory, [.. args, "--apply"], 0);
+        Assert.That(written, Does.Contain("Verified 1 written file"));
+        Assert.That(File.ReadAllBytes(target), Is.EqualTo(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(expected))));
+        Assert.That(File.ReadAllText(_contract), Is.EqualTo(contract));
+        Assert.That(Directory.GetFiles(_directory), Is.EquivalentTo(new List<string> { _contract, target }));
+    }
+
+    [TestCase("int Total(int count); int Total(string key);", "class Item : IItem {}", "return 1;", "ambiguous")]
+    [TestCase("int Total(int count);", "class Item : IItem { public int Total(int n) => n; }", "return 0;", "already implements")]
+    [TestCase("int Total(int count);", "class Item : IOther {} interface IOther {}", "return 1;", "implementing only")]
+    [TestCase("int Total(int count);", "class Wrong : IItem {}", "return 1;", "named 'Item'")]
+    [TestCase("int Total(int count);", "partial class Item : IItem {}", "return 1;", "nonpartial")]
+    [TestCase("int Total(int count);", "class Item : IItem, IOther {} interface IOther {}", "return 1;", "implementing only")]
+    [TestCase("int Total(ref int count);", "class Item : IItem {}", "return 1;", "ordinary parameters")]
+    [TestCase("int Total<T>(int count);", "class Item : IItem {}", "return 1;", "ordinary parameters")]
+    [TestCase("int Total(int count);", "class Item : IItem {}", "return unknown;", "CS0103")]
+    [TestCase("int Total(int count);", "class Item : IItem {}", "", "nonblank")]
+    [TestCase("int Total(int count);", "class Item : IItem {}", "return 1; } public void Extra() {", "statements")]
+    public async Task Method_RejectsUnsafeOrUnverifiedInsertion(string member, string source, string body, string reason)
+    {
+        var contract = $"interface IItem {{ {member} }}";
+        var target = Path.Combine(_directory, "Item.cs");
+        File.WriteAllText(_contract, contract);
+        File.WriteAllText(target, source);
+
+        var output = await TestCli.Run(_directory,
+            ["implement", "IItem.cs", "Item.cs", "--method", "Total", "--body", body, "--apply"], 1);
+
+        Assert.That(output, Does.Contain(reason).And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(target), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(_contract), Is.EqualTo(contract));
+        Assert.That(Directory.GetFiles(_directory), Is.EquivalentTo(new List<string> { _contract, target }));
     }
 
     [Test]
