@@ -32,6 +32,17 @@ internal class InspectSourceUseCase
         {
             var bytes = File.ReadAllBytes(path);
             var source = FileContent.Decode(bytes);
+            if (selectors.Any(item => item is "--constructor" or "--field"))
+            {
+                if (extension != ".cs" || comments || around != null
+                    || selectors is not ["--constructor" or "--field", string member] || string.IsNullOrWhiteSpace(member))
+                {
+                    return new SourceEditContent { Error = "Use inspect File.cs --constructor 'Type(int)' or inspect File.cs --field Type._name." };
+                }
+
+                return CSharpOutline.InspectMember(source, member, selectors[0] == "--constructor");
+            }
+
             if (comments)
             {
                 var name = selectors.SingleOrDefault();

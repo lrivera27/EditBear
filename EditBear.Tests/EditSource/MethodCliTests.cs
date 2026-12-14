@@ -195,6 +195,49 @@ public class MethodCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
+    [TestCase("--constructor", "A(int)", "public A(int value) { _id = value; }")]
+    [TestCase("--constructor", "A()", "public A() : this(1) { }")]
+    [TestCase("--field", "A._id", "private readonly int _id = 42;")]
+    [TestCase("--field", "_name", "string _name = \"_id\";")]
+    public async Task Inspect_SelectsOnlyTheRequestedDeclaration(string option, string name, string expected)
+    {
+        const string source = "class A { private readonly int _id = 42; string _name = \"_id\"; static A() {} "
+            + "public A() : this(1) { } public A(int value) { _id = value; } } class B { int _id; void A(int value) {} }";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", option, name], 0);
+
+        Assert.That(output.Trim(), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("--constructor", "A", "ambiguous")]
+    [TestCase("--constructor", "A(string)", "not found")]
+    [TestCase("--field", "_id", "ambiguous")]
+    [TestCase("--field", "A._Id", "not found")]
+    [TestCase("--field", "_other", "--around")]
+    public async Task Inspect_RefusesUncertainMembersWithoutPrintingSource(string option, string name, string error)
+    {
+        const string source = "class A { int _id = 42; A() {} A(int value) {} } class B { int _id; int _other, extra; }";
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", option, name], 1);
+
+        Assert.That(output, Does.Contain(error).And.Not.Contain("= 42"));
+    }
+
+    [Test]
+    public async Task Inspect_OffersANarrowerReadForAnOversizedField()
+    {
+        var value = new string('x', 4096);
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), $"class A {{ string data = \"{value}\"; }}");
+
+        var output = await TestCli.Run(_directory, ["inspect", "A.cs", "--field", "data"], 1);
+
+        Assert.That(output, Does.Contain("--around").And.Not.Contain(value));
+    }
+
     [TestCase("GetCellWidth")]
     [TestCase("Other")]
     public async Task Inspect_PrintsOriginalMethodWithDirectivesInsideOrElsewhere(string name)

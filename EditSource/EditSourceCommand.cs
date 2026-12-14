@@ -161,6 +161,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         var length = option switch
         {
             "--between" => 4,
+            "--add-dependency" or "--inject" when index + 2 < end && arguments[index + 2] == "--position" => 4,
             "--add-method" or "--inject" or "--add-dependency" or "--property" or "--extract" => 2,
             _ => 3,
         };
@@ -189,6 +190,22 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             {
                 Operation = EditOperation.Properties,
                 Properties = arguments.Skip(index + 1).Take(length - 1).ToList(),
+            };
+        }
+
+        if (option == "--add-dependency" && length == 4)
+        {
+            if (SourceChange.ParseCount(arguments[index + 3]) is not int position)
+            {
+                Console.Error.WriteLine("Use --position with a positive parameter number, starting at 1.");
+                return null;
+            }
+
+            return new SourceChange
+            {
+                Operation = EditOperation.AddDependency,
+                Text = arguments[index + 1],
+                DependencyPosition = position,
             };
         }
 

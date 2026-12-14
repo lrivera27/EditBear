@@ -27,7 +27,7 @@ internal class EditProjectRoots
             return project;
         }
 
-        if (!requireCheck && !request.Changes.Any(change => change.RequiresCSharpModel))
+        if (!requireCheck && !request.Changes.Any(change => change.RequiresCSharpModel || change.DependencyPosition != null))
         {
             return null;
         }
