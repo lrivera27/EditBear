@@ -54,12 +54,35 @@ public class CreateClassFilesCliTests
         Assert.That(catalog, Is.EqualTo("namespace Sample;\n\npublic class Catalog\n{\n}\n"));
     }
 
+    [Test]
+    public async Task ReservedDeviceName_FollowsPlatformRules()
+    {
+        List<string> arguments = ["create-classes", "Generated", "Sample", "Item",
+            "--next", "Models", "Sample", "CON", "--apply"];
+        if (OperatingSystem.IsWindows())
+        {
+            var error = await TestCli.Run(_root, arguments, 1);
+            Assert.That(error, Does.Contain("reserved"));
+            Assert.That(Directory.GetFileSystemEntries(_root), Is.Empty);
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            await TestCli.Run(_root, arguments, 0);
+            Assert.That(File.Exists(Path.Combine(_root, "Generated", "Item.cs")), Is.True);
+            Assert.That(File.Exists(Path.Combine(_root, "Models", "CON.cs")), Is.True);
+            return;
+        }
+
+        Assert.Ignore("Device name behavior is checked on Windows and Linux.");
+    }
+
     [TestCase("Models Sample.class Catalog", "namespace")]
     [TestCase("Models 1Sample Catalog", "namespace")]
     [TestCase("Models Sample catalog", "Invalid class name")]
     [TestCase("Models Sample Catalog CATALOG", "Multiple class names")]
     [TestCase("Models Sample Catalog --partial", "Unknown class option")]
-    [TestCase("Models Sample CON", "reserved")]
     [TestCase("Generated/./ Sample Item", "affected by multiple steps")]
     [TestCase("Generated/Item.cs Sample Nested", "affected by multiple steps")]
     [TestCase("Models Sample", "Usage")]
