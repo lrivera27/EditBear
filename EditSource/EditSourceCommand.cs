@@ -19,7 +19,13 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         var check = projectReferences || arguments[1] == "--check";
         var start = check ? 2 : 1;
         var checkFormat = start < arguments.Count && arguments[start] == "--check-format";
-        var groups = Parse(arguments, checkFormat ? start + 1 : start);
+        if (checkFormat)
+        {
+            start++;
+        }
+
+        var details = start < arguments.Count && arguments[start] == "--details";
+        var groups = Parse(arguments, details ? start + 1 : start);
         if (groups == null)
         {
             return 1;
@@ -34,7 +40,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         }
 
         var report = summary?.FormatEdits(result.Files, result.Requests);
-        var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
+        var status = FileEditReport.PrintEdits(result, preview, report, groups.Count > 1, details);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");
