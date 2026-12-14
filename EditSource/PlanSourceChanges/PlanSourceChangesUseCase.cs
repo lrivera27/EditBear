@@ -58,7 +58,7 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
                 if (change.RequiresCSharpModel)
                 {
                     var operation = change.Operation == EditOperation.Rename ? "--rename" : "--extract-lines";
-                    return $"'{request.SourcePath}': Change {index + 1} {operation} in '{change.Scope}'. {error}";
+                    return $"'{request.SourcePath}': {change.ChangeLabel(index)} {operation} in '{change.Scope}'. {error}";
                 }
 
                 return error;
@@ -112,7 +112,7 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
                 : ApplyStructuralChange(text, change, newline, isVisualBasic);
             if (result.Error.Length > 0)
             {
-                return new SourceEditContent { Error = $"Change {index + 1} {result.Error}" };
+                return new SourceEditContent { Error = $"{change.ChangeLabel(index)} {result.Error}" };
             }
 
             text = result.RemainingSource;

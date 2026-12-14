@@ -5,12 +5,22 @@ internal class ResolveEditTargetsUseCase
     public EditTargets Execute(IReadOnlyList<EditSourceGroup> groups)
     {
         var requests = new OrderedDictionary<string, EditSourceRequest>(StringComparer.Ordinal);
-        foreach (var group in groups)
+        for (var index = 0; index < groups.Count; index++)
         {
+            var group = groups[index];
+            if (groups.Count > 1)
+            {
+                foreach (var change in group.Changes)
+                {
+                    change.GroupNumber = index + 1;
+                }
+            }
+
             var error = ResolveGroup(group, requests);
             if (error.Length > 0)
             {
-                return new EditTargets { Error = error };
+                var reason = groups.Count > 1 ? $"Group {index + 1}. {error}" : error;
+                return new EditTargets { Error = reason };
             }
         }
 

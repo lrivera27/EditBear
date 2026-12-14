@@ -1,3 +1,4 @@
+using EditBear.EditSource;
 using EditBear.FileEdits;
 
 namespace EditBear.Reporting;
@@ -5,6 +6,78 @@ namespace EditBear.Reporting;
 internal static class FileEditReport
 {
     private const int MinimumGroupSize = 3;
+
+    public static int PrintEdits(EditSourceResult edit, bool preview, string? summary, bool grouped, bool details)
+    {
+        var files = edit.Files;
+        var directory = Environment.CurrentDirectory;
+        if (!files.Succeeded && files.FailedSourceWrites.Count == 0 && files.ChangedFilePaths.Count == 0)
+        {
+            Console.Error.WriteLine(files.Error);
+            if (grouped)
+            {
+                Console.Error.WriteLine("No groups applied.");
+            }
+
+            return 1;
+        }
+
+        if (!details && files.Succeeded)
+        {
+            return Print(files, directory, preview, summary);
+        }
+
+        // Each source is written once, even when several groups contributed changes
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var changed = files.ChangedFilePaths.ToHashSet(comparer);
+        var failed = files.FailedSourceWrites.ToHashSet(comparer);
+        var output = files.Succeeded ? Console.Out : Console.Error;
+        foreach (var request in edit.Requests)
+        {
+            var path = request.SourcePath;
+            var replaced = changed.Contains(path);
+            var writeFailed = failed.Contains(path);
+            var status = EditStatus(preview, replaced, writeFailed);
+            var relative = Path.GetRelativePath(directory, path);
+            var count = WriteSummary.Count(request.Changes.Count, "change");
+            if (grouped)
+            {
+                var groups = request.Changes.Select(change => change.GroupNumber).Distinct().ToList();
+                var origin = groups.Count == 1 ? $"group {groups[0]}" : $"groups {string.Join(", ", groups)}";
+                count += $" from {origin}";
+            }
+
+            output.WriteLine($"{status} {relative} ({count})");
+        }
+
+        if (!files.Succeeded)
+        {
+            Console.Error.WriteLine(files.Error);
+            return 1;
+        }
+
+        if (!preview && summary != null)
+        {
+            Console.WriteLine(summary);
+        }
+
+        return 0;
+    }
+
+    internal static string EditStatus(bool preview, bool replaced, bool writeFailed)
+    {
+        if (preview)
+        {
+            return "Would change";
+        }
+
+        if (writeFailed)
+        {
+            return replaced ? "Written but unverified" : "Write failed";
+        }
+
+        return replaced ? "Verified" : "No confirmed write";
+    }
 
     public static int Print(
         FileEditResult result,
