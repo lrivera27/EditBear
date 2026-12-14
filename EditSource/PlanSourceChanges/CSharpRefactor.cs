@@ -10,7 +10,13 @@ internal static class CSharpRefactor
 {
     internal static SourceEditContent Extract(string source, string methodName, string newName, string newline)
     {
-        var lookup = CSharpMethod.Find(source, methodName);
+        var parsed = CSharpMethod.Parse(source);
+        if (parsed.Node is not { } root)
+        {
+            return Failure(parsed.Error);
+        }
+
+        var lookup = CSharpMethod.Find(root, methodName);
         if (lookup.Node is not { } method)
         {
             return Failure(lookup.Error);

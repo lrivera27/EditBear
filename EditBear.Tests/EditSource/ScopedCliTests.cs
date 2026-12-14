@@ -82,6 +82,37 @@ public class ScopedCliTests
         Assert.That(output, Does.Contain("1-6 class A").And.Contain("int Lower(int n) { return n + 25; }"));
     }
 
+    [TestCase("A.cs", "class A { double Read(int size25) => 125 + 25.5 + 25L + 0x25 + 1e25 + 2_25 + size25 + 25; }")]
+    [TestCase("A.vb", "Class A\nFunction Read(size25 As Integer) As Double\nReturn 125 + 25.5 + 25L + &H25 + 1E25 + 2_25 + size25 + 25\nEnd Function\nEnd Class")]
+    public async Task Scope_OnlyCountsCompleteNumbers(string file, string source)
+    {
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace", "25", "30",
+            "--replace", "25.5", "27.5", "--apply"], 0);
+
+        var expected = source.Replace("size25 + 25", "size25 + 30").Replace("25.5", "27.5");
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("A.cs", "class A { int Read() => 125; }")]
+    [TestCase("A.vb", "Class A\nFunction Read() As Integer\nReturn 125\nEnd Function\nEnd Class")]
+    public async Task Scope_RejectsPartialNumbersBeforeWritingAnyGroup(string file, string source)
+    {
+        var first = Path.Combine(_directory, "First.cs");
+        File.WriteAllText(first, Source);
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", "First.cs", "--in", "Upper", "--replace", "25", "30",
+            "--next", file, "--in", "Read", "--replace", "25", "30", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("literal").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo(Source));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [TestCase("A.cs", "// return 25;")]
     [TestCase("A.cs", "/* return 25; */")]
     [TestCase("A.cs", "var text = \"return 25;\";")]
@@ -101,7 +132,7 @@ public class ScopedCliTests
         {
             var output = await TestCli.Run(_directory, ["edit", file, "--in", "Read", "--replace", "return 25;", "return 80;", mode], 1);
 
-            Assert.That(output, Does.Contain("comments or string").And.Not.Contain("Verified"));
+            Assert.That(output, Does.Contain("comments or string").And.Contain("--replace-comment").And.Not.Contain("Verified"));
             Assert.That(File.ReadAllText(path), Is.EqualTo(source));
         }
     }

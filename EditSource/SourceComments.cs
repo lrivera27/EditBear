@@ -29,7 +29,7 @@ internal static class SourceComments
             return new SyntaxSelection<SyntaxNode> { Node = method.Node, Error = method.Error };
         }
 
-        return VisualBasicCommentScope.Find(root, name);
+        return VisualBasicMethod.Find(root, name, requireBody: false);
     }
 
     internal static IEnumerable<SyntaxTrivia> Enumerate(SyntaxNode scope)
@@ -102,7 +102,7 @@ internal static class SourceComments
         yield return source.ToString(tail);
     }
 
-    private static bool IsComment(SyntaxTrivia trivia)
+    internal static bool IsComment(SyntaxTrivia trivia)
     {
         if (trivia.Language == LanguageNames.VisualBasic)
         {

@@ -37,6 +37,7 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
     }
 
+    [TestCase("Interface IItem\nClass Other\nEnd Class\nEnd Interface\n", "")]
     [TestCase("Public Interface IItem\n    Function Read(id As Integer) As Integer\nEnd Interface\n", "")]
     [TestCase("", " : Implements IItem")]
     [TestCase("Friend Interface IItem\n    Function Read(id As Integer) As Integer\nEnd Interface\n", ":Implements IItem")]
@@ -256,7 +257,6 @@ public class VisualBasicCliTests
     }
 
     [TestCase("Interface IItem\nClass Item\n" + Method + "\nEnd Class")]
-    [TestCase("Interface IItem\nClass Other\nEnd Class\nEnd Interface\n" + Source)]
     [TestCase("Class Item : Implements IItem : Public Sub Extra()\nEnd Sub\n" + Method + "\nEnd Class")]
     [TestCase("Class Item : Inherits Other\n" + Method + "\nEnd Class")]
     [TestCase("Class End\n" + Method + "\nEnd Class")]
@@ -303,13 +303,121 @@ public class VisualBasicCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
     }
 
+    [TestCase("Class")]
+    [TestCase("Module")]
+    public async Task MethodSelection_SharesMultilineOverloadsWithComments(string container)
+    {
+        var source = $$"""
+            Public {{container}} Item
+                Public ReadOnly Property Size As Integer
+                    Get
+                        Return 25
+                    End Get
+                End Property
+
+                Public Function Read(id As String) As Integer
+                    Return 25
+                End Function
+
+                ' Selected method
+                Public Function Read(
+                    ByVal id As Integer,
+                    Optional limit As Integer = 25
+                ) As Integer ' Keep the header
+                    Return id + 25
+                End Function
+            End {{container}}
+            """;
+        source = source.ReplaceLineEndings("\r\n");
+        File.WriteAllText(_path, source);
+        const string selector = "item.read(Integer, Integer)";
+
+        var outline = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);
+        var comments = await TestCli.Run(_directory, ["inspect", "Item.vb", selector, "--comments"], 0);
+        var body = await TestCli.Run(_directory, ["inspect", "Item.vb", selector, "--around", "Return id"], 0);
+
+        Assert.That(outline, Does.Contain("2-6 Public ReadOnly Property Size").And.Contain("13-18 Public Function Read"));
+        Assert.That(outline, Does.Not.Contain("Return").And.Not.Contain("Keep the header"));
+        Assert.That(comments, Does.Contain("Selected method").And.Not.Contain("Return"));
+        Assert.That(body, Does.Contain("L13-18").And.Contain("Return id + 25").And.Not.Contain("id As String"));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", selector,
+            "--replace", "25", "125", "--replace-comment", "Selected method", "Updated method",
+            "--replace", "125", "42", "--apply"], 0);
+
+        var expected = source.Replace("Selected method", "Updated method").Replace("id + 25", "id + 42");
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(expected));
+    }
+
+    [TestCase("Read(\n        id As Integer)", "Read(Integer)")]
+    [TestCase("Read(values As Integer(),\n        id As Integer)", "Read(Integer(), Integer)")]
+    public async Task Body_PreservesMultilineSignature(string declaration, string selector)
+    {
+        var source = Source.Replace("Read(id As Integer)", declaration.ReplaceLineEndings("\r\n"));
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--body", selector, "Return 42", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("Return 25 ' End Function", "Return 42")));
+    }
+
+    [TestCase("Return \"first\nsecond\"")]
+    [TestCase("Return $\"first\nsecond\"")]
+    [TestCase("Return <doc>first\nsecond</doc>")]
+    public async Task Scope_PreservesMultilineDataWithoutReindentingIt(string replacement)
+    {
+        var source = Source.Replace(") As Integer", ") As Object");
+        File.WriteAllText(_path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", "Item.vb", "--body", "Read", replacement, "--apply"], 1);
+        Assert.That(error, Does.Contain("--replace"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Read", "--replace", "Return 25", replacement, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("Return 25", replacement.ReplaceLineEndings("\r\n"))));
+    }
+
+    [Test]
+    public async Task Scope_RejectsNewSyntaxErrors()
+    {
+        var output = await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Read", "--replace", "25", "1 + )", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("BC").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Source));
+    }
+
+    [Test]
+    public async Task Body_UsesTheOuterTerminatorAfterAMultilineLambda()
+    {
+        const string body = "Dim f = Function()\n            Return 25\n        End Function\n        Return f()";
+        const string other = "    Function Other() As Integer\n        Return 125\n    End Function\n";
+        var source = Source.ReplaceLineEndings("\n").Replace("Return 25 ' End Function", body).Replace("End Class", other + "End Class");
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--body", "Read", "Return 42", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace(body, "Return 42")));
+    }
+
+    [Test]
+    public async Task Scope_LeavesXmlAndInterpolatedTextUntouched()
+    {
+        const string body = "Dim xml = <doc>25</doc>\nDim message = $\"25 {id:D25}\"\nReturn 25";
+        var source = Source.Replace("Return 25", body);
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Item.vb", "--in", "Read", "--replace", "25", "42", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("Return 25", "Return 42")));
+    }
+
     [TestCase("#If DEBUG Then\n" + Method + "\n#End If")]
     [TestCase(Method + "\n" + "Public Function READ() As Integer\nReturn 1\nEnd Function")]
     [TestCase("Dim s As String = \"abc\n" + Method + "\n\"")]
     [TestCase("Dim xml As XElement = <doc>\n" + Method + "\n</doc>")]
-    [TestCase("Public Function Read(\n    id As Integer) As Integer\nEnd Function")]
-    [TestCase("Public Function Read(values As Integer(),\n    id As Integer) As Integer\nEnd Function")]
-    [TestCase("Public Function Read() As Integer\nDim f = Function()\nReturn 25\nEnd Function\nEnd Function")]
+    [TestCase("Public Function Read(\n    id As Integer As Integer\nEnd Function")]
+    [TestCase("Public Function Read() As Integer\nDim f = Function()\nReturn 25\nEnd Function")]
     [TestCase("Public Function Read() As Integer\nReturn 25 : End Function\nEnd Function")]
     [TestCase("Public Function Read() As Integer\nEnd Sub")]
     public async Task Body_RejectsAmbiguousOrUnsupportedMethodBoundaries(string members)

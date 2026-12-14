@@ -238,9 +238,70 @@ public class MethodCliTests
         Assert.That(output, Does.Contain("inactive branches"));
     }
 
+    [TestCase("--preview", false, false)]
+    [TestCase("--apply", true, false)]
+    [TestCase("--apply", true, true)]
+    public async Task ScopedEdits_KeepSurroundingDirectives(string mode, bool apply, bool project)
+    {
+        const string source = "#nullable enable\nclass A\n{\n#region Values\n#pragma warning disable CS0168\n" +
+            "    int Get() => 25;\n    int Other()\n    {\n        return 25;\n    }\n#pragma warning restore CS0168\n#endregion\n}";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        if (project)
+        {
+            File.WriteAllText(Path.Combine(_directory, "Demo.csproj"), "<Project/>");
+        }
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--body", "Other", "return 42;",
+            "--in", "Get", "--replace", "25", "30", mode], 0);
+
+        var expected = source.Replace("=> 25", "=> 30").Replace("return 25;", "return 42;");
+        Assert.That(File.ReadAllText(path), Is.EqualTo(apply ? expected : source));
+    }
+
+    [Test]
+    public async Task Extract_ExplainsWhyItCannotMoveCodePastDirectives()
+    {
+        const string source = "#nullable enable\nclass A { int Get(int input) => input + 25; }";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Get", "--extract", "Scale", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("preprocessor directives"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Scope_PreservesDirectivesInsideTheMethod()
+    {
+        const string source = "class A { int Get() {\n#region Limit 25\nreturn 25;\n#endregion\n} }";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Get", "--replace", "25", "30", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("return 25", "return 30")));
+    }
+
+    [TestCase("--body", "Get", "return 30;")]
+    [TestCase("--in", "Get", "--replace", "return 25;", "#nullable disable\nreturn 30;")]
+    [TestCase("--in", "Get", "--between", "int limit = 25;", "return limit;", "\n")]
+    public async Task ScopedEdits_RejectDirectiveChanges(params string[] changes)
+    {
+        const string source = "class A { int Get() {\nint limit = 25;\n#region Value\nreturn 25;\n#endregion\nreturn limit;\n} }";
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", .. changes, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [TestCase("--preview")]
     [TestCase("--apply")]
-    public async Task ScopedEdits_StillRejectDirectives(string mode)
+    public async Task ScopedEdits_StillRejectConditionalDirectives(string mode)
     {
         const string source = Conditional;
         var path = Path.Combine(_directory, "A.cs");

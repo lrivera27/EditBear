@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.EditSource;
 
@@ -20,14 +21,13 @@ internal static class VisualBasicRefactor
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var inspection = VisualBasicSource.Inspect(source, [change.Scope]);
-        var method = inspection.Sections.Single();
-        if (method.Error.Length > 0)
+        var lookup = VisualBasicMethod.Find(source, change.Scope);
+        if (lookup.Node is not MethodBlockSyntax method)
         {
-            return method;
+            return new SourceEditContent { Error = lookup.Error.Length > 0 ? lookup.Error : Unsupported };
         }
 
-        var lines = method.RemainingSource.ReplaceLineEndings("\n").Split('\n').ToList();
+        var lines = method.ToString().ReplaceLineEndings("\n").Split('\n').ToList();
         var signature = Regex.Match(lines[0], @"^(?:(?:Public|Private|Friend|Protected|Shared|Overloads)\s+)*Function\s+" +
             Name + @"\((" + Parameter + @"(?:\s*,\s*" + Parameter + @")*)\)\s+As\s+(" + Number + @")\s*$", IgnoreCase);
         if (!signature.Success)
@@ -54,7 +54,7 @@ internal static class VisualBasicRefactor
             return new SourceEditContent { Error = Unsupported };
         }
 
-        var modifier = inspection.IsModule ? string.Empty : "Shared ";
+        var modifier = method.Parent is ModuleBlockSyntax ? string.Empty : "Shared ";
         var call = $"Return {name}({string.Join(", ", arguments)})";
         var indentedBody = body.Select(line => "    " + line.TrimStart());
         var statements = string.Join(newline, indentedBody);
@@ -77,7 +77,8 @@ internal static class VisualBasicRefactor
 
         // Skip comments and preserve the original line endings
         var pattern = @"'[^\r\n\u0085\u2028\u2029]*|\b" + Regex.Escape(change.Find) + @"\b";
-        return VisualBasicSource.Scope(source, change.Scope, (code, _) => new SourceEditContent
+        var body = new MethodBody(isVisualBasic: true);
+        return body.Edit(source, change.Scope, (code, _, _) => new SourceEditContent
         {
             RemainingSource = Regex.Replace(code, pattern, match => match.Value.StartsWith('\'') ? match.Value : change.Text, IgnoreCase),
         });

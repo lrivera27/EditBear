@@ -50,7 +50,7 @@ internal class InspectSourceUseCase
 
             var results = extension == ".cs"
                 ? CSharpOutline.Inspect(source, selectors)
-                : VisualBasicSource.Inspect(source, selectors).Sections;
+                : VisualBasicSource.Inspect(source, selectors);
 
             return CollectSections(results, around);
         }

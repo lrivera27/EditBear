@@ -25,7 +25,7 @@ internal static class CSharpOutline
 
             if (root == null)
             {
-                var parsed = CSharpMethod.Parse(source, forInspection: true);
+                var parsed = CSharpMethod.Parse(source, allowDirectives: true);
                 root = parsed.Node;
                 if (root == null)
                 {
