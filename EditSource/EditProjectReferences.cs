@@ -1,10 +1,14 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace EditBear.EditSource;
 
 internal class EditProjectReferences
 {
+    private const string AspNet = "Microsoft.AspNetCore.App";
     private const string Refresh = "Refresh obj/EditBear.references.json with a trusted build. See edit --help project-references.";
 
     public bool IncludesFramework { get; private set; }
@@ -49,9 +53,9 @@ internal class EditProjectReferences
 
             IncludesFramework = framework == "net8.0";
             var items = document.RootElement.GetProperty("Items").GetProperty("ReferencePath");
-            return ReadReferences(items, output, snapshot.LastWriteTimeUtc, references);
+            return ReadReferences(items, project, output, snapshot.LastWriteTimeUtc, references);
         }
-        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or BadImageFormatException)
+        catch (Exception error) when (error is JsonException or XmlException or KeyNotFoundException or InvalidOperationException or BadImageFormatException)
         {
             return Refresh;
         }
@@ -87,7 +91,12 @@ internal class EditProjectReferences
         return null;
     }
 
-    private string ReadReferences(JsonElement items, FileInfo output, DateTime captured, List<string> references)
+    private string ReadReferences(
+        JsonElement items,
+        FileInfo project,
+        FileInfo output,
+        DateTime captured,
+        List<string> references)
     {
         if (output.Directory is not { } directory)
         {
@@ -103,6 +112,9 @@ internal class EditProjectReferences
 
         var files = directory.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase);
         var frameworkFiles = IncludesFramework ? pack.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase) : null;
+        var target = IncludesFramework ? "net8.0" : "net10.0";
+        ILookup<string, FileInfo>? aspNetFiles = null;
+        var aspNetVersion = (string?)null;
         var hasRuntime = false;
         var packDirectory = (string?)null;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { output.Name };
@@ -117,12 +129,34 @@ internal class EditProjectReferences
             }
 
             var candidates = files;
-            var core = item.TryGetProperty("FrameworkReferenceName", out var framework) && framework.GetString() == "Microsoft.NETCore.App";
-            if (core)
+            var framework = item.TryGetProperty("FrameworkReferenceName", out var declaration) ? declaration.GetString() : null;
+            var package = item.TryGetProperty("NuGetPackageId", out var id) ? id.GetString() : null;
+            var core = framework == "Microsoft.NETCore.App";
+            var aspNet = framework == AspNet || package == AspNet + ".Ref";
+            if (aspNet)
+            {
+                var version = item.TryGetProperty("FrameworkReferenceVersion", out var value) ? value.GetString() : null;
+                aspNetVersion ??= version;
+                if (framework != AspNet || package != AspNet + ".Ref" || version == null || version != aspNetVersion
+                    || !item.TryGetProperty("NuGetPackageVersion", out var packageVersion) || packageVersion.GetString() != version)
+                {
+                    return $"Expected matching {AspNet} framework and targeting pack metadata for '{name}'.";
+                }
+
+                aspNetFiles ??= AspNetPack(project, target, version);
+                if (aspNetFiles == null)
+                {
+                    return $"Cannot verify '{name}'. Use an unconditional {AspNet} FrameworkReference and build with "
+                        + $"the same .NET installation as EditBear, with {AspNet}.Ref {version} for {target} under packs. "
+                        + "NuGet-cache paths are unsupported.";
+                }
+
+                candidates = aspNetFiles;
+            }
+            else if (core)
             {
                 var folder = Path.GetDirectoryName(path);
-                var expected = IncludesFramework ? "net8.0" : "net10.0";
-                if (Path.GetFileName(folder) != expected)
+                if (Path.GetFileName(folder) != target)
                 {
                     return Refresh;
                 }
@@ -134,7 +168,7 @@ internal class EditProjectReferences
 
                 packDirectory ??= folder;
                 if (folder != packDirectory || Path.GetFileName(Path.GetDirectoryName(folder)) != "ref"
-                    || item.GetProperty("NuGetPackageId").GetString() != "Microsoft.NETCore.App.Ref"
+                    || package != "Microsoft.NETCore.App.Ref"
                     || item.GetProperty("NuGetPackageVersion").GetString()?.StartsWith("8.0.", StringComparison.Ordinal) != true)
                 {
                     return Refresh;
@@ -149,6 +183,16 @@ internal class EditProjectReferences
             }
 
             var matches = candidates[name].ToList();
+            if (aspNet)
+            {
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                if (matches is not [var installed] || !installed.FullName.Equals(path, comparison) || Linked(installed))
+                {
+                    return $"Use the installed {AspNet}.Ref {aspNetVersion} for {target}. "
+                        + $"'{name}' must match its unlinked targeting pack path.";
+                }
+            }
+
             if (matches is not [var file] || Linked(file) || file.LastWriteTimeUtc > captured)
             {
                 return $"Missing, linked, ambiguous or stale output '{name}'. {Refresh}";
@@ -169,6 +213,37 @@ internal class EditProjectReferences
         }
 
         return references.Count == 0 || IncludesFramework && !hasRuntime ? Refresh : string.Empty;
+    }
+
+    private static ILookup<string, FileInfo>? AspNetPack(FileInfo project, string target, string version)
+    {
+        // Derive the pack from the running installation. Never open the path supplied by the snapshot.
+        var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
+        if (runtime.Parent is not { Name: "Microsoft.NETCore.App", Parent: { Name: "shared", Parent: { } root } }
+            || !Version.TryParse(version, out var patch) || patch.Build < 0 || patch.ToString(3) != version
+            || $"net{patch.Major}.{patch.Minor}" != target)
+        {
+            return null;
+        }
+
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        using var stream = project.OpenRead();
+        using var reader = XmlReader.Create(stream, settings);
+        var xml = XElement.Load(reader);
+        var targets = xml.Elements("PropertyGroup").Elements("TargetFramework").ToList();
+        var declarations = xml.Elements("ItemGroup").Elements("FrameworkReference")
+            .Where(item => (string?)item.Attribute("Include") == AspNet).ToList();
+        if (xml.Name != "Project" || targets is not [var tfm] || tfm.Value.Trim() != target
+            || tfm.AncestorsAndSelf().Any(element => element.Attribute("Condition") != null)
+            || declarations is not [var reference]
+            || reference.AncestorsAndSelf().Any(element => element.Attribute("Condition") != null))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(root.FullName, "packs", AspNet + ".Ref", version, "ref", target);
+        var folder = new DirectoryInfo(path);
+        return HasLinkedAncestor(folder) ? null : folder.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     private static bool HasLinkedAncestor(DirectoryInfo directory)
