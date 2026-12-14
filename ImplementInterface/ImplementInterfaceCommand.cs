@@ -4,10 +4,20 @@ using EditBear.Reporting;
 
 namespace EditBear.ImplementInterface;
 
-internal class ImplementInterfaceCommand(ImplementInterfaceOrchestrator workflow)
+internal class ImplementInterfaceCommand(
+    ImplementInterfaceOrchestrator workflow,
+    ImplementMethodUseCase implementMethod)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
+        if (arguments is [_, var contract, var target, "--method", var selector, "--body", var body, "--preview" or "--apply"])
+        {
+            var preview = arguments[^1] == "--preview";
+            var files = implementMethod.Execute(contract, target, selector, body, preview);
+            var action = summary?.Format(files, $"implemented {selector}");
+            return FileEditReport.Print(files, Environment.CurrentDirectory, preview, action);
+        }
+
         var outputs = arguments.Skip(2).TakeWhile(arg => !arg.StartsWith("--", StringComparison.Ordinal)).ToList();
         var flags = arguments.Skip(2 + outputs.Count).ToList();
         var constructor = flags.Count > 0 && flags[0] == "--constructor";
@@ -55,6 +65,7 @@ internal class ImplementInterfaceCommand(ImplementInterfaceOrchestrator workflow
             planClassFiles,
             applyEdits,
             verifyImplementations);
-        return new ImplementInterfaceCommand(workflow);
+        var implementMethod = new ImplementMethodUseCase(applyEdits);
+        return new ImplementInterfaceCommand(workflow, implementMethod);
     }
 }
