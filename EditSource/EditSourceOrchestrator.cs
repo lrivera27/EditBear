@@ -14,7 +14,8 @@ internal class EditSourceOrchestrator(
         bool preview,
         bool check,
         List<string> references,
-        bool projectReferences)
+        bool projectReferences,
+        bool checkFormat)
     {
         var targets = resolveTargets.Execute(groups);
         if (targets.Error.Length > 0)
@@ -45,7 +46,13 @@ internal class EditSourceOrchestrator(
         // Validate independent VB and loose-file edits alongside all projects in the original request order
         var files = applyEdits.Execute(requests, preview, request =>
         {
-            return plans.TryGetValue(request.SourcePath, out var plan) ? plan : planChanges.Execute(request);
+            var edit = plans.TryGetValue(request.SourcePath, out var plan) ? plan : planChanges.Execute(request);
+            if (checkFormat && edit.Error.Length == 0)
+            {
+                edit.Error = ChangedFormatting.Check(edit);
+            }
+
+            return edit;
         });
 
         return new EditSourceResult { Requests = requests, Files = files };

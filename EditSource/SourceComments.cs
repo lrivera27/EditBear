@@ -113,7 +113,7 @@ internal static class SourceComments
             or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia;
     }
 
-    private static SyntaxTree Parse(string source, bool isVisualBasic)
+    internal static SyntaxTree Parse(string source, bool isVisualBasic)
     {
         const DocumentationMode mode = DocumentationMode.Diagnose;
         if (isVisualBasic)
