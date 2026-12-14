@@ -21,10 +21,22 @@ internal class ServiceRegistration
         var first = root.Members.FirstOrDefault();
         if (first is not GlobalStatementSyntax { Statement: LocalDeclarationStatementSyntax local }
             || local.Declaration.Variables is not [var variable]
-            || variable.Initializer?.Value is not ObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments.Count: 0 } creation
+            || variable.Initializer?.Value is not { } initializer)
+        {
+            return null;
+        }
+
+        if (request.Web)
+        {
+            if (root.Usings.Any(item => item.Alias != null) || !IsWebBuilder(model, root, initializer))
+            {
+                return null;
+            }
+        }
+        else if (initializer is not ObjectCreationExpressionSyntax { Initializer: null, ArgumentList.Arguments.Count: 0 } creation
             || model.GetTypeInfo(creation).Type is not INamedTypeSymbol collection
             || collection.ToDisplayString() != "Microsoft.Extensions.DependencyInjection.ServiceCollection"
-            || !IsDiAssembly(collection.ContainingAssembly))
+            || !IsFrameworkAssembly(collection.ContainingAssembly))
         {
             return null;
         }
@@ -42,16 +54,36 @@ internal class ServiceRegistration
                 continue;
             }
 
-            if (built || use.Parent is not MemberAccessExpressionSyntax member || member.Expression != use
-                || member.Parent is not InvocationExpressionSyntax call || call.ArgumentList.Arguments.Count != 0
-                || model.GetSymbolInfo(call).Symbol is not IMethodSymbol { ReducedFrom: { } method })
+            if (built || use.Parent is not MemberAccessExpressionSyntax member || member.Expression != use)
             {
                 return null;
             }
 
-            if (method.Name == "BuildServiceProvider"
-                && method.ContainingType.ToDisplayString() == "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions"
-                && IsDiAssembly(method.ContainingAssembly, "Microsoft.Extensions.DependencyInjection"))
+            var services = request.Web && member.Name.Identifier.ValueText == "Services";
+            if (services)
+            {
+                if (member.Parent is not MemberAccessExpressionSyntax registrationCall || registrationCall.Expression != member)
+                {
+                    return null;
+                }
+
+                member = registrationCall;
+            }
+
+            if (member.Parent is not InvocationExpressionSyntax call || call.ArgumentList.Arguments.Count != 0
+                || model.GetSymbolInfo(call).Symbol is not IMethodSymbol invoked)
+            {
+                return null;
+            }
+
+            var method = invoked.ReducedFrom ?? invoked;
+            var buildProvider = request.Web
+                ? !services && method.Name == "Build" && method.ContainingType.ToDisplayString() == "Microsoft.AspNetCore.Builder.WebApplicationBuilder"
+                    && IsFrameworkAssembly(method.ContainingAssembly, "Microsoft.AspNetCore")
+                : method.Name == "BuildServiceProvider"
+                    && method.ContainingType.ToDisplayString() == "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions"
+                    && IsFrameworkAssembly(method.ContainingAssembly, "Microsoft.Extensions.DependencyInjection");
+            if (buildProvider)
             {
                 if (request.Interface != null && (call.Parent is not EqualsValueClauseSyntax
                     { Parent.Parent.Parent: LocalDeclarationStatementSyntax { Parent: GlobalStatementSyntax build } }
@@ -65,8 +97,9 @@ internal class ServiceRegistration
                 continue;
             }
 
-            if (method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton")
-                || method.ContainingType.ToDisplayString() != Extensions || !IsDiAssembly(method.ContainingAssembly)
+            if ((request.Web && !services) || invoked.ReducedFrom == null
+                || method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton")
+                || method.ContainingType.ToDisplayString() != Extensions || !IsFrameworkAssembly(method.ContainingAssembly)
                 || call.Parent is not ExpressionStatementSyntax { Parent: GlobalStatementSyntax statement }
                 || statement != root.Members[next] || member.Name is not GenericNameSyntax generic)
             {
@@ -121,7 +154,7 @@ internal class ServiceRegistration
             {
                 Lifetime = method.Name,
                 Implementation = implementation,
-                Receiver = use.Identifier.Text,
+                Receiver = services ? use.Identifier.Text + ".Services" : use.Identifier.Text,
                 Position = line.End,
                 Indent = indent,
             };
@@ -161,6 +194,25 @@ internal class ServiceRegistration
         return source.Insert(Position, $"{newline}{Indent}{Receiver}.{Lifetime}<{types}>();");
     }
 
+    private static bool IsWebBuilder(SemanticModel model, CompilationUnitSyntax root, ExpressionSyntax initializer)
+    {
+        if (initializer is not InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "WebApplication" } type },
+                ArgumentList.Arguments: [{ Expression: IdentifierNameSyntax { Identifier.ValueText: "args" } }],
+            } call || model.GetAliasInfo(type) != null
+            || model.GetSymbolInfo(call).Symbol is not IMethodSymbol { IsStatic: true, Name: "CreateBuilder" } factory
+            || factory.ContainingType.ToDisplayString() != "Microsoft.AspNetCore.Builder.WebApplication"
+            || !IsFrameworkAssembly(factory.ContainingAssembly, "Microsoft.AspNetCore"))
+        {
+            return false;
+        }
+
+        var names = root.DescendantNodes().OfType<IdentifierNameSyntax>();
+        return names.Count(name => name.Identifier.ValueText == "CreateBuilder") == 1
+            && !names.Any(name => name.Identifier.ValueText == "BuildServiceProvider");
+    }
+
     private static bool UniqueExample(SemanticModel model, string example)
     {
         // A second receiver or factory in this file would make --like ambiguous
@@ -172,7 +224,7 @@ internal class ServiceRegistration
         return matches == 1;
     }
 
-    private static bool IsDiAssembly(IAssemblySymbol assembly, string name = "Microsoft.Extensions.DependencyInjection.Abstractions")
+    private static bool IsFrameworkAssembly(IAssemblySymbol assembly, string name = "Microsoft.Extensions.DependencyInjection.Abstractions")
     {
         return assembly.Name == name
             && Convert.ToHexString(assembly.Identity.PublicKeyToken.AsSpan()) == "ADB9793829DDAE60";

@@ -23,7 +23,7 @@ internal class CreateServiceOrchestrator(
             var composition = new FileInfo(request.Composition);
             var destination = new FileInfo(request.File);
             if (composition.Directory is not { } root || destination.Directory is not { } folder
-                || !composition.Exists || !InProject(root, folder) || !DefaultProject(root))
+                || !composition.Exists || !InProject(root, folder) || !DefaultProject(root, request))
             {
                 return Failure("Use a top-level composition file and a destination in the same default C# SDK project. See create-service --help.");
             }
@@ -144,7 +144,7 @@ internal class CreateServiceOrchestrator(
         return false;
     }
 
-    private static bool DefaultProject(DirectoryInfo root)
+    private static bool DefaultProject(DirectoryInfo root, CreateServiceRequest request)
     {
         var projects = root.GetFiles("*.csproj");
         if (projects is not [var file])
@@ -156,13 +156,27 @@ internal class CreateServiceOrchestrator(
         using var stream = file.OpenRead();
         using var reader = XmlReader.Create(stream, settings);
         var project = XElement.Load(reader);
-        if (project.Name != "Project" || (string?)project.Attribute("Sdk") != "Microsoft.NET.Sdk"
+        var sdk = (string?)project.Attribute("Sdk");
+        if (project.Name != "Project" || sdk is not ("Microsoft.NET.Sdk" or "Microsoft.NET.Sdk.Web")
             || project.Descendants().Any(item => item.Attribute("Condition") != null))
         {
             return false;
         }
 
-        var output = project.Elements("PropertyGroup").Elements("OutputType").ToList();
+        var properties = project.Elements("PropertyGroup");
+        var output = properties.Elements("OutputType").ToList();
+        if (sdk == "Microsoft.NET.Sdk.Web")
+        {
+            var targets = properties.Elements("TargetFramework").ToList();
+            var imports = properties.Elements("ImplicitUsings").ToList();
+            request.Web = true;
+            request.WebImplicitUsings = imports is [var setting] && setting.Value.Trim().ToLowerInvariant() is "enable" or "true";
+            return request.Interface != null && targets is [{ Value: "net10.0" }] && imports.Count <= 1
+                && (output.Count == 0 || output is [{ Value: "Exe" }])
+                && project.Descendants().All(item => item.Name.LocalName is "PropertyGroup"
+                    or "TargetFramework" or "OutputType" or "Nullable" or "ImplicitUsings");
+        }
+
         if (output is not [var type] || !type.Value.Equals("Exe", StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -187,16 +201,29 @@ internal class CreateServiceOrchestrator(
             return new SourceEditContent { Error = "Composition file changed during lookup." };
         }
 
-        var model = project.Snapshot.GetSemanticModel(tree);
         var name = Path.GetFileNameWithoutExtension(request.File);
         var qualified = request.Namespace + "." + name;
         var contract = request.Interface == null ? null : request.Namespace + "." + request.Interface;
         var compilation = project.Snapshot.Compilation;
+        if (request.WebImplicitUsings)
+        {
+            // The shared source reader supplies only the base SDK imports
+            var imports = CSharpSyntaxTree.ParseText("""
+                global using Microsoft.AspNetCore.Builder;
+                global using Microsoft.Extensions.DependencyInjection;
+                """);
+            compilation = compilation.AddSyntaxTrees(imports);
+        }
+
+        var model = compilation.GetSemanticModel(tree);
         if (compilation.GetTypeByMetadataName(qualified) != null
             || contract != null && compilation.GetTypeByMetadataName(contract) != null
             || compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
-            return new SourceEditContent { Error = "Choose a new service and a clean compilation. Supply trusted DI assemblies with --reference." };
+            var references = request.Web
+                ? "Supply the matching ASP.NET Core and DI assemblies with --reference. See create-service --help."
+                : "Supply trusted DI assemblies with --reference.";
+            return new SourceEditContent { Error = "Choose a new service and a clean compilation. " + references };
         }
 
         // A new local declaration can silently shadow an imported type in existing code
@@ -209,6 +236,11 @@ internal class CreateServiceOrchestrator(
         var registration = ServiceRegistration.Find(model, request.Example, request);
         if (registration == null)
         {
+            if (request.Web)
+            {
+                return new SourceEditContent { Error = "Use one WebApplication.CreateBuilder(args), direct builder.Services registrations with matching lifetimes, then var app = builder.Build()." };
+            }
+
             var reason = contract == null
                 ? "Choose a unique top-level concrete DI example and directly registered public dependencies."
                 : "Choose a direct interface registration and a concrete consumer with the same lifetime before BuildServiceProvider.";
