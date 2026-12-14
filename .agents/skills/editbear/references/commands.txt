@@ -128,6 +128,16 @@ C# inspection and comment matching follow active branches without project
 symbols. VB method selectors ignore case and support multiline signatures
 and classes with property blocks. Use declared types for overloads.
 
+## add-using
+add-using Page.cs Widget --preview
+add-using Page.cs Widget --apply
+
+Choose a missing bare C# type name, without type arguments. Add one
+ordinary namespace import only when every missing use binds to one
+accessible type and existing bindings stay intact. Uses the nearest
+default C# project or loose source scope, framework metadata and explicit
+--reference DLLs. No MSBuild evaluation, package discovery or generators.
+
 ## refactor
 refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
 
