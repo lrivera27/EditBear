@@ -401,11 +401,22 @@ Selected enums move to a sibling Types folder.
 
 ## create-service
 --reference Microsoft.Extensions.DependencyInjection.Abstractions.dll create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock App.Logger --apply
+--reference Microsoft.Extensions.DependencyInjection.Abstractions.dll --reference Microsoft.Extensions.DependencyInjection.dll create-service Services/Report.cs App.Services --like Program.cs App.IClock --interface IReport --into App.Worker --preview
 
 Supply trusted local DLL paths before the command. Add --reference
 Microsoft.Extensions.DependencyInjection.dll if building a provider.
 Use --preview for a read-only check. The file name sets the public class name.
 Use full type names for the example and each constructor dependency.
+
+With --interface Name --into Consumer, create an empty public interface
+beside its implementation and inject it into a directly registered class.
+Use a unique AddScoped<IClock, Clock>() example and AddScoped<Worker>()
+on the same collection with the same lifetime. AddTransient and AddSingleton
+also work. Follow the registration block with a single top-level provider
+declaration, e.g. using var provider = services.BuildServiceProvider();
+Use public types with one public parameterless constructor on each class.
+Choose a nonpartial consumer in a separate source file without direct
+constructor callers. Supply business methods separately.
 
 Supported scope is one default Microsoft.NET.Sdk console project with
 a Microsoft.AspNetCore.App framework reference. Start the root composition
