@@ -1,15 +1,11 @@
-using System.Text.RegularExpressions;
-using Microsoft.CodeAnalysis.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.VisualBasic;
+using Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.FindSymbol;
 
 internal static class VisualBasicMatches
 {
-    // Read-only hints for single-line VB declarations and calls, never edit boundaries
-    private static readonly Regex Tokens = new(
-        @"""(?:""""|[^""])*""|'[^\r\n]*|\bREM\b.*|\[?\w+\]?|\S",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     internal static IEnumerable<SymbolMatch> Find(string source, string name)
     {
         if (!source.Contains(name, StringComparison.OrdinalIgnoreCase))
@@ -17,47 +13,48 @@ internal static class VisualBasicMatches
             yield break;
         }
 
-        var member = string.Empty;
-        foreach (var line in SourceText.From(source).Lines)
+        var tree = VisualBasicSyntaxTree.ParseText(source);
+        var lines = tree.GetText().Lines;
+        foreach (var token in tree.GetRoot().DescendantTokens())
         {
-            var text = line.ToString();
-            if (!text.Contains(name, StringComparison.OrdinalIgnoreCase)
-                && !text.Contains("Sub", StringComparison.OrdinalIgnoreCase)
-                && !text.Contains("Function", StringComparison.OrdinalIgnoreCase))
+            if (token.Kind() is not (SyntaxKind.IdentifierToken or SyntaxKind.NewKeyword)
+                || token.Parent is not { } node
+                || !token.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var tokens = Tokens.Matches(text);
-            for (var index = 0; index < tokens.Count; index++)
+            var kind = Classify(node);
+            var method = kind == MatchKind.Definition ? null : node.FirstAncestorOrSelf<MethodBlockSyntax>();
+            yield return new SymbolMatch
             {
-                var previous = index == 0 ? string.Empty : tokens[index - 1].Value.ToUpperInvariant();
-                var word = tokens[index].Value.Trim('[', ']');
-                var isMethod = previous is "SUB" or "FUNCTION";
-                if (isMethod && word.Length > 0 && (char.IsLetter(word[0]) || word[0] == '_'))
-                {
-                    member = word;
-                }
-                else if (previous == "END" && word.ToUpperInvariant() is "SUB" or "FUNCTION")
-                {
-                    member = string.Empty;
-                }
-
-                if (!word.Equals(name, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var declaration = isMethod || previous is "CLASS" or "MODULE" or "INTERFACE" or "STRUCTURE"
-                    or "ENUM" or "PROPERTY" or "EVENT" or "DIM" or "CONST";
-                var call = previous == "CALL" || index + 1 < tokens.Count && tokens[index + 1].Value == "(";
-                yield return new SymbolMatch
-                {
-                    Kind = declaration ? MatchKind.Definition : call ? MatchKind.Call : MatchKind.Use,
-                    Line = line,
-                    Member = declaration ? string.Empty : member,
-                };
-            }
+                Kind = kind,
+                Line = lines.GetLineFromPosition(token.SpanStart),
+                Member = method?.SubOrFunctionStatement.Identifier.ValueText ?? string.Empty,
+            };
         }
+    }
+
+    private static MatchKind Classify(SyntaxNode node)
+    {
+        if (node is TypeStatementSyntax or MethodBaseSyntax or ModifiedIdentifierSyntax
+            or EnumStatementSyntax or EnumMemberDeclarationSyntax or TypeParameterSyntax)
+        {
+            return MatchKind.Definition;
+        }
+
+        var target = node.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == node => access,
+            QualifiedNameSyntax qualified when qualified.Right == node => qualified,
+            _ => node,
+        };
+        return target.Parent switch
+        {
+            InvocationExpressionSyntax call when call.Expression == target => MatchKind.Call,
+            ObjectCreationExpressionSyntax creation when creation.Type == target => MatchKind.Call,
+            RaiseEventStatementSyntax => MatchKind.Call,
+            _ => MatchKind.Use,
+        };
     }
 }
