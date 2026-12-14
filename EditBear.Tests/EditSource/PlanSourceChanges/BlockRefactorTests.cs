@@ -53,6 +53,23 @@ public class BlockRefactorTests
         Assert.That(content.Split("foreach"), Has.Length.EqualTo(2));
     }
 
+    [TestCase("--rename", "missing")]
+    [TestCase("--extract-lines", "5-6")]
+    public async Task FailedSemanticChange_IdentifiesTheOperationAndPreservesBothFiles(string operation, string selection)
+    {
+        const string first = "class Item { int Get() => 1; }";
+        var path = Path.Combine(_directory, "Item.cs");
+        File.WriteAllText(path, first);
+        File.WriteAllText(_file, Loop);
+
+        var error = await TestCli.Run(_directory, ["edit", "--check", "Item.cs", "--replace", "1", "2",
+            "--next", "Totals.cs", "--replace", "2", "3", "--in", "Score", operation, selection, "Positive", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("Totals.cs").And.Contain("Change 2 " + operation).And.Contain("Score"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(first));
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(Loop));
+    }
+
     [TestCase("5-6")]
     [TestCase("1-8")]
     [TestCase("0-2")]

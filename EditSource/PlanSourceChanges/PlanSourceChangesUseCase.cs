@@ -55,6 +55,12 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
             };
             if (error.Length > 0)
             {
+                if (change.RequiresCSharpModel)
+                {
+                    var operation = change.Operation == EditOperation.Rename ? "--rename" : "--extract-lines";
+                    return $"'{request.SourcePath}': Change {index + 1} {operation} in '{change.Scope}'. {error}";
+                }
+
                 return error;
             }
 

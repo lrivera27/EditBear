@@ -16,10 +16,10 @@ internal static class CompilerCheck
 
         // Loose source trees may already have missing package references. Count each diagnostic once
         var existing = original.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
-            .GroupBy(Key).ToDictionary(group => group.Key, group => group.Count());
+            .GroupBy(item => Key(original, item)).ToDictionary(group => group.Key, group => group.Count());
         foreach (var error in errors)
         {
-            var key = Key(error);
+            var key = Key(updated, error);
             if (!existing.TryGetValue(key, out var remaining) || remaining == 0)
             {
                 var hint = ReferenceHint(error, errors);
@@ -56,8 +56,29 @@ internal static class CompilerCheck
         return node.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null;
     }
 
-    private static string Key(Diagnostic diagnostic)
+    private static string Key(CSharpCompilation compilation, Diagnostic diagnostic)
     {
-        return $"{diagnostic.Location.SourceTree?.FilePath}\0{diagnostic.Id}\0{diagnostic.GetMessage()}";
+        // Match the declaration across line shifts without hiding an error in another overload
+        var location = diagnostic.Location;
+        var owner = string.Empty;
+        if (location.SourceTree is { } tree)
+        {
+            var node = tree.GetRoot().FindNode(location.SourceSpan);
+            var declaration = node.AncestorsAndSelf().FirstOrDefault(item => item is MemberDeclarationSyntax
+                or LocalFunctionStatementSyntax or VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax });
+            if (declaration is BaseFieldDeclarationSyntax field)
+            {
+                declaration = field.Declaration.Variables.FirstOrDefault();
+            }
+
+            if (declaration != null)
+            {
+                var model = compilation.GetSemanticModel(tree);
+                var symbol = model.GetDeclaredSymbol(declaration);
+                owner = symbol?.ToDisplayString() ?? string.Empty;
+            }
+        }
+
+        return $"{location.SourceTree?.FilePath}\0{owner}\0{diagnostic.Id}\0{diagnostic.GetMessage()}";
     }
 }

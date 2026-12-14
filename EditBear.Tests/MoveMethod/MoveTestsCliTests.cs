@@ -1,4 +1,5 @@
 using System.Text;
+using EditBear.FileEdits;
 using NUnit.Framework;
 
 namespace EditBear.Tests.MoveMethod;
@@ -29,6 +30,25 @@ public class MoveTestsCliTests
     public void TearDown()
     {
         Directory.Delete(_directory, recursive: true);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void OrderedMove_InterveningSaveStopsBothWrites(bool sourceChanged)
+    {
+        var planner = new PlanSourceEditUseCase();
+        var insertion = planner.Execute(_destination, text => new SourceEditContent { RemainingSource = text.Insert(text.LastIndexOf('}'), First) });
+        var removal = planner.Execute(_source, text => new SourceEditContent { RemainingSource = text.Replace(First, "") });
+        List<FileEditPlan> ordered = [insertion, removal];
+        var changed = sourceChanged ? _source : _destination;
+        File.WriteAllText(changed, "class Saved {}");
+
+        var result = ApplyFileEditsUseCase.Create().Execute(ordered, preview: false);
+
+        Assert.That(result.Error, Does.Contain(changed).And.Contain("changed"));
+        Assert.That(result.ChangedFilePaths, Is.Empty);
+        Assert.That(File.ReadAllText(_source), Is.EqualTo(sourceChanged ? "class Saved {}" : Original));
+        Assert.That(File.ReadAllText(_destination), Is.EqualTo(sourceChanged ? Target : "class Saved {}"));
     }
 
     [TestCase("--preview", "--before")]

@@ -145,6 +145,33 @@ public class ProjectRefactorTests
         Assert.That(Read("Item.cs"), Is.EqualTo(source));
     }
 
+    [TestCase("int Read() => Missing; int Read(int id) => 5;")]
+    [TestCase("int First = Missing; int Second = 5;")]
+    [TestCase("int First = Missing, Second = 5;")]
+    [TestCase("int Read() { int First() => Missing; int Second() => 5; return 0; }")]
+    public async Task ExplicitCheck_RejectsIdenticalErrorInAnotherDeclaration(string members)
+    {
+        var source = $"class Item {{ {members} }}";
+        Write("Item.cs", source);
+
+        var error = await TestCli.Run(_directory, ["edit", "--check", "Item.cs",
+            "--replace", "Missing", "4", "--replace", "5", "Missing", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("CS0103").And.Contain("Missing"));
+        Assert.That(Read("Item.cs"), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task ExplicitCheck_AllowsLineShiftsBeforeAnExistingError()
+    {
+        const string source = "class Item { int Read() => Missing; }";
+        Write("Item.cs", source);
+
+        await TestCli.Run(_directory, ["edit", "--check", "Item.cs", "--replace", "=>", "=>\n", "--apply"], 0);
+
+        Assert.That(Read("Item.cs"), Is.EqualTo(source.Replace("=>", "=>\n")));
+    }
+
     [Test]
     public async Task ExplicitCheck_AllowsUnchangedPreexistingErrors()
     {
