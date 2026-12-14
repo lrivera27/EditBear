@@ -24,6 +24,8 @@ find|definitions Name [path] --next Other  # bare names only
 references|callers 'Store.Load(int)' [path] --next Store.Save
 inspect A.cs [--outline] 'A.Read(int)' Save --next B.vb 'Load(Integer)' --around TEXT
   # File alone for outlines and interfaces.
+inspect A.cs 'Read(int)'  # Returns the declaration and body. Reuse both.
+  # For missing field or constructor context, use inspect A.cs --around TEXT.
 inspect A.cs [Read] --comments  # includes XML docs, even on interfaces
 diagnostics  # pipe build log
 
@@ -33,7 +35,7 @@ edit [--check] A.cs B.cs --in Run --replace=1,2 25 30  # exact counts per file
   --replace-comment Old New  # comments only. --in includes attached docs. =N for counts.
   --next C.vb --properties 'int Rank' 'string Name'
   --before|--after Anchor Text | --between Left Right Text
-  --body Method Code  # inspect method first. For => expression only. Blocks omit braces.
+  --body Method Code  # For => expression only. Blocks omit braces.
   --add-method Declaration | --property 'int Id'
   --add-dependency IClock  # alias --inject
   --in Run --rename x id | --extract Helper | --extract-lines 8-14 Helper  # file lines

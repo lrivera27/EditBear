@@ -1,3 +1,4 @@
+using EditBear.FileEdits;
 using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
@@ -41,6 +42,35 @@ internal static class SourceIndentation
         }
 
         return string.Join(newline, lines);
+    }
+
+    internal static string RelativeSnippet(string code, string newline)
+    {
+        if (code.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) < 0 || string.IsNullOrWhiteSpace(code))
+        {
+            return code;
+        }
+
+        var lines = code.ReplaceLineEndings("\n").Split('\n').ToList();
+
+        // The caller supplies the surrounding line breaks and the destination indent
+        var first = lines.FindIndex(line => !string.IsNullOrWhiteSpace(line));
+        var last = lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line));
+        var margin = lines[first].AsSpan();
+        margin = margin[..margin.IndexOfAnyExcept(' ', '\t')];
+        for (var index = first + 1; index <= last && !margin.IsEmpty; index++)
+        {
+            var line = lines[index];
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                var shared = margin.CommonPrefixLength(line);
+                margin = margin[..shared];
+            }
+        }
+
+        var length = margin.Length;
+        var relative = lines[first..(last + 1)].Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : line[length..]);
+        return string.Join(newline, relative);
     }
 
     internal static string Apply(string code, string indent, string newline)
