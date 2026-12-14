@@ -1,23 +1,58 @@
 ---
 name: editbear
-description: Inspect, edit and verify C# and VB.NET files locally on Windows.
+description: Use when editing C# or VB.NET files on Windows, including one-line fixes, moves and multi-file refactors. Updates callers and verifies writes offline.
 ---
 
-Skip inspection for clear edits. Apply and build together.
+Inspect only missing context. Apply exact edits and build in one shell call.
 
 ~~~powershell
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs --in 'Read(int)' --replace OLD NEW --apply
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs --in 'Read(int)' --replace 25 30 --apply
 if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
 ~~~
 
-Repeat --replace within a scope. Group files or lookups with --next, C# refactors with --then. Include callers.
+Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run `--preview` first. `[]` optional, `|` alternatives.
 
-Preview wildcards first (`--preview` lists paths). For whitespace or duplicates, preserve context in both arguments.
+~~~text
+map [dir]
+# Path only after first name.
+find|definitions Name [path] --next Other  # bare names only
+references|callers 'Store.Load(int)' [path] --next Store.Save
+inspect A.cs [--outline] 'A.Read(int)' Save --next B.vb 'Load(Integer)' --around TEXT
+  # File alone for outlines and interfaces. Methods need bodies.
+diagnostics  # pipe build log
 
-`callers 'Store.Load(int)' --next Store.Save`, `inspect A.vb 'Read(Integer)' --around TEXT`, `--help change-signature`.
+# Repeat edits. Unique anchors. --in selects body code.
+edit [--check] A.cs B.cs --in Run --replace=1,2 25 30  # exact counts per file
+  --replace '"old"' '"new"'  # omit --in for comments
+  --next C.vb --properties 'int Rank' 'string Name'
+  --before|--after Anchor Text | --between Left Right Text
+  --body Method Code  # inspect method first. For => expression only. Blocks omit braces.
+  --add-method Declaration | --property 'int Id'
+  --add-dependency IClock  # alias --inject
+  --in Run --rename x id | --extract Helper | --extract-lines 8-14 Helper  # file lines
 
-`extract-enums` writes immediately without a mode. Stop on access or encryption errors.
+# C# refactors include callers. End with [--root DIR] --apply or --preview.
+rename Store.Load Fetch
+change-calls 'Store.Load(int)' --argument 1 --replace 25 50 [--rename-method Fetch]
+change-signature 'Store.Load(int)' --add 'bool log' --argument false [--replace-argument 1 25 50] [--rename-method Fetch]
+  # or --rename old new | --remove unused | --reorder b,a
+add-dependency Store IClock --argument clock  # alias inject
+extract-interface Store.cs IStore.cs
+refactor STEP --then STEP  # refactors or edit, updated names
 
-Move C# tests with `move-tests A.cs One Two B.cs --preview` or a file with `move-file A.cs Tests/A.cs --preview`. Preview explicit paths before permanent deletion (`delete-files A.cs B.vb --preview`).
+create-classes Models App.Models Item Order [--public|--internal] [--plain|--sealed|--abstract|--static] [--next ...]
+implement IItem.cs Item.cs Legacy.vb --constructor --apply
+  # read-only needs --constructor. Recheck with --verify instead of --apply.
+propagate 'string Title' Model.cs Dto.cs --map To.cs From.cs
+extract-types Orders.cs Item Order  # or --all Orders.cs
+extract-enums Orders.cs Status --apply  # writes Types/Status.cs even without mode
+move-method A.cs Read B.cs [--after Init]
+move-tests A.cs One Two B.cs [--before Save]
+move-file A.cs Tests/A.cs
+delete-files Old.cs Old.vb --preview
+setup [dir]
+~~~
 
-Check verified paths. After writes, end the final reply with the timed 🐻 line from `--summary`. Report builds/tests separately.
+Use signatures for overloads and both change commands. Original positions start at 1. Put trusted `--reference Lib.dll` before the command. Delete explicit paths only. Stop on permission or encryption errors.
+
+After writes check verified paths, skip routine rereads and end the final reply with the timed 🐻 line. Report builds/tests separately.

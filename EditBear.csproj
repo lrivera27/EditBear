@@ -23,10 +23,10 @@
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
     <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
+    <!-- Detailed help stays in the CLI. The skill carries its own command catalog. -->
     <EmbeddedResource Include=".agents/skills/editbear/references/commands.txt" LogicalName="commands.txt" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishProfile)' != 'Native'">
     <Content Include=".agents/skills/editbear/SKILL.md" TargetPath="SKILL.md" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include=".agents/skills/editbear/references/commands.txt" TargetPath="references/commands.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
