@@ -2,18 +2,12 @@ using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
-internal class CSharpMethod
+internal static class CSharpMethod
 {
-    // Scoped edits can reuse the previous validation only for that exact text and selector
-    private string? _verifiedSource;
-    private string? _verifiedName;
-    private SyntaxSelection<MethodDeclarationSyntax>? _verifiedMethod;
-
-    internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool forInspection = false)
+    internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool allowDirectives = false)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -23,7 +17,7 @@ internal class CSharpMethod
         }
 
         // Roslyn only sees active declarations, so edits cannot validate every branch
-        if (root.ContainsDirectives && !forInspection)
+        if (root.ContainsDirectives && !allowDirectives)
         {
             return new SyntaxSelection<CompilationUnitSyntax> { Error = "Choose a C# file without preprocessor directives." };
         }
@@ -38,10 +32,27 @@ internal class CSharpMethod
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = MethodSelector.MissingName };
         }
 
-        var parsed = Parse(source);
-        return parsed.Node is { } root
-            ? Find(root, name)
-            : new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
+        var parsed = Parse(source, allowDirectives: true);
+        if (parsed.Node is not { } root)
+        {
+            return new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
+        }
+
+        if (root.ContainsDirectives && root.DescendantTrivia().Any(UnsupportedDirective))
+        {
+            return new SyntaxSelection<MethodDeclarationSyntax>
+            {
+                Error = "Method edits only support #region, #nullable and #pragma warning preprocessor directives.",
+            };
+        }
+
+        return Find(root, name);
+    }
+
+    private static bool UnsupportedDirective(SyntaxTrivia trivia)
+    {
+        return trivia.IsDirective && trivia.Kind() is not (SyntaxKind.RegionDirectiveTrivia or SyntaxKind.EndRegionDirectiveTrivia
+            or SyntaxKind.NullableDirectiveTrivia or SyntaxKind.PragmaWarningDirectiveTrivia);
     }
 
     internal static SyntaxSelection<MethodDeclarationSyntax> Find(
@@ -120,82 +131,6 @@ internal class CSharpMethod
         return $"({string.Join(", ", types)})";
     }
 
-    internal SourceEditContent Scope(
-        string source,
-        string name,
-        Func<string, int, Func<TextSpan, bool>, SourceEditContent> edit)
-    {
-        var sameScope = ReferenceEquals(source, _verifiedSource) && name == _verifiedName;
-        var lookup = sameScope && _verifiedMethod != null
-            ? _verifiedMethod
-            : Find(source, name);
-        if (lookup.Node is not { } method)
-        {
-            return new SourceEditContent { Error = lookup.Error };
-        }
-
-        var start = method.Body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
-        var end = method.Body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
-        var result = edit(source[start..end], start, match =>
-        {
-            var sourceSpan = new TextSpan(start + match.Start, match.Length);
-            return IsCode(method, sourceSpan);
-        });
-        if (result.Error.Length > 0)
-        {
-            return result;
-        }
-
-        // Keep the original closing brace or semicolon at the end of the same declaration
-        var prefix = source.AsSpan(0, start);
-        var suffix = source.AsSpan(end);
-        var edited = string.Concat(prefix, result.RemainingSource, suffix);
-        var revised = Find(edited, name);
-        if (revised.Node is not { } updated)
-        {
-            return new SourceEditContent { Error = revised.Error };
-        }
-
-        if (updated.Span.End != method.Span.End + edited.Length - source.Length)
-        {
-            return new SourceEditContent { Error = "The change would cross the method boundary." };
-        }
-
-        _verifiedSource = edited;
-        _verifiedName = name;
-        _verifiedMethod = revised;
-        return new SourceEditContent { RemainingSource = edited };
-    }
-
-    private static bool IsCode(MethodDeclarationSyntax method, TextSpan span)
-    {
-        // Most edits replace a complete identifier or literal
-        var first = method.FindToken(span.Start);
-        if (first.Span == span)
-        {
-            return first.Parent is not InterpolatedStringTextSyntax;
-        }
-
-        if (method.DescendantTrivia(span).Any(trivia => span.OverlapsWith(trivia.Span)
-            && trivia.Kind() is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia
-                or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia))
-        {
-            return false;
-        }
-
-        // A quoted literal can be replaced as a unit. Its contents alone are not code.
-        foreach (var token in method.DescendantTokens(span))
-        {
-            if (span.OverlapsWith(token.Span) && (token.Parent is InterpolatedStringTextSyntax
-                || token.Parent is LiteralExpressionSyntax && token.Value is string or char && !span.Contains(token.Span)))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -211,8 +146,14 @@ internal class CSharpMethod
 
         var replacement = text.Trim().ReplaceLineEndings(newline);
         var body = method.Body;
-        var start = body?.OpenBraceToken.Span.End ?? method.ExpressionBody!.Expression.SpanStart;
-        var end = body?.CloseBraceToken.SpanStart ?? method.ExpressionBody!.Expression.Span.End;
+        var replaced = MethodBody.GetSpan(method);
+        var start = replaced.Start;
+        var end = replaced.End;
+        if (method.ContainsDirectives && method.DescendantTrivia(replaced).Any(trivia => trivia.IsDirective))
+        {
+            return new SourceEditContent { Error = "Use --in with --replace to keep directives inside the method body." };
+        }
+
         if (body is not null)
         {
             replacement = FormatStatements(body, replacement, newline);

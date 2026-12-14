@@ -134,7 +134,7 @@ Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Servi
 
 Use `inspect Item.cs 'Read(int)' --around limit` for a focused excerpt. Supply one method per file and a case-sensitive, single-line literal. The first two matching lines each get up to four lines of context on either side, clipped to the method. Overlapping excerpts merge. Headers give one-based file lines. Inspection includes comments and string contents. Check the full method when control flow outside the excerpt matters.
 
-Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection follows active branches with file-defined symbols only. A method's source includes any directives inside it. VB inspection and body edits accept a simple interface before the class and an inline `Class X : Implements I` header. Declarations must fit on one line. VB name lookup ignores case. Its structural checks do not validate statement syntax. Avoid VB directives, complex declarations, XML and multiline strings. Use a normal project build after editing.
+Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method selector for its declaration and body. C# inspection follows active branches with file-defined symbols only. A method's source includes any directives inside it. VB inspection, scoped edits and comments use the same case-insensitive Roslyn method selector. Multiline signatures and classes with property blocks are supported. VB body edits check syntax before and after each change. Keep statements on separate lines and avoid VB directives. The inline `Class X : Implements I` header is supported. Run a normal project build to check types and callers.
 
 `MethodSelector` matches a name, an optional containing type and an optional list of parameter types. Use `Read`, `Item.Read`, `Read()` or `Item.Read(int, string)`. Match the declared spelling and include `ref`, `out`, `in` or `ByRef` where applicable. VB supports simple typed parameters such as `ByVal key As String`. Each lookup stays within the requested file and must identify exactly one method. Explicitly partial classes allow method inspection and body changes. Member generation remains restricted because a different file may already declare the member.
 
@@ -144,7 +144,7 @@ Within a C# scope, `--rename old new` resolves one local and follows bound uses 
 
 The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
 
-For a C# method, read the declaration alone and send only the new body. The spelling and case must match. Syntax-aware C# edits use the existing Roslyn parser and reject syntax errors, directives, ambiguous selectors and declarations without bodies. They do not load a solution or resolve symbols.
+For a C# method, read the declaration alone and send only the new body. The spelling and case must match. C# method body edits reject syntax errors, ambiguous selectors and declarations without bodies. `--in` replacements and `--body` preserve surrounding `#region`, `#nullable` and `#pragma warning` directives. Use `--in` with `--replace` to edit code inside a region in the body. Other directives block these edits. In particular, `#if` can hide declarations from the parser.
 
 ~~~powershell
 .\EditBear.exe inspect Item.cs GetCount
@@ -164,7 +164,7 @@ Put each group's paths before its changes. Use `--next` to refine a selection or
 .\EditBear.exe edit Customer.vb --before 'End Class' '    Public Property Name As String' --apply
 ~~~
 
-- Each search is case-sensitive, including in VB. File-wide searches and insertion anchors are literal. With `--in`, replacements skip comments and string contents. Match an entire quoted literal to replace it. A successful write verifies bytes. Build and run behavior tests separately.
+- Each search is case-sensitive, including in VB. File-wide searches and insertion anchors are literal. With `--in`, replacements skip comments, string contents and partial numbers. For example, `--replace 25 30` leaves `125`, `25.5`, `25L` and `limit25` alone. Match the whole numeric or quoted literal to replace it. A successful write verifies bytes. Build and run behavior tests separately.
 - Ambiguous literal edits show two one-based line and column positions in the current plan, including earlier changes. For excess matches the pair identifies the last allowed match and the first extra one. No source text is printed in this error.
 - Use `edit First.cs Second.vb --replace=1,2 Old New --apply` for different exact counts. Supply one positive count per expanded path in group order. Any mismatch prevents writes.
 - By default, every search must match exactly once per file. Use `--replace=2` to replace exactly two non-overlapping occurrences per file. Any positive count is supported. Insertion anchors must remain unique.

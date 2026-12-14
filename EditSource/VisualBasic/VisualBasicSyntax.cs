@@ -27,60 +27,25 @@ internal static class VisualBasicSyntax
         return Reserved.Contains($" {name} ", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Recognize a narrow line-oriented subset. Never guess across continuations or embedded languages
-    internal static List<VisualBasicMember>? ReadMembers(
-        string source,
-        HashSet<string>? usedNames = null,
-        bool bodyOnly = false)
+    // Generation and cross-language reference checks require a simple, self-contained type
+    internal static List<VisualBasicMember>? ReadMembers(string source, HashSet<string>? usedNames = null)
     {
         var members = new List<VisualBasicMember>();
         VisualBasicMember? method = null;
         var closed = false;
-        var inInterface = false;
         foreach (var line in SourceText.From(source).Lines)
         {
             var text = line.ToString();
-            var code = bodyOnly && method is not null
-                ? MethodCode(text)
-                : Regex.Replace(text, @"""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
+            var code = Regex.Replace(text, @"""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
             if (code.Length == 0 || code.StartsWith("REM ") || code == "REM")
             {
                 continue;
-            }
-
-            // Inspection and body edits need only the local method boundaries
-            if (bodyOnly && members.Count == 0 && !inInterface)
-            {
-                code = ClassHeader(code);
             }
 
             if (code.EndsWith('_') || text.Contains('＂')
                 || Regex.IsMatch(code, @"[^\x00-\x7F]|[""#:$]|<[A-Z_!/?%]|\b(?:PARTIAL|DELEGATE)\b"))
             {
                 return null;
-            }
-
-            // Interface signatures have no bodies and must never compete with the class method
-            if (inInterface)
-            {
-                if (code == "END INTERFACE")
-                {
-                    inInterface = false;
-                    continue;
-                }
-
-                if (!IsInterfaceMember(code))
-                {
-                    return null;
-                }
-
-                continue;
-            }
-
-            if (bodyOnly && members.Count == 0 && Regex.IsMatch(code, $@"^(?:(?:PUBLIC|FRIEND)\s+)?INTERFACE\s+{Identifier}$"))
-            {
-                inInterface = true;
-                continue;
             }
 
             // Imported or inherited members can be used without a local declaration
@@ -123,7 +88,7 @@ internal static class VisualBasicSyntax
                 return null;
             }
 
-            var member = ReadHeader(code, line, members.Count == 0, bodyOnly);
+            var member = ReadHeader(code, line, members.Count == 0);
             if (member == null)
             {
                 return null;
@@ -139,7 +104,7 @@ internal static class VisualBasicSyntax
         return closed ? members : null;
     }
 
-    private static VisualBasicMember? ReadHeader(string code, TextLine line, bool expectContainer, bool bodyOnly)
+    private static VisualBasicMember? ReadHeader(string code, TextLine line, bool expectContainer)
     {
         var header = Regex.Match(code, Header);
         if (!header.Success)
@@ -155,7 +120,7 @@ internal static class VisualBasicSyntax
         if (container != expectContainer || !constructor && (IsReserved(name) || name == "_")
             || container && rest.Length > 0
             || kind is "SUB" or "FUNCTION" && !CompleteSignature(rest)
-            || !container && kind is not ("SUB" or "FUNCTION") && !IsSingleDeclaration(rest, bodyOnly))
+            || !container && kind is not ("SUB" or "FUNCTION") && (!rest.StartsWith("AS ") || rest.Contains(',')))
         {
             return null;
         }
@@ -174,56 +139,5 @@ internal static class VisualBasicSyntax
         return rest.StartsWith('(')
             && rest.Count(c => c == '(') == rest.Count(c => c == ')')
             && !Regex.IsMatch(rest, @"(?:,|\.|\s(?:AS|IMPLEMENTS|HANDLES))$");
-    }
-
-    private static string ClassHeader(string code)
-    {
-        if (code.Contains("PARTIAL"))
-        {
-            code = Regex.Replace(code, @"^(?:(?:PUBLIC|FRIEND)\s+)?PARTIAL\s+(?:(?:PUBLIC|FRIEND)\s+)?CLASS\s+", "CLASS ");
-        }
-
-        var separator = code.IndexOf(':');
-        if (separator < 0 || !Regex.IsMatch(code[separator..], $@"^:\s*IMPLEMENTS\s+{Identifier}(?:\.{Identifier})*$"))
-        {
-            return code;
-        }
-
-        var declaration = code[..separator].TrimEnd();
-        var header = Regex.Match(declaration, Header);
-        return header.Groups[1].Value == "CLASS" ? declaration : code;
-    }
-
-    private static string MethodCode(string text)
-    {
-        // Single-line interpolated strings and named arguments cannot delimit a method
-        var code = Regex.Replace(text, @"\$?""[^""]*""|'.*", " ").Trim().ToUpperInvariant();
-        code = code.Replace(":=", "=");
-
-        // Allow an expression lambda passed to a call, never a multiline Function block
-        return Regex.Replace(code, @"(?<=\()\s*FUNCTION\s*\([\w, ]*\)(?=\s+(?!AS\b)[A-Z_])", string.Empty);
-    }
-
-    private static bool IsInterfaceMember(string code)
-    {
-        var header = Regex.Match(code, Header);
-        var rest = header.Groups[3].Value.Trim();
-        return header.Groups[1].Value switch
-        {
-            "SUB" or "FUNCTION" => CompleteSignature(rest),
-            "PROPERTY" => rest.StartsWith("AS "),
-            _ => false,
-        };
-    }
-
-    private static bool IsSingleDeclaration(string rest, bool bodyOnly)
-    {
-        if (!rest.StartsWith("AS "))
-        {
-            return false;
-        }
-
-        // Commas inside a constructor call separate arguments, not field declarations
-        return !rest.Contains(',') || (bodyOnly && Regex.IsMatch(rest, @"^AS NEW [\w.]+\s*\([^()]*\)$"));
     }
 }

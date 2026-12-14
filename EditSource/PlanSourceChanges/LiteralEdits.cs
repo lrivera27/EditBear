@@ -1,7 +1,10 @@
 using System.Text;
 using EditBear.FileEdits;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
+using VB = Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.EditSource;
 
@@ -9,7 +12,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
 {
     private const string ReplacementHint = "Extend the search with nearby text and keep it unchanged in the replacement.";
 
-    private readonly CSharpMethod _methods = new();
+    private readonly MethodBody _body = new(isVisualBasic);
 
     public SourceEditContent Apply(string text, SourceChange change)
     {
@@ -23,26 +26,86 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ApplyToText(text, change, newline, (first, second) => Positions(text, first, second));
         }
 
+        var multilineData = isVisualBasic && VisualBasicMethod.ContainsMultilineLiteral(change.Text);
+        if (multilineData && change.Operation is EditOperation.Before or EditOperation.After)
+        {
+            return new SourceEditContent { Error = "Use --replace to preserve multiline literal data." };
+        }
+
         var alignLines = change.Operation == EditOperation.Replace
             && change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
-            && (isVisualBasic || !ContainsMultilineString(change.Text));
+            && (isVisualBasic ? !multilineData : !ContainsMultilineString(change.Text));
 
-        SourceEditContent EditBody(string body, int offset, Func<TextSpan, bool> isCode)
+        SourceEditContent EditBody(string body, int offset, SyntaxNode method)
         {
             string Locate(int first, int second) => Positions(text, offset + first, offset + second);
-            return ApplyToText(body, change, newline, Locate, isCode, alignLines);
-        }
-
-        if (isVisualBasic)
-        {
-            return VisualBasicSource.Scope(text, change.Scope, (body, start) =>
+            bool Accept(TextSpan match)
             {
-                var isCode = VisualBasicSource.CodeFilter(body);
-                return EditBody(body, start, isCode);
-            });
+                var span = new TextSpan(offset + match.Start, match.Length);
+                return IsCode(method, span);
+            }
+
+            return ApplyToText(body, change, newline, Locate, Accept, alignLines);
         }
 
-        return _methods.Scope(text, change.Scope, EditBody);
+        return _body.Edit(text, change.Scope, EditBody);
+    }
+
+    private static bool IsCode(SyntaxNode method, TextSpan span)
+    {
+        // Most edits replace a complete identifier or literal
+        var first = method.FindToken(span.Start);
+        if (first.Span == span)
+        {
+            return !IsEmbeddedText(first);
+        }
+
+        if (method.DescendantTrivia(span).Any(trivia => span.OverlapsWith(trivia.Span)
+            && (trivia.IsDirective || SourceComments.IsComment(trivia))))
+        {
+            return false;
+        }
+
+        // A quoted literal or number can be replaced as a unit. Its contents alone are not code.
+        foreach (var token in method.DescendantTokens(span))
+        {
+            if (!span.OverlapsWith(token.Span))
+            {
+                continue;
+            }
+
+            if (IsEmbeddedText(token))
+            {
+                return false;
+            }
+
+            if (span.Contains(token.Span))
+            {
+                continue;
+            }
+
+            if (token.Parent is LiteralExpressionSyntax or VB.Syntax.LiteralExpressionSyntax)
+            {
+                return false;
+            }
+
+            // A number at the edge of the search must not match digits inside an identifier
+            var source = method.SyntaxTree.GetText();
+            if (token.SpanStart < span.Start && char.IsDigit(source[span.Start])
+                || token.Span.End > span.End && char.IsDigit(source[span.End - 1]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsEmbeddedText(SyntaxToken token)
+    {
+        return token.IsKind(SyntaxKind.InterpolatedStringTextToken)
+            || (VB.SyntaxKind)token.RawKind == VB.SyntaxKind.InterpolatedStringTextToken
+            || token.Parent is VB.Syntax.XmlNodeSyntax;
     }
 
     private static string Positions(string source, int first, int second)
@@ -215,7 +278,8 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         {
             return new SourceEditContent
             {
-                Error = "matched only comments or string contents. Use --replace-comment for comments. For a plain string, include the quotes in both arguments.",
+                Error = "found no code match. Match whole literals. For comments or string contents, "
+                    + "use --replace-comment or include quotes in both arguments.",
             };
         }
 

@@ -1,0 +1,104 @@
+using EditBear.FileEdits;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
+using Microsoft.CodeAnalysis.VisualBasic.Syntax;
+
+namespace EditBear.EditSource;
+
+internal class MethodBody(bool isVisualBasic)
+{
+    // Reuse only the last verified declaration for this exact source and selector
+    private string? _verifiedSource;
+    private string? _verifiedName;
+    private SyntaxSelection<SyntaxNode>? _verifiedMethod;
+
+    internal SourceEditContent Edit(
+        string source,
+        string name,
+        Func<string, int, SyntaxNode, SourceEditContent> edit)
+    {
+        var sameScope = ReferenceEquals(source, _verifiedSource) && name == _verifiedName;
+        var lookup = sameScope && _verifiedMethod != null ? _verifiedMethod : Find(source, name);
+        if (lookup.Node is not { } method)
+        {
+            return new SourceEditContent { Error = lookup.Error };
+        }
+
+        var span = GetSpan(method);
+        var body = source[span.Start..span.End];
+        var change = edit(body, span.Start, method);
+        if (change.Error.Length > 0)
+        {
+            return change;
+        }
+
+        var prefix = source.AsSpan(0, span.Start);
+        var suffix = source.AsSpan(span.End);
+        var edited = string.Concat(prefix, change.RemainingSource, suffix);
+        var revised = Find(edited, name);
+        if (revised.Node is not { } updated)
+        {
+            return new SourceEditContent { Error = revised.Error };
+        }
+
+        // Keep the original terminator, including the line boundary before End Sub/Function
+        var delta = edited.Length - source.Length;
+        if (updated.Span.End != method.Span.End + delta
+            || updated is MethodBlockBaseSyntax && GetSpan(updated).End != span.End + delta)
+        {
+            return new SourceEditContent { Error = "The change would cross the method boundary." };
+        }
+
+        if (method.ContainsDirectives || updated.ContainsDirectives)
+        {
+            var originalDirectives = Directives(method);
+            var updatedDirectives = Directives(updated);
+            if (!originalDirectives.SequenceEqual(updatedDirectives))
+            {
+                return new SourceEditContent { Error = "Keep preprocessor directives unchanged in a method edit." };
+            }
+        }
+
+        _verifiedSource = edited;
+        _verifiedName = name;
+        _verifiedMethod = revised;
+        return new SourceEditContent { RemainingSource = edited };
+    }
+
+    private SyntaxSelection<SyntaxNode> Find(string source, string name)
+    {
+        if (isVisualBasic)
+        {
+            return VisualBasicMethod.Find(source, name);
+        }
+
+        var method = CSharpMethod.Find(source, name);
+        return new SyntaxSelection<SyntaxNode> { Node = method.Node, Error = method.Error };
+    }
+
+    internal static TextSpan GetSpan(SyntaxNode method)
+    {
+        if (method is MethodDeclarationSyntax { Body: { } body })
+        {
+            return TextSpan.FromBounds(body.OpenBraceToken.Span.End, body.CloseBraceToken.SpanStart);
+        }
+
+        if (method is MethodDeclarationSyntax { ExpressionBody: { } arrow })
+        {
+            return arrow.Expression.Span;
+        }
+
+        // VB declarations can span several lines, including Implements or Handles
+        var block = (MethodBlockBaseSyntax)method;
+        var lines = block.SyntaxTree.GetText().Lines;
+        var start = lines.GetLineFromPosition(block.BlockStatement.Span.End).EndIncludingLineBreak;
+        var end = lines.GetLineFromPosition(block.EndBlockStatement.SpanStart).Start;
+        return TextSpan.FromBounds(start, end);
+    }
+
+    private static IEnumerable<string> Directives(SyntaxNode method)
+    {
+        return method.DescendantTrivia().Where(trivia => trivia.IsDirective).Select(trivia => trivia.ToFullString());
+    }
+}

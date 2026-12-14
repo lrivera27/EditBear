@@ -80,7 +80,7 @@ hits without a path reuse the previous file.
 Use find for all name matches, definitions for recognized declarations,
 references for other uses and callers for likely calls with short source
 lines. Matches can include unrelated types or overloads.
-VB uses single-line heuristics. Inspect uncertain matches.
+VB results are name matches. Inspect uncertain declarations and calls.
 
 For bound C# results qualify a member with its type. Add the namespace
 or declared parameter types to disambiguate. Pass an optional directory
@@ -113,8 +113,8 @@ For overloads supply declared types or () for zero parameters. Tokens
 ending in .cs or .vb start files, so write 'Parser.Cs()' for a method.
 Choose the partial file containing the method.
 C# inspection and comment matching follow active branches without project
-symbols. C# method body edits reject directives. VB inspect and body edits accept a preceding
-interface and Class X : Implements I with single-line declarations.
+symbols. VB method selectors ignore case and support multiline signatures
+and classes with property blocks. Use declared types for overloads.
 
 ## refactor
 refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
@@ -159,10 +159,10 @@ local assembly. See --reference --help.
 ### replace
 edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
 --replace Old New expects one exact match per file. Use =N for N matches
-or --replace=1,2 in expanded path order. --in skips comments and string
-contents. For comments use --replace-comment. For a plain string use
---replace '"old"' '"new"'. At a line's
-first token use relative indentation for new blocks. File-wide edits are literal.
+or --replace=1,2 in expanded path order. With --in, match whole numbers
+(25 skips 125 and 25.5) and quote strings, e.g. --replace '"old"' '"new"'.
+Use --replace-comment for comments. At a line's first token use relative
+indentation for new blocks. File-wide edits are literal.
 Old must contain non-whitespace text. To remove a blank line, keep
 the nearby code in both arguments, e.g. --replace "Run();`n`n" "Run();`n"
 in PowerShell.
@@ -188,6 +188,10 @@ everything inside. Include indentation. Use --replace to check old text.
 --in Method scopes code edits to the body until another --in or --next.
 Use --replace-comment for attached documentation and inline comments.
 Use --body Get 'return count;' without braces, or only the expression for =>.
+C# body edits preserve #region, #nullable and #pragma warning. Use --in
+with --replace to edit code inside regions. Files with #if are refused.
+VB body edits check syntax. Keep statements on separate lines and avoid
+VB directives. For multiline literal data use --in with --replace.
 For simple calculations use
 --in Total --rename sum subtotal or --in Total --extract ComputeTotal.
 For C# locals, --rename follows the selected variable through nested blocks

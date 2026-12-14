@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EditBear.FileEdits;
-using Microsoft.CodeAnalysis.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.EditSource;
 
@@ -8,43 +9,80 @@ internal static class VisualBasicSource
 {
     private const string Unsupported = "Use one simple VB Class or Module with single-line declarations. Use exact edits for unsupported syntax.";
 
-    internal static VisualBasicInspection Inspect(string source, List<string?> selectors)
+    internal static IEnumerable<SourceEditContent> Inspect(string source, List<string?> selectors)
     {
-        var members = VisualBasicSyntax.ReadMembers(source, bodyOnly: true);
-        if (members == null)
+        var parsed = VisualBasicMethod.Parse(source);
+        if (parsed.Node is not { } root)
         {
-            return new VisualBasicInspection { Sections = [new SourceEditContent { Error = Unsupported }] };
+            yield return new SourceEditContent { Error = parsed.Error };
+            yield break;
         }
 
-        return new VisualBasicInspection
+        foreach (var name in selectors.DefaultIfEmpty())
         {
-            IsModule = members[0].Kind == "MODULE",
-            Sections = selectors.DefaultIfEmpty().Select(name => Inspect(source, members, name)),
-        };
+            yield return name == null ? Outline(root) : Inspect(root, name);
+        }
     }
 
-    private static SourceEditContent Inspect(string source, List<VisualBasicMember> members, string? name)
+    private static SourceEditContent Outline(SyntaxNode root)
     {
-        if (name is null)
+        var types = root.DescendantNodes(node => node is CompilationUnitSyntax or NamespaceBlockSyntax or TypeBlockSyntax)
+            .OfType<TypeBlockSyntax>()
+            .Where(type => type is not InterfaceBlockSyntax);
+        var lines = new List<string>();
+        foreach (var type in types)
         {
-            var outline = members.Select(member =>
+            lines.Add(OutlineLine(type, type.BlockStatement));
+            foreach (var member in type.Members)
             {
-                var start = member.Start.LineNumber + 1;
-                var end = member.End.LineNumber + 1;
-                return start == end ? $"{start} {member.Signature}" : $"{start}-{end} {member.Signature}";
-            });
-
-            return new SourceEditContent { RemainingSource = string.Join('\n', outline) };
+                SyntaxNode? header = member switch
+                {
+                    MethodBlockBaseSyntax method => method.BlockStatement,
+                    PropertyBlockSyntax property => property.PropertyStatement,
+                    FieldDeclarationSyntax or PropertyStatementSyntax or MethodStatementSyntax => member,
+                    _ => null,
+                };
+                if (header != null)
+                {
+                    lines.Add(OutlineLine(member, header));
+                }
+            }
         }
 
-        var method = FindMethod(members, name);
-        return method is null
-            ? MethodError(members, name)
-            : new SourceEditContent
-            {
-                RemainingSource = source[method.Start.Start..method.End.End].TrimStart(),
-                FirstLine = method.Start.LineNumber + 1,
-            };
+        return lines.Count == 0
+            ? new SourceEditContent { Error = "Choose a VB class, structure or module." }
+            : new SourceEditContent { RemainingSource = string.Join('\n', lines) };
+    }
+
+    private static string OutlineLine(SyntaxNode member, SyntaxNode header)
+    {
+        var span = member.GetLocation().GetLineSpan();
+        var start = span.StartLinePosition.Line + 1;
+        var end = span.EndLinePosition.Line + 1;
+        var range = start == end ? start.ToString() : $"{start}-{end}";
+        var text = header.ToString();
+        if (header is FieldDeclarationSyntax or PropertyStatementSyntax)
+        {
+            text = text.Split('=', 2)[0].TrimEnd();
+        }
+
+        var parts = text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries);
+        return $"{range} {string.Join(" ", parts)}";
+    }
+
+    private static SourceEditContent Inspect(SyntaxNode root, string name)
+    {
+        var lookup = VisualBasicMethod.Find(root, name);
+        if (lookup.Node is not { } method)
+        {
+            return new SourceEditContent { Error = lookup.Error };
+        }
+
+        return new SourceEditContent
+        {
+            RemainingSource = method.ToString(),
+            FirstLine = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
+        };
     }
 
     internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
@@ -54,128 +92,21 @@ internal static class VisualBasicSource
             return new SourceEditContent { Error = "Supply a nonblank method body." };
         }
 
-        return EditBody(source, name, method =>
+        if (VisualBasicMethod.ContainsMultilineLiteral(text))
         {
-            var indent = ChildIndent(method);
+            return new SourceEditContent { Error = "Use --in with --replace to preserve multiline literal data." };
+        }
+
+        var body = new MethodBody(isVisualBasic: true);
+        return body.Edit(source, name, (_, _, method) =>
+        {
+            var line = method.SyntaxTree.GetText().Lines.GetLineFromPosition(method.SpanStart);
+            var indent = SourceIndentation.Leading(line);
+            var bodyIndent = indent + SourceIndentation.Unit(indent);
             var statements = text.Trim();
-            var code = SourceIndentation.Apply(statements, indent, newline);
+            var code = SourceIndentation.Apply(statements, bodyIndent, newline);
             return new SourceEditContent { RemainingSource = code + newline };
         });
-    }
-
-    internal static Func<TextSpan, bool> CodeFilter(string body)
-    {
-        const string pattern = $"""
-            "(?:""|[^"{FileContent.LineBreakCharacters}])*"|(?:'|(?<!\[)\bREM\b)[^{FileContent.LineBreakCharacters}]*
-            """;
-        var first = Regex.Match(body, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return span =>
-        {
-            // Matches arrive left to right but can overlap. Retire only tokens before this span
-            while (first.Success && first.Index + first.Length <= span.Start)
-            {
-                first = first.NextMatch();
-            }
-
-            for (var token = first; token.Success && token.Index < span.End; token = token.NextMatch())
-            {
-                var tokenSpan = new TextSpan(token.Index, token.Length);
-                if (body[token.Index] != '"' || !span.Contains(tokenSpan))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        };
-    }
-
-    internal static SourceEditContent Scope(string source, string name, Func<string, int, SourceEditContent> edit)
-    {
-        return EditBody(source, name, method =>
-        {
-            var start = method.Start.EndIncludingLineBreak;
-            return edit(source[start..method.End.Start], start);
-        });
-    }
-
-    private static SourceEditContent EditBody(
-        string source,
-        string name,
-        Func<VisualBasicMember, SourceEditContent> edit)
-    {
-        var members = VisualBasicSyntax.ReadMembers(source, bodyOnly: true);
-        if (members == null)
-        {
-            return new SourceEditContent { Error = Unsupported };
-        }
-
-        var method = FindMethod(members, name);
-        if (method is null)
-        {
-            return MethodError(members, name);
-        }
-
-        var change = edit(method);
-        if (change.Error.Length > 0)
-        {
-            return change;
-        }
-
-        // Keep the original End Sub/Function on its own line, even for literal edits
-        var start = method.Start.EndIncludingLineBreak;
-        var prefix = source.AsSpan(0, start);
-        var suffix = source.AsSpan(method.End.Start);
-        var result = string.Concat(prefix, change.RemainingSource, suffix);
-        var edited = VisualBasicSyntax.ReadMembers(result, bodyOnly: true);
-        if (edited == null || FindMethod(edited, name)?.End.Start != start + change.RemainingSource.Length)
-        {
-            return new SourceEditContent { Error = Unsupported };
-        }
-
-        return new SourceEditContent { RemainingSource = result };
-    }
-
-    private static VisualBasicMember? FindMethod(List<VisualBasicMember> members, string name)
-    {
-        var normalized = name.ToUpperInvariant();
-        var selector = new MethodSelector(normalized);
-        var candidates = MethodCandidates(members, selector);
-        if (selector.HasSignature)
-        {
-            candidates = candidates.Where(member =>
-            {
-                var signature = member.ParameterSignature();
-                return selector.MatchesSignature(signature);
-            });
-        }
-
-        var matches = candidates.Take(2).ToList();
-        return matches.Count == 1 ? matches[0] : null;
-    }
-
-    private static IEnumerable<VisualBasicMember> MethodCandidates(List<VisualBasicMember> members, MethodSelector selector)
-    {
-        return members.Where(member => member.IsMethod && selector.MatchesName(members[0].Name, member.Name));
-    }
-
-    private static SourceEditContent MethodError(List<VisualBasicMember> members, string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return new SourceEditContent { Error = MethodSelector.MissingName };
-        }
-
-        var normalized = name.ToUpperInvariant();
-        var selector = new MethodSelector(normalized);
-        var signatures = MethodCandidates(members, selector)
-            .Select(member => member.ParameterSignature())
-            .Where(signature => signature.Length > 0)
-            .Select(signature => selector.Method + signature);
-        return new SourceEditContent
-        {
-            Error = $"Choose one unique VB method for '{name}'." + MethodSelector.Suggestions(signatures, MethodSelector.OutlineHint),
-        };
     }
 
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
