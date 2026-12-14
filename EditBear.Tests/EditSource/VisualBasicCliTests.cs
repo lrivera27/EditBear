@@ -27,6 +27,21 @@ public class VisualBasicCliTests
     }
 
     [Test]
+    public async Task Inspect_SuggestsUsableOwnersForMatchingSignatures()
+    {
+        var other = Source.Replace("Item", "Other").Replace("Return 25", "Return 30");
+        File.WriteAllText(_path, Source + "\r\n" + other);
+
+        var error = await TestCli.Run(_directory, ["inspect", "Item.vb", "read(Integer)"], 1);
+
+        Assert.That(error, Does.Contain("Try 'Item.Read(INTEGER)' or 'Other.Read(INTEGER)'"));
+        var first = await TestCli.Run(_directory, ["inspect", "Item.vb", "Item.Read(INTEGER)"], 0);
+        var second = await TestCli.Run(_directory, ["inspect", "Item.vb", "Other.Read(INTEGER)"], 0);
+        Assert.That(first, Does.Contain("Return 25").And.Not.Contain("Return 30"));
+        Assert.That(second, Does.Contain("Return 30").And.Not.Contain("Return 25"));
+    }
+
+    [Test]
     public async Task Inspect_ListsSpansAndReadsOneMethodIgnoringCase()
     {
         var outline = await TestCli.Run(_directory, ["inspect", "Item.vb"], 0);

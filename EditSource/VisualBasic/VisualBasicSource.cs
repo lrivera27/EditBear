@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.VisualBasic;
 using Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.EditSource;
@@ -302,15 +303,31 @@ internal static class VisualBasicSource
             return true;
         }
 
-        // Every matching declaration accounts for one occurrence. Keep even strings and comments as possible uses
-        var method = name.ToUpperInvariant();
-        var declarations = members.Count(member => member.IsMethod && member.Name == method);
-        if (declarations == 0)
+        var parsed = VisualBasicMethod.Parse(source);
+        if (parsed.Node is not { } root)
         {
             return true;
         }
 
-        var methodName = method.AsSpan();
-        return code.AsSpan().Count(methodName) != declarations;
+        // Ignore comments and longer identifiers, but keep strings as possible late-bound uses
+        foreach (var token in root.DescendantTokens())
+        {
+            if (token.IsKind(SyntaxKind.StringLiteralToken) && token.Text.Contains(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (!token.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (token.Parent is not MethodStatementSyntax method || method.Identifier != token)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

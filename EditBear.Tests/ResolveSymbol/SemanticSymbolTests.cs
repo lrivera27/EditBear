@@ -57,6 +57,25 @@ public class SemanticSymbolTests
         return path;
     }
 
+    [TestCase("Dim Loader As Integer", false)]
+    [TestCase("' Store.Load()", false)]
+    [TestCase("Store.LOAD()", true)]
+    [TestCase("Store.[Load]()", true)]
+    [TestCase("Dim member = \"Load\"", true)]
+    public async Task Rename_ChecksPossibleVisualBasicReferencesBeforeWriting(string line, bool blocked)
+    {
+        const string source = "class Store { public static void Load() {} }";
+        var store = Write("Store.cs", source);
+        var legacy = $"Class Item\nSub Run()\n{line}\nEnd Sub\nEnd Class";
+        var file = Write("Item.vb", legacy);
+
+        var output = await TestCli.Run(_directory, ["rename", "Store.Load", "Fetch", "--apply"], blocked ? 1 : 0);
+
+        Assert.That(output.Contains("possible VB reference"), Is.EqualTo(blocked));
+        Assert.That(File.ReadAllText(store), Is.EqualTo(blocked ? source : source.Replace("Load", "Fetch")));
+        Assert.That(File.ReadAllText(file), Is.EqualTo(legacy));
+    }
+
     [TestCase("A.cs", "Z.cs", "Fix the C# syntax error first")]
     [TestCase("Z.cs", "A.cs", "Unsupported encoding")]
     public async Task ProjectRead_ReportsFirstFailureInSourceOrderAndDoesNotWrite(

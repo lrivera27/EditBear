@@ -37,6 +37,42 @@ public class FindSymbolCliTests
         Assert.That(output, Does.StartWith(firstHit).And.Contain($"Load name candidates: {count}"));
     }
 
+    [TestCase("find")]
+    [TestCase("definitions")]
+    [TestCase("references")]
+    [TestCase("callers")]
+    public async Task GroupedNames_MatchSeparateLookupsIncludingCaseAndRepeats(string command)
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"),
+            @"class A { void Load() { \u0053ave(); } void Run() { Load(); } }");
+        File.WriteAllText(Path.Combine(_directory, "B.vb"),
+            "Class B\nSub Save()\n[LOAD]()\nEnd Sub\nEnd Class");
+
+        var load = await TestCli.Run(_directory, [command, "Load"], 0);
+        var lower = await TestCli.Run(_directory, [command, "load"], 0);
+        var save = await TestCli.Run(_directory, [command, "Save"], 0);
+        var grouped = await TestCli.Run(_directory,
+            [command, "Load", ".", "--next", "load", "--next", "Save", "--next", "Load"], 0);
+
+        Assert.That(grouped, Is.EqualTo(load + lower + save + load));
+    }
+
+    [TestCase("A.Load", 0)]
+    [TestCase("A.Missing", 1)]
+    public async Task GroupedNames_RespectInterveningQualifiedLookup(string qualified, int exitCode)
+    {
+        File.WriteAllText(Path.Combine(_directory, "A.cs"),
+            "class A { void Load() {} void Run() { Load(); } }");
+
+        var first = await TestCli.Run(_directory, ["references", "Run"], 0);
+        var middle = await TestCli.Run(_directory, ["references", qualified], exitCode);
+        var last = await TestCli.Run(_directory, ["references", "Load"], 0);
+        var grouped = await TestCli.Run(_directory,
+            ["references", "Run", "--next", qualified, "--next", "Load"], exitCode);
+
+        Assert.That(grouped, Is.EqualTo(first + middle + (exitCode == 0 ? last : string.Empty)));
+    }
+
     [TestCase("find", 2, 2, 1)]
     [TestCase("definitions", 2, 0, 0)]
     [TestCase("references", 0, 2, 1)]
@@ -153,6 +189,32 @@ public class FindSymbolCliTests
         Assert.That(result, Does.Not.Contain("private"));
     }
 
+    [TestCase("Load", "name candidates")]
+    [TestCase("A.Load", "bound references")]
+    public async Task Callers_PrintsRepeatedSnippetOnceAndKeepsEveryLocation(string selector, string label)
+    {
+        const string source = """
+            class A {
+                void Load() {}
+                void Run() {
+                    Load(); Load();
+                    Load(); Load();
+                    Load();
+                }
+                void Other() {
+                    Load();
+                }
+            }
+            """;
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["callers", selector], 0);
+
+        Assert.That(output.TrimEnd(), Is.EqualTo(string.Join(Environment.NewLine,
+            "Call A.cs:4 in Run  Load(); Load();", "  Call 4 in Run", "  Call 5 in Run", "  Call 5 in Run",
+            "  Call 6 in Run  Load();", "  Call 9 in Other  Load();", $"{selector} {label}: 6")));
+    }
+
     [TestCase(100, true)]
     [TestCase(101, false)]
     public async Task Callers_LimitsSnippetsByOriginalLineLength(int length, bool showLine)
@@ -166,16 +228,24 @@ public class FindSymbolCliTests
         Assert.That(output.Contains(call), Is.EqualTo(showLine));
     }
 
-    [Test]
-    public async Task Search_ReportsMatchesBeforeTheFirstUnreadableFileOnly()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Search_ReportsMatchesBeforeTheFirstUnreadableFileOnly(bool grouped)
     {
-        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class Widget { }");
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), "class Widget { } class Other { }");
         File.WriteAllBytes(Path.Combine(_directory, "B.vb"), [0xff, 0x80]);
         File.WriteAllBytes(Path.Combine(_directory, "C.cs"), [0xff, 0x80]);
         File.WriteAllText(Path.Combine(_directory, "D.cs"), "class Widget { }");
 
-        var output = await TestCli.Run(_directory, ["definitions", "Widget"], 1);
+        var arguments = new List<string> { "definitions", "Widget" };
+        if (grouped)
+        {
+            arguments.AddRange(["--next", "Other"]);
+        }
 
+        var output = await TestCli.Run(_directory, arguments, 1);
+
+        Assert.That(output.Split("Definition "), Has.Length.EqualTo(2));
         Assert.That(output, Does.Contain("Definition A.cs:1").And.Contain("Unsupported encoding").And.Contain("B.vb"));
         Assert.That(output, Does.Not.Contain("C.cs").And.Not.Contain("D.cs").And.Not.Contain("name candidates"));
     }
@@ -224,6 +294,25 @@ public class FindSymbolCliTests
 
         Assert.That(output.TrimEnd(), Is.EqualTo(string.Join(Environment.NewLine,
             "Call Report.vb:6 in Refresh  Call Me.Total", "  Call 10 in Refresh", "Total name candidates: 2")));
+    }
+
+    [TestCase("find", "Store.Load", "find Load")]
+    [TestCase("definitions", "Load(int)", "definitions Load")]
+    [TestCase("references", "Load(int)", "Store.Load(int)")]
+    [TestCase("callers", "Load(int)", "Store.Load(int)")]
+    public async Task InvalidLookup_SuggestsTheExpectedSelector(string command, string invalid, string hint)
+    {
+        var error = await TestCli.Run(_directory, [command, "Read", "--next", invalid], 1);
+
+        Assert.That(error, Does.Contain(hint).And.Not.Contain("name candidates"));
+    }
+
+    [Test]
+    public async Task IncompleteGroup_RequestsAnotherSelector()
+    {
+        var error = await TestCli.Run(_directory, ["callers", "Read", "--next"], 1);
+
+        Assert.That(error, Does.Contain("after --next").And.Not.Contain("name candidates"));
     }
 
     [TestCase("Missing", "NoSuchFolder")]

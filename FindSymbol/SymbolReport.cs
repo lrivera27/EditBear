@@ -5,16 +5,33 @@ internal class SymbolReport
     private const int MinimumGroupSize = 3;
     private const int MaximumGroupSize = 64;
 
+    private readonly TextWriter _output;
     private readonly OrderedDictionary<string, List<int>> _locations = new(StringComparer.Ordinal);
     private string _previousPath = string.Empty;
+    private string _previousExample = string.Empty;
     private string _member = string.Empty;
     private MatchKind _kind;
     private int _pending;
+    private int _count;
 
-    public static void Print(string command, string selector, IEnumerable<SymbolMatch> matches, string label)
+    public SymbolReport()
+        : this(new StringWriter())
     {
-        var report = new SymbolReport();
-        var count = 0;
+    }
+
+    private SymbolReport(TextWriter output)
+    {
+        _output = output;
+    }
+
+    public static void Print(
+        string command,
+        string selector,
+        IEnumerable<SymbolMatch> matches,
+        string label,
+        Dictionary<string, SymbolReport>? later = null)
+    {
+        var report = new SymbolReport(Console.Out);
         try
         {
             foreach (var match in matches)
@@ -24,8 +41,16 @@ internal class SymbolReport
                     continue;
                 }
 
-                report.Add(match, command);
-                count++;
+                // Stream the first selector. Keep only formatted output for later names, never source trees
+                if (later != null && later.TryGetValue(match.Name, out var buffered))
+                {
+                    buffered.Add(match, command);
+                }
+
+                if (later == null || match.Name == selector)
+                {
+                    report.Add(match, command);
+                }
             }
         }
         finally
@@ -34,14 +59,24 @@ internal class SymbolReport
             report.Flush();
         }
 
-        Console.WriteLine($"{selector} {label}: {count}");
+        Console.WriteLine($"{selector} {label}: {report._count}");
+    }
+
+    public void PrintBuffered(string selector)
+    {
+        Flush();
+        var text = _output.ToString();
+        Console.Write(text);
+        Console.WriteLine($"{selector} name candidates: {_count}");
     }
 
     private void Add(SymbolMatch match, string command)
     {
+        _count++;
         if (_kind != match.Kind || _member != match.Member || _pending == MaximumGroupSize)
         {
             Flush();
+            _previousExample = string.Empty;
         }
 
         _kind = match.Kind;
@@ -51,7 +86,9 @@ internal class SymbolReport
         {
             var example = CallLine(match);
             var line = number.ToString();
-            PrintLocation(match.Path, line, example);
+            var repeated = match.Path == _previousPath && example == _previousExample;
+            PrintLocation(match.Path, line, repeated ? string.Empty : example);
+            _previousExample = example;
             return;
         }
 
@@ -106,11 +143,11 @@ internal class SymbolReport
 
     private void PrintFiles()
     {
-        Console.WriteLine($"{_kind}{Context}");
+        _output.WriteLine($"{_kind}{Context}");
         foreach (var file in _locations)
         {
             var lines = string.Join(",", file.Value);
-            Console.WriteLine($" {file.Key}:{lines}");
+            _output.WriteLine($" {file.Key}:{lines}");
             _previousPath = file.Key;
         }
     }
@@ -120,7 +157,7 @@ internal class SymbolReport
     private void PrintLocation(string path, string lines, string example = "")
     {
         var location = path == _previousPath ? $"  {_kind} " : $"{_kind} {path}:";
-        Console.WriteLine($"{location}{lines}{Context}{example}");
+        _output.WriteLine($"{location}{lines}{Context}{example}");
         _previousPath = path;
     }
 
