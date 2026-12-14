@@ -229,6 +229,49 @@ public class AddDependencyTests
     }
 
     [Test]
+    public async Task AddDependency_ForwardsOneReadablePropertyAtEachBoundConstruction()
+    {
+        Write("IClock.cs", "namespace App; interface IClock {} class Holder<T>(T value) { public T Object => value; }");
+        var service = Write("Service.cs", Service);
+        const string source = "namespace App; class Factory { readonly Holder<IClock> source; "
+            + "Factory(Holder<IClock> source) { this.source = source; First = new Service(1); } "
+            + "Service First; Service Second() => new(id: 2); }";
+        var factory = Write("Factory.cs", source);
+        string[] command = ["add-dependency", "Service", "IClock", "--argument", "source.Object", "--position", "1"];
+
+        await TestCli.Run(_directory, [.. command, "--preview"], 0);
+        Assert.That(File.ReadAllText(service), Is.EqualTo(Service));
+        Assert.That(File.ReadAllText(factory), Is.EqualTo(source));
+
+        var output = await TestCli.Run(_directory, [.. command, "--apply"], 0);
+        Assert.That(output, Does.Contain("call sites: 2").And.Contain("Verified 2 written files"));
+        Assert.That(File.ReadAllText(service), Does.Contain("Service(IClock clock, int id) { _clock = clock;"));
+        Assert.That(File.ReadAllText(factory), Is.EqualTo(source.Replace("new Service(1)", "new Service(source.Object, 1)")
+            .Replace("new(id: 2)", "new(clock: source.Object, id: 2)")));
+    }
+
+    [TestCase("public object Clock { get; }")]
+    [TestCase("public IClock Clock { private get; set; }")]
+    [TestCase("public static IClock Clock { get; }")]
+    [TestCase("public dynamic Clock { get; }")]
+    [TestCase("public IClock Clock;")]
+    [TestCase("public IClock Clock() => null;", "context.Clock()")]
+    [TestCase("public Context Inner { get; }", "context.Inner.Clock")]
+    public async Task AddDependency_RefusesUnsupportedPropertyArgumentsBeforeWriting(string member, string argument = "context.Clock")
+    {
+        Write("IClock.cs", "namespace App; interface IClock {} class Context { public IClock Clock { get; } }");
+        var service = Write("Service.cs", Service);
+        var factory = Write("Factory.cs", $"namespace App; class Other {{ {member} }} class Factory {{ "
+            + "Service A(Context context) => new(1); Service B(Other context) => new(2); }");
+        var before = File.ReadAllBytes(factory);
+
+        var output = await TestCli.Run(_directory, ["add-dependency", "Service", "IClock", "--argument", argument, "--apply"], 1);
+        Assert.That(output, Does.Not.Contain("Verified"));
+        Assert.That(File.ReadAllBytes(factory), Is.EqualTo(before));
+        Assert.That(File.ReadAllText(service), Is.EqualTo(Service));
+    }
+
+    [Test]
     public async Task AddDependency_RequiresAResolvableDependency()
     {
         var service = Write("Service.cs", Service);

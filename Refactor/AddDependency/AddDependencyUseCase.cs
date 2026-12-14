@@ -17,10 +17,15 @@ internal class AddDependencyUseCase
     {
         if (resolution.Target is not INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false } type
             || type.DeclaringSyntaxReferences is not [var declaration] || declaration.GetSyntax() is not ClassDeclarationSyntax target
-            || target.Modifiers.Any(SyntaxKind.PartialKeyword) || type.IsFileLocal || type.ContainingType != null
-            || !IsName(request.Argument))
+            || target.Modifiers.Any(SyntaxKind.PartialKeyword) || type.IsFileLocal || type.ContainingType != null)
         {
-            return new SignaturePlan { Error = "Choose one concrete, nonpartial class and one existing argument name." };
+            return new SignaturePlan { Error = "Choose one concrete, nonpartial class." };
+        }
+
+        var names = request.Argument.Split('.', 3);
+        if (names.Length > 2 || !names.All(IsName))
+        {
+            return new SignaturePlan { Error = "Use an existing argument name or one instance property such as context.Clock." };
         }
 
         var snapshot = project.Snapshot;
@@ -69,6 +74,7 @@ internal class AddDependencyUseCase
         SourceChanges edits)
     {
         var argument = request.Argument;
+        var reference = SyntaxFactory.ParseExpression(argument);
         var plan = new SignaturePlan();
         foreach (var tree in snapshot.Compilation.SyntaxTrees)
         {
@@ -82,7 +88,7 @@ internal class AddDependencyUseCase
                 }
 
                 if (caller.GetOperation(creation) is not IObjectCreationOperation { Constructor: not null }
-                    || !CanForward(caller, creation, contract, argument))
+                    || !CanForward(caller, creation, contract, reference))
                 {
                     var line = creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                     plan.Error = $"Cannot forward '{argument}' to '{type.Name}' at {tree.FilePath}:{line}.";
@@ -155,15 +161,25 @@ internal class AddDependencyUseCase
         SemanticModel model,
         SyntaxNode creation,
         INamedTypeSymbol contract,
-        string argument)
+        ExpressionSyntax reference)
     {
-        var reference = SyntaxFactory.IdentifierName(argument);
+        if (reference is MemberAccessExpressionSyntax member)
+        {
+            var receiver = model.GetSpeculativeSymbolInfo(creation.SpanStart, member.Expression, SpeculativeBindingOption.BindAsExpression).Symbol;
+            if (receiver is not (IParameterSymbol or ILocalSymbol or IFieldSymbol))
+            {
+                return false;
+            }
+        }
+
         var symbol = model.GetSpeculativeSymbolInfo(creation.SpanStart, reference, SpeculativeBindingOption.BindAsExpression).Symbol;
         var type = symbol switch
         {
             IParameterSymbol parameter => parameter.Type,
             ILocalSymbol local => local.Type,
-            IFieldSymbol field => field.Type,
+            IFieldSymbol field when reference is IdentifierNameSyntax => field.Type,
+            IPropertySymbol { IsStatic: false, GetMethod: { } getter, RefKind: RefKind.None } property
+                when reference is MemberAccessExpressionSyntax && model.IsAccessible(creation.SpanStart, getter) => property.Type,
             _ => null,
         };
         if (type == null || type.TypeKind is TypeKind.Dynamic or TypeKind.Error)
