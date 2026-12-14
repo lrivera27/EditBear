@@ -190,6 +190,22 @@ working tree, checks use their containing folder. VB is not compiled.
 For external types, put --reference Library.dll before edit. Use a trusted
 local assembly. See --reference --help.
 
+### project-references
+From one trusted, restored C# test project directory, capture references
+as part of a successful build with the .NET 10 SDK. Run this yourself:
+dotnet msbuild Specs.csproj -t:Build -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath -getResultOutputFile:obj/EditBear.references.json
+edit --project-references PricingTests.cs --replace 20 21 --preview
+
+Use --apply to write. Refresh the local snapshot after builds or dependency
+changes. Only use trusted snapshots and outputs. Keep the JSON private.
+Requires one .csproj, default assembly name, bin/Debug/net10.0 or
+bin/Release/net10.0, and unique copy-local DLLs matching the listed
+assembly identities. Package references need lib assets. No aliases, links
+or extra --reference flags. EditBear reads output metadata only and uses
+its own framework references. The edited source must compile in that scope.
+This does not evaluate MSBuild, run generators or detect all stale inputs.
+Build and test separately.
+
 ### replace
 edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
 --replace Old New expects one exact match per file. Use =N for N matches

@@ -15,7 +15,8 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             return 1;
         }
 
-        var check = arguments[1] == "--check";
+        var projectReferences = arguments[1] == "--project-references";
+        var check = projectReferences || arguments[1] == "--check";
         var groups = Parse(arguments, check ? 2 : 1);
         if (groups == null)
         {
@@ -24,7 +25,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
 
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var preview = arguments[^1] != "--apply";
-        var result = workflow.Orchestrate(groups, preview, check, references);
+        var result = workflow.Orchestrate(groups, preview, check, references, projectReferences);
         var report = summary?.FormatEdits(result.Files, result.Requests);
         var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
         if (!hasMode)
