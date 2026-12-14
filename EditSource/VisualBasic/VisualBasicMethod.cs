@@ -92,7 +92,13 @@ internal static class VisualBasicMethod
         }).Take(2).ToList();
         if (matches.Count != 1)
         {
-            var signatures = candidates.Select(method => selector.Method + Signature(method));
+            var choices = matches.Count == 0 ? candidates : matches;
+            var signatures = choices.Select(method =>
+            {
+                var owner = method.Ancestors().OfType<TypeBlockSyntax>().First();
+                var member = method is MethodStatementSyntax named ? named.Identifier.ValueText : "New";
+                return $"{owner.BlockStatement.Identifier.ValueText}.{member}{Signature(method)}";
+            });
             var hint = MethodSelector.Suggestions(signatures, MethodSelector.OutlineHint);
             return new SyntaxSelection<SyntaxNode> { Error = $"Choose one unique VB method for '{name}'." + hint };
         }
