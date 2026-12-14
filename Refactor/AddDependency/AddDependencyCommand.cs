@@ -14,9 +14,22 @@ internal static class AddDependencyCommand
     public static AddDependencyRequest? Parse(List<string> arguments)
     {
         int? position = null;
-        if (arguments is [.., "--position", var number] && SourceChange.ParseCount(number) is int ordinal)
+        string? parameterDoc = null;
+        while (arguments.Count > 5)
         {
-            position = ordinal;
+            if (position == null && arguments is [.., "--position", var number] && SourceChange.ParseCount(number) is int ordinal)
+            {
+                position = ordinal;
+            }
+            else if (parameterDoc == null && arguments is [.., "--param-doc", var text])
+            {
+                parameterDoc = text;
+            }
+            else
+            {
+                return null;
+            }
+
             arguments = arguments[..^2];
         }
 
@@ -25,6 +38,13 @@ internal static class AddDependencyCommand
             return null;
         }
 
-        return new AddDependencyRequest { Target = target, Dependency = dependency, Argument = argument, Position = position };
+        return new AddDependencyRequest
+        {
+            Target = target,
+            Dependency = dependency,
+            Argument = argument,
+            Position = position,
+            ParameterDoc = parameterDoc,
+        };
     }
 }

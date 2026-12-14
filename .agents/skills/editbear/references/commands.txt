@@ -399,12 +399,15 @@ Use --rename for a parameter and --rename-method for the method itself.
 
 ## add-dependency inject
 add-dependency Job IClock --argument clock --apply
-add-dependency Job IClock --argument clock --position 1 --preview
+add-dependency Job IClock --argument clock --position 1 --param-doc 'Clock for timestamps.' --apply
 inject Job IClock --argument clock --apply
 
 Positions start at 1. Omit --position to append. When the constructor has
-one /// <param> line per parameter in order, a matching empty entry is added.
-Include all callers in the working directory or supply --root Directory.
+one /// <param> line per parameter in order, the new entry is empty by
+default. Use --param-doc with one nonblank line of plain text to fill it.
+EditBear escapes XML characters and refuses the request if that ordered
+layout is missing. Without --param-doc, undocumented constructors stay
+undocumented.
 Add a field and a constructor parameter. Forward an existing compatible
 parameter, field or local at bound calls, including aliases and target-typed
 new. Qualify types with their namespace when needed. Choose a resolvable

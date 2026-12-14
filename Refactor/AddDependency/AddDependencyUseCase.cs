@@ -56,7 +56,7 @@ internal class AddDependencyUseCase
         }
 
         var writtenType = contract.ToMinimalDisplayString(model, target.OpenBraceToken.Span.End);
-        plan.Error = AddConstructorParameter(project, target.SyntaxTree.FilePath, type.Name, writtenType, parameter, request.Position);
+        plan.Error = AddConstructorParameter(project, target.SyntaxTree.FilePath, type.Name, writtenType, parameter, request);
         return plan;
     }
 
@@ -123,7 +123,7 @@ internal class AddDependencyUseCase
         string className,
         string writtenType,
         string parameter,
-        int? position)
+        AddDependencyRequest request)
     {
         var treeWithCalls = project.Find(path);
         if (treeWithCalls == null)
@@ -140,7 +140,7 @@ internal class AddDependencyUseCase
 
         var source = treeWithCalls.GetText().ToString();
         var newline = FileContent.GetLineBreak(source);
-        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, newline, position);
+        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, newline, request.Position, request.ParameterDoc);
         if (content.Error.Length > 0)
         {
             return content.Error;

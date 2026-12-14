@@ -1,4 +1,6 @@
+using System.Security;
 using System.Text;
+using System.Xml;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -273,7 +275,8 @@ internal static class CSharpMembers
         string type,
         string parameter,
         string newline,
-        int? position = null)
+        int? position = null,
+        string? parameterDoc = null)
     {
         if (target.ParameterList != null || !target.OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
         {
@@ -286,6 +289,28 @@ internal static class CSharpMembers
         if (constructors.Count > 1 || UsesIdentifier(target, field))
         {
             return Failure($"Choose a class with at most one instance constructor and no '{field}' references.");
+        }
+
+        if (parameterDoc != null)
+        {
+            if (constructors.Count == 0)
+            {
+                return Failure("--param-doc requires an existing constructor with documented parameters.");
+            }
+
+            if (string.IsNullOrWhiteSpace(parameterDoc) || parameterDoc.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0)
+            {
+                return Failure("Use one nonblank line of plain text for --param-doc.");
+            }
+
+            try
+            {
+                XmlConvert.VerifyXmlChars(parameterDoc);
+            }
+            catch (XmlException)
+            {
+                return Failure("Use valid XML characters for --param-doc.");
+            }
         }
 
         var count = constructors.FirstOrDefault()?.ParameterList.Parameters.Count ?? 0;
@@ -334,7 +359,7 @@ internal static class CSharpMembers
             updated = updated.Insert(end, count == 0 ? argument : ", " + argument);
         }
 
-        var documented = InsertParameterDoc(updated, constructorToEdit, index, parameter, newline);
+        var documented = InsertParameterDoc(updated, constructorToEdit, index, parameter, newline, parameterDoc);
         if (documented == null)
         {
             return Failure("Use one well-formed /// <param> line per constructor parameter in declaration order.");
@@ -364,14 +389,15 @@ internal static class CSharpMembers
         ConstructorDeclarationSyntax constructor,
         int index,
         string parameter,
-        string newline)
+        string newline,
+        string? parameterDoc)
     {
         var comments = constructor.GetLeadingTrivia().Select(trivia => trivia.GetStructure())
             .OfType<DocumentationCommentTriviaSyntax>().ToList();
         if (!comments.SelectMany(comment => comment.DescendantNodes()).OfType<XmlNameSyntax>()
             .Any(name => name.LocalName.ValueText == "param"))
         {
-            return updated;
+            return parameterDoc == null ? updated : null;
         }
 
         if (comments is not [var docs] || !docs.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia))
@@ -415,7 +441,8 @@ internal static class CSharpMembers
         var anchor = lines.GetLineFromPosition(neighbor.SpanStart);
         var prefix = updated[anchor.Start..neighbor.SpanStart];
         var position = append ? anchor.EndIncludingLineBreak : anchor.Start;
-        return updated.Insert(position, $"{prefix}<param name=\"{parameter}\"></param>{newline}");
+        var description = SecurityElement.Escape(parameterDoc);
+        return updated.Insert(position, $"{prefix}<param name=\"{parameter}\">{description}</param>{newline}");
     }
 
     private static SyntaxSelection<ClassDeclarationSyntax> FindTarget(string source)

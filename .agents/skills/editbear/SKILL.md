@@ -1,11 +1,11 @@
 ---
 name: editbear
-description: Use when editing C# or VB.NET files on Windows or Linux, including one-line fixes, comments, XML docs, moves and multi-file refactors. Updates callers and verifies writes offline.
+description: Use for supported C# or VB.NET changes on Windows or Linux when one command can update callers, group edits or verify writes offline.
 ---
 
-Inspect only missing context. Apply exact edits and build each affected project in one shell call. Use absolute or `../` paths across worktrees.
+Inspect only missing context. Prefer one semantic command when it covers the change and its callers. Batch related exact edits with `edit ... --next ...`. Use ordinary tools for unsupported work. Use absolute or `../` paths across worktrees.
 
-From a clone with the .NET 10 SDK, build once at its root with `dotnet build -c Release`. Set `cli` to the absolute path of `bin/Release/net10.0/EditBear.dll`. Run `dotnet "$cli" map` as the smoke test from the clone root, then use `dotnet "$cli" COMMAND` from the target project.
+From a clone with the .NET 10 SDK, build once at its root with `dotnet build -c Release`. Set `cli` to the absolute path of `bin/Release/net10.0/EditBear.dll`. Run `dotnet "$cli" COMMAND` from the target project. Use `map` if you need an overview.
 
 ~~~powershell
 $cli = (Resolve-Path ./bin/Release/net10.0/EditBear.dll).Path
@@ -13,7 +13,7 @@ dotnet $cli --summary edit ../App/A.cs --in 'Read(int)' --replace 25 30 --apply
 if ($LASTEXITCODE -eq 0) { dotnet build ../App/App.csproj --no-restore }
 ~~~
 
-Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run `--preview` first. `[]` optional, `|` alternatives.
+For explicit targets, use `--summary COMMAND --apply` once. Build each affected project after success in the same shell call, then run relevant tests. Preview wildcards and permanent deletes first. `[]` optional, `|` alternatives.
 
 ~~~text
 map [dir]
@@ -31,7 +31,7 @@ inspect A.cs [Read] --comments  # includes XML docs, even on interfaces
 diagnostics  # pipe build log
 
 # Repeat edits. Unique anchors. --in selects body code.
-edit --check-format --details A.cs --in Run --replace 25 30 --next B.cs --in Run --replace 25 30 --preview
+edit A.cs --in Run --replace 25 30 --next B.cs --in Run --replace 25 30 --apply
   --replace '"old"' '"new"'
   --replace-comment Old New  # comments only. --in includes attached docs. =N for counts.
   --next C.vb --properties 'int Rank' 'string Name'
@@ -46,7 +46,8 @@ rename Store.Load Fetch
 change-calls 'Store.Load(int)' --argument 1 --replace 25 50 [--rename-method Fetch]
 change-signature 'Store.Load(int)' --add 'bool log' --argument false [--replace-argument 1 25 50] [--rename-method Fetch]
   # or --rename old new | --remove unused | --reorder b,a
-add-dependency Store IClock --argument clock  # alias inject
+add-dependency Store IClock --argument clock [--position 1] [--param-doc 'Clock for timestamps.']  # alias inject
+  # Supply plain text only for existing ordered /// <param> docs. Omit --param-doc to leave the new entry empty.
 extract-interface Store.cs IStore.cs
 refactor STEP --then STEP  # refactors or edit, updated names
 
@@ -65,7 +66,7 @@ delete-files Old.cs Old.vb --preview
 setup [dir]
 ~~~
 
-For supported net8.0/net10.0 projects, capture a trusted build snapshot yourself; see edit --help project-references. EditBear does not run build targets. Multiline snippets can be pre-indented. For partial progress on independent changes, use separate commands; a batch is not globally atomic.
+Optional `edit` flags before files include `--check-format` and `--details`. For external references in supported net8.0/net10.0 projects, see `edit --help project-references` to capture a trusted snapshot. EditBear does not run build targets. Multiline snippets can be pre-indented. Writes can fail independently.
 
 Use signatures for overloads and both change commands. Original positions start at 1. Put trusted `--reference Lib.dll` before the command. Delete explicit paths only. Stop on permission or encryption errors.
 
