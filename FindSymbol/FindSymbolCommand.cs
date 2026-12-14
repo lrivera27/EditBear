@@ -14,9 +14,29 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         var hasPath = arguments is [_, _, not "--next", ..];
         var path = hasPath ? arguments[2] : ".";
         var selectors = ReadSelectors(arguments, hasPath);
+        if (arguments[^1] == "--next")
+        {
+            Console.Error.WriteLine("Add a selector after --next, for example --next Save.");
+            return 1;
+        }
+
         if (selectors.Count == 0)
         {
             Console.Error.WriteLine($"Usage: {command} Name [directory|file.cs|file.vb] [--next Name ...]");
+            return 1;
+        }
+
+        foreach (var selector in selectors)
+        {
+            if (IsQualified(command, selector) || Regex.IsMatch(selector, @"\A[\p{L}_]\w*\z"))
+            {
+                continue;
+            }
+
+            var hint = command is "references" or "callers"
+                ? "Use a bare name like Load or include the C# type before a signature, for example 'Store.Load(int)'."
+                : $"Use a bare name with {command}, for example {command} Load. Use references or callers for 'Store.Load(int)'.";
+            Console.Error.WriteLine(hint);
             return 1;
         }
 
@@ -63,14 +83,6 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
             selectors.Add(arguments[index + 1]);
         }
 
-        foreach (var selector in selectors)
-        {
-            if (!IsQualified(arguments[0], selector) && !Regex.IsMatch(selector, @"\A[\p{L}_]\w*\z"))
-            {
-                return [];
-            }
-        }
-
         return selectors;
     }
 
@@ -81,13 +93,27 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
 
     private int Search(string command, string path, List<string> selectors, List<string> references)
     {
+        Dictionary<string, SymbolReport>? later = null;
         var load = (ProjectLoadResult?)null;
         foreach (var selector in selectors)
         {
             if (!IsQualified(command, selector))
             {
-                var matches = search.Execute(selector, path);
-                SymbolReport.Print(command, selector, matches, "name candidates");
+                if (later != null)
+                {
+                    later[selector].PrintBuffered(selector);
+                    continue;
+                }
+
+                var names = selectors.Count == 1 ? selectors : selectors.Where(name => !IsQualified(command, name)).ToList();
+                if (names.Count > 1)
+                {
+                    later = names.Skip(1).Distinct().ToDictionary(name => name, _ => new SymbolReport());
+                    names = names.Distinct().ToList();
+                }
+
+                var matches = search.Execute(names, path);
+                SymbolReport.Print(command, selector, matches, "name candidates", later);
                 continue;
             }
 

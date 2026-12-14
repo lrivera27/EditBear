@@ -6,9 +6,9 @@ namespace EditBear.FindSymbol;
 
 internal static class VisualBasicMatches
 {
-    internal static IEnumerable<SymbolMatch> Find(string source, string name)
+    internal static IEnumerable<SymbolMatch> Find(string source, List<string> names)
     {
-        if (!source.Contains(name, StringComparison.OrdinalIgnoreCase))
+        if (!names.Exists(name => source.Contains(name, StringComparison.OrdinalIgnoreCase)))
         {
             yield break;
         }
@@ -18,20 +18,28 @@ internal static class VisualBasicMatches
         foreach (var token in tree.GetRoot().DescendantTokens())
         {
             if (token.Kind() is not (SyntaxKind.IdentifierToken or SyntaxKind.NewKeyword)
-                || token.Parent is not { } node
-                || !token.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase))
+                || token.Parent is not { } node)
             {
                 continue;
             }
 
-            var kind = Classify(node);
-            var method = kind == MatchKind.Definition ? null : node.FirstAncestorOrSelf<MethodBlockSyntax>();
-            yield return new SymbolMatch
+            foreach (var name in names)
             {
-                Kind = kind,
-                Line = lines.GetLineFromPosition(token.SpanStart),
-                Member = method?.SubOrFunctionStatement.Identifier.ValueText ?? string.Empty,
-            };
+                if (!token.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var kind = Classify(node);
+                var method = kind == MatchKind.Definition ? null : node.FirstAncestorOrSelf<MethodBlockSyntax>();
+                yield return new SymbolMatch
+                {
+                    Name = name,
+                    Kind = kind,
+                    Line = lines.GetLineFromPosition(token.SpanStart),
+                    Member = method?.SubOrFunctionStatement.Identifier.ValueText ?? string.Empty,
+                };
+            }
         }
     }
 
