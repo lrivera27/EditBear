@@ -17,7 +17,9 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
 
         var projectReferences = arguments[1] == "--project-references";
         var check = projectReferences || arguments[1] == "--check";
-        var groups = Parse(arguments, check ? 2 : 1);
+        var start = check ? 2 : 1;
+        var checkFormat = start < arguments.Count && arguments[start] == "--check-format";
+        var groups = Parse(arguments, checkFormat ? start + 1 : start);
         if (groups == null)
         {
             return 1;
@@ -25,7 +27,12 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
 
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var preview = arguments[^1] != "--apply";
-        var result = workflow.Orchestrate(groups, preview, check, references, projectReferences);
+        var result = workflow.Orchestrate(groups, preview, check, references, projectReferences, checkFormat);
+        if (checkFormat && result.Files.Succeeded)
+        {
+            Console.WriteLine("Checked changed XML doc gaps and C# block spacing.");
+        }
+
         var report = summary?.FormatEdits(result.Files, result.Requests);
         var status = FileEditReport.Print(result.Files, Environment.CurrentDirectory, preview, report);
         if (!hasMode)

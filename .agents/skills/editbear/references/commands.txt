@@ -190,6 +190,17 @@ working tree, checks use their containing folder. VB is not compiled.
 For external types, put --reference Library.dll before edit. Use a trusted
 local assembly. See --reference --help.
 
+### check-format
+edit --check-format Sample.cs --in Count --replace OLD NEW --preview
+edit --project-references --check-format Specs.cs --replace OLD NEW --apply
+
+Put --check-format after --check or --project-references if used. Preview
+and apply check the final edits before any write. Keep /// or ''' markers
+on blank lines inside XML docs. In C# blocks avoid new blank lines next
+to braces and extra indentation beyond aligned, unchanged statements.
+Indentation checks skip uncertain cases. This option does not reformat,
+enable compiler checks or run a build. Verified refers to written bytes.
+
 ### project-references
 From one trusted, restored C# test project directory, capture references
 as part of a successful build with the .NET 10 SDK. Run this yourself:
