@@ -155,6 +155,79 @@ public class CreateServiceCliTests
         Assert.That(resolved.Trim(), Is.EqualTo("App.Services.Report True"));
     }
 
+    private const string WebProgram = """
+        using App;
+        var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddScoped<IClock, Clock>(); // keep
+        builder.Services.AddScoped<Worker>();
+        var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var worker = scope.ServiceProvider.GetRequiredService<Worker>();
+        var contract = System.Type.GetType("App.Services.IReport", true)!;
+        var report = scope.ServiceProvider.GetRequiredService(contract);
+        var field = typeof(Worker).GetField("_report", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        System.Console.WriteLine(report.GetType().FullName + " " + object.ReferenceEquals(report, field.GetValue(worker)));
+        """;
+
+    private string SetUpWeb(string source)
+    {
+        const string project = """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+              </PropertyGroup>
+            </Project>
+            """;
+        var worker = SetUpConsumer();
+        File.WriteAllText(Path.Combine(_root, "App.csproj"), project);
+        File.WriteAllText(_program, source.ReplaceLineEndings("\r\n"), Encoding.Unicode);
+        var framework = Path.GetDirectoryName(_arguments[1]) ?? throw new DirectoryNotFoundException();
+        _arguments.InsertRange(0, ["--reference", Path.Combine(framework, "Microsoft.AspNetCore.dll"),
+            "--reference", Path.Combine(framework, "Microsoft.Extensions.Hosting.Abstractions.dll")]);
+        return worker;
+    }
+
+    [Test]
+    public async Task WebService_ResolvesTheInjectedScopedInstanceWithoutStartingTheHost()
+    {
+        var worker = SetUpWeb(WebProgram);
+        var original = File.ReadAllBytes(worker);
+        var preview = await TestCli.Run(_root, [.. _arguments, "--preview"], 0);
+
+        Assert.That(preview, Does.Contain("Program.cs").And.Contain("IReport.cs").And.Contain("Worker.cs"));
+        AssertUnicode(_program, WebProgram);
+        Assert.That(File.ReadAllBytes(worker), Is.EqualTo(original));
+        Assert.That(Directory.Exists(Path.GetDirectoryName(_destination)), Is.False);
+
+        var output = await TestCli.Run(_root, ["--summary", .. _arguments, "--apply"], 0);
+
+        Assert.That(output, Does.Contain("Verified 4 files"));
+        var expected = WebProgram.Replace("// keep", "// keep\n    builder.Services.AddScoped<global::App.Services.IReport, global::App.Services.Report>();");
+        AssertUnicode(_program, expected);
+        await Dotnet(["build", "App.csproj", "-c", "Release", "--disable-build-servers", "-p:RestoreSources=" + _root, "-p:NuGetAudit=false"]);
+        var resolved = await Dotnet(["bin/Release/net10.0/App.dll"]);
+        Assert.That(resolved.Trim(), Is.EqualTo("App.Services.Report True"));
+    }
+
+    [TestCase("using App;", "using App;\nusing Clock = App.Clock;")]
+    [TestCase("CreateBuilder(args)", "CreateBuilder()")]
+    [TestCase("var worker =", "var second = WebApplication.CreateBuilder(args);\nvar worker =")]
+    [TestCase("var worker =", "var second = builder.Build();\nvar worker =")]
+    [TestCase("var app = builder.Build();", "var app = true ? builder.Build() : null;")]
+    [TestCase("builder.Services.AddScoped<Worker>();", "var alias = builder.Services;\nalias.AddScoped<Worker>();")]
+    [TestCase("builder.Services.AddScoped<Worker>();", "if (true) builder.Services.AddScoped<Worker>();")]
+    [TestCase("builder.Services.AddScoped<Worker>();", "builder.Services.AddScoped<Worker>(_ => new Worker());")]
+    [TestCase("builder.Services.AddScoped<Worker>();", "builder.Services.AddSingleton<Worker>();")]
+    [TestCase("// keep", "// keep\nbuilder.Services.AddScoped<IClock, Clock>();")]
+    public async Task WebService_RejectsUnverifiedStartupBeforeWriting(string original, string replacement)
+    {
+        SetUpWeb(WebProgram.Replace(original, replacement));
+
+        await AssertNoWrites();
+    }
+
     private static void AssertUnicode(string path, string expected)
     {
         var bytes = Encoding.Unicode.GetBytes(expected.ReplaceLineEndings("\r\n"));

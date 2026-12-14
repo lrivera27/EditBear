@@ -426,7 +426,15 @@ Use public types with one public parameterless constructor on each class.
 Choose a nonpartial consumer in a separate source file without direct
 constructor callers. Supply business methods separately.
 
-Supported scope is one default Microsoft.NET.Sdk console project with
+In one plain net10.0 Microsoft.NET.Sdk.Web project, --interface and --into
+also support a top-level var builder = WebApplication.CreateBuilder(args);
+followed by contiguous direct builder.Services registrations and a single
+var app = builder.Build(); declaration. In addition to both DI assemblies,
+pass --reference Microsoft.AspNetCore.dll and --reference
+Microsoft.Extensions.Hosting.Abstractions.dll from the matching framework.
+Use explicit Builder and DI imports when implicit usings are disabled.
+
+For console apps, use one default Microsoft.NET.Sdk project with
 a Microsoft.AspNetCore.App framework reference. Start the root composition
 file with var services = new ServiceCollection(); then contiguous, one-line
 services.AddScoped<Clock>(); style concrete registrations (also AddTransient
