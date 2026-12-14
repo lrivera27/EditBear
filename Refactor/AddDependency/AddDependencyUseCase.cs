@@ -4,6 +4,7 @@ using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace EditBear.Refactor;
 
@@ -42,7 +43,7 @@ internal class AddDependencyUseCase
 
         var parameter = CSharpMembers.DependencyParameter(contract.Name);
         var edits = new SourceChanges();
-        var plan = PlanCalls(snapshot, type, contract, request.Argument, parameter, edits);
+        var plan = PlanCalls(snapshot, type, contract, request, parameter, edits);
         if (plan.Error.Length > 0)
         {
             return plan;
@@ -55,7 +56,7 @@ internal class AddDependencyUseCase
         }
 
         var writtenType = contract.ToMinimalDisplayString(model, target.OpenBraceToken.Span.End);
-        plan.Error = AddConstructorParameter(project, target.SyntaxTree.FilePath, type.Name, writtenType, parameter);
+        plan.Error = AddConstructorParameter(project, target.SyntaxTree.FilePath, type.Name, writtenType, parameter, request.Position);
         return plan;
     }
 
@@ -63,10 +64,11 @@ internal class AddDependencyUseCase
         CompilationSnapshot snapshot,
         INamedTypeSymbol type,
         INamedTypeSymbol contract,
-        string argument,
+        AddDependencyRequest request,
         string parameter,
         SourceChanges edits)
     {
+        var argument = request.Argument;
         var plan = new SignaturePlan();
         foreach (var tree in snapshot.Compilation.SyntaxTrees)
         {
@@ -79,7 +81,7 @@ internal class AddDependencyUseCase
                     continue;
                 }
 
-                if (caller.GetSymbolInfo(creation).Symbol is not IMethodSymbol
+                if (caller.GetOperation(creation) is not IObjectCreationOperation { Constructor: not null }
                     || !CanForward(caller, creation, contract, argument))
                 {
                     var line = creation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -90,6 +92,15 @@ internal class AddDependencyUseCase
                 if (creation.ArgumentList is { } list)
                 {
                     var name = list.Arguments.Any(item => item.NameColon != null) ? parameter + ": " : string.Empty;
+                    if (request.Position is int ordinal && ordinal <= list.Arguments.Count)
+                    {
+                        var next = list.Arguments[ordinal - 1];
+                        var insertion = CSharpMembers.BeforeParameter(next, name + argument);
+                        edits.Insert(tree, next.SpanStart, insertion);
+                        plan.Calls++;
+                        continue;
+                    }
+
                     var separator = list.Arguments.Count == 0 ? string.Empty : ", ";
                     var position = list.CloseParenToken.GetPreviousToken().Span.End;
                     edits.Insert(tree, position, separator + name + argument);
@@ -111,7 +122,8 @@ internal class AddDependencyUseCase
         string path,
         string className,
         string writtenType,
-        string parameter)
+        string parameter,
+        int? position)
     {
         var treeWithCalls = project.Find(path);
         if (treeWithCalls == null)
@@ -128,7 +140,7 @@ internal class AddDependencyUseCase
 
         var source = treeWithCalls.GetText().ToString();
         var newline = FileContent.GetLineBreak(source);
-        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, newline);
+        var content = CSharpMembers.InsertDependency(source, updatedTarget, writtenType, parameter, newline, position);
         if (content.Error.Length > 0)
         {
             return content.Error;

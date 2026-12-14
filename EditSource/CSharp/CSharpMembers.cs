@@ -243,7 +243,7 @@ internal static class CSharpMembers
         return Append(source, target, string.Join(newline, properties), newline);
     }
 
-    internal static SourceEditContent AddDependency(string source, string type, string newline)
+    internal static SourceEditContent AddDependency(string source, string type, string newline, int? position)
     {
         var selection = FindTarget(source);
         if (selection.Node is not { } target)
@@ -258,7 +258,7 @@ internal static class CSharpMembers
         }
 
         var parameter = DependencyParameter(type);
-        return InsertDependency(source, target, type, parameter, newline);
+        return InsertDependency(source, target, type, parameter, newline, position);
     }
 
     internal static string DependencyParameter(string type)
@@ -272,7 +272,8 @@ internal static class CSharpMembers
         ClassDeclarationSyntax target,
         string type,
         string parameter,
-        string newline)
+        string newline,
+        int? position = null)
     {
         if (target.ParameterList != null || !target.OpenBraceToken.IsKind(SyntaxKind.OpenBraceToken))
         {
@@ -285,6 +286,13 @@ internal static class CSharpMembers
         if (constructors.Count > 1 || UsesIdentifier(target, field))
         {
             return Failure($"Choose a class with at most one instance constructor and no '{field}' references.");
+        }
+
+        var count = constructors.FirstOrDefault()?.ParameterList.Parameters.Count ?? 0;
+        var index = position - 1 ?? count;
+        if (index < 0 || index > count)
+        {
+            return Failure($"Choose a constructor --position from 1 through {count + 1}.");
         }
 
         var declaration = $"private readonly {type} {field};";
@@ -315,10 +323,99 @@ internal static class CSharpMembers
 
         // Insert from right to left so the original syntax positions remain valid
         var updated = InsertFirst(source, constructorToEdit.Body.OpenBraceToken, indent + unit, assignment, newline);
-        var position = constructorToEdit.ParameterList.CloseParenToken.SpanStart;
-        updated = updated.Insert(position, parameters.Count == 0 ? argument : ", " + argument);
-        updated = InsertFirst(updated, target.OpenBraceToken, indent, declaration, newline);
+        if (index < count)
+        {
+            var insertion = BeforeParameter(parameters[index], argument);
+            updated = updated.Insert(parameters[index].SpanStart, insertion);
+        }
+        else
+        {
+            var end = constructorToEdit.ParameterList.CloseParenToken.SpanStart;
+            updated = updated.Insert(end, count == 0 ? argument : ", " + argument);
+        }
+
+        var documented = InsertParameterDoc(updated, constructorToEdit, index, parameter, newline);
+        if (documented == null)
+        {
+            return Failure("Use one well-formed /// <param> line per constructor parameter in declaration order.");
+        }
+
+        updated = InsertFirst(documented, target.OpenBraceToken, indent, declaration, newline);
         return Validate(updated);
+    }
+
+    internal static string BeforeParameter(SyntaxNode next, string value)
+    {
+        var text = next.SyntaxTree.GetText();
+        var line = text.Lines.GetLineFromPosition(next.SpanStart);
+        var prefix = text.ToString(TextSpan.FromBounds(line.Start, next.SpanStart));
+        if (!string.IsNullOrWhiteSpace(prefix) || line.LineNumber == 0)
+        {
+            return value + ", ";
+        }
+
+        var previous = text.Lines[line.LineNumber - 1];
+        var newline = text.ToString(TextSpan.FromBounds(previous.End, line.Start));
+        return value + "," + newline + prefix;
+    }
+
+    private static string? InsertParameterDoc(
+        string updated,
+        ConstructorDeclarationSyntax constructor,
+        int index,
+        string parameter,
+        string newline)
+    {
+        var comments = constructor.GetLeadingTrivia().Select(trivia => trivia.GetStructure())
+            .OfType<DocumentationCommentTriviaSyntax>().ToList();
+        if (!comments.SelectMany(comment => comment.DescendantNodes()).OfType<XmlNameSyntax>()
+            .Any(name => name.LocalName.ValueText == "param"))
+        {
+            return updated;
+        }
+
+        if (comments is not [var docs] || !docs.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia))
+        {
+            return null;
+        }
+
+        // Roslyn normally parses XML without reporting malformed tags
+        var options = CSharpParseOptions.Default.WithDocumentationMode(DocumentationMode.Diagnose);
+        var parsed = CSharpSyntaxTree.ParseText(docs.ToFullString(), options);
+        if (parsed.GetRoot().ContainsDiagnostics)
+        {
+            return null;
+        }
+
+        var entries = docs.Content.Where(node => node is XmlElementSyntax { StartTag.Name.LocalName.ValueText: "param" }
+            or XmlEmptyElementSyntax { Name.LocalName.ValueText: "param" }).ToList();
+        var parameters = constructor.ParameterList.Parameters;
+        if (entries.Count == 0 || entries.Count != parameters.Count)
+        {
+            return null;
+        }
+
+        var lines = constructor.SyntaxTree.GetText().Lines;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var line = lines.GetLineFromPosition(entry.SpanStart);
+            var attributes = entry is XmlElementSyntax element ? element.StartTag.Attributes : ((XmlEmptyElementSyntax)entry).Attributes;
+            if (attributes is not [XmlNameAttributeSyntax name]
+                || name.Identifier.Identifier.ValueText != parameters[i].Identifier.ValueText
+                || entry.Span.End > line.End || updated[line.Start..entry.SpanStart].Trim() != "///"
+                || !updated.AsSpan(entry.Span.End, line.End - entry.Span.End).IsWhiteSpace())
+            {
+                return null;
+            }
+        }
+
+        var append = index == entries.Count;
+        var neighbor = append ? entries[^1] : entries[index];
+        var anchor = lines.GetLineFromPosition(neighbor.SpanStart);
+        var prefix = updated[anchor.Start..neighbor.SpanStart];
+        var position = append ? anchor.EndIncludingLineBreak : anchor.Start;
+        return updated.Insert(position, $"{prefix}<param name=\"{parameter}\"></param>{newline}");
     }
 
     private static SyntaxSelection<ClassDeclarationSyntax> FindTarget(string source)

@@ -125,6 +125,71 @@ public class MemberCliTests
         Assert.That(File.ReadAllText(_path), Is.EqualTo("class Order\n{\n" + string.Join("\n\n", members) + "\n}"));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AddDependency_MatchesConstructorXmlOrderAndKeepsLineEndings(bool first)
+    {
+        const string doc = "    /// <param name=\"id\">Order ID.</param>\r\n";
+        const string added = "    /// <param name=\"store\"></param>\r\n";
+        const string source = "interface IStore {}\r\nclass Order\r\n{\r\n    /// <summary>Build.</summary>\r\n"
+            + doc + "    public Order(\r\n        int id)\r\n    {\r\n    }\r\n}";
+        File.WriteAllText(_path, source);
+        var command = new List<string> { "edit", "Order.cs", "--add-dependency", "IStore" };
+        if (first)
+        {
+            command.AddRange(["--position", "1"]);
+        }
+
+        await TestCli.Run(_directory, [.. command, "--apply"], 0);
+
+        var parameters = first ? "IStore store,\r\n        int id" : "int id, IStore store";
+        var expected = source.Replace("    /// <summary>", "    private readonly IStore _store;\r\n    /// <summary>")
+            .Replace(doc, first ? added + doc : doc + added)
+            .Replace("int id", parameters)
+            .Replace("    }\r\n}", "        _store = store;\r\n    }\r\n}");
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(expected));
+    }
+
+    [TestCase("/// <summary>Use <paramref name=\"id\"/>.</summary>", false)]
+    [TestCase("/// <param name=\"id\" />", true)]
+    public async Task AddDependency_OnlyExtendsActualParameterDocumentation(string comment, bool documented)
+    {
+        var source = $"interface IStore {{}} class Order\n{{\n    {comment}\n    public Order(int id) {{}}\n}}";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "Order.cs", "--add-dependency", "IStore", "--position", "1", "--apply"], 0);
+
+        var updated = File.ReadAllText(_path);
+        Assert.That(updated, Does.Contain(comment));
+        Assert.That(updated.Contains("<param name=\"store\">"), Is.EqualTo(documented));
+    }
+
+    [Test]
+    public async Task AddDependency_InvalidPositionReportsTheAllowedRangeOnce()
+    {
+        File.WriteAllText(_path, Empty);
+
+        var error = await TestCli.Run(_directory, ["edit", "Order.cs", "--add-dependency", "IStore", "--position", "2", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("--position from 1 through 1").And.Not.Contain("in ''"));
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(Empty));
+    }
+
+    [Test]
+    public async Task AddDependency_ClassOnlyPositionDoesNotBreakACaller()
+    {
+        const string source = "interface IStore {} class Order { public Order(int id) {} }";
+        const string caller = "class Factory { Order Create() => new Order(1); }";
+        var other = Path.Combine(_directory, "Factory.cs");
+        File.WriteAllText(_path, source);
+        File.WriteAllText(other, caller);
+
+        await TestCli.Run(_directory, ["edit", "Order.cs", "--add-dependency", "IStore", "--position", "1", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(other), Is.EqualTo(caller));
+    }
+
     [TestCase("--add-dependency", "IOrderRepository", "orderRepository")]
     [TestCase("--add-dependency", "Clock", "clock")]
     [TestCase("--inject", "Clock", "clock")]
