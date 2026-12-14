@@ -9,6 +9,12 @@ internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
     public int Run(List<string> arguments, WriteSummary? summary)
     {
         var tests = arguments[0] == "move-tests";
+        var updateCallers = !tests && arguments is [_, _, _, _, "--update-callers", ..];
+        if (updateCallers)
+        {
+            arguments.RemoveAt(4);
+        }
+
         var placement = arguments.Count >= 7 && arguments[^3] is "--before" or "--after";
         var destination = arguments.Count - (placement ? 4 : 2);
         if (destination < 3 || !tests && destination != 3 || arguments[^1] is not ("--preview" or "--apply")
@@ -17,7 +23,8 @@ internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
             || placement && string.IsNullOrWhiteSpace(arguments[^2]))
         {
             var methods = tests ? "Test [Test ...]" : "Method";
-            Console.Error.WriteLine($"Usage: {arguments[0]} Source.cs {methods} Destination.cs [--before|--after Method] --preview|--apply");
+            var callers = tests ? string.Empty : " [--update-callers]";
+            Console.Error.WriteLine($"Usage: {arguments[0]} Source.cs {methods} Destination.cs{callers} [--before|--after Method] --preview|--apply");
             return 1;
         }
 
@@ -26,6 +33,7 @@ internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
             Source = arguments[1],
             Selectors = arguments[2..destination],
             TestsOnly = tests,
+            UpdateCallers = updateCallers,
             Destination = arguments[destination],
             Anchor = placement ? arguments[^2] : string.Empty,
             Before = placement && arguments[^3] == "--before",
@@ -49,7 +57,8 @@ internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
         var planSourceEdit = new PlanSourceEditUseCase();
         var planRemoval = new PlanMethodRemovalUseCase(planSourceEdit);
         var applyEdits = ApplyFileEditsUseCase.Create();
-        var workflow = new MoveMethodOrchestrator(planRemoval, planSourceEdit, applyEdits);
+        var planMove = new PlanStaticMoveUseCase();
+        var workflow = new MoveMethodOrchestrator(planRemoval, planSourceEdit, planMove, applyEdits);
         return new MoveMethodCommand(workflow);
     }
 }

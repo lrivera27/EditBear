@@ -11,6 +11,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [EDIT-05] When testing EditBear on its own code, report unsupported operations and failed attempts before using a fallback - Track missing capabilities and the cost of retries.
 - [EDIT-06] Prefix writes with `--summary` and end the final reply with one 🐻 EditBear line describing the verified changes, count and measured time. Combine successful writes and keep builds and tests separate - Give the reader one accurate recap without another command.
 - [EDIT-07] When editing NUnit tests in this checkout, use `--summary --reference EditBear.Tests/bin/Release/net10.0/nunit.framework.dll edit ...` with the DLL from the local Release test build. Use the corresponding output path for another build configuration - Let EditBear resolve NUnit symbols on the first attempt without adding a CLI dependency.
+- [EDIT-08] When dogfooding EditBear in this checkout exposes a reproducible, repeatable missing operation that reduces model reads or writes, prefer the smallest safe implementation with a focused regression test when it fits the authorized task and budget. Otherwise report the gap and use an ordinary edit to finish the task. Do not bypass a legitimate refusal or add a one-off feature - Improve the workflow without turning every fallback into scope creep.
 
 ## Vertical slices
 
