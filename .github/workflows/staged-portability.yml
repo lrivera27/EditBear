@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
-      CANDIDATE: '65ffe319aaa4ae39a03d70273b4013ba1a3683dd'
+      CANDIDATE: '55f78b4d2fed5e5652467b1e826e87a842cca6cd'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
