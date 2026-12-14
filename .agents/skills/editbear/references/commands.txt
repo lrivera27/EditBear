@@ -385,10 +385,16 @@ Even formatting changes fail an exact match. Test the mapping separately.
 $log = dotnet build --no-restore --nologo 2>&1
 $buildStatus = $LASTEXITCODE
 $log | dotnet $cli diagnostics
+$log | dotnet $cli diagnostics --context
 
 Set $cli to the built DLL path first. Filter plain English build logs for
 distinct warnings and errors. Preserve the build status. Unknown results
 return a nonzero status. Inspect the original log on failure.
+
+Use --context from the source root for the first File.cs(line,column):
+error CSxxxx diagnostic, its member signature and up to three source lines.
+Only exact local paths under the current directory are read. If no such
+diagnostic appears, show the first error and preserve the build status.
 
 ## extract-types
 extract-types --all Orders.cs Invoices.cs --preview
