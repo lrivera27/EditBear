@@ -233,9 +233,13 @@ dotnet msbuild Specs.csproj -t:Build -p:PreserveCompilationContext=true -getItem
 Requires one .csproj, default assembly name, bin/Debug or bin/Release
 with a net10.0 or net8.0 folder, and unique copy-local DLLs matching the
 listed assembly identities. Package references need lib assets. No aliases,
-links or extra --reference flags. EditBear reads output metadata only.
-For net8.0 it requires the copied references. For net10.0 it supplies
-framework references. The edited source must compile in that scope.
+links or extra --reference flags. For Microsoft.AspNetCore.App declare
+one unconditional FrameworkReference and a literal TargetFramework.
+Build with the same .NET installation as EditBear. The snapshot must
+point to its matching Microsoft.AspNetCore.App.Ref pack under packs.
+NuGet-cache paths for that pack are unsupported.
+For Microsoft.NETCore.App, net8.0 requires the copied references and
+net10.0 uses the runtime. The edited source must compile in that scope.
 This does not evaluate MSBuild, run generators or detect all stale inputs.
 Build and test separately.
 
