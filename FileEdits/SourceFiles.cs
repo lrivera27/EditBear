@@ -4,7 +4,7 @@ internal static class SourceFiles
 {
     private static readonly HashSet<string> IgnoredDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", ".vs", "bin", "obj", "node_modules",
+        ".git", ".vs", ".claude", "bin", "obj", "node_modules",
     };
 
     // Callers consume each result or failure in file order, even when later files finish first

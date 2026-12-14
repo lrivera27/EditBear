@@ -120,7 +120,7 @@ public class FindSymbolCliTests
     [Test]
     public async Task Search_RestrictsTraversalAndReportsRelativePathsInStableOrder()
     {
-        foreach (var folder in new List<string> { "Other", "Src/Z", "Src/bin", "Src/OBJ", "Src/.git", "Src/A" })
+        foreach (var folder in new List<string> { "Other", "Src/Z", "Src/bin", "Src/OBJ", "Src/.git", "Src/.claude/worktrees/feature", "Src/A" })
         {
             var directory = Directory.CreateDirectory(Path.Combine(_directory, folder));
             File.WriteAllText(Path.Combine(directory.FullName, "Item.cs"), @"class \u0049tem { Item value; }");

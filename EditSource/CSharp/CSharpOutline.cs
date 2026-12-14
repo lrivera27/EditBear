@@ -59,6 +59,15 @@ internal static class CSharpOutline
         }
 
         var lines = new List<string>();
+        if (root.Members.FirstOrDefault() is GlobalStatementSyntax first)
+        {
+            var last = root.Members.OfType<GlobalStatementSyntax>().Last();
+            var firstLine = first.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var lastLine = last.GetLocation().GetLineSpan().EndLinePosition.Line + 1;
+            var statementRange = LineRange(firstLine, lastLine);
+            lines.Add($"{statementRange} top-level statements");
+        }
+
         foreach (var member in Declarations(root))
         {
             var signature = member switch
@@ -82,11 +91,16 @@ internal static class CSharpOutline
             var compact = string.Join(" ", signatureLines);
             var start = span.StartLinePosition.Line + 1;
             var end = span.EndLinePosition.Line + 1;
-            var range = start == end ? start.ToString() : $"{start}-{end}";
+            var range = LineRange(start, end);
             var indent = new string(' ', depth * 2);
             lines.Add($"{indent}{range} {compact}");
         }
 
         return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, lines) };
+    }
+
+    private static string LineRange(int start, int end)
+    {
+        return start == end ? start.ToString() : $"{start}-{end}";
     }
 }

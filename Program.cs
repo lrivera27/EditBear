@@ -41,6 +41,16 @@ if (arguments is ["edit", "--help", var operation])
     return new HelpCommand().Run("edit", operation);
 }
 
+if (arguments is ["help", "--help"] or ["help"] or ["--help"] || arguments.Count == 0)
+{
+    return new HelpCommand().Overview(missingCommand: arguments.Count == 0);
+}
+
+if (arguments is ["help", var command])
+{
+    return new HelpCommand().Run(command);
+}
+
 if (arguments is ["--help", _, ..])
 {
     return new HelpCommand().RunExamples(arguments[1..]);
@@ -53,9 +63,10 @@ if (arguments is [var topic, .., "--help"] &&
     return new HelpCommand().Run(topic);
 }
 
-if (arguments.Count == 0 || arguments is ["--help"])
+if (arguments is ["install", ..])
 {
-    return new HelpCommand().Overview(missingCommand: arguments.Count == 0);
+    Console.Error.WriteLine("Use install --help for Claude Code build instructions. No files installed.");
+    return 1;
 }
 
 var summary = includeSummary && arguments[^1] != "--preview" ? new WriteSummary() : null;

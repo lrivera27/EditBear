@@ -20,6 +20,7 @@ public class HelpCliTests
     }
 
     [TestCase("--help", 0)]
+    [TestCase("help", 0)]
     [TestCase(null, 1)]
     public async Task Overview_UsesExpectedStreamAndPlatformLineEndings(string? option, int exitCode)
     {
@@ -143,6 +144,30 @@ public class HelpCliTests
         var output = await TestCli.Run(_project, ["--help", "rename", "Missing"], 1);
 
         Assert.That(output, Does.Contain("Unknown command"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("help --help", "install --help")]
+    [TestCase("help install", ".claude/skills/editbear")]
+    [TestCase("--help install", ".claude/skills/editbear")]
+    [TestCase("help inspect", "inspect Program.cs --around")]
+    [TestCase("inject --help", "inject Job IClock")]
+    [TestCase("--help inject", "inject Job IClock")]
+    [TestCase("edit --help inject", "--add-dependency")]
+    public async Task Help_ProvidesRunnableExamplesWithoutWritingFiles(string command, string example)
+    {
+        var help = await TestCli.Run(_project, command.Split(' ').ToList(), 0);
+
+        Assert.That(help, Does.Contain(example));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Install_DirectsUsersToInstructionsWithoutInstalling()
+    {
+        var error = await TestCli.Run(_project, ["install"], 1);
+
+        Assert.That(error, Does.Contain("install --help"));
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 }

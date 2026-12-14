@@ -65,16 +65,16 @@ public class MethodCliTests
         Assert.That(output, Does.Contain("L2-7").And.Contain("L11-19").And.Contain("More matches").And.Not.Contain("Hit(3)"));
     }
 
-    [TestCase("--around Run")]
+    [TestCase("--outline --around Run")]
     [TestCase("Read --around")]
     [TestCase("Read Other --around Run")]
     [TestCase("Read --around Run Other")]
-    public async Task InspectAround_RequiresOneMethodAndOneValue(string arguments)
+    public async Task InspectAround_RejectsMixedSelectorsAndMissingOrExtraValues(string arguments)
     {
         File.WriteAllText(Path.Combine(_directory, "A.cs"), Block);
         var output = await TestCli.Run(_directory, ["inspect", "A.cs", .. arguments.Split(' ')], 1);
 
-        Assert.That(output, Does.Contain("Method --around Text"));
+        Assert.That(output, Does.Contain("[Method] --around Text"));
     }
 
     [TestCase("missing")]
@@ -358,5 +358,39 @@ public class MethodCliTests
         var error = await TestCli.Run(_directory, ["inspect", "A.cs", "--in", "Read", "--around", "total"], 1);
 
         Assert.That(error, Does.Contain("L3-5").And.Contain("omit --around").And.Not.Contain("Run();"));
+    }
+
+    [TestCase("Program.cs", "var app = builder.Build();")]
+    [TestCase("Options.vb", "Public Property Title As String")]
+    public async Task InspectAround_FindsFileTextWithoutAMethod(string file, string target)
+    {
+        var lines = Enumerable.Range(1, 11).Select(number => number == 6 ? target : $"Line {number}");
+        File.WriteAllText(Path.Combine(_directory, file), string.Join("\r\n", lines));
+
+        var output = await TestCli.Run(_directory, ["inspect", file, "--around", target], 0);
+
+        Assert.That(output.ReplaceLineEndings("\n").TrimEnd(), Is.EqualTo(
+            $"L2-10\nLine 2\nLine 3\nLine 4\nLine 5\n{target}\nLine 7\nLine 8\nLine 9\nLine 10"));
+    }
+
+    [Test]
+    public async Task Inspect_ShowsOneRangeForTopLevelStatementsAlongsideTypes()
+    {
+        const string source = "using System;\nConsole.WriteLine(1);\n\nConsole.WriteLine(2);\nclass Options {}";
+        File.WriteAllText(Path.Combine(_directory, "Program.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "Program.cs"], 0);
+
+        Assert.That(output.ReplaceLineEndings("\n").TrimEnd(), Is.EqualTo("2-4 top-level statements\n5 class Options"));
+    }
+
+    [Test]
+    public async Task InspectAround_MissingFileTextDoesNotPrintSourceOrSuggestAMethod()
+    {
+        File.WriteAllText(Path.Combine(_directory, "Program.cs"), "Run();");
+
+        var error = await TestCli.Run(_directory, ["inspect", "Program.cs", "--around", "Missing"], 1);
+
+        Assert.That(error, Does.Contain("No exact match").And.Not.Contain("Run();").And.Not.Contain("Method found"));
     }
 }

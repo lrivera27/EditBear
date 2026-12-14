@@ -301,4 +301,23 @@ public class ProjectRefactorTests
         Assert.That(error, Does.Not.Contain("Unhandled exception"));
         Assert.That(Read("Item.cs"), Is.EqualTo(source));
     }
+
+    [Test]
+    public async Task Rename_LeavesOtherClaudeWorktreesUntouched()
+    {
+        var worktree = Directory.CreateDirectory(Path.Combine(_directory, ".claude/worktrees/feature")).FullName;
+        const string caller = "class Page { int Get(Store store) => store.Load(); }";
+        Write("Store.cs", "class Store { public int Load() => 1; }");
+        Write("Page.cs", caller);
+        Write(".claude/worktrees/feature/Other.cs", "class Other { int Get(Store store) => store.Load(); }");
+
+        var result = await TestCli.Run(_directory, ["rename", "Store.Load", "Fetch", "--apply"], 0);
+
+        Assert.That(result, Does.Contain("Verified 2 written files"));
+        Assert.That(Read("Store.cs"), Does.Contain("int Fetch()"));
+        Assert.That(Read("Page.cs"), Does.Contain("store.Fetch()"));
+        Assert.That(Read(".claude/worktrees/feature/Other.cs"), Does.Contain("store.Load()"));
+        var search = await TestCli.Run(worktree, ["find", "Load"], 0);
+        Assert.That(search, Does.Contain("Other.cs"));
+    }
 }
