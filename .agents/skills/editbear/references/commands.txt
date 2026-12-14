@@ -399,6 +399,23 @@ Each .cs path starts a group. Supply one or more enum names per source.
 End with --preview or --apply. Multiple sources require a mode.
 Selected enums move to a sibling Types folder.
 
+## create-service
+--reference Microsoft.Extensions.DependencyInjection.Abstractions.dll create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock App.Logger --apply
+
+Supply trusted local DLL paths before the command. Add --reference
+Microsoft.Extensions.DependencyInjection.dll if building a provider.
+Use --preview for a read-only check. The file name sets the public class name.
+Use full type names for the example and each constructor dependency.
+
+Supported scope is one default Microsoft.NET.Sdk console project with
+a Microsoft.AspNetCore.App framework reference. Start the root composition
+file with var services = new ServiceCollection(); then contiguous, one-line
+services.AddScoped<Clock>(); style concrete registrations (also AddTransient
+and AddSingleton). Dependencies must be directly registered public classes
+with public parameterless constructors. Factories, conditional registrations,
+aliases and custom project inputs are unsupported. Build and test resolution
+separately. EditBear checks source bindings without executing the application.
+
 ## create-classes
 create-classes Models Sample.Models Item Order --apply
 

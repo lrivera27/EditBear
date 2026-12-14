@@ -1,5 +1,6 @@
 using EditBear.AddUsing;
 using EditBear.CreateClasses;
+using EditBear.CreateService;
 using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
 using EditBear.ExtractEnums;
@@ -105,6 +106,8 @@ switch (arguments[0])
         return PropagateCommand.Create().Run(arguments, summary);
     case "implement":
         return ImplementInterfaceCommand.Create().Run(arguments, summary);
+    case "create-service":
+        return CreateServiceCommand.Create().Run(arguments, summary, references);
     case "create-classes":
         return CreateClassFilesCommand.Create().Run(arguments, summary);
     case "extract-enums":
