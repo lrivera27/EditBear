@@ -4,7 +4,7 @@ EditBear gives coding agents compact commands for repeatable source edits. The a
 
 ## Source workflow
 
-Download the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or clone the repository. With the .NET 10 SDK installed, run `dotnet build` in the project root. Use `dotnet ./bin/Debug/net10.0/EditBear.dll` in place of `.\EditBear.exe` in the examples below. Run `install --help` on that CLI for Claude Code setup.
+Clone the public repository with `git clone https://github.com/lrivera27/EditBear.git` and enter `EditBear`. With the .NET 10 SDK installed, run `dotnet build -c Release`. From the clone root, the one-command smoke test is `dotnet ./bin/Release/net10.0/EditBear.dll map`. It lists the projects in the clone. Use the absolute path to that DLL with `dotnet` from your target project. The forward-slash paths work in Windows PowerShell and Linux shells.
 
 The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sources and requires no NuGet packages. Keep the whole output directory together. The developer solution in `eng/EditBear.slnx` also includes NUnit tests. Tests and optional local Native AOT builds have separate prerequisites.
 
