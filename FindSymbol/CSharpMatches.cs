@@ -8,11 +8,11 @@ namespace EditBear.FindSymbol;
 
 internal static class CSharpMatches
 {
-    internal static IEnumerable<SymbolMatch> Find(string source, string name)
+    internal static IEnumerable<SymbolMatch> Find(string source, List<string> names)
     {
         // Roslyn decodes escapes and drops formatting characters from identifier values
-        if (!source.Contains(name) && !source.Contains(@"\u") && !source.Contains(@"\U")
-            && !HasFormattedPrefix(source, name))
+        if (!names.Exists(source.Contains) && !source.Contains(@"\u") && !source.Contains(@"\U")
+            && !names.Exists(name => HasFormattedPrefix(source, name)))
         {
             yield break;
         }
@@ -20,7 +20,7 @@ internal static class CSharpMatches
         var tree = CSharpSyntaxTree.ParseText(source);
         foreach (var token in tree.GetRoot().DescendantTokens())
         {
-            if (!token.IsKind(SyntaxKind.IdentifierToken) || token.ValueText != name || token.Parent is null)
+            if (!token.IsKind(SyntaxKind.IdentifierToken) || !names.Contains(token.ValueText) || token.Parent is null)
             {
                 continue;
             }
@@ -34,6 +34,7 @@ internal static class CSharpMatches
         var member = token.Parent!.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
         return new SymbolMatch
         {
+            Name = token.ValueText,
             Kind = Classify(token.Parent),
             Line = token.SyntaxTree!.GetText().Lines.GetLineFromPosition(token.SpanStart),
             Member = member?.Identifier.ValueText ?? string.Empty,

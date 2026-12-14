@@ -5,7 +5,7 @@ namespace EditBear.FindSymbol;
 
 internal class FindSymbolUseCase
 {
-    public IEnumerable<SymbolMatch> Execute(string name, string path)
+    public IEnumerable<SymbolMatch> Execute(List<string> names, string path)
     {
         var root = new DirectoryInfo(path);
         var files = root.Exists ? SourceFiles.Enumerate(root) : [new FileInfo(path)];
@@ -18,9 +18,12 @@ internal class FindSymbolUseCase
             {
                 var file = batch[index];
                 var source = SourceFiles.Read(file.FullName);
-                matches[index] = file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
-                    ? CSharpMatches.Find(source, name)
-                    : VisualBasicMatches.Find(source, name);
+                var hits = file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                    ? CSharpMatches.Find(source, names)
+                    : VisualBasicMatches.Find(source, names);
+
+                // Parse on the batch workers. A single file can stream directly
+                matches[index] = batch.Length == 1 ? hits : hits.ToList();
             });
 
             for (var index = 0; index < batch.Length; index++)
