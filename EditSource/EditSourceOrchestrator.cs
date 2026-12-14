@@ -1,5 +1,6 @@
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using Microsoft.CodeAnalysis;
 
 namespace EditBear.EditSource;
 
@@ -12,7 +13,8 @@ internal class EditSourceOrchestrator(
         IReadOnlyList<EditSourceGroup> groups,
         bool preview,
         bool check,
-        List<string> references)
+        List<string> references,
+        bool projectReferences)
     {
         var targets = resolveTargets.Execute(groups);
         if (targets.Error.Length > 0)
@@ -22,6 +24,11 @@ internal class EditSourceOrchestrator(
 
         var requests = targets.Requests;
         var csharp = requests.Where(IsCSharp).ToList();
+        if (projectReferences && (references.Count > 0 || csharp.Count != requests.Count))
+        {
+            return EditSourceResult.Failure("Use --project-references with only C# files and no --reference.");
+        }
+
         var requireCheck = check || references.Count > 0;
         if (requireCheck && csharp.Count == 0)
         {
@@ -29,7 +36,7 @@ internal class EditSourceOrchestrator(
         }
 
         var plans = new Dictionary<string, PlannedSourceEdit>(StringComparer.OrdinalIgnoreCase);
-        var error = PlanProjects(csharp, requireCheck, references, plans);
+        var error = PlanProjects(csharp, requireCheck, references, plans, projectReferences);
         if (error.Length > 0)
         {
             return EditSourceResult.Failure(error);
@@ -53,11 +60,29 @@ internal class EditSourceOrchestrator(
         List<EditSourceRequest> csharp,
         bool requireCheck,
         List<string> references,
-        Dictionary<string, PlannedSourceEdit> plans)
+        Dictionary<string, PlannedSourceEdit> plans,
+        bool projectReferences)
     {
         var roots = new EditProjectRoots();
         try
         {
+            if (projectReferences)
+            {
+                var projects = csharp.Select(request => roots.Resolve(request, requireCheck)).Distinct().Take(2).ToList();
+                if (projects is not [string root])
+                {
+                    return "Use --project-references with files from one C# project.";
+                }
+
+                var error = EditProjectReferences.Load(root, references);
+                if (error.Length > 0)
+                {
+                    return error;
+                }
+
+                return PlanProject(root, csharp, references, plans, requireClean: true);
+            }
+
             var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase);
             foreach (var group in groups)
             {
@@ -86,7 +111,8 @@ internal class EditSourceOrchestrator(
         string root,
         List<EditSourceRequest> requests,
         List<string> references,
-        Dictionary<string, PlannedSourceEdit> plans)
+        Dictionary<string, PlannedSourceEdit> plans,
+        bool requireClean = false)
     {
         var load = RefactorProject.Load(root, references, SourceScope.Project);
         if (load.Project is not { } project)
@@ -100,10 +126,21 @@ internal class EditSourceOrchestrator(
             return error;
         }
 
-        error = project.Validate();
-        if (error.Length > 0)
+        if (requireClean && project.Incomplete.Length == 0)
         {
-            return error;
+            var failure = project.Snapshot.Compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+            if (failure != null)
+            {
+                return $"Cannot verify the edited C# project. {failure} No files written.";
+            }
+        }
+        else
+        {
+            error = project.Validate();
+            if (error.Length > 0)
+            {
+                return error;
+            }
         }
 
         foreach (var plan in project.Plans())
