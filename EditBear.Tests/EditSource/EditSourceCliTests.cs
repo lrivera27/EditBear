@@ -282,6 +282,72 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
+    [TestCase("--before", "Run();")]
+    [TestCase("--after", "Run();")]
+    [TestCase("--body", "Work")]
+    public async Task Edit_IndentsPastedSnippetOnceAndKeepsInteriorBlankLines(string operation, string target)
+    {
+        const string source = "class A\r\n{\r\n    void Work()\r\n    {\r\n        Run();\r\n    }\r\n}";
+        const string snippet = "\n        if (ready)\n        {\n            Log();\n        }\n\n        Finish();\n    ";
+        const string block = "        if (ready)\r\n        {\r\n            Log();\r\n        }\r\n\r\n        Finish();";
+        var expected = operation switch
+        {
+            "--before" => block + "\r\n        Run();",
+            "--after" => "        Run();\r\n" + block,
+            _ => block,
+        };
+        var path = Path.Combine(_directory, "A.cs");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", path, operation, target, snippet, "--preview"], 0);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+
+        await TestCli.Run(_directory, ["edit", path, operation, target, snippet, "--apply"], 0);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source.Replace("        Run();", expected)));
+    }
+
+    [Test]
+    public async Task Edit_RebasesTabIndentedSnippetsAtTheSelectedVisualBasicLines()
+    {
+        const string source = "Class A\n\tSub Work()\n\t\tRun()\n\tEnd Sub\nEnd Class";
+        const string body = "\tIf ready Then\r\n\t\tRun()\r\n\tEnd If";
+        const string before = "\r\n\t\t\tLog()\r\n\r\n\t\t\tStart()\r\n";
+        const string expected = "Class A\n\tSub Work()\n\t\tIf ready Then\n\t\t\tLog()\n\n\t\t\tStart()\n"
+            + "\t\t\tRun()\n\t\tEnd If\n\tEnd Sub\nEnd Class";
+        var path = Path.Combine(_directory, "A.vb");
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory,
+            ["edit", path, "--body", "Work", body, "--in", "Work", "--before", "Run()", before, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("A.cs", "--before", "var s = @\"a\nb\";")]
+    [TestCase("A.cs", "--after", "var s = \"\"\"\na\n\"\"\";")]
+    [TestCase("A.cs", "--before", "var s = $@\"a\n{1}\";")]
+    [TestCase("A.cs", "--before", "#if DEBUG\nvar s = @\"a\nb\";\n#endif")]
+    [TestCase("A.vb", "--after", "Dim x = <doc>\n    <child/>\n</doc>")]
+    [TestCase("A.vb", "--after", "Dim s = \"a\nb\"")]
+    [TestCase("A.vb", "--before", "Dim s = <doc>a\nb</doc>")]
+    public async Task Edit_RejectsMultilineLiteralSnippetsBeforeWritingAnyFile(string file, string operation, string snippet)
+    {
+        var first = Path.Combine(_directory, "First.cs");
+        var second = Path.Combine(_directory, file);
+        const string original = "class First {}";
+        var source = file == "A.cs" ? "class A\n{\n    void Work()\n    {\n        Run();\n    }\n}"
+            : "Class A\n    Sub Work()\n        Run()\n    End Sub\nEnd Class";
+        File.WriteAllText(first, original);
+        File.WriteAllText(second, source);
+
+        var error = await TestCli.Run(_directory,
+            ["--summary", "edit", first, "--replace", "First", "Changed", "--next", second, operation, "Run()", snippet, "--apply"], 1);
+
+        Assert.That(error, Does.Contain("--replace").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo(original));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(source));
+    }
+
     [TestCase("--before", "    A()\r\n    B()\r\n    Call Run()")]
     [TestCase("--after", "    Call Run()\r\n    A()\r\n    B()")]
     public async Task Edit_InsertsIndentedLinesAndPreservesMissingFinalNewline(string operation, string expected)

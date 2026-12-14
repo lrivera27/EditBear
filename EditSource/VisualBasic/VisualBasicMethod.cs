@@ -34,7 +34,11 @@ internal static class VisualBasicMethod
 
         // Only the VB parser recognizes interpolated text and XML in context
         var root = VisualBasicSyntaxTree.ParseText(text).GetRoot();
-        return root.DescendantTokens().Any(token => token.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0);
+        // Whitespace between XML elements can span lines without a multiline token
+        return root.DescendantTokens().Any(token => token.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
+                || token.LeadingTrivia.Any(SyntaxKind.DisabledTextTrivia))
+            || root.DescendantNodes().OfType<XmlNodeSyntax>().Any(node =>
+                text.AsSpan(node.SpanStart, node.Span.Length).IndexOfAny(FileContent.LineBreakCharacters) >= 0);
     }
 
     private static bool UnsupportedSeparator(SyntaxTrivia trivia)
