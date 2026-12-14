@@ -43,6 +43,7 @@ add-dependency Store IClock --argument clock  # alias inject
 extract-interface Store.cs IStore.cs
 refactor STEP --then STEP  # refactors or edit, updated names
 
+create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock [App.Logger ...]  # see --help for DI references
 create-classes Models App.Models Item Order [--public|--internal] [--plain|--sealed|--abstract|--static] [--next ...]
 implement IItem.cs Item.cs Legacy.vb --constructor --apply
   # read-only needs --constructor. Recheck with --verify instead of --apply.
