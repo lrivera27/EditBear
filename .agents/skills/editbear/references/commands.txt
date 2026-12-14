@@ -399,7 +399,7 @@ Use --rename for a parameter and --rename-method for the method itself.
 
 ## add-dependency inject
 add-dependency Job IClock --argument clock --apply
-add-dependency Job IClock --argument clock --position 1 --param-doc 'Clock for timestamps.' --apply
+add-dependency Job IClock --argument context.Clock --position 1 --param-doc 'Clock for timestamps.' --apply
 inject Job IClock --argument clock --apply
 
 Positions start at 1. Omit --position to append. When the constructor has
@@ -408,10 +408,13 @@ default. Use --param-doc with one nonblank line of plain text to fill it.
 EditBear escapes XML characters and refuses the request if that ordered
 layout is missing. Without --param-doc, undocumented constructors stay
 undocumented.
-Add a field and a constructor parameter. Forward an existing compatible
-parameter, field or local at bound calls, including aliases and target-typed
-new. Qualify types with their namespace when needed. Choose a resolvable
-dependency and one concrete C# class with at most one simple constructor.
+Add a field and a constructor parameter. At every bound call, including
+aliases and target-typed new, forward a parameter, field or local, or one
+readable instance property on it. The getter runs once per construction.
+Method calls, ref returns and longer member chains are refused. The value
+must be compatible at every site. Qualify types with their namespace when
+needed. Choose a resolvable dependency and one concrete C# class with at
+most one simple constructor.
 Include all callers in the current directory or --root. Use --preview for
 paths only. For a class-only edit use edit File.cs --add-dependency IClock --apply.
 

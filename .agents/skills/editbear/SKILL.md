@@ -47,6 +47,7 @@ change-calls 'Store.Load(int)' --argument 1 --replace 25 50 [--rename-method Fet
 change-signature 'Store.Load(int)' --add 'bool log' --argument false [--replace-argument 1 25 50] [--rename-method Fetch]
   # or --rename old new | --remove unused | --reorder b,a
 add-dependency Store IClock --argument clock [--position 1] [--param-doc 'Clock for timestamps.']  # alias inject
+  # Or --argument context.Clock for one readable instance property at every call.
   # Supply plain text only for existing ordered /// <param> docs. Omit --param-doc to leave the new entry empty.
 extract-interface Store.cs IStore.cs
 refactor STEP --then STEP  # refactors or edit, updated names
