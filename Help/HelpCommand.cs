@@ -9,7 +9,7 @@ internal class HelpCommand
             Use --help COMMAND ... for examples or COMMAND --help for details.
             Prefix a write command with --summary for a timed, shareable result.
             Add --reference Library.dll before a semantic command for local metadata.
-            Inspect    map, find, definitions, references, callers, inspect, diagnostics
+            Inspect    map, find, definition, definitions, references, callers, inspect, diagnostics
             Edit       edit, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, move-file, delete-files (permanent). Preview with --preview.

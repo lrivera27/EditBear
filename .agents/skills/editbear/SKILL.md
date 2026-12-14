@@ -14,6 +14,7 @@ Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run
 
 ~~~text
 map [dir]
+definition Page.cs 12 18  # C# method or type at a use, 1-based line and column
 # Path only after first name.
 find|definitions Name [path] --next Other  # bare names only
 references|callers 'Store.Load(int)' [path] --next Store.Save
