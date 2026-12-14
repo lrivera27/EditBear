@@ -104,7 +104,8 @@ internal static class VisualBasicSource
             var line = method.SyntaxTree.GetText().Lines.GetLineFromPosition(method.SpanStart);
             var indent = SourceIndentation.Leading(line);
             var bodyIndent = indent + SourceIndentation.Unit(indent);
-            var statements = text.Trim();
+            var snippet = SourceIndentation.RelativeSnippet(text, newline);
+            var statements = snippet.Trim();
             var code = SourceIndentation.Apply(statements, bodyIndent, newline);
             return new SourceEditContent { RemainingSource = code + newline };
         });
