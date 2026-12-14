@@ -1,3 +1,4 @@
+using EditBear.AddUsing;
 using EditBear.CreateClasses;
 using EditBear.BuildDiagnostics;
 using EditBear.EditSource;
@@ -92,6 +93,8 @@ switch (arguments[0])
     case "diagnostics":
         var summarizeBuild = new SummarizeBuildUseCase();
         return new DiagnosticsCommand(summarizeBuild).Run(arguments);
+    case "add-using":
+        return AddUsingCommand.Create().Run(arguments, summary, references);
     case "edit":
         return EditSourceCommand.Create().Run(arguments, summary, references);
     case "delete-files" or "move-file":

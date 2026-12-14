@@ -10,7 +10,7 @@ internal class HelpCommand
             Prefix a write command with --summary for a timed, shareable result.
             Add --reference Library.dll before a semantic command for local metadata.
             Inspect    map, find, definition, definitions, references, callers, inspect, diagnostics
-            Edit       edit, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
+            Edit       edit, add-using, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, move-file, delete-files (permanent). Preview with --preview.
             Group      --next for lookups and edits, --then for C# refactors
