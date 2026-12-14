@@ -374,10 +374,19 @@ generic types and constraints. Choose one public nonpartial class. The
 implement generator still accepts only its documented property subset.
 
 ## implement
+implement IPrice.cs Price.cs --method Total --body 'return count * Unit;' --preview
+
+From the C# project root, select one missing method by name or signature
+such as 'IPrice.Total(int)'. Supply statements without outer braces.
+Use one existing concrete, nonpartial class named after its file, declaring
+only that interface. Use built-in types and ordinary parameters without
+generics or inheritance. The source compilation must have no errors after
+insertion. Use --apply to write, then build and test the result.
+
 implement IStock.cs Stock.cs Legacy.vb --constructor --apply
 
-Use one public C# interface in a namespace with simple built-in property
-types. Provide distinct new class names starting with uppercase letters.
+For new classes, use one public C# interface in a namespace with simple
+built-in property types. Use distinct class names starting with uppercase letters.
 Outputs use the interface namespace. Existing files are never overwritten.
 A read-only property requires --constructor for all values in declaration
 order. Otherwise the flag is optional. Methods, generic types, inheritance
