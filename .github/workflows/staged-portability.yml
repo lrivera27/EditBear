@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
-      CANDIDATE: '55f78b4d2fed5e5652467b1e826e87a842cca6cd'
+      CANDIDATE: '3ac09cd9fe133c6733a9db3d0f29b2f4df1995de'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -35,4 +35,5 @@ jobs:
           dotnet --version
           dotnet build EditBear.csproj -c Release -p:RestoreSources= -p:NuGetAudit=false
           dotnet ./bin/Release/net10.0/EditBear.dll --help
-          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --logger 'console;verbosity=normal' -p:NuGetAudit=false
+          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --filter 'FullyQualifiedName~CreateServiceCliTests|FullyQualifiedName~DirectReferenceDefinitionCliTests' --logger 'console;verbosity=normal' -p:NuGetAudit=false
+          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --no-build --no-restore --logger 'console;verbosity=normal'
