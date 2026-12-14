@@ -177,8 +177,20 @@ Groups see earlier edits. Each file is written once. Preview * and ?
 patterns first. Apply expands them again.
 End with --preview (paths only) or --apply (verified bytes).
 With no mode, a complete edit previews read-only and exits 1.
-All groups are checked before writes. I/O failures may leave earlier writes.
-No backups. Avoid concurrent saves. Build and test separately.
+Preflight failures leave every group unapplied. Writes can run in parallel.
+An I/O failure can leave other files written. Check the per-file results
+before retrying. No backups. Avoid concurrent saves. Build and test separately.
+
+### details
+edit --check-format --details A.cs --replace 1 2 --next B.cs --replace 3 4 --preview
+
+Put --details immediately before the first file. See one line per file in
+first-request order, with change counts and contributing group numbers.
+Change numbers in errors count operations on that file across groups.
+Apply verifies the final bytes of each file. A failed write or unverified
+replacement is reported separately, even without --details. Preview the
+whole batch first. To apply independent changes separately, use separate
+commands. Groups may share a file or depend on a combined compiler check.
 
 ### check
 edit --check A.cs --in Read --replace OLD NEW --preview

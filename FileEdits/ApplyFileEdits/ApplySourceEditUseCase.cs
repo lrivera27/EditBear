@@ -55,6 +55,7 @@ internal class ApplySourceEditUseCase
         {
             FilePaths = results.SelectMany(result => result.FilePaths).ToList(),
             ChangedFilePaths = results.SelectMany(result => result.ChangedFilePaths).ToList(),
+            FailedSourceWrites = results.SelectMany(result => result.FailedSourceWrites).ToList(),
             Error = string.Join(Environment.NewLine, errors),
         };
     }
@@ -138,6 +139,12 @@ internal class ApplySourceEditUseCase
                 {
                     result.Error += RemoveIfUnchanged(file.Key, file.Value);
                 }
+            }
+
+            // Replacement can succeed even when the subsequent byte check fails
+            if (!result.Succeeded)
+            {
+                result.FailedSourceWrites.Add(sourcePath);
             }
         }
 
