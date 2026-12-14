@@ -106,7 +106,7 @@ internal static class CSharpMethod
         return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{Signature(method)}";
     }
 
-    internal static bool MatchesSignature(MethodSelector selector, MethodDeclarationSyntax method)
+    internal static bool MatchesSignature(MethodSelector selector, BaseMethodDeclarationSyntax method)
     {
         if (!selector.HasSignature)
         {
@@ -117,7 +117,7 @@ internal static class CSharpMethod
         return selector.MatchesSignature(signature);
     }
 
-    internal static string Signature(MethodDeclarationSyntax method)
+    internal static string Signature(BaseMethodDeclarationSyntax method)
     {
         var types = method.ParameterList.Parameters.Select(parameter =>
         {

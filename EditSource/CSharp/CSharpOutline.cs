@@ -1,5 +1,6 @@
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.EditSource;
@@ -36,6 +37,43 @@ internal static class CSharpOutline
 
             yield return Inspect(root, name);
         }
+    }
+
+    internal static SourceEditContent InspectMember(string source, string name, bool constructor)
+    {
+        var parsed = CSharpMethod.Parse(source, allowDirectives: true);
+        if (parsed.Node is not { } root)
+        {
+            return new SourceEditContent { Error = parsed.Error };
+        }
+
+        var selector = new MethodSelector(name);
+        var members = Declarations(root);
+        IEnumerable<MemberDeclarationSyntax> matches = constructor
+            ? members.OfType<ConstructorDeclarationSyntax>().Where(candidate =>
+                !candidate.Modifiers.Any(SyntaxKind.StaticKeyword)
+                && candidate.Parent is TypeDeclarationSyntax owner
+                && owner.Identifier.ValueText == candidate.Identifier.ValueText
+                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText)
+                && CSharpMethod.MatchesSignature(selector, candidate))
+            : members.OfType<FieldDeclarationSyntax>().Where(field =>
+                !selector.HasSignature && field.Parent is TypeDeclarationSyntax owner
+                && field.Declaration.Variables.Any(variable => selector.MatchesName(owner.Identifier.ValueText, variable.Identifier.ValueText)));
+        var choices = matches.Take(2).ToList();
+        if (choices is not [var member])
+        {
+            var reason = choices.Count == 0 ? "not found" : "ambiguous";
+            var hint = constructor ? "Use declared types, e.g. --constructor 'Store(int)'." : "Qualify the field, e.g. --field Store._id.";
+            return new SourceEditContent { Error = $"'{name}' is {reason}. {hint}" };
+        }
+
+        const int maxCharacters = 4096;
+        if (member is FieldDeclarationSyntax { Declaration.Variables.Count: > 1 } || member.Span.Length > maxCharacters)
+        {
+            return new SourceEditContent { Error = "Choose a single, smaller declaration or use --around with unique text." };
+        }
+
+        return new SourceEditContent { RemainingSource = member.ToString() };
     }
 
     private static string FieldSignature(BaseFieldDeclarationSyntax field)
