@@ -55,6 +55,61 @@ internal class AddUsingUseCase(ApplyFileEditsUseCase apply)
         }
     }
 
+    public AddUsingResult Execute(string diagnostic, bool preview)
+    {
+        try
+        {
+            // Never open a path supplied by the log. Match it against the current project's own error
+            var root = Environment.CurrentDirectory;
+            var projects = new DirectoryInfo(root).EnumerateFiles("*.csproj").Take(2).ToList();
+            if (projects is not [var file] || file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                return AddUsingResult.Failure("Run --from-build in one local C# project directory.");
+            }
+
+            var scopeError = CheckScope(root);
+            if (scopeError.Length > 0)
+            {
+                return AddUsingResult.Failure(scopeError);
+            }
+
+            var load = RefactorProject.Load(root, [], SourceScope.Project);
+            if (load.Project is not { } project)
+            {
+                return AddUsingResult.Failure(load.Error);
+            }
+
+            var errors = project.Snapshot.Compilation.GetDiagnostics()
+                .Where(item => item.Severity == DiagnosticSeverity.Error).Take(2).ToList();
+            if (project.Incomplete.Length > 0 || project.VisualBasicFiles.Count > 0
+                || errors is not [{ Id: "CS0246" } error] || error.Location.SourceTree is not { } tree
+                || tree.GetRoot().FindToken(error.Location.SourceSpan.Start).Parent is not SimpleNameSyntax use
+                || !Matches(diagnostic, file, error, use))
+            {
+                return AddUsingResult.Failure("Expected one current CS0246 at the same file, position and type. Rebuild and retry.");
+            }
+
+            return Add(project, tree, use.Identifier.ValueText, preview, error);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or XmlException)
+        {
+            return AddUsingResult.Failure($"Cannot check the import. {error.Message}");
+        }
+    }
+
+    private static bool Matches(string diagnostic, FileInfo project, Diagnostic error, SimpleNameSyntax use)
+    {
+        var location = use.Identifier.GetLocation().GetLineSpan();
+        var start = location.StartLinePosition;
+        var message = error.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        var suffix = $" [{project.FullName}]";
+        var text = diagnostic.EndsWith(suffix, StringComparison.Ordinal) ? diagnostic[..^suffix.Length] : diagnostic;
+        var detail = $"({start.Line + 1},{start.Character + 1}): error CS0246: {message}";
+        var relative = Path.GetRelativePath(Environment.CurrentDirectory, location.Path);
+        return text == location.Path + detail || text == relative + detail;
+    }
+
     private static string CheckScope(string root)
     {
         var projects = Directory.EnumerateFiles(root, "*.csproj").Take(2).ToList();
@@ -95,13 +150,21 @@ internal class AddUsingUseCase(ApplyFileEditsUseCase apply)
         return string.Empty;
     }
 
-    private AddUsingResult Add(RefactorProject project, SyntaxTree tree, string name, bool preview)
+    private AddUsingResult Add(
+        RefactorProject project,
+        SyntaxTree tree,
+        string name,
+        bool preview,
+        Diagnostic? selected = null)
     {
         var original = project.Snapshot;
         var compilation = original.Compilation;
         var root = tree.GetCompilationUnitRoot();
         var targets = new List<SimpleNameSyntax>();
-        foreach (var error in compilation.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error))
+        IEnumerable<Diagnostic> errors = selected == null
+            ? compilation.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
+            : [selected];
+        foreach (var error in errors)
         {
             if (error.Id != "CS0246" || error.Location.SourceTree != tree
                 || root.FindToken(error.Location.SourceSpan.Start).Parent is not SimpleNameSyntax use

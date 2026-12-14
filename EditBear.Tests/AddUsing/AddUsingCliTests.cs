@@ -27,6 +27,70 @@ public class AddUsingCliTests
         Directory.Delete(_root, recursive: true);
     }
 
+    private const string MissingWidget = "Page.cs(1,14): error CS0246: The type or namespace name 'Widget' could not be found "
+        + "(are you missing a using directive or an assembly reference?)";
+    private const string OneUse = "class Page { Widget Create() => new(); }";
+
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    public async Task FromBuild_MatchesOneCurrentDiagnosticEvenWhenRepeated(string mode)
+    {
+        File.WriteAllText(_page, OneUse);
+        var project = Path.Combine(_root, "App.csproj");
+        var diagnostic = MissingWidget.Replace("Page.cs", _page) + $" [{project}]";
+        var input = $"noise\n{diagnostic}\nBuild FAILED.\n{diagnostic}\n";
+
+        var output = await TestCli.Run(_root, ["add-using", "--from-build", mode], 0, input);
+
+        Assert.That(output, Does.Contain("using Models;").And.Contain("Page.cs").And.Not.Contain("Build succeeded"));
+        Assert.That(File.ReadAllText(_page), Is.EqualTo(mode == "--apply" ? "using Models;\n" + OneUse : OneUse));
+    }
+
+    [TestCase("1,14", "1,15")]
+    [TestCase("1,14", "2,14")]
+    [TestCase("Widget", "Other")]
+    [TestCase("CS0246", "CS0103")]
+    [TestCase("Page.cs", "../Page.cs")]
+    [TestCase("Page.cs", "Unknown.cs")]
+    [TestCase("could not be found", "unsupported")]
+    public async Task FromBuild_RejectsStaleOrUnsupportedInput(string before, string after)
+    {
+        File.WriteAllText(_page, OneUse);
+        var log = MissingWidget.Replace(before, after);
+
+        await AssertBuildRefused(log);
+    }
+
+    [Test]
+    public async Task FromBuild_RejectsDistinctLogEntriesAndDistinctCurrentUses()
+    {
+        File.WriteAllText(_page, OneUse);
+        await AssertBuildRefused(MissingWidget + "\n" + MissingWidget.Replace("1,14", "2,14"));
+        File.WriteAllText(_page, Page);
+        await AssertBuildRefused(MissingWidget);
+    }
+
+    [Test]
+    public async Task FromBuild_PreservesTheExistingAmbiguityCheck()
+    {
+        File.WriteAllText(_page, OneUse);
+        File.WriteAllText(Path.Combine(_root, "Archive.cs"), "namespace Archive; public class Widget {}");
+
+        var output = await AssertBuildRefused(MissingWidget);
+
+        Assert.That(output, Does.Contain("Archive.Widget").And.Contain("Models.Widget"));
+    }
+
+    private async Task<string> AssertBuildRefused(string log)
+    {
+        var before = File.ReadAllBytes(_page);
+        var output = await TestCli.Run(_root, ["add-using", "--from-build", "--apply"], 1, log);
+
+        Assert.That(File.ReadAllBytes(_page), Is.EqualTo(before));
+        Assert.That(output, Does.Not.Contain("Verified").And.Not.Contain("Unhandled exception"));
+        return output;
+    }
+
     [TestCase("--preview")]
     [TestCase("--apply")]
     public async Task UniqueType_AddsOneImportForAllMissingUsesOnly(string mode)
