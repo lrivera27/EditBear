@@ -13,16 +13,18 @@ internal class CreateServiceCommand(CreateServiceOrchestrator service)
         var source = new PlanSourceEditUseCase();
         var planFiles = new PlanFileExtractionUseCase(source);
         var apply = ApplyFileEditsUseCase.Create();
-        var service = new CreateServiceOrchestrator(planClass, planFiles, apply);
+        var service = new CreateServiceOrchestrator(planClass, planFiles, source, apply);
         return new CreateServiceCommand(service);
     }
 
     public int Run(List<string> arguments, WriteSummary? summary, List<string> references)
     {
-        if (arguments is not [_, var file, var space, "--like", var composition, var example, "--inject", _, .., "--preview" or "--apply"]
+        var wiring = arguments is [_, _, _, _, _, _, "--interface", _, "--into", _, _];
+        if (arguments is not [_, var file, var space, "--like", var composition, var example, .., "--preview" or "--apply"]
+            || !wiring && arguments is not [_, _, _, _, _, _, "--inject", _, .., _]
             || !file.EndsWith(".cs", StringComparison.Ordinal) || !composition.EndsWith(".cs", StringComparison.Ordinal))
         {
-            Console.Error.WriteLine("Usage: create-service File.cs Namespace --like Program.cs Example --inject Dependency [...] --preview|--apply");
+            Console.Error.WriteLine("Usage: create-service File.cs Namespace --like Program.cs Example (--inject Dependency [...] | --interface Name --into Consumer) --preview|--apply");
             return 1;
         }
 
@@ -32,7 +34,9 @@ internal class CreateServiceCommand(CreateServiceOrchestrator service)
             Namespace = space,
             Composition = composition,
             Example = example,
-            Dependencies = arguments[7..^1],
+            Interface = wiring ? arguments[7] : null,
+            Consumer = wiring ? arguments[9] : null,
+            Dependencies = wiring ? [] : arguments[7..^1],
             References = references,
         };
         var preview = arguments[^1] == "--preview";

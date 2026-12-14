@@ -9,11 +9,12 @@ internal class ServiceRegistration
     private const string Extensions = "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions";
 
     public string Lifetime { get; set; } = string.Empty;
+    public string? Implementation { get; set; }
     private string Receiver { get; set; } = string.Empty;
     private int Position { get; set; }
     private string Indent { get; set; } = string.Empty;
 
-    public static ServiceRegistration? Find(SemanticModel model, string example, List<string> dependencies)
+    public static ServiceRegistration? Find(SemanticModel model, string example, CreateServiceRequest request)
     {
         var tree = model.SyntaxTree;
         var root = tree.GetCompilationUnitRoot();
@@ -50,8 +51,16 @@ internal class ServiceRegistration
 
             if (method.Name == "BuildServiceProvider"
                 && method.ContainingType.ToDisplayString() == "Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions"
-                && method.ContainingAssembly.Name == "Microsoft.Extensions.DependencyInjection")
+                && IsDiAssembly(method.ContainingAssembly, "Microsoft.Extensions.DependencyInjection"))
             {
+                if (request.Interface != null && (call.Parent is not EqualsValueClauseSyntax
+                    { Parent.Parent.Parent: LocalDeclarationStatementSyntax { Parent: GlobalStatementSyntax build } }
+                    || build != root.Members[next]
+                    || root.DescendantNodes().OfType<IdentifierNameSyntax>().Count(name => name.Identifier.ValueText == method.Name) != 1))
+                {
+                    return null;
+                }
+
                 built = true;
                 continue;
             }
@@ -59,16 +68,41 @@ internal class ServiceRegistration
             if (method.Name is not ("AddScoped" or "AddTransient" or "AddSingleton")
                 || method.ContainingType.ToDisplayString() != Extensions || !IsDiAssembly(method.ContainingAssembly)
                 || call.Parent is not ExpressionStatementSyntax { Parent: GlobalStatementSyntax statement }
-                || statement != root.Members[next] || member.Name is not GenericNameSyntax { TypeArgumentList.Arguments: [var argument] }
-                || model.GetTypeInfo(argument).Type is not INamedTypeSymbol
-                    { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false, IsFileLocal: false, ContainingType: null } service)
+                || statement != root.Members[next] || member.Name is not GenericNameSyntax generic)
             {
                 return null;
             }
 
             next++;
+            var arguments = generic.TypeArgumentList.Arguments;
+            if (model.GetTypeInfo(arguments[0]).Type is not INamedTypeSymbol
+                { IsGenericType: false, IsFileLocal: false, ContainingType: null } service)
+            {
+                return null;
+            }
+
+            string? implementation = null;
+            if (arguments.Count == 2 && request.Interface != null)
+            {
+                if (service is not { TypeKind: TypeKind.Interface, DeclaredAccessibility: Accessibility.Public }
+                    || model.GetTypeInfo(arguments[1]).Type is not INamedTypeSymbol
+                        { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false, IsFileLocal: false,
+                            ContainingType: null, DeclaredAccessibility: Accessibility.Public } concrete
+                    || !concrete.AllInterfaces.Contains(service, SymbolEqualityComparer.Default)
+                    || concrete.InstanceConstructors is not [{ DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 }])
+                {
+                    return null;
+                }
+
+                implementation = concrete.ToDisplayString();
+            }
+            else if (arguments.Count != 1 || service is not { TypeKind: TypeKind.Class, IsAbstract: false })
+            {
+                return null;
+            }
+
             var name = service.ToDisplayString();
-            if (dependencies.Contains(name) && (service.DeclaredAccessibility != Accessibility.Public
+            if (request.Dependencies.Contains(name) && (service.DeclaredAccessibility != Accessibility.Public
                 || !service.InstanceConstructors.Any(ctor => ctor.DeclaredAccessibility == Accessibility.Public && ctor.Parameters.Length == 0)))
             {
                 return null;
@@ -86,6 +120,7 @@ internal class ServiceRegistration
             var registration = new ServiceRegistration
             {
                 Lifetime = method.Name,
+                Implementation = implementation,
                 Receiver = use.Identifier.Text,
                 Position = line.End,
                 Indent = indent,
@@ -101,7 +136,14 @@ internal class ServiceRegistration
             return null;
         }
 
-        foreach (var dependency in dependencies)
+        if (request.Consumer is { } consumer && (!built || selected.Implementation == null
+            || !registrations.TryGetValue(consumer, out var client) || client.Implementation != null
+            || client.Lifetime != selected.Lifetime || !UniqueExample(model, consumer)))
+        {
+            return null;
+        }
+
+        foreach (var dependency in request.Dependencies)
         {
             if (!registrations.TryGetValue(dependency, out var registered)
                 || selected.Lifetime == "AddSingleton" && registered.Lifetime == "AddScoped")
@@ -113,9 +155,10 @@ internal class ServiceRegistration
         return selected;
     }
 
-    public string Insert(string source, string qualified, string newline)
+    public string Insert(string source, string qualified, string? contract, string newline)
     {
-        return source.Insert(Position, $"{newline}{Indent}{Receiver}.{Lifetime}<global::{qualified}>();");
+        var types = contract == null ? $"global::{qualified}" : $"global::{contract}, global::{qualified}";
+        return source.Insert(Position, $"{newline}{Indent}{Receiver}.{Lifetime}<{types}>();");
     }
 
     private static bool UniqueExample(SemanticModel model, string example)
@@ -129,9 +172,9 @@ internal class ServiceRegistration
         return matches == 1;
     }
 
-    private static bool IsDiAssembly(IAssemblySymbol assembly)
+    private static bool IsDiAssembly(IAssemblySymbol assembly, string name = "Microsoft.Extensions.DependencyInjection.Abstractions")
     {
-        return assembly.Name == "Microsoft.Extensions.DependencyInjection.Abstractions"
+        return assembly.Name == name
             && Convert.ToHexString(assembly.Identity.PublicKeyToken.AsSpan()) == "ADB9793829DDAE60";
     }
 }
