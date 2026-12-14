@@ -6,6 +6,29 @@ internal class SummarizeBuildUseCase
 {
     private static readonly Regex Diagnostic = new(@"\b(error|warning)(?: +\w+)? *:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    internal static string? SingleError(TextReader input)
+    {
+        string? error = null;
+        while (input.ReadLine() is { } line)
+        {
+            var text = line.Trim();
+            var match = Diagnostic.Match(text);
+            if (!match.Groups[1].Value.Equals("error", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (error != null && error != text)
+            {
+                return null;
+            }
+
+            error = text;
+        }
+
+        return error;
+    }
+
     public int Execute(TextReader input, TextWriter output, bool includeContext)
     {
         var context = includeContext ? new DiagnosticContext() : null;

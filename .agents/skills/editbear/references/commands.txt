@@ -137,12 +137,18 @@ and classes with property blocks. Use declared types for overloads.
 ## add-using
 add-using Page.cs Widget --preview
 add-using Page.cs Widget --apply
+$log | dotnet $cli add-using --from-build --preview
+$log | dotnet $cli add-using --from-build --apply
 
 Choose a missing bare C# type name, without type arguments. Add one
 ordinary namespace import only when every missing use binds to one
 accessible type and existing bindings stay intact. Uses the nearest
 default C# project or loose source scope, framework metadata and explicit
 --reference DLLs. No MSBuild evaluation, package discovery or generators.
+
+For --from-build, pipe plain English dotnet build output from the current
+C# project. One distinct CS0246 must match the only current compiler error,
+including its path, location and message. Rebuild after applying the import.
 
 ## refactor
 refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
