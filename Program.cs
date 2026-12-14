@@ -13,6 +13,7 @@ using EditBear.ProjectMap;
 using EditBear.Propagate;
 using EditBear.Refactor;
 using EditBear.Reporting;
+using EditBear.ResolveSymbol;
 using EditBear.Setup;
 
 var arguments = args.ToList();
@@ -80,6 +81,9 @@ switch (arguments[0])
         return new SetupCommand(setup).Run(arguments, summary);
     case "refactor" or "rename" or "change-signature" or "change-calls" or "add-dependency" or "inject" or "extract-interface":
         return RefactorCommand.Create().Run(arguments, summary, references);
+    case "definition":
+        var definition = new DefinitionUseCase();
+        return new DefinitionCommand(definition).Run(arguments, references);
     case "find" or "definitions" or "references" or "callers":
         return FindSymbolCommand.Create().Run(arguments, references);
     case "inspect":

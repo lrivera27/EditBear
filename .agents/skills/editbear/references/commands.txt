@@ -63,6 +63,18 @@ In one checkout, split work by file. EditBear locks affected files during apply.
 Keep project scans stable. Inspect conflicts before retrying. Separate commands
 have no shared transaction.
 
+## definition
+definition Page.cs 12 18
+--reference Library.dll definition Page.cs 12 18
+
+Run from the C# source root. Point inside a method or type identifier
+at a use site. Line and column start at 1. Columns count UTF-16 code
+units, with each tab counting once. Read the bound signature and relative
+file:line:column, or a metadata result when the source is unavailable.
+Uses the same offline source scan as qualified references. Supply trusted
+local DLLs explicitly. MSBuild, packages and runtime dispatch are outside
+this scan. Use definitions Name for a list of declaration candidates.
+
 ## find definitions references callers
 find GetOrders --next SaveOrder
 definitions GetOrders Services --next SaveOrder
