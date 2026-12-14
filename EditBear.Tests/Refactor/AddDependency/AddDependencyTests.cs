@@ -55,6 +55,55 @@ public class AddDependencyTests
         Assert.That(File.ReadAllText(factory), Is.EqualTo(caller.Replace("count: 2, id: 1", named).Replace("(1, 2)", $"({positional})")));
     }
 
+    [TestCase("1", "IClock clock, int id", "clock, 1 /* id */")]
+    [TestCase(null, "int id, IClock clock", "1, clock /* id */")]
+    public async Task AddDependency_DocumentsTheParameterAndUpdatesTheCallerInOneApply(
+        string? position,
+        string parameters,
+        string arguments)
+    {
+        const string id = "    /// <param name=\"id\">Job number.</param>\r\n";
+        const string clock = "    /// <param name=\"clock\">A &amp; B &lt;UTC&gt; &quot;now&quot; &lt;/param&gt;</param>\r\n";
+        const string source = "namespace App; class Service\r\n{\r\n" + id + "    public Service(int id) { }\r\n}";
+        Write("IClock.cs", "namespace App; interface IClock {}");
+        var service = Write("Service.cs", source);
+        var factory = Write("Factory.cs", Factory);
+        var command = new List<string> { "add-dependency", "Service", "IClock", "--argument", "clock" };
+        if (position != null)
+        {
+            command.AddRange(["--position", position]);
+        }
+
+        var output = await TestCli.Run(_directory, [.. command, "--param-doc", "A & B <UTC> \"now\" </param>", "--apply"], 0);
+        var documentation = position == null ? id + clock : clock + id;
+        var expected = "namespace App; class Service\r\n{\r\n    private readonly IClock _clock;\r\n"
+            + documentation + $"    public Service({parameters}) {{ _clock = clock; }}\r\n}}";
+        Assert.That(output, Does.Contain("Verified 2 written files"));
+        Assert.That(File.ReadAllBytes(service), Is.EqualTo(Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(expected))));
+        Assert.That(File.ReadAllText(factory), Is.EqualTo(Factory.Replace("1 /* id */", arguments)));
+    }
+
+    [TestCase("", "Clock")]
+    [TestCase("/// <summary>Job</summary>", "Clock")]
+    [TestCase("/// <param name=\"other\">Other</param>", "Clock")]
+    [TestCase("/// <param name=\"id\">ID</param>", " ")]
+    [TestCase("/// <param name=\"id\">ID</param>", "Clock\nextra")]
+    [TestCase("/// <param name=\"id\">ID</param>", "Clock\u0001")]
+    public async Task AddDependency_RejectsUnsupportedParameterDocsBeforeWriting(string docs, string text)
+    {
+        Write("IClock.cs", "namespace App; interface IClock {}");
+        var service = Write("Service.cs", $"namespace App; class Service\n{{\n    {docs}\n    public Service(int id) {{ }}\n}}");
+        var factory = Write("Factory.cs", Factory);
+        var before = File.ReadAllBytes(service);
+        var caller = File.ReadAllBytes(factory);
+        var output = await TestCli.Run(_directory,
+            ["inject", "Service", "IClock", "--argument", "clock", "--param-doc", text, "--position", "1", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("param").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllBytes(service), Is.EqualTo(before));
+        Assert.That(File.ReadAllBytes(factory), Is.EqualTo(caller));
+    }
+
     [TestCase("0", "public Service(int id) {}", Factory)]
     [TestCase("3", "public Service(int id) {}", Factory)]
     [TestCase("1", "public Service(int id) {} public Service() {}", Factory)]
