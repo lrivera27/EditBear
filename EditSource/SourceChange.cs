@@ -7,6 +7,7 @@ internal class SourceChange
     public bool RequiresCSharpModel => Operation is EditOperation.Rename or EditOperation.ExtractLines;
     public int? DependencyPosition { get; set; }
     public EditOperation Operation { get; set; }
+    public int GroupNumber { get; set; }
     public string Scope { get; set; } = string.Empty;
     public List<string> Properties { get; set; } = [];
     public string Find { get; set; } = string.Empty;
@@ -14,6 +15,12 @@ internal class SourceChange
     public string Text { get; set; } = string.Empty;
     public int ExpectedMatches { get; set; } = 1;
     public IReadOnlyList<int> FileCounts { get; set; } = [];
+
+    public string ChangeLabel(int index)
+    {
+        var group = GroupNumber > 0 ? $"Group {GroupNumber}. " : string.Empty;
+        return $"{group}Change {index + 1}";
+    }
 
     public SourceChange ForFile(int index)
     {
