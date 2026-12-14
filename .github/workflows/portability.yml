@@ -1,0 +1,35 @@
+name: EditBear portability
+on:
+  push:
+    branches: [main, 'codex/editbear-*']
+permissions: {}
+jobs:
+  test:
+    name: Build and test
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Clone and test the exact commit
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git init source
+          git -C source fetch --depth=1 https://github.com/lrivera27/EditBear.git $env:GITHUB_SHA
+          git -C source -c core.autocrlf=false checkout --detach FETCH_HEAD
+          Set-Location source
+          if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected commit' }
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10[.]0[.][0-9]+ ' } | Select-Object -Last 1
+          if (-not $sdk) { throw 'No stable .NET 10 SDK on the runner' }
+          $sdkVersion = $sdk.Split(' ')[0]
+          @{ sdk = @{ version = $sdkVersion; rollForward = 'disable' } } | ConvertTo-Json -Depth 3 | Set-Content ../global.json
+          dotnet --version
+          dotnet build EditBear.csproj -c Release -p:RestoreSources= -p:NuGetAudit=false
+          dotnet ./bin/Release/net10.0/EditBear.dll --help
+          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --logger 'console;verbosity=normal' -p:NuGetAudit=false
