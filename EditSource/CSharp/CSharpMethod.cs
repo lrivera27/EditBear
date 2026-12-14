@@ -144,7 +144,8 @@ internal static class CSharpMethod
             return new SourceEditContent { Error = lookup.Error };
         }
 
-        var replacement = text.Trim().ReplaceLineEndings(newline);
+        var snippet = SourceIndentation.RelativeSnippet(text, newline);
+        var replacement = snippet.Trim();
         var body = method.Body;
         var replaced = MethodBody.GetSpan(method);
         var start = replaced.Start;

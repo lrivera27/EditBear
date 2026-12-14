@@ -21,20 +21,22 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ReplaceComment(text, change);
         }
 
+        var insert = change.Operation is EditOperation.Before or EditOperation.After;
+        var scopedReplace = change.Operation == EditOperation.Replace && change.Scope.Length > 0;
+        var multiline = change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0;
+        var multilineData = multiline && (insert || scopedReplace)
+            && (isVisualBasic ? VisualBasicMethod.ContainsMultilineLiteral(change.Text) : ContainsMultilineString(change.Text));
+        if (insert && multilineData)
+        {
+            return new SourceEditContent { Error = "Use --replace to preserve multiline literal data." };
+        }
+
         if (change.Scope.Length == 0)
         {
             return ApplyToText(text, change, newline, (first, second) => Positions(text, first, second));
         }
 
-        var multilineData = isVisualBasic && VisualBasicMethod.ContainsMultilineLiteral(change.Text);
-        if (multilineData && change.Operation is EditOperation.Before or EditOperation.After)
-        {
-            return new SourceEditContent { Error = "Use --replace to preserve multiline literal data." };
-        }
-
-        var alignLines = change.Operation == EditOperation.Replace
-            && change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
-            && (isVisualBasic ? !multilineData : !ContainsMultilineString(change.Text));
+        var alignLines = scopedReplace && multiline && !multilineData;
 
         SourceEditContent EditBody(string body, int offset, SyntaxNode method)
         {
@@ -326,7 +328,8 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
     private static bool ContainsMultilineString(string replacement)
     {
         return replacement.Contains('"') && SyntaxFactory.ParseTokens(replacement)
-            .Any(token => token.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0);
+            .Any(token => token.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
+                || token.LeadingTrivia.Any(SyntaxKind.DisabledTextTrivia));
     }
 
     private static string AlignReplacement(string text, int start, string replacement)
@@ -359,7 +362,8 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         }
 
         var indent = text[lineStart..indentEnd];
-        var block = SourceIndentation.Apply(replacement, indent, newline);
+        var snippet = SourceIndentation.RelativeSnippet(replacement, newline);
+        var block = SourceIndentation.Apply(snippet, indent, newline);
         if (operation == EditOperation.Before)
         {
             return text.Insert(lineStart, block + newline);
