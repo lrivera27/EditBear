@@ -1,12 +1,15 @@
 ---
 name: editbear
-description: Use when editing C# or VB.NET files on Windows, including one-line fixes, comments, XML docs, moves and multi-file refactors. Updates callers and verifies writes offline.
+description: Use when editing C# or VB.NET files on Windows or Linux, including one-line fixes, comments, XML docs, moves and multi-file refactors. Updates callers and verifies writes offline.
 ---
 
 Inspect only missing context. Apply exact edits and build each affected project in one shell call. Use absolute or `../` paths across worktrees.
 
+From a clone with the .NET 10 SDK, build once at its root with `dotnet build -c Release`. Set `cli` to the absolute path of `bin/Release/net10.0/EditBear.dll`. Run `dotnet "$cli" map` as the smoke test from the clone root, then use `dotnet "$cli" COMMAND` from the target project.
+
 ~~~powershell
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit ../App/A.cs --in 'Read(int)' --replace 25 30 --apply
+$cli = (Resolve-Path ./bin/Release/net10.0/EditBear.dll).Path
+dotnet $cli --summary edit ../App/A.cs --in 'Read(int)' --replace 25 30 --apply
 if ($LASTEXITCODE -eq 0) { dotnet build ../App/App.csproj --no-restore }
 ~~~
 
@@ -14,6 +17,7 @@ Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run
 
 ~~~text
 map [dir]
+add-using Page.cs Widget --preview  # --apply after review
 definition Page.cs 12 18  # C# method or type at a use, 1-based line and column
 # Path only after first name.
 find|definitions Name [path] --next Other  # bare names only
@@ -51,6 +55,7 @@ propagate 'string Title' Model.cs Dto.cs --map To.cs From.cs
 extract-types Orders.cs Item Order  # or --all Orders.cs
 extract-enums Orders.cs Status --apply  # writes Types/Status.cs even without mode
 move-method A.cs Read B.cs [--after Init]
+move-method Old.cs 'Old.Render(int)' New.cs --update-callers --preview  # static method, one project
 move-tests A.cs One Two B.cs [--before Save]
 move-file A.cs Tests/A.cs
 delete-files Old.cs Old.vb --preview

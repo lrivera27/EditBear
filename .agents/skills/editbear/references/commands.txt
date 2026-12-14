@@ -271,12 +271,14 @@ Use move-file to relocate a whole fixture or delete-files for obsolete files.
 ## move-method
 move-method Source.cs 'Source.Load(int)' Target.cs --before Save --preview
 move-method Source.cs Read Target.cs --after 'Load(int)' --apply
+move-method Old.cs 'Old.Render(int)' New.cs --update-callers --preview
 
 Use --apply to move one C# method with its attached comments into an
 existing class. Omit placement to append. Select either method by its
 declared parameter types if overloaded. The destination
-must accept a new method name. Update callers, imports and dependencies
-separately. Build both projects. The destination is verified first.
+must accept a new method name. With --update-callers, move a static method
+and update bound callers in one C# project. See refusals for unsupported cases.
+Otherwise update callers, imports and dependencies separately. Build both projects. The destination is verified first.
 If the source write fails, both files can contain the method.
 
 ## rename
