@@ -198,11 +198,16 @@ edit --project-references PricingTests.cs --replace 20 21 --preview
 
 Use --apply to write. Refresh the local snapshot after builds or dependency
 changes. Only use trusted snapshots and outputs. Keep the JSON private.
-Requires one .csproj, default assembly name, bin/Debug/net10.0 or
-bin/Release/net10.0, and unique copy-local DLLs matching the listed
-assembly identities. Package references need lib assets. No aliases, links
-or extra --reference flags. EditBear reads output metadata only and uses
-its own framework references. The edited source must compile in that scope.
+For net8.0 use this build command instead. It copies the .NET 8 targeting
+pack into the output's refs folder. Keep that folder with the build.
+dotnet msbuild Specs.csproj -t:Build -p:PreserveCompilationContext=true -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath,TargetFramework -getResultOutputFile:obj/EditBear.references.json
+
+Requires one .csproj, default assembly name, bin/Debug or bin/Release
+with a net10.0 or net8.0 folder, and unique copy-local DLLs matching the
+listed assembly identities. Package references need lib assets. No aliases,
+links or extra --reference flags. EditBear reads output metadata only.
+For net8.0 it requires the copied references. For net10.0 it supplies
+framework references. The edited source must compile in that scope.
 This does not evaluate MSBuild, run generators or detect all stale inputs.
 Build and test separately.
 

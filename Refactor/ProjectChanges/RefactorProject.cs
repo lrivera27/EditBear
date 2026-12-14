@@ -31,7 +31,8 @@ internal class RefactorProject
     public static ProjectLoadResult Load(
         string path,
         List<string> references,
-        SourceScope scope = SourceScope.Checkout)
+        SourceScope scope = SourceScope.Checkout,
+        bool replaceFramework = false)
     {
         try
         {
@@ -41,6 +42,7 @@ internal class RefactorProject
                 return new ProjectLoadResult { Error = load.Error };
             }
 
+            var assemblies = new List<PortableExecutableReference>();
             foreach (var reference in references.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var local = Path.GetFullPath(reference);
@@ -52,10 +54,16 @@ internal class RefactorProject
 
                 // Read the assembly metadata without executing code from the target project
                 var metadata = MetadataReference.CreateFromFile(local);
-                compilation = compilation.AddReferences(metadata);
+                assemblies.Add(metadata);
+            }
+
+            // Bind a supplied targeting pack in isolation, without any host runtime assemblies
+            compilation = replaceFramework ? compilation.WithReferences(assemblies) : compilation.AddReferences(assemblies);
+            foreach (var metadata in assemblies)
+            {
                 if (compilation.GetAssemblyOrModuleSymbol(metadata) is not IAssemblySymbol)
                 {
-                    return new ProjectLoadResult { Error = $"Cannot resolve managed assembly '{reference}'." };
+                    return new ProjectLoadResult { Error = $"Cannot resolve managed assembly '{metadata.FilePath}'." };
                 }
             }
 

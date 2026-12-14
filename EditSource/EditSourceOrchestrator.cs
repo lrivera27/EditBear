@@ -74,13 +74,14 @@ internal class EditSourceOrchestrator(
                     return "Use --project-references with files from one C# project.";
                 }
 
-                var error = EditProjectReferences.Load(root, references);
+                var snapshot = new EditProjectReferences();
+                var error = snapshot.Load(root, references);
                 if (error.Length > 0)
                 {
                     return error;
                 }
 
-                return PlanProject(root, csharp, references, plans, requireClean: true);
+                return PlanProject(root, csharp, references, plans, snapshot);
             }
 
             var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase);
@@ -112,9 +113,10 @@ internal class EditSourceOrchestrator(
         List<EditSourceRequest> requests,
         List<string> references,
         Dictionary<string, PlannedSourceEdit> plans,
-        bool requireClean = false)
+        EditProjectReferences? snapshot = null)
     {
-        var load = RefactorProject.Load(root, references, SourceScope.Project);
+        var replaceFramework = snapshot?.IncludesFramework == true;
+        var load = RefactorProject.Load(root, references, SourceScope.Project, replaceFramework);
         if (load.Project is not { } project)
         {
             return load.Error;
@@ -126,7 +128,7 @@ internal class EditSourceOrchestrator(
             return error;
         }
 
-        if (requireClean && project.Incomplete.Length == 0)
+        if (snapshot != null && project.Incomplete.Length == 0)
         {
             var failure = project.Snapshot.Compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
             if (failure != null)
