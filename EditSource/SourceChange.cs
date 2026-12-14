@@ -5,6 +5,7 @@ namespace EditBear.EditSource;
 internal class SourceChange
 {
     public bool RequiresCSharpModel => Operation is EditOperation.Rename or EditOperation.ExtractLines;
+    public int? DependencyPosition { get; set; }
     public EditOperation Operation { get; set; }
     public string Scope { get; set; } = string.Empty;
     public List<string> Properties { get; set; } = [];

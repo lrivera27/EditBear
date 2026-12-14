@@ -130,6 +130,8 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
                 EditOperation.Body => VisualBasicSource.ReplaceBody(text, change.Find, change.Text, newline),
                 EditOperation.AddMethod => VisualBasicSource.Add(text, change.Text, newline),
                 EditOperation.Properties => VisualBasicSource.Properties(text, change.Properties, newline),
+                EditOperation.AddDependency when change.DependencyPosition != null =>
+                    new SourceEditContent { Error = "--position requires a C# constructor." },
                 EditOperation.AddDependency => VisualBasicSource.AddDependency(text, change.Text, newline),
                 EditOperation.Rename or EditOperation.Extract => VisualBasicRefactor.Execute(text, change, newline),
                 _ => new SourceEditContent { Error = "Unknown edit operation." },
@@ -141,7 +143,7 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
             EditOperation.Body => CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline),
             EditOperation.AddMethod => CSharpMembers.Add(text, change.Text, newline),
             EditOperation.Properties => CSharpMembers.Properties(text, change.Properties, newline),
-            EditOperation.AddDependency => CSharpMembers.AddDependency(text, change.Text, newline),
+            EditOperation.AddDependency => CSharpMembers.AddDependency(text, change.Text, newline, change.DependencyPosition),
             EditOperation.Extract => CSharpRefactor.Extract(text, change.Scope, change.Text, newline),
             _ => new SourceEditContent { Error = "Unknown edit operation." },
         };

@@ -266,6 +266,8 @@ False, Nothing, String.Empty or New Object(). Check nullable settings.
 
 ### add-dependency inject
 --add-dependency updates one class only. Update callers separately.
+For C# use --add-dependency IClock --position 1 to insert first and check
+the project. Use the standalone command to update callers in the same plan.
 
 ## delete-files
 delete-files OldTests.cs Obsolete.vb --preview
@@ -365,8 +367,11 @@ Use --rename for a parameter and --rename-method for the method itself.
 
 ## add-dependency inject
 add-dependency Job IClock --argument clock --apply
+add-dependency Job IClock --argument clock --position 1 --preview
 inject Job IClock --argument clock --apply
 
+Positions start at 1. Omit --position to append. When the constructor has
+one /// <param> line per parameter in order, a matching empty entry is added.
 Include all callers in the working directory or supply --root Directory.
 Add a field and a constructor parameter. Forward an existing compatible
 parameter, field or local at bound calls, including aliases and target-typed
