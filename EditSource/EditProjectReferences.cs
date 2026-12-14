@@ -3,11 +3,13 @@ using System.Text.Json;
 
 namespace EditBear.EditSource;
 
-internal static class EditProjectReferences
+internal class EditProjectReferences
 {
     private const string Refresh = "Refresh obj/EditBear.references.json with a trusted build. See edit --help project-references.";
 
-    public static string Load(string root, List<string> references)
+    public bool IncludesFramework { get; private set; }
+
+    public string Load(string root, List<string> references)
     {
         var directory = new DirectoryInfo(root);
         if (root.StartsWith(@"\\", StringComparison.Ordinal) || HasLinkedAncestor(directory))
@@ -36,12 +38,16 @@ internal static class EditProjectReferences
             using var document = JsonDocument.Parse(input, options);
             var properties = document.RootElement.GetProperty("Properties");
             var target = properties.GetProperty("TargetPath").GetString();
-            if (properties.GetProperty("MSBuildProjectFullPath").GetString() != project.FullName
-                || FindOutput(project, target) is not { } output || output.LastWriteTimeUtc > snapshot.LastWriteTimeUtc)
+            // Existing .NET 10 snapshots predate the TargetFramework property
+            var framework = properties.TryGetProperty("TargetFramework", out var tfm) ? tfm.GetString() : "net10.0";
+            if (framework is not ("net8.0" or "net10.0")
+                || properties.GetProperty("MSBuildProjectFullPath").GetString() != project.FullName
+                || FindOutput(project, target, framework) is not { } output || output.LastWriteTimeUtc > snapshot.LastWriteTimeUtc)
             {
                 return Refresh;
             }
 
+            IncludesFramework = framework == "net8.0";
             var items = document.RootElement.GetProperty("Items").GetProperty("ReferencePath");
             return ReadReferences(items, output, snapshot.LastWriteTimeUtc, references);
         }
@@ -52,7 +58,7 @@ internal static class EditProjectReferences
     }
 
     // Compare with known local outputs. Never follow paths supplied by the JSON.
-    private static FileInfo? FindOutput(FileInfo project, string? target)
+    private static FileInfo? FindOutput(FileInfo project, string? target, string framework)
     {
         if (project.DirectoryName is not { } root)
         {
@@ -62,7 +68,7 @@ internal static class EditProjectReferences
         var name = Path.ChangeExtension(project.Name, ".dll");
         foreach (var configuration in new[] { "Debug", "Release" })
         {
-            var path = Path.Combine(root, "bin", configuration, "net10.0", name);
+            var path = Path.Combine(root, "bin", configuration, framework, name);
             if (path != target)
             {
                 continue;
@@ -81,14 +87,24 @@ internal static class EditProjectReferences
         return null;
     }
 
-    private static string ReadReferences(JsonElement items, FileInfo output, DateTime captured, List<string> references)
+    private string ReadReferences(JsonElement items, FileInfo output, DateTime captured, List<string> references)
     {
         if (output.Directory is not { } directory)
         {
             return Refresh;
         }
 
+        // PreserveCompilationContext copies the build's targeting pack beside the project output
+        var pack = new DirectoryInfo(Path.Combine(directory.FullName, "refs"));
+        if (IncludesFramework && (!pack.Exists || Linked(pack)))
+        {
+            return $"Missing or linked .NET 8 refs directory. {Refresh}";
+        }
+
         var files = directory.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase);
+        var frameworkFiles = IncludesFramework ? pack.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase) : null;
+        var hasRuntime = false;
+        var packDirectory = (string?)null;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { output.Name };
         foreach (var item in items.EnumerateArray())
         {
@@ -100,18 +116,39 @@ internal static class EditProjectReferences
                 return $"Ambiguous or unsupported reference '{name}'. {Refresh}";
             }
 
-            // EditBear already supplies the runtime framework metadata
-            if (item.TryGetProperty("FrameworkReferenceName", out var framework) && framework.GetString() == "Microsoft.NETCore.App")
+            var candidates = files;
+            var core = item.TryGetProperty("FrameworkReferenceName", out var framework) && framework.GetString() == "Microsoft.NETCore.App";
+            if (core)
             {
-                continue;
+                var folder = Path.GetDirectoryName(path);
+                var expected = IncludesFramework ? "net8.0" : "net10.0";
+                if (Path.GetFileName(folder) != expected)
+                {
+                    return Refresh;
+                }
+
+                if (frameworkFiles == null)
+                {
+                    continue;
+                }
+
+                packDirectory ??= folder;
+                if (folder != packDirectory || Path.GetFileName(Path.GetDirectoryName(folder)) != "ref"
+                    || item.GetProperty("NuGetPackageId").GetString() != "Microsoft.NETCore.App.Ref"
+                    || item.GetProperty("NuGetPackageVersion").GetString()?.StartsWith("8.0.", StringComparison.Ordinal) != true)
+                {
+                    return Refresh;
+                }
+
+                candidates = frameworkFiles;
             }
 
-            if (item.TryGetProperty("PathInPackage", out var asset) && asset.GetString()?.StartsWith("lib/", StringComparison.Ordinal) != true)
+            if (!core && item.TryGetProperty("PathInPackage", out var asset) && asset.GetString()?.StartsWith("lib/", StringComparison.Ordinal) != true)
             {
                 return $"Use a package with a copy-local lib asset for '{name}'.";
             }
 
-            var matches = files[name].ToList();
+            var matches = candidates[name].ToList();
             if (matches is not [var file] || Linked(file) || file.LastWriteTimeUtc > captured)
             {
                 return $"Missing, linked, ambiguous or stale output '{name}'. {Refresh}";
@@ -123,10 +160,15 @@ internal static class EditProjectReferences
                 return $"Assembly identity mismatch for '{name}'. {Refresh}";
             }
 
+            if (core && name == "System.Runtime.dll" && identity.Version?.Major == 8)
+            {
+                hasRuntime = true;
+            }
+
             references.Add(file.FullName);
         }
 
-        return references.Count == 0 ? Refresh : string.Empty;
+        return references.Count == 0 || IncludesFramework && !hasRuntime ? Refresh : string.Empty;
     }
 
     private static bool HasLinkedAncestor(DirectoryInfo directory)

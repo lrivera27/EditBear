@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NUnit.Framework;
 
 namespace EditBear.Tests.EditSource;
@@ -74,6 +75,49 @@ public class ProjectReferenceEditTests
         var result = await TestCli.Run(_root, [.. args, Method, "--apply"], 0);
         Assert.That(result, Does.Contain("Verified 1 written file"));
         Assert.That(File.ReadAllText(_source), Does.Contain(Method));
+    }
+
+    [TestCase("net8.0", "net10.0")]
+    [TestCase("net9.0", "net9.0")]
+    [TestCase("net8.0", "net8.0")]
+    public async Task Edit_RefusesMismatchedTargetsAndHostRuntimeSubstitution(string framework, string folder)
+    {
+        var output = Directory.CreateDirectory(Path.Combine(_root, "bin", "Debug", folder));
+        var target = Path.Combine(output.FullName, "EditBear.Tests.dll");
+        if (target != _target)
+        {
+            File.Copy(_target, target);
+            File.Copy(_library, Path.Combine(output.FullName, "nunit.framework.dll"));
+        }
+
+        // Even a matching snapshot identity must not make the host's System.Runtime a .NET 8 reference
+        var pack = Directory.CreateDirectory(Path.Combine(output.FullName, "refs"));
+        var runtime = System.Reflection.Assembly.Load("System.Runtime");
+        File.Copy(runtime.Location, Path.Combine(pack.FullName, "System.Runtime.dll"));
+        var snapshot = JsonNode.Parse(File.ReadAllText(_snapshot))?.AsObject() ?? throw new InvalidOperationException();
+        snapshot["Properties"] = new JsonObject
+        {
+            ["MSBuildProjectFullPath"] = _project,
+            ["TargetPath"] = target,
+            ["TargetFramework"] = framework,
+        };
+        var items = snapshot["Items"]?["ReferencePath"]?.AsArray() ?? throw new InvalidOperationException();
+        items.Add(new JsonObject
+        {
+            ["FullPath"] = Path.Combine(_root, "ref", framework, "System.Runtime.dll"),
+            ["Filename"] = "System.Runtime",
+            ["Extension"] = ".dll",
+            ["FusionName"] = runtime.FullName,
+            ["FrameworkReferenceName"] = "Microsoft.NETCore.App",
+            ["NuGetPackageId"] = "Microsoft.NETCore.App.Ref",
+            ["NuGetPackageVersion"] = "8.0.0",
+        });
+        File.WriteAllText(_snapshot, snapshot.ToJsonString());
+
+        var result = await TestCli.Run(_root,
+            ["edit", "--project-references", "Example.cs", "--add-method", Method, "--apply"], 1);
+        Assert.That(result, Does.Contain("Refresh obj/EditBear.references.json"));
+        Assert.That(File.ReadAllText(_source), Is.EqualTo(Source));
     }
 
     [TestCase("missing")]
