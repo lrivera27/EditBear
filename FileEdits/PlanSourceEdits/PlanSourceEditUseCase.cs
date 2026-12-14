@@ -61,6 +61,11 @@ internal class PlanSourceEditUseCase
             return $"Choose a regular source file. Received '{sourcePath}'.";
         }
 
+        if (file.Attributes.HasFlag(FileAttributes.ReadOnly))
+        {
+            return $"Choose a writable source file. Received '{sourcePath}'.";
+        }
+
         return FileWriter.ValidateReplacement(file);
     }
 }

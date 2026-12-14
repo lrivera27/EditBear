@@ -82,6 +82,19 @@ internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteCl
 
     private FileEditResult ApplyInOrder(IReadOnlyList<FileEditPlan> plans)
     {
+        // Check both sides of a move before inserting, then recheck each under its write lock
+        if (plans.Count > 1)
+        {
+            foreach (var source in plans.OfType<PlannedSourceEdit>())
+            {
+                var error = ApplySourceEditUseCase.Validate(source);
+                if (error.Length > 0)
+                {
+                    return new FileEditResult { Error = error };
+                }
+            }
+        }
+
         var result = new FileEditResult();
         foreach (var plan in plans)
         {

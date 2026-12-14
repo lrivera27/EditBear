@@ -23,6 +23,53 @@ public class ScopedCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("--before", "Log();\n    Start();\n    End();")]
+    [TestCase("--after", "Start();\n    Log();\n    End();")]
+    [TestCase("--between", "Start(); Log(); End();")]
+    public async Task ScopedAnchors_IgnoreStringsAndComments(string operation, string expected)
+    {
+        const string prefix = "class A { void Run() {\n    var label = \"Start(); End();\";\n    // Start(); End();\n    ";
+        const string suffix = "\n} }";
+        File.WriteAllText(_path, prefix + "Start();\n    End();" + suffix);
+        var arguments = new List<string> { "edit", "A.cs", "--in", "Run", operation, "Start();" };
+        if (operation == "--between")
+        {
+            arguments.AddRange(["End();", " Log(); "]);
+        }
+        else
+        {
+            arguments.Add("Log();");
+        }
+
+        arguments.Add("--apply");
+        await TestCli.Run(_directory, arguments, 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(prefix + expected + suffix));
+    }
+
+    [TestCase("--before", "Start();")]
+    [TestCase("--after", "End();")]
+    public async Task ScopedInsertion_RefusesEmbeddedAnchor(string operation, string anchor)
+    {
+        const string source = "class A { void Run() {\n    var label = \"Start();\";\n    // End();\n} }";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Run", operation, anchor, "Log();", "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task ScopedBetween_KeepsExplicitCommentMarkers()
+    {
+        const string source = "class A { void Run() { /*start*/ Old(); /*end*/ } }";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Run", "--between", "/*start*/", "/*end*/", " New(); ", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source.Replace("Old", "New")));
+    }
+
     [Test]
     public async Task Inspect_GroupsOutlinesAndSelectedMethodsByPath()
     {

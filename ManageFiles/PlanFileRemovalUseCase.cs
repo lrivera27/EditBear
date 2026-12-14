@@ -66,11 +66,6 @@ internal class PlanFileRemovalUseCase
             return sourceError;
         }
 
-        if (File.GetAttributes(source).HasFlag(FileAttributes.ReadOnly))
-        {
-            return $"Choose a writable source file. Received '{source}'.";
-        }
-
         if (plan.Destinations is [var target] && Path.Exists(target))
         {
             return $"Destination '{target}' already exists.";

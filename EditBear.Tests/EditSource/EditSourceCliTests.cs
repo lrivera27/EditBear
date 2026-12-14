@@ -20,6 +20,29 @@ public class EditSourceCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [Test]
+    public async Task ReadOnlyTarget_StopsTheWholeEdit()
+    {
+        const string original = "class Pending {}";
+        var first = Path.Combine(_directory, "A.cs");
+        var second = Path.Combine(_directory, "B.cs");
+        File.WriteAllText(first, original);
+        File.WriteAllText(second, original);
+        File.SetAttributes(second, FileAttributes.ReadOnly);
+        try
+        {
+            var error = await TestCli.Run(_directory, ["edit", "A.cs", "B.cs", "--replace", "Pending", "Done", "--apply"], 1);
+
+            Assert.That(error, Does.Contain("writable").And.Contain("B.cs"));
+            Assert.That(File.ReadAllText(first), Is.EqualTo(original));
+            Assert.That(File.ReadAllText(second), Is.EqualTo(original));
+        }
+        finally
+        {
+            File.SetAttributes(second, FileAttributes.Normal);
+        }
+    }
+
     [TestCase("A.cs", "class A {\n    void Work() {\n        // Run\n        Run();\n        Run();\n    }\n}", "4:9, 5:9")]
     [TestCase("B.vb", "Class B\r\n    Sub Work()\r\n        Dim label = \"Run\"\r\n        Run()\r\n        Run()\r\n    End Sub\r\nEnd Class", "4:9, 5:9")]
     [TestCase("A.cs", "class A { void Work() { Run(); Run(); } }", "1:25, 1:32")]

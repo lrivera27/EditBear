@@ -42,6 +42,16 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             bool Accept(TextSpan match)
             {
                 var span = new TextSpan(offset + match.Start, match.Length);
+                // Preserve explicit comment anchors such as --between /*start*/ /*end*/
+                if (change.Operation != EditOperation.Replace)
+                {
+                    var trivia = method.FindTrivia(span.Start);
+                    if (trivia.Span == span && SourceComments.IsComment(trivia))
+                    {
+                        return true;
+                    }
+                }
+
                 return IsCode(method, span);
             }
 
@@ -133,7 +143,9 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             };
         }
 
-        var start = text.IndexOf(find, StringComparison.Ordinal);
+        var anchorFilter = change.Operation is EditOperation.Before or EditOperation.After or EditOperation.Between
+            ? acceptMatch : null;
+        var start = FindAnchor(text, find, 0, anchorFilter);
         if (start < 0)
         {
             var scope = change.Operation switch
@@ -152,7 +164,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ReplaceMatches(text, find, replacement, change, locate, acceptMatch, alignLines);
         }
 
-        var next = text.IndexOf(find, start + 1, StringComparison.Ordinal);
+        var next = FindAnchor(text, find, start + 1, anchorFilter);
         if (next >= 0)
         {
             var hint = change.Operation switch
@@ -170,7 +182,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         {
             var contentStart = start + find.Length;
             var end = change.End.ReplaceLineEndings(newline);
-            return ReplaceBetween(text, contentStart, end, replacement, locate);
+            return ReplaceBetween(text, contentStart, end, replacement, locate, anchorFilter);
         }
 
         if (change.Operation == EditOperation.Replace)
@@ -193,25 +205,43 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         return new SourceEditContent { RemainingSource = InsertLines(text, start + offset, change.Operation, replacement, newline) };
     }
 
+    private static int FindAnchor(string text, string anchor, int start, Func<TextSpan, bool>? acceptMatch)
+    {
+        var index = text.IndexOf(anchor, start, StringComparison.Ordinal);
+        while (index >= 0 && acceptMatch != null)
+        {
+            var span = new TextSpan(index, anchor.Length);
+            if (acceptMatch(span))
+            {
+                break;
+            }
+
+            index = text.IndexOf(anchor, index + 1, StringComparison.Ordinal);
+        }
+
+        return index;
+    }
+
     private static SourceEditContent ReplaceBetween(
         string text,
         int contentStart,
         string end,
         string replacement,
-        Func<int, int, string> locate)
+        Func<int, int, string> locate,
+        Func<TextSpan, bool>? acceptMatch)
     {
         if (string.IsNullOrWhiteSpace(end))
         {
             return new SourceEditContent { Error = "needs a nonblank end anchor. Use nearby code to mark the end." };
         }
 
-        var stop = text.IndexOf(end, StringComparison.Ordinal);
+        var stop = FindAnchor(text, end, 0, acceptMatch);
         if (stop < 0)
         {
             return new SourceEditContent { Error = "found no exact end anchor. Check the literal and retry." };
         }
 
-        var nextEnd = text.IndexOf(end, stop + 1, StringComparison.Ordinal);
+        var nextEnd = FindAnchor(text, end, stop + 1, acceptMatch);
         if (nextEnd >= 0)
         {
             var positions = locate(stop, nextEnd);

@@ -59,7 +59,7 @@ internal class ApplySourceEditUseCase
         };
     }
 
-    private static string Validate(PlannedSourceEdit plan)
+    internal static string Validate(PlannedSourceEdit plan)
     {
         try
         {
