@@ -111,9 +111,17 @@ internal class CreateServiceOrchestrator(
         var framework = new DirectoryInfo(Path.Combine(shared.FullName, "Microsoft.AspNetCore.App", runtime.Name));
         var relative = Path.GetRelativePath(project.FullName, framework.FullName);
         if (!Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || !framework.Exists || framework.LinkTarget != null || framework.Parent?.LinkTarget != null)
+            || !framework.Exists)
         {
             return [];
+        }
+
+        for (var directory = framework; directory != null; directory = directory.Parent)
+        {
+            if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                return [];
+            }
         }
 
         var provider = web ? "Microsoft.AspNetCore.dll" : "Microsoft.Extensions.DependencyInjection.dll";
