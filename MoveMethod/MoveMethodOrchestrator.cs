@@ -6,6 +6,7 @@ namespace EditBear.MoveMethod;
 internal class MoveMethodOrchestrator(
     PlanMethodRemovalUseCase planRemoval,
     PlanSourceEditUseCase planSourceEdit,
+    PlanStaticMoveUseCase planMove,
     ApplyFileEditsUseCase applyEdits)
 {
     public FileEditResult Orchestrate(MoveMethodRequest request)
@@ -19,7 +20,9 @@ internal class MoveMethodOrchestrator(
         var insertion = PlanInsertion(request, removal);
 
         // Use ordered writes so a failed destination never removes the original
-        List<FileEditPlan> ordered = [insertion, removal.Edit];
+        List<FileEditPlan> ordered = request.UpdateCallers && insertion.Error.Length == 0
+            ? planMove.Execute(removal, insertion)
+            : [insertion, removal.Edit];
         return applyEdits.Execute(ordered, request.Preview);
     }
 

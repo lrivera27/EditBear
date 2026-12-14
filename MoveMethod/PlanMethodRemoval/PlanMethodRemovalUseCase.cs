@@ -47,6 +47,11 @@ internal class PlanMethodRemovalUseCase(PlanSourceEditUseCase planSourceEdit)
                 return new SourceEditContent { Error = "Choose an ordinary class method." };
             }
 
+            if (request.UpdateCallers && !method.Modifiers.Any(SyntaxKind.StaticKeyword))
+            {
+                return new SourceEditContent { Error = "Choose a static method for --update-callers." };
+            }
+
             if (request.TestsOnly && !HasTestAttribute(method))
             {
                 return new SourceEditContent { Error = $"'{selector}' has no recognized test attribute. Use move-method for helpers." };
