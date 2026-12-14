@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
 using EditBear.CreateClasses;
@@ -47,7 +49,13 @@ internal class CreateServiceOrchestrator(
                 return Failure(generated.Error);
             }
 
-            var load = RefactorProject.Load(root.FullName, request.References, SourceScope.Project);
+            var references = request.References.Count == 0 ? FrameworkReferences(root, request.Web) : request.References;
+            if (references.Count == 0)
+            {
+                return Failure("Cannot verify a matching ASP.NET Core shared framework. Supply trusted assemblies with --reference. See create-service --help.");
+            }
+
+            var load = RefactorProject.Load(root.FullName, references, SourceScope.Project);
             if (load.Project is not { } project)
             {
                 return Failure(load.Error);
@@ -88,6 +96,48 @@ internal class CreateServiceOrchestrator(
         {
             return Failure($"Cannot create the service. {error.Message}");
         }
+    }
+
+    private static List<string> FrameworkReferences(DirectoryInfo project, bool web)
+    {
+        // Only the sibling of the running shared runtime, never the working directory or another installation
+        var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
+        if (Environment.Version is not { Major: 10, Minor: 0 } || runtime.Name != Environment.Version.ToString()
+            || runtime.Parent is not { Name: "Microsoft.NETCore.App", Parent: { Name: "shared" } shared })
+        {
+            return [];
+        }
+
+        var framework = new DirectoryInfo(Path.Combine(shared.FullName, "Microsoft.AspNetCore.App", runtime.Name));
+        var relative = Path.GetRelativePath(project.FullName, framework.FullName);
+        if (!Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || !framework.Exists || framework.LinkTarget != null || framework.Parent?.LinkTarget != null)
+        {
+            return [];
+        }
+
+        var provider = web ? "Microsoft.AspNetCore.dll" : "Microsoft.Extensions.DependencyInjection.dll";
+        List<string> files = ["Microsoft.Extensions.DependencyInjection.Abstractions.dll", provider];
+        var references = new List<string>();
+        foreach (var file in files)
+        {
+            var path = Path.Combine(framework.FullName, file);
+            if (!File.Exists(path) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            {
+                return [];
+            }
+
+            // Assembly versions stay at 10.0.0.0 across patches. The product version includes the patch.
+            var info = FileVersionInfo.GetVersionInfo(path);
+            if (info.OriginalFilename != file || info.ProductVersion?.Split('+')[0] != runtime.Name)
+            {
+                return [];
+            }
+
+            references.Add(path);
+        }
+
+        return references;
     }
 
     private PlannedSourceEdit PlanConsumer(RefactorProject project, SyntaxTree composition, CreateServiceRequest request)
@@ -175,6 +225,11 @@ internal class CreateServiceOrchestrator(
                 && (output.Count == 0 || output is [{ Value: "Exe" }])
                 && project.Descendants().All(item => item.Name.LocalName is "PropertyGroup"
                     or "TargetFramework" or "OutputType" or "Nullable" or "ImplicitUsings");
+        }
+
+        if (request.References.Count == 0 && properties.Elements("TargetFramework").ToList() is not [{ Value: "net10.0" }])
+        {
+            return false;
         }
 
         if (output is not [var type] || !type.Value.Equals("Exe", StringComparison.OrdinalIgnoreCase))
