@@ -13,6 +13,7 @@ namespace EditBear.CreateService;
 internal class CreateServiceOrchestrator(
     PlanClassFilesUseCase planClass,
     PlanFileExtractionUseCase planFiles,
+    PlanSourceEditUseCase planSource,
     ApplyFileEditsUseCase apply)
 {
     public FileEditResult Orchestrate(CreateServiceRequest request, bool preview)
@@ -28,11 +29,17 @@ internal class CreateServiceOrchestrator(
             }
 
             var name = Path.GetFileNameWithoutExtension(destination.Name);
+            List<string> names = [name];
+            if (request.Interface is { } contract)
+            {
+                names.Add(contract);
+            }
+
             var creation = new CreateClassFilesRequest
             {
                 DirectoryPath = folder.FullName,
                 Namespace = request.Namespace,
-                Classes = new CreateClassesRequest { ClassNames = [name] },
+                Classes = new CreateClassesRequest { ClassNames = names },
             };
             var generated = planClass.Execute(creation);
             if (generated.Error.Length > 0)
@@ -52,23 +59,68 @@ internal class CreateServiceOrchestrator(
                 return Failure("Choose an unused C# destination and a complete C# scope without conditional compilation.");
             }
 
-            // One source plan creates the class first and rolls it back if the composition replacement fails
+            var consumer = request.Consumer == null ? null : PlanConsumer(project, tree, request);
+            if (consumer is { Error.Length: > 0 })
+            {
+                return Failure(consumer.Error);
+            }
+
+            // Create both declarations and verify registration before updating the consumer
             var files = new FileExtractionRequest
             {
                 SourcePath = composition.FullName,
-                Names = [name],
+                Names = names,
                 DeclarationKind = "service",
                 DestinationSubdirectory = folder.FullName,
             };
             var template = generated.Sources[destination.FullName];
-            var plan = planFiles.Execute(files, source => Wire(project, tree, request, template, source));
-            return apply.Execute([plan], preview);
+            var plan = planFiles.Execute(files, source => Wire(project, tree, request, template, source, consumer));
+            List<FileEditPlan> ordered = [plan];
+            if (consumer != null)
+            {
+                ordered.Add(consumer);
+            }
+
+            return apply.Execute(ordered, preview);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or XmlException)
         {
             return Failure($"Cannot create the service. {error.Message}");
         }
+    }
+
+    private PlannedSourceEdit PlanConsumer(RefactorProject project, SyntaxTree composition, CreateServiceRequest request)
+    {
+        var compilation = project.Snapshot.Compilation;
+        if (request.Consumer == null || request.Interface == null
+            || compilation.GetTypeByMetadataName(request.Consumer) is not
+                { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false, ContainingType: null,
+                    DeclaredAccessibility: Accessibility.Public, DeclaringSyntaxReferences: [var declaration],
+                    InstanceConstructors: [{ DeclaredAccessibility: Accessibility.Public, Parameters.Length: 0 }] }
+            || declaration.GetSyntax() is not ClassDeclarationSyntax { BaseList: null, ParameterList: null } target
+            || target.Modifiers.Any(SyntaxKind.PartialKeyword) || target.ContainsDirectives
+            || declaration.SyntaxTree == composition)
+        {
+            return new PlannedSourceEdit
+            {
+                Error = "Choose a public, nonpartial consumer in a separate file with just one public parameterless constructor.",
+            };
+        }
+
+        var tree = declaration.SyntaxTree;
+        var parameter = CSharpMembers.DependencyParameter(request.Interface);
+        var type = $"global::{request.Namespace}.{request.Interface}";
+        return planSource.Execute(tree.FilePath, source =>
+        {
+            if (source != tree.GetText().ToString())
+            {
+                return new SourceEditContent { Error = "Consumer changed during lookup." };
+            }
+
+            var newline = FileContent.GetLineBreak(source);
+            return CSharpMembers.InsertDependency(source, target, type, parameter, newline);
+        });
     }
 
     private static bool InProject(DirectoryInfo root, DirectoryInfo folder)
@@ -127,7 +179,8 @@ internal class CreateServiceOrchestrator(
         SyntaxTree tree,
         CreateServiceRequest request,
         string template,
-        string source)
+        string source,
+        PlannedSourceEdit? consumer)
     {
         if (tree.GetText().ToString() != source)
         {
@@ -137,16 +190,29 @@ internal class CreateServiceOrchestrator(
         var model = project.Snapshot.GetSemanticModel(tree);
         var name = Path.GetFileNameWithoutExtension(request.File);
         var qualified = request.Namespace + "." + name;
+        var contract = request.Interface == null ? null : request.Namespace + "." + request.Interface;
         var compilation = project.Snapshot.Compilation;
-        if (compilation.GetTypeByMetadataName(qualified) != null || compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+        if (compilation.GetTypeByMetadataName(qualified) != null
+            || contract != null && compilation.GetTypeByMetadataName(contract) != null
+            || compilation.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
             return new SourceEditContent { Error = "Choose a new service and a clean compilation. Supply trusted DI assemblies with --reference." };
         }
 
-        var registration = ServiceRegistration.Find(model, request.Example, request.Dependencies);
+        // A new local declaration can silently shadow an imported type in existing code
+        if (request.Interface != null && compilation.GetSymbolsWithName(
+            item => item == name || item == request.Interface, SymbolFilter.Type).Any())
+        {
+            return new SourceEditContent { Error = "Choose unused interface and implementation names in this project." };
+        }
+
+        var registration = ServiceRegistration.Find(model, request.Example, request);
         if (registration == null)
         {
-            return new SourceEditContent { Error = "Choose a unique top-level concrete DI example and directly registered public dependencies. See create-service --help." };
+            var reason = contract == null
+                ? "Choose a unique top-level concrete DI example and directly registered public dependencies."
+                : "Choose a direct interface registration and a concrete consumer with the same lifetime before BuildServiceProvider.";
+            return new SourceEditContent { Error = reason + " See create-service --help." };
         }
 
         var newline = FileContent.GetLineBreak(source);
@@ -166,11 +232,35 @@ internal class CreateServiceOrchestrator(
             generated = added.RemainingSource;
         }
 
-        var updated = registration.Insert(source, qualified, newline);
-        var path = Path.GetFullPath(request.File);
-        var service = CSharpSyntaxTree.ParseText(generated, path: path);
+        var updated = registration.Insert(source, qualified, contract, newline);
+        var content = new SourceEditContent { RemainingSource = updated };
         var composition = CSharpSyntaxTree.ParseText(updated, path: tree.FilePath);
-        var final = compilation.ReplaceSyntaxTree(tree, composition).AddSyntaxTrees(service);
+        var final = compilation.ReplaceSyntaxTree(tree, composition);
+        if (request.Interface is { } interfaceName && consumer != null)
+        {
+            var declaration = generated.Replace($"class {name}", $"interface {interfaceName}");
+            generated = generated.Replace($"class {name}", $"class {name} : {interfaceName}");
+            content.Sources.Add(interfaceName, declaration);
+
+            var consumerTree = project.Find(consumer.SourcePath);
+            if (consumerTree == null)
+            {
+                return new SourceEditContent { Error = "Consumer is outside the project." };
+            }
+
+            var injected = CSharpSyntaxTree.ParseText(consumer.Content.RemainingSource, path: consumer.SourcePath);
+            final = final.ReplaceSyntaxTree(consumerTree, injected);
+        }
+
+        content.Sources.Add(name, generated);
+        var directory = Path.GetDirectoryName(request.File) ?? string.Empty;
+        foreach (var file in content.Sources)
+        {
+            var path = Path.Combine(directory, file.Key + ".cs");
+            var added = CSharpSyntaxTree.ParseText(file.Value, path: path);
+            final = final.AddSyntaxTrees(added);
+        }
+
         var error = final.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
         if (error != null)
         {
@@ -178,14 +268,23 @@ internal class CreateServiceOrchestrator(
         }
 
         var after = final.GetSemanticModel(composition);
-        var actual = ServiceRegistration.Find(after, qualified, request.Dependencies);
-        if (actual == null || actual.Lifetime != registration.Lifetime)
+        var actual = ServiceRegistration.Find(after, contract ?? qualified, request);
+        if (actual == null || actual.Lifetime != registration.Lifetime
+            || contract != null && actual.Implementation != qualified)
         {
             return new SourceEditContent { Error = "Cannot verify the new registration." };
         }
 
-        var content = new SourceEditContent { RemainingSource = updated };
-        content.Sources.Add(name, generated);
+        if (request.Consumer is { } client)
+        {
+            var consumerType = final.GetTypeByMetadataName(client);
+            if (consumerType is not { InstanceConstructors: [{ Parameters: [var injected] }] }
+                || injected.Type.ToDisplayString() != contract)
+            {
+                return new SourceEditContent { Error = "Cannot verify the consumer's interface dependency." };
+            }
+        }
+
         return content;
     }
 

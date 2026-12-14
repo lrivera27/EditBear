@@ -90,6 +90,143 @@ public class CreateServiceCliTests
         Assert.That(resolved.Trim(), Is.EqualTo("App.Services.Report True"));
     }
 
+    private const string InterfaceProgram = """
+        using Microsoft.Extensions.DependencyInjection;
+        using App;
+        var services = new ServiceCollection();
+            services.AddScoped<IClock, Clock>(); // keep
+        services.AddScoped<Worker>();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var worker = scope.ServiceProvider.GetRequiredService<Worker>();
+        var contract = System.Type.GetType("App.Services.IReport", true);
+        var report = scope.ServiceProvider.GetRequiredService(contract);
+        var field = typeof(Worker).GetField("_report", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        System.Console.WriteLine(report.GetType().FullName + " " + object.ReferenceEquals(report, field.GetValue(worker)));
+        """;
+
+    private string SetUpConsumer()
+    {
+        var worker = Path.Combine(_root, "Worker.cs");
+        File.WriteAllText(worker, "namespace App;\npublic class Worker\n{\n}\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(_root, "Types.cs"), "namespace App; public interface IClock {} public class Clock : IClock {}");
+        File.WriteAllText(_program, InterfaceProgram.ReplaceLineEndings("\r\n"), Encoding.Unicode);
+        _arguments = [.. _arguments[..9], "App.IClock", "--interface", "IReport", "--into", "App.Worker"];
+        return worker;
+    }
+
+    [Test]
+    public async Task CreateService_RegistersInterfaceAndInjectsTheSameScopedInstance()
+    {
+        var worker = SetUpConsumer();
+        var programBytes = File.ReadAllBytes(_program);
+        var workerBytes = File.ReadAllBytes(worker);
+        var preview = await TestCli.Run(_root, [.. _arguments, "--preview"], 0);
+
+        Assert.That(preview, Does.Contain("Program.cs").And.Contain("IReport.cs").And.Contain("Report.cs").And.Contain("Worker.cs"));
+        Assert.That(File.ReadAllBytes(_program), Is.EqualTo(programBytes));
+        Assert.That(File.ReadAllBytes(worker), Is.EqualTo(workerBytes));
+        Assert.That(Directory.Exists(Path.GetDirectoryName(_destination)), Is.False);
+
+        var output = await TestCli.Run(_root, ["--summary", .. _arguments, "--apply"], 0);
+
+        Assert.That(output, Does.Contain("Verified 4 files").And.Not.Contain("public class"));
+        var expected = InterfaceProgram.Replace("// keep", "// keep\n    services.AddScoped<global::App.Services.IReport, global::App.Services.Report>();");
+        AssertUnicode(_program, expected);
+        AssertUnicode(_destination, "namespace App.Services;\n\npublic class Report : IReport\n{\n}\n");
+        AssertUnicode(Path.Combine(_root, "New Services", "IReport.cs"), "namespace App.Services;\n\npublic interface IReport\n{\n}\n");
+        const string injected = """
+            namespace App;
+            public class Worker
+            {
+                private readonly global::App.Services.IReport _report;
+
+                public Worker(global::App.Services.IReport report)
+                {
+                    _report = report;
+                }
+            }
+            """;
+        var bytes = Encoding.UTF8.GetBytes(injected.ReplaceLineEndings("\n") + "\n");
+        Assert.That(File.ReadAllBytes(worker), Is.EqualTo(Encoding.UTF8.GetPreamble().Concat(bytes)));
+
+        await Dotnet(["build", "App.csproj", "-c", "Release", "--disable-build-servers", "-p:RestoreSources=" + _root, "-p:NuGetAudit=false"]);
+        var resolved = await Dotnet(["bin/Release/net10.0/App.dll"]);
+        Assert.That(resolved.Trim(), Is.EqualTo("App.Services.Report True"));
+    }
+
+    private static void AssertUnicode(string path, string expected)
+    {
+        var bytes = Encoding.Unicode.GetBytes(expected.ReplaceLineEndings("\r\n"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(Encoding.Unicode.GetPreamble().Concat(bytes)));
+    }
+
+    [TestCase("services.AddScoped<Worker>();", "")]
+    [TestCase("services.AddScoped<Worker>();", "services.AddSingleton<Worker>();")]
+    [TestCase("services.AddScoped<Worker>();", "services.AddScoped<Worker>();\nservices.AddScoped<Worker>();")]
+    [TestCase("services.AddScoped<Worker>();", "services.AddScoped<Worker>(_ => new Worker());")]
+    [TestCase("services.AddScoped<Worker>();", "services.AddScoped<Worker>();\nWorker caller = new();")]
+    [TestCase("services.AddScoped<IClock, Clock>();", "services.AddScoped<Clock>();")]
+    [TestCase("services.AddScoped<IClock, Clock>();", "if (true) services.AddScoped<IClock, Clock>();")]
+    [TestCase("services.AddScoped<IClock, Clock>();", "services.AddScoped<IClock, Clock>();\nservices.AddScoped<IClock, Clock>();")]
+    [TestCase("services.BuildServiceProvider()", "true ? services.BuildServiceProvider() : null")]
+    [TestCase("var worker = scope.ServiceProvider.", "using var other = new ServiceCollection().BuildServiceProvider();\nvar worker = other.")]
+    public async Task InterfaceRegistration_RejectsUnsupportedFlow(string original, string replacement)
+    {
+        SetUpConsumer();
+        File.WriteAllText(_program, InterfaceProgram.Replace(original, replacement), Encoding.Unicode);
+
+        await AssertNoWrites();
+    }
+
+    [TestCase("public class Worker {} public class Caller { Worker value = new Worker(); }")]
+    [TestCase("public class Worker {} public class Caller { Worker value = new(); }")]
+    [TestCase("public class Worker { public Worker(string value) {} }")]
+    [TestCase("public partial class Worker {}")]
+    [TestCase("public class Worker { string _report; }")]
+    public async Task InterfaceRegistration_RejectsUnsafeConsumer(string source)
+    {
+        var worker = SetUpConsumer();
+        File.WriteAllText(worker, "namespace App; " + source);
+
+        await AssertNoWrites();
+    }
+
+    [Test]
+    public async Task InterfaceRegistration_RejectsATypeThatWouldShadowAnImport()
+    {
+        SetUpConsumer();
+        File.WriteAllText(Path.Combine(_root, "Shadow.cs"),
+            "namespace Other { public interface IReport {} } namespace App.Services { using Other; class View { IReport value; } }");
+
+        await AssertNoWrites();
+    }
+
+    [Test]
+    public async Task InterfaceRegistration_RejectsExistingInterfaceFile()
+    {
+        SetUpConsumer();
+        var directory = Directory.CreateDirectory(Path.Combine(_root, "New Services"));
+        File.WriteAllText(Path.Combine(directory.FullName, "IReport.cs"), "// Preserve");
+
+        await AssertNoWrites();
+    }
+
+    [Test]
+    public async Task InterfaceRegistration_ReadOnlyConsumerPreventsAllWrites()
+    {
+        var worker = SetUpConsumer();
+        File.SetAttributes(worker, FileAttributes.ReadOnly);
+        try
+        {
+            await AssertNoWrites();
+        }
+        finally
+        {
+            File.SetAttributes(worker, FileAttributes.Normal);
+        }
+    }
+
     [TestCase("services.AddScoped<Clock>();\nservices.AddTransient<Clock>();")]
     [TestCase("services.AddScoped<Clock>();")]
     [TestCase("services.AddScoped<Clock>(_ => new Clock());")]
