@@ -115,10 +115,16 @@ public class CreateServiceCliTests
         return worker;
     }
 
-    [Test]
-    public async Task CreateService_RegistersInterfaceAndInjectsTheSameScopedInstance()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CreateService_RegistersInterfaceAndInjectsTheSameScopedInstance(bool explicitReferences)
     {
         var worker = SetUpConsumer();
+        if (!explicitReferences)
+        {
+            _arguments = _arguments[_arguments.IndexOf("create-service")..];
+        }
+
         var programBytes = File.ReadAllBytes(_program);
         var workerBytes = File.ReadAllBytes(worker);
         var preview = await TestCli.Run(_root, [.. _arguments, "--preview"], 0);
@@ -189,10 +195,16 @@ public class CreateServiceCliTests
         return worker;
     }
 
-    [Test]
-    public async Task WebService_ResolvesTheInjectedScopedInstanceWithoutStartingTheHost()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task WebService_ResolvesTheInjectedScopedInstanceWithoutStartingTheHost(bool explicitReferences)
     {
         var worker = SetUpWeb(WebProgram);
+        if (!explicitReferences)
+        {
+            _arguments = _arguments[_arguments.IndexOf("create-service")..];
+        }
+
         var original = File.ReadAllBytes(worker);
         var preview = await TestCli.Run(_root, [.. _arguments, "--preview"], 0);
 
@@ -346,7 +358,8 @@ public class CreateServiceCliTests
                 File.WriteAllText(_destination, "// Keep");
                 break;
             case "reference":
-                _arguments.RemoveRange(0, 4);
+                // An explicit but incomplete list must not be supplemented from the shared runtime
+                _arguments.RemoveRange(2, 2);
                 break;
             case "custom":
                 File.WriteAllText(Path.Combine(_root, "App.csproj"), Project.Replace("<ItemGroup>", "<ItemGroup><Compile Remove=\"New Services/**\" />"));
