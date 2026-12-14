@@ -113,6 +113,11 @@ inspect Program.cs --around app.Run
 inspect Item.vb 'Load(Integer)' --around quantity
 inspect ../App/Store.cs 'Read(int)' --comments
 
+inspect Store.cs --constructor 'Store(int)' --next Store.cs --field Store._id
+In C# select one instance constructor or one field including its initializer.
+Use declared types for overloads and qualify duplicate field names with the
+type. For shared field declarations or members over 4096 characters use --around.
+
 inspect Services  # Outlines up to 12 .cs/.vb files directly in this folder
 inspect Stock.cs --outline 'Stock.Load(int)' Save App.cs Run Item.vb
 inspect A.cs B.cs --in 'Load(int)' --around quantity --next C.vb --in 'Load(Integer)' --around quantity
@@ -277,6 +282,8 @@ False, Nothing, String.Empty or New Object(). Check nullable settings.
 
 ### add-dependency inject
 --add-dependency updates one class only. Update callers separately.
+For C# use --add-dependency IClock --position 1 to insert first and check
+the project. Use the standalone command to update callers in the same plan.
 
 ## delete-files
 delete-files OldTests.cs Obsolete.vb --preview
@@ -376,8 +383,11 @@ Use --rename for a parameter and --rename-method for the method itself.
 
 ## add-dependency inject
 add-dependency Job IClock --argument clock --apply
+add-dependency Job IClock --argument clock --position 1 --preview
 inject Job IClock --argument clock --apply
 
+Positions start at 1. Omit --position to append. When the constructor has
+one /// <param> line per parameter in order, a matching empty entry is added.
 Include all callers in the working directory or supply --root Directory.
 Add a field and a constructor parameter. Forward an existing compatible
 parameter, field or local at bound calls, including aliases and target-typed

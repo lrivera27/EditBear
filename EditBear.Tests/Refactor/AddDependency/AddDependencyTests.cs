@@ -29,6 +29,59 @@ public class AddDependencyTests
         return file;
     }
 
+    [TestCase("1", "IClock clock, int id, int count", "source, 1, 2", "clock: source, count: 2, id: 1")]
+    [TestCase("2", "int id, IClock clock, int count", "1, source, 2", "count: 2, clock: source, id: 1")]
+    public async Task AddDependency_InsertsAtTheSelectedPositionAndPreservesNamedBindings(
+        string position,
+        string parameters,
+        string positional,
+        string named)
+    {
+        const string source = "class Service\n{\n    public Service(int id, int count) { }\n}";
+        const string caller = "class Factory { Service A(IClock source) => new Service(1, 2); "
+            + "Service B(IClock source) => new(count: 2, id: 1); }";
+        Write("IClock.cs", "interface IClock {}");
+        var service = Write("Service.cs", source);
+        var factory = Write("Factory.cs", caller);
+        string[] command = ["add-dependency", "Service", "IClock", "--argument", "source", "--position", position];
+
+        await TestCli.Run(_directory, [.. command, "--preview"], 0);
+        Assert.That(File.ReadAllText(service), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(factory), Is.EqualTo(caller));
+
+        await TestCli.Run(_directory, [.. command, "--apply"], 0);
+        var expected = $"class Service\n{{\n    private readonly IClock _clock;\n    public Service({parameters}) {{ _clock = clock; }}\n}}";
+        Assert.That(File.ReadAllText(service), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(factory), Is.EqualTo(caller.Replace("count: 2, id: 1", named).Replace("(1, 2)", $"({positional})")));
+    }
+
+    [TestCase("0", "public Service(int id) {}", Factory)]
+    [TestCase("3", "public Service(int id) {}", Factory)]
+    [TestCase("1", "public Service(int id) {} public Service() {}", Factory)]
+    [TestCase("1", "public Service(int id) {}", "namespace App; class Other { Service Bad() => new Service(1); }")]
+    [TestCase("1", "public Service(int id) {}", "namespace App; class Other { Service Bad(IClock clock, dynamic n) => new Service(n); }")]
+    [TestCase("1", "/// <param name=\"id\">Missing end\n    public Service(int id) {}", Factory)]
+    [TestCase("1", "/// <param name=\"other\">Other</param>\n    public Service(int id) {}", Factory)]
+    [TestCase("1", "/// <param name=\"id\">A</param>\n    /// <param name=\"id\">B</param>\n    public Service(int id) {}", Factory)]
+    public async Task AddDependency_InvalidPositionConstructorDocumentationOrCallerLeavesAllBytesIntact(
+        string position,
+        string members,
+        string caller)
+    {
+        Write("IClock.cs", "namespace App; interface IClock {}");
+        var service = Write("Service.cs", $"namespace App; class Service\n{{\n    {members}\n}}");
+        var factory = Write("Factory.cs", caller);
+        var beforeService = File.ReadAllBytes(service);
+        var beforeFactory = File.ReadAllBytes(factory);
+
+        var error = await TestCli.Run(_directory,
+            ["add-dependency", "Service", "IClock", "--argument", "clock", "--position", position, "--apply"], 1);
+
+        Assert.That(error, Is.Not.Empty.And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllBytes(service), Is.EqualTo(beforeService));
+        Assert.That(File.ReadAllBytes(factory), Is.EqualTo(beforeFactory));
+    }
+
     [TestCase("add-dependency", "--preview", false)]
     [TestCase("add-dependency", "--apply", true)]
     [TestCase("inject", "--apply", true)]
