@@ -7,8 +7,13 @@ namespace EditBear.ResolveSymbol;
 
 internal class DefinitionUseCase
 {
-    public SymbolLookup Execute(string file, int line, int column, List<string> references)
+    public SymbolLookup Execute(string file, int line, int column, List<string> references, string? projectPath)
     {
+        if (projectPath != null)
+        {
+            return AcrossReference(file, line, column, projectPath);
+        }
+
         var load = RefactorProject.Load(".", references);
         if (load.Project is not { } project)
         {
@@ -26,6 +31,43 @@ internal class DefinitionUseCase
             return new SymbolLookup { Error = $"'{file}' is outside the scan. Run definition from the C# source root." };
         }
 
+        return Resolve(project.Snapshot, tree, file, line, column);
+    }
+
+    private static SymbolLookup AcrossReference(string file, int line, int column, string projectPath)
+    {
+        var load = DirectReferenceProject.Load(projectPath);
+        if (load.Compilation is not { } compilation)
+        {
+            return new SymbolLookup { Error = load.Error };
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var path = Path.GetFullPath(file);
+        var tree = compilation.SyntaxTrees.FirstOrDefault(source => source.FilePath.Equals(path, comparison));
+        if (tree == null)
+        {
+            return new SymbolLookup { Error = "Choose a C# file included in the calling project." };
+        }
+
+        var snapshot = new CompilationSnapshot(compilation);
+        var lookup = Resolve(snapshot, tree, file, line, column);
+        if (lookup.Resolution is { } resolved && (resolved.Target.Locations is not [{ SourceTree: { } sourceTree }]
+            || compilation.ContainsSyntaxTree(sourceTree)))
+        {
+            return new SymbolLookup { Error = "Choose one unambiguous definition in the referenced project." };
+        }
+
+        return lookup;
+    }
+
+    private static SymbolLookup Resolve(
+        CompilationSnapshot snapshot,
+        SyntaxTree tree,
+        string file,
+        int line,
+        int column)
+    {
         var lines = tree.GetText().Lines;
         if (line > lines.Count || column > lines[line - 1].Span.Length)
         {
@@ -41,7 +83,7 @@ internal class DefinitionUseCase
             return new SymbolLookup { Error = "Point to a C# method or type identifier at a use site." };
         }
 
-        var model = project.Snapshot.GetSemanticModel(tree);
+        var model = snapshot.GetSemanticModel(tree);
         var info = model.GetSymbolInfo(name);
         if (info.CandidateReason == CandidateReason.LateBound || IsDynamicCall(model, name))
         {
@@ -54,7 +96,7 @@ internal class DefinitionUseCase
         }
 
         var target = MemberFamily.Definition(info.Symbol);
-        return new SymbolLookup { Resolution = new SymbolResolution(project.Snapshot, target) };
+        return new SymbolLookup { Resolution = new SymbolResolution(snapshot, target) };
     }
 
     private static bool IsDynamicCall(SemanticModel model, TypeSyntax name)
