@@ -420,11 +420,15 @@ End with --preview or --apply. Multiple sources require a mode.
 Selected enums move to a sibling Types folder.
 
 ## create-service
---reference Microsoft.Extensions.DependencyInjection.Abstractions.dll create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock App.Logger --apply
---reference Microsoft.Extensions.DependencyInjection.Abstractions.dll --reference Microsoft.Extensions.DependencyInjection.dll create-service Services/Report.cs App.Services --like Program.cs App.IClock --interface IReport --into App.Worker --preview
+create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock App.Logger --apply
+create-service Services/Report.cs App.Services --like Program.cs App.IClock --interface IReport --into App.Worker --preview
 
-Supply trusted local DLL paths before the command. Add --reference
-Microsoft.Extensions.DependencyInjection.dll if building a provider.
+For net10.0, the managed CLI uses the matching ASP.NET Core shared framework
+beside its running .NET runtime. Any --reference before create-service
+replaces these defaults. For an explicit list, supply trusted paths to
+Microsoft.Extensions.DependencyInjection.Abstractions.dll and either
+Microsoft.Extensions.DependencyInjection.dll for a console provider or
+Microsoft.AspNetCore.dll for the Web builder. Repeat --reference per DLL.
 Use --preview for a read-only check. The file name sets the public class name.
 Use full type names for the example and each constructor dependency.
 
@@ -441,9 +445,7 @@ constructor callers. Supply business methods separately.
 In one plain net10.0 Microsoft.NET.Sdk.Web project, --interface and --into
 also support a top-level var builder = WebApplication.CreateBuilder(args);
 followed by contiguous direct builder.Services registrations and a single
-var app = builder.Build(); declaration. In addition to both DI assemblies,
-pass --reference Microsoft.AspNetCore.dll and --reference
-Microsoft.Extensions.Hosting.Abstractions.dll from the matching framework.
+var app = builder.Build(); declaration.
 Use explicit Builder and DI imports when implicit usings are disabled.
 
 For console apps, use one default Microsoft.NET.Sdk project with
