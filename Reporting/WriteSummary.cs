@@ -87,7 +87,7 @@ internal class WriteSummary
     {
         return change.Operation switch
         {
-            EditOperation.Replace => change.ExpectedMatches,
+            EditOperation.Replace or EditOperation.ReplaceComment => change.ExpectedMatches,
             EditOperation.Properties => change.Properties.Count,
             _ => 1,
         };
@@ -127,6 +127,7 @@ internal class WriteSummary
         return operation switch
         {
             EditOperation.Replace => $"made {Count(count, "replacement")}",
+            EditOperation.ReplaceComment => $"made {Count(count, "comment replacement")}",
             EditOperation.Between => $"replaced {Count(count, "section")}",
             EditOperation.Before or EditOperation.After => $"made {Count(count, "insertion")}",
             EditOperation.Body => $"updated {Count(count, "method body", "method bodies")}",

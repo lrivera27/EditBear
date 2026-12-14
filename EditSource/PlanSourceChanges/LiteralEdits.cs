@@ -13,6 +13,11 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
 
     public SourceEditContent Apply(string text, SourceChange change)
     {
+        if (change.Operation == EditOperation.ReplaceComment)
+        {
+            return ReplaceComment(text, change);
+        }
+
         if (change.Scope.Length == 0)
         {
             return ApplyToText(text, change, newline, (first, second) => Positions(text, first, second));
@@ -53,7 +58,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         SourceChange change,
         string newline,
         Func<int, int, string> locate,
-        Func<TextSpan, bool>? isCode = null,
+        Func<TextSpan, bool>? acceptMatch = null,
         bool alignLines = false)
     {
         var find = change.Find.ReplaceLineEndings(newline);
@@ -68,14 +73,20 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         var start = text.IndexOf(find, StringComparison.Ordinal);
         if (start < 0)
         {
-            var scope = change.Scope.Length == 0 ? string.Empty : " in the method body (--in excludes the signature)";
+            var scope = change.Operation switch
+            {
+                EditOperation.ReplaceComment => " in comments",
+                _ when change.Scope.Length > 0 => " in the method body (--in excludes the signature)",
+                _ => string.Empty,
+            };
             return new SourceEditContent { Error = $"found no exact match{scope}." };
         }
 
         var replacement = change.Text.ReplaceLineEndings(newline);
-        if (change.Operation == EditOperation.Replace && (isCode != null || change.ExpectedMatches > 1))
+        if (change.Operation == EditOperation.ReplaceComment ||
+            change.Operation == EditOperation.Replace && (acceptMatch != null || change.ExpectedMatches > 1))
         {
-            return ReplaceMatches(text, find, replacement, change.ExpectedMatches, locate, isCode, alignLines);
+            return ReplaceMatches(text, find, replacement, change, locate, acceptMatch, alignLines);
         }
 
         var next = text.IndexOf(find, start + 1, StringComparison.Ordinal);
@@ -158,11 +169,12 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         string text,
         string find,
         string replacement,
-        int expected,
+        SourceChange change,
         Func<int, int, string> locate,
-        Func<TextSpan, bool>? isCode,
+        Func<TextSpan, bool>? acceptMatch,
         bool alignLines)
     {
+        var expected = change.ExpectedMatches;
         var result = new StringBuilder(text.Length);
         var count = 0;
         var copied = 0;
@@ -171,7 +183,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         {
             var match = new TextSpan(index, find.Length);
             index = text.IndexOf(find, index + 1, StringComparison.Ordinal);
-            if (isCode != null && !isCode(match))
+            if (acceptMatch != null && !acceptMatch(match))
             {
                 continue;
             }
@@ -194,11 +206,16 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             count++;
         }
 
-        if (count == 0 && isCode != null)
+        if (count == 0 && change.Operation == EditOperation.ReplaceComment)
+        {
+            return new SourceEditContent { Error = "found no exact match in the selected comments." };
+        }
+
+        if (count == 0 && acceptMatch != null)
         {
             return new SourceEditContent
             {
-                Error = "matched only comments or string contents. No code changed. For a plain string, include the quotes in both arguments.",
+                Error = "matched only comments or string contents. Use --replace-comment for comments. For a plain string, include the quotes in both arguments.",
             };
         }
 
@@ -263,5 +280,24 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         var lineEnd = start + breakOffset;
         var breakLength = text.AsSpan(lineEnd).StartsWith("\r\n") ? 2 : 1;
         return text.Insert(lineEnd + breakLength, block + newline);
+    }
+
+    private SourceEditContent ReplaceComment(string text, SourceChange change)
+    {
+        var selection = SourceComments.Select(text, change.Scope, isVisualBasic);
+        if (selection.Node is not { } scope)
+        {
+            return new SourceEditContent { Error = selection.Error };
+        }
+
+        string Locate(int first, int second) => Positions(text, first, second);
+        var result = ApplyToText(text, change, newline, Locate, match => SourceComments.Contains(scope, match));
+        if (result.Error.Length > 0)
+        {
+            return result;
+        }
+
+        result.Error = SourceComments.ValidateUpdate(scope, result.RemainingSource);
+        return result;
     }
 }

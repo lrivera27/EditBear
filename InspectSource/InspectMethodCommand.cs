@@ -4,7 +4,7 @@ namespace EditBear.InspectSource;
 
 internal class InspectMethodCommand(InspectSourceUseCase inspect)
 {
-    private const string Usage = "Usage: inspect File.cs [Method] [--around Text] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
+    private const string Usage = "Usage: inspect File.cs [Method] [--comments|--around Text] or inspect File.cs [Files ...] --in Method [--comments|--around Text] [--next ...]";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -80,7 +80,7 @@ internal class InspectMethodCommand(InspectSourceUseCase inspect)
                 index++;
             }
 
-            while (index < arguments.Count && arguments[index] != "--around" && !StartsGroup(arguments[index]))
+            while (index < arguments.Count && arguments[index] is not ("--around" or "--comments") && !StartsGroup(arguments[index]))
             {
                 selectors.Add(arguments[index++]);
             }
@@ -89,6 +89,17 @@ internal class InspectMethodCommand(InspectSourceUseCase inspect)
             {
                 Console.Error.WriteLine(Usage);
                 return 1;
+            }
+
+            var comments = index < arguments.Count && arguments[index] == "--comments";
+            if (comments)
+            {
+                index++;
+                if (selectors is not ([] or [not null]) || index < arguments.Count && !StartsGroup(arguments[index]))
+                {
+                    Console.Error.WriteLine("Use inspect File.cs [Method] --comments.");
+                    return 1;
+                }
             }
 
             string? around = null;
@@ -119,9 +130,9 @@ internal class InspectMethodCommand(InspectSourceUseCase inspect)
             for (var file = firstPath; file <= lastPath; file++)
             {
                 var path = arguments[file];
-                // Without --in, only the last path owns the following selectors
-                var result = shared || file == lastPath
-                    ? inspect.Execute(path, selectors, around)
+                // Without --in, only the last path owns the following method selectors
+                var result = shared || file == lastPath || comments && selectors.Count == 0
+                    ? inspect.Execute(path, selectors, around, comments)
                     : inspect.Execute(path);
                 Report(path, result, showPath);
                 if (result.Error.Length > 0)

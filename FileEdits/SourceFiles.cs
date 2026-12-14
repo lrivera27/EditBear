@@ -53,27 +53,84 @@ internal static class SourceFiles
         return Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".vb";
     }
 
-    internal static IEnumerable<FileInfo> Enumerate(DirectoryInfo directory, Func<string, bool>? include = null)
+    internal static IEnumerable<FileInfo> Enumerate(
+        DirectoryInfo directory,
+        Func<string, bool>? include = null,
+        SourceScope scope = SourceScope.Workspace)
     {
-        foreach (var entry in directory.EnumerateFileSystemInfos().OrderBy(item => item.Name, StringComparer.Ordinal))
+        // A workspace map or name search can visit sibling repos. A compilation must stay in one checkout
+        if (scope == SourceScope.Workspace && InsideCheckout(directory))
+        {
+            scope = SourceScope.Checkout;
+        }
+
+        var entries = directory.GetFileSystemInfos();
+        return Walk(entries, include ?? IsSource, scope);
+    }
+
+    private static IEnumerable<FileInfo> Walk(
+        IReadOnlyList<FileSystemInfo> entries,
+        Func<string, bool> include,
+        SourceScope scope)
+    {
+        foreach (var entry in entries.OrderBy(item => item.Name, StringComparer.Ordinal))
         {
             if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 continue;
             }
 
-            if (entry is FileInfo file && (include ?? IsSource)(file.Name))
+            if (entry is FileInfo file && include(file.Name))
             {
                 yield return file;
             }
 
-            if (entry is DirectoryInfo child && !IgnoredDirectories.Contains(child.Name))
+            if (entry is not DirectoryInfo child || IgnoredDirectories.Contains(child.Name))
             {
-                foreach (var source in Enumerate(child, include))
-                {
-                    yield return source;
-                }
+                continue;
+            }
+
+            var children = child.GetFileSystemInfos();
+            var checkout = children.Any(item => item.Name.Equals(".git", StringComparison.OrdinalIgnoreCase));
+            if (checkout && scope != SourceScope.Workspace)
+            {
+                continue;
+            }
+
+            if (scope == SourceScope.Project && children.Any(IsCSharpProject))
+            {
+                continue;
+            }
+
+            var childScope = checkout ? SourceScope.Checkout : scope;
+            foreach (var source in Walk(children, include, childScope))
+            {
+                yield return source;
             }
         }
+    }
+
+    internal static bool IsCheckoutRoot(DirectoryInfo directory)
+    {
+        var marker = Path.Combine(directory.FullName, ".git");
+        return Path.Exists(marker);
+    }
+
+    private static bool InsideCheckout(DirectoryInfo directory)
+    {
+        for (var current = directory; current != null; current = current.Parent)
+        {
+            if (IsCheckoutRoot(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsCSharpProject(FileSystemInfo entry)
+    {
+        return entry is FileInfo && entry.Extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase);
     }
 }

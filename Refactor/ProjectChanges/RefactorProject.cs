@@ -28,11 +28,14 @@ internal class RefactorProject
             .ToDictionary(tree => tree.FilePath, StringComparer.OrdinalIgnoreCase);
     }
 
-    public static ProjectLoadResult Load(string path, List<string> references)
+    public static ProjectLoadResult Load(
+        string path,
+        List<string> references,
+        SourceScope scope = SourceScope.Checkout)
     {
         try
         {
-            var load = SourceCompilation.Create(path);
+            var load = SourceCompilation.Create(path, scope);
             if (load.Compilation is not { } compilation)
             {
                 return new ProjectLoadResult { Error = load.Error };

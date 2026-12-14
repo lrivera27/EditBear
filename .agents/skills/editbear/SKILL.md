@@ -1,13 +1,13 @@
 ---
 name: editbear
-description: Use when editing C# or VB.NET files on Windows, including one-line fixes, moves and multi-file refactors. Updates callers and verifies writes offline.
+description: Use when editing C# or VB.NET files on Windows, including one-line fixes, comments, XML docs, moves and multi-file refactors. Updates callers and verifies writes offline.
 ---
 
-Inspect only missing context. Apply exact edits and build in one shell call.
+Inspect only missing context. Apply exact edits and build each affected project in one shell call. Use absolute or `../` paths across worktrees.
 
 ~~~powershell
-dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit A.cs --in 'Read(int)' --replace 25 30 --apply
-if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' --summary edit ../App/A.cs --in 'Read(int)' --replace 25 30 --apply
+if ($LASTEXITCODE -eq 0) { dotnet build ../App/App.csproj --no-restore }
 ~~~
 
 Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run `--preview` first. `[]` optional, `|` alternatives.
@@ -18,12 +18,14 @@ map [dir]
 find|definitions Name [path] --next Other  # bare names only
 references|callers 'Store.Load(int)' [path] --next Store.Save
 inspect A.cs [--outline] 'A.Read(int)' Save --next B.vb 'Load(Integer)' --around TEXT
-  # File alone for outlines and interfaces. Methods need bodies.
+  # File alone for outlines and interfaces.
+inspect A.cs [Read] --comments  # includes XML docs, even on interfaces
 diagnostics  # pipe build log
 
 # Repeat edits. Unique anchors. --in selects body code.
 edit [--check] A.cs B.cs --in Run --replace=1,2 25 30  # exact counts per file
-  --replace '"old"' '"new"'  # omit --in for comments
+  --replace '"old"' '"new"'
+  --replace-comment Old New  # comments only. --in includes attached docs. =N for counts.
   --next C.vb --properties 'int Rank' 'string Name'
   --before|--after Anchor Text | --between Left Right Text
   --body Method Code  # inspect method first. For => expression only. Blocks omit braces.

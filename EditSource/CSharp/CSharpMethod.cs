@@ -44,7 +44,10 @@ internal class CSharpMethod
             : new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
     }
 
-    internal static SyntaxSelection<MethodDeclarationSyntax> Find(CompilationUnitSyntax root, string name)
+    internal static SyntaxSelection<MethodDeclarationSyntax> Find(
+        CompilationUnitSyntax root,
+        string name,
+        bool requireBody = true)
     {
         var selector = new MethodSelector(name);
         var candidates = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
@@ -78,7 +81,7 @@ internal class CSharpMethod
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = error };
         }
 
-        if (matches[0] is { Body: null, ExpressionBody: null })
+        if (requireBody && matches[0] is { Body: null, ExpressionBody: null })
         {
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = $"Method '{name}' has no body." };
         }

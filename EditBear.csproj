@@ -19,9 +19,10 @@
   <ItemGroup>
     <!-- Keep the offline project reader from bringing an HTTP client into the native package -->
     <RuntimeHostConfigurationOption Include="System.Xml.XmlResolver.IsNetworkingEnabledByDefault" Value="false" Trim="true" />
-    <!-- Use the installed SDK's parser so the CLI builds with an empty NuGet cache -->
+    <!-- Use the installed SDK's parsers so the CLI builds with an empty NuGet cache -->
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.VisualBasic" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.VisualBasic.dll" />
     <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
     <!-- Detailed help stays in the CLI. The skill carries its own command catalog. -->
     <EmbeddedResource Include=".agents/skills/editbear/references/commands.txt" LogicalName="commands.txt" />
