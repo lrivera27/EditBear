@@ -28,6 +28,11 @@ internal class InspectSourceUseCase
         {
             var bytes = File.ReadAllBytes(path);
             var source = FileContent.Decode(bytes);
+            if (around != null && selectors.Count == 0)
+            {
+                return Excerpt(source, around);
+            }
+
             var results = extension == ".cs"
                 ? CSharpOutline.Inspect(source, selectors)
                 : VisualBasicSource.Inspect(source, selectors).Sections;
@@ -53,7 +58,7 @@ internal class InspectSourceUseCase
 
             if (around != null)
             {
-                return Excerpt(result, around);
+                return Excerpt(result.RemainingSource, around, result.FirstLine);
             }
 
             sections.Add(result.RemainingSource);
@@ -62,22 +67,27 @@ internal class InspectSourceUseCase
         return new SourceEditContent { RemainingSource = string.Join(Environment.NewLine, sections) };
     }
 
-    private static SourceEditContent Excerpt(SourceEditContent method, string text)
+    private static SourceEditContent Excerpt(string source, string text, int? methodLine = null)
     {
         const int contextLines = 4;
         const int maxHits = 2;
-        var source = method.RemainingSource;
+        var firstLine = methodLine ?? 1;
         var lines = SourceText.From(source).Lines;
         var hits = lines
             .Where(line => source.AsSpan(line.Start, line.Span.Length).Contains(text, StringComparison.Ordinal))
             .Select(line => line.LineNumber)
             .Take(maxHits + 1)
             .ToList();
+        if (hits.Count == 0 && methodLine == null)
+        {
+            return new SourceEditContent { Error = "No exact match. Change the --around text." };
+        }
+
         if (hits.Count == 0)
         {
             return new SourceEditContent
             {
-                Error = $"Method found at L{method.FirstLine}-{method.FirstLine + lines.Count - 1}. " +
+                Error = $"Method found at L{firstLine}-{firstLine + lines.Count - 1}. " +
                     "No exact match. Change the search text or omit --around for the full method.",
             };
         }
@@ -110,7 +120,7 @@ internal class InspectSourceUseCase
         string Window(int start, int end)
         {
             var block = source[lines[start].Start..lines[end].End];
-            return $"L{method.FirstLine + start}-{method.FirstLine + end}{Environment.NewLine}{block}";
+            return $"L{firstLine + start}-{firstLine + end}{Environment.NewLine}{block}";
         }
     }
 }

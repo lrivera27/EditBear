@@ -14,7 +14,7 @@ internal class HelpCommand
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, move-file, delete-files (permanent). Preview with --preview.
             Group      --next for lookups and edits, --then for C# refactors
-            Setup      setup [project-folder] --preview|--apply
+            Setup      install --help for Claude Code, setup [project-folder] --preview|--apply for .agents
             """.ReplaceLineEndings();
         output.WriteLine(overview);
         return missingCommand ? 1 : 0;

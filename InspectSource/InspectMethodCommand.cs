@@ -4,7 +4,7 @@ namespace EditBear.InspectSource;
 
 internal class InspectMethodCommand(InspectSourceUseCase inspect)
 {
-    private const string Usage = "Usage: inspect File.cs [Method ...] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
+    private const string Usage = "Usage: inspect File.cs [Method] [--around Text] or inspect File.cs [Files ...] --in Method [--around Text] [--next ...]";
 
     public int Run(IReadOnlyList<string> arguments)
     {
@@ -96,9 +96,9 @@ internal class InspectMethodCommand(InspectSourceUseCase inspect)
             {
                 index++;
                 var extraValue = index + 1 < arguments.Count && !StartsGroup(arguments[index + 1]);
-                if (selectors is not [not null] || index == arguments.Count || extraValue)
+                if (selectors is not ([] or [not null]) || index == arguments.Count || extraValue)
                 {
-                    Console.Error.WriteLine("Use inspect File.cs Method --around Text.");
+                    Console.Error.WriteLine("Use inspect File.cs [Method] --around Text.");
                     return 1;
                 }
 

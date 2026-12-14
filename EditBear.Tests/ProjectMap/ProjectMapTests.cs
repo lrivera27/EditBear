@@ -25,6 +25,8 @@ public class ProjectMapTests
         var folder = Directory.CreateDirectory(Path.Combine(_root, "src")).FullName;
         var output = Directory.CreateDirectory(Path.Combine(folder, "obj")).FullName;
         File.WriteAllText(Path.Combine(output, "Ignore.csproj"), "invalid");
+        var worktree = Directory.CreateDirectory(Path.Combine(folder, ".claude/worktrees/feature")).FullName;
+        File.WriteAllText(Path.Combine(worktree, "Other.csproj"), "<Project/>");
         File.WriteAllText(Path.Combine(folder, "Legacy.vbproj"), "<Project/>");
         File.WriteAllText(Path.Combine(folder, "App.csproj"), """
             <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
