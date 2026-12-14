@@ -195,11 +195,11 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             };
         }
 
-        const string countedReplace = "--replace=";
         var counts = new List<int>();
-        if (option.StartsWith(countedReplace, StringComparison.Ordinal))
+        var separator = option.IndexOf('=');
+        if (separator >= 0 && option[..separator] is "--replace" or "--replace-comment")
         {
-            foreach (var value in option[countedReplace.Length..].Split(','))
+            foreach (var value in option[(separator + 1)..].Split(','))
             {
                 if (SourceChange.ParseCount(value) is not int count)
                 {
@@ -210,7 +210,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                 counts.Add(count);
             }
 
-            option = "--replace";
+            option = option[..separator];
         }
 
         var operation = option switch

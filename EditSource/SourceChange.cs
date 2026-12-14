@@ -38,6 +38,7 @@ internal class SourceChange
         return name switch
         {
             "replace" => EditOperation.Replace,
+            "replace-comment" => EditOperation.ReplaceComment,
             "before" => EditOperation.Before,
             "after" => EditOperation.After,
             _ => null,

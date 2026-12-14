@@ -54,8 +54,9 @@ map [directory]
 
 List .csproj and .vbproj files and explicit ProjectReference and PackageReference
 Include attributes. Conditions are unevaluated. Imports, transitive dependencies,
-build output folders and linked folders are skipped. Recursive scans
-skip .claude directories. Run inside a worktree to target it directly.
+build output folders and linked folders are skipped. Map a parent folder
+to see sibling repos. Inside a checkout, recursive scans skip nested Git
+repos, worktrees and .claude. Pass the other checkout's path to target it.
 
 Share a build across worktrees. Relative paths start at the current directory.
 In one checkout, split work by file. EditBear locks affected files during apply.
@@ -92,6 +93,7 @@ An incomplete search lists known hits and exits 1. See rename --help for scope.
 inspect Order.cs Legacy.vb
 inspect Program.cs --around app.Run
 inspect Item.vb 'Load(Integer)' --around quantity
+inspect ../App/Store.cs 'Read(int)' --comments
 
 inspect Services  # Outlines up to 12 .cs/.vb files directly in this folder
 inspect Stock.cs --outline 'Stock.Load(int)' Save App.cs Run Item.vb
@@ -101,14 +103,17 @@ inspect A.cs B.cs --in 'Load(int)' --around quantity --next C.vb --in 'Load(Inte
 single-line literal. It shows file line numbers and up to four lines on
 either side of the first two matching lines. Comments and strings count.
 
+--comments lists comments with their starting lines, including XML docs.
+Supply a file or narrow to one method. See edit --help replace-comment.
+
 Use --in to share one method across files, --next for another group.
 Otherwise list methods after each path. A path alone gives an outline.
 Add --outline before methods to include both.
 For overloads supply declared types or () for zero parameters. Tokens
 ending in .cs or .vb start files, so write 'Parser.Cs()' for a method.
 Choose the partial file containing the method.
-C# inspect follows active branches without project symbols. Syntax-aware
-edits still reject directives. VB inspect and body edits accept a preceding
+C# inspection and comment matching follow active branches without project
+symbols. C# method body edits reject directives. VB inspect and body edits accept a preceding
 interface and Class X : Implements I with single-line declarations.
 
 ## refactor
@@ -127,9 +132,11 @@ As with other writes, I/O failures can leave earlier files changed.
 
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
+edit ../App/Store.cs ../Legacy/Store.vb --in Read --replace-comment old new --preview
 
 ### apply preview next
-List files before edits. Repeat the path after --next even for the same file.
+List files before edits. Absolute paths and ../ paths can span checkouts.
+Repeat the path after --next even for the same file.
 Pass each value as one argument. In PowerShell arrays, wrap concatenated
 values in parentheses, e.g. @('--replace', $old, ($new + $newline)).
 Groups see earlier edits. Each file is written once. Preview * and ?
@@ -141,9 +148,11 @@ No backups. Avoid concurrent saves. Build and test separately.
 
 ### check
 edit --check A.cs --in Read --replace OLD NEW --preview
-Check for new compiler errors under the working directory. Automatic for
-C# edits when the working directory contains a .csproj, local renames and
-statement extractions. Use --check for loose C# files. VB is not compiled.
+C# code edits check each target's nearest .csproj folder within its
+checkout. Projects are checked separately before any writes. Use --check
+to include loose C# files and comment-only edits. Local renames and
+statement extractions always check C#. For loose files outside the
+working tree, checks use their containing folder. VB is not compiled.
 For external types, put --reference Library.dll before edit. Use a trusted
 local assembly. See --reference --help.
 
@@ -151,11 +160,20 @@ local assembly. See --reference --help.
 edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
 --replace Old New expects one exact match per file. Use =N for N matches
 or --replace=1,2 in expanded path order. --in skips comments and string
-contents. For a plain string use --replace '"old"' '"new"'. At a line's
+contents. For comments use --replace-comment. For a plain string use
+--replace '"old"' '"new"'. At a line's
 first token use relative indentation for new blocks. File-wide edits are literal.
 Old must contain non-whitespace text. To remove a blank line, keep
 the nearby code in both arguments, e.g. --replace "Run();`n`n" "Run();`n"
 in PowerShell.
+
+### replace-comment comments
+edit ../App/Store.cs --in 'Read(int)' --replace-comment 'old wording' 'new wording' --preview
+Only match text inside a single C# or VB comment, including XML docs.
+Omit --in for the whole file. With --in include the method's attached
+comments and documentation. Use =N or =1,2 for exact counts per file.
+Keep delimiters intact and escape XML special characters. Matching uses
+active branches. Each change verifies the text outside comments.
 
 ### before after
 --before Anchor Text and --after Anchor Text copy the first or last
@@ -167,7 +185,8 @@ edit A.cs --in Load --between '/*start*/' '/*end*/' ' Read(); ' --apply
 everything inside. Include indentation. Use --replace to check old text.
 
 ### in body rename extract extract-lines
---in Method scopes edits to the body until another --in or --next.
+--in Method scopes code edits to the body until another --in or --next.
+Use --replace-comment for attached documentation and inline comments.
 Use --body Get 'return count;' without braces, or only the expression for =>.
 For simple calculations use
 --in Total --rename sum subtotal or --in Total --extract ComputeTotal.

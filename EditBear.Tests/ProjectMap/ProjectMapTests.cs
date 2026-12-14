@@ -53,4 +53,24 @@ public class ProjectMapTests
         var report = await TestCli.Run(_root, ["map"], 1);
         Assert.That(report, Does.Contain("Project inspection failed").And.Not.Contain("Projects:"));
     }
+
+    [Test]
+    public async Task Map_ListsSiblingCheckoutsButSkipsTheirNestedWorktrees()
+    {
+        var app = Directory.CreateDirectory(Path.Combine(_root, "App")).FullName;
+        Directory.CreateDirectory(Path.Combine(app, ".git"));
+        File.WriteAllText(Path.Combine(app, "Client.csproj"), "<Project/>");
+        var nested = Directory.CreateDirectory(Path.Combine(app, "other")).FullName;
+        File.WriteAllText(Path.Combine(nested, ".git"), "gitdir: ../.git/worktrees/other");
+        File.WriteAllText(Path.Combine(nested, "Duplicate.csproj"), "<Project/>");
+        var sibling = Directory.CreateDirectory(Path.Combine(_root, "Sibling")).FullName;
+        File.WriteAllText(Path.Combine(sibling, ".git"), "gitdir: ../App/.git/worktrees/sibling");
+        File.WriteAllText(Path.Combine(sibling, "Legacy.vbproj"), "<Project/>");
+
+        var workspace = await TestCli.Run(app, ["map", ".."], 0);
+        var target = await TestCli.Run(sibling, ["map", "../App/other"], 0);
+
+        Assert.That(workspace, Does.Contain("Client.csproj").And.Contain("Legacy.vbproj").And.Not.Contain("Duplicate.csproj"));
+        Assert.That(target, Does.Contain("Duplicate.csproj").And.Not.Contain("Client.csproj"));
+    }
 }

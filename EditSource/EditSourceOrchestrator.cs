@@ -28,15 +28,18 @@ internal class EditSourceOrchestrator(
             return EditSourceResult.Failure("--check needs at least one C# source.");
         }
 
-        FileEditResult files;
-        if (NeedsProject(csharp, requireCheck))
+        var plans = new Dictionary<string, PlannedSourceEdit>(StringComparer.OrdinalIgnoreCase);
+        var error = PlanProjects(csharp, requireCheck, references, plans);
+        if (error.Length > 0)
         {
-            files = ApplyProjectEdits(requests, csharp, references, preview);
+            return EditSourceResult.Failure(error);
         }
-        else
+
+        // Validate independent VB and loose-file edits alongside all projects in the original request order
+        var files = applyEdits.Execute(requests, preview, request =>
         {
-            files = applyEdits.Execute(requests, preview, planChanges.Execute);
-        }
+            return plans.TryGetValue(request.SourcePath, out var plan) ? plan : planChanges.Execute(request);
+        });
 
         return new EditSourceResult { Requests = requests, Files = files };
     }
@@ -46,57 +49,81 @@ internal class EditSourceOrchestrator(
         return request.SourcePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool NeedsProject(List<EditSourceRequest> csharp, bool requireCheck)
-    {
-        return csharp.Count > 0 && (requireCheck
-            || csharp.Any(item => item.Changes.Any(change => change.RequiresCSharpModel))
-            || Directory.EnumerateFiles(".", "*.csproj").Any());
-    }
-
-    private FileEditResult ApplyProjectEdits(
-        List<EditSourceRequest> requests,
+    private string PlanProjects(
         List<EditSourceRequest> csharp,
+        bool requireCheck,
         List<string> references,
-        bool preview)
+        Dictionary<string, PlannedSourceEdit> plans)
     {
-        var load = RefactorProject.Load(".", references);
-        if (load.Project is not { } project)
+        var roots = new EditProjectRoots();
+        try
         {
-            return new FileEditResult { Error = load.Error };
+            var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase);
+            foreach (var group in groups)
+            {
+                if (group.Key == null)
+                {
+                    continue;
+                }
+
+                var requests = group.ToList();
+                var error = PlanProject(group.Key, requests, references, plans);
+                if (error.Length > 0)
+                {
+                    return error;
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return $"Could not plan C# project edits. {error.Message}";
         }
 
-        var error = planChanges.Execute(project, csharp);
+        return string.Empty;
+    }
+
+    private string PlanProject(
+        string root,
+        List<EditSourceRequest> requests,
+        List<string> references,
+        Dictionary<string, PlannedSourceEdit> plans)
+    {
+        var load = RefactorProject.Load(root, references, SourceScope.Project);
+        if (load.Project is not { } project)
+        {
+            return load.Error;
+        }
+
+        var error = planChanges.Execute(project, requests);
         if (error.Length > 0)
         {
-            return new FileEditResult { Error = error };
+            return error;
         }
 
         error = project.Validate();
         if (error.Length > 0)
         {
-            return new FileEditResult { Error = error };
+            return error;
         }
 
-        // Restore the original order across checked C# plans and independent VB edits
-        var plans = project.Plans().ToDictionary(item => item.SourcePath, StringComparer.OrdinalIgnoreCase);
-        var ordered = new List<PlannedSourceEdit>();
+        foreach (var plan in project.Plans())
+        {
+            if (plan.Error.Length > 0)
+            {
+                return plan.Error;
+            }
+
+            plans.Add(plan.SourcePath, plan);
+        }
+
         foreach (var request in requests)
         {
-            if (!IsCSharp(request))
+            if (!plans.ContainsKey(request.SourcePath))
             {
-                var independentEdit = planChanges.Execute(request);
-                ordered.Add(independentEdit);
-                continue;
+                return $"The changes leave '{request.SourcePath}' unchanged.";
             }
-
-            if (!plans.TryGetValue(request.SourcePath, out var plan))
-            {
-                return new FileEditResult { Error = $"The changes leave '{request.SourcePath}' unchanged." };
-            }
-
-            ordered.Add(plan);
         }
 
-        return applyEdits.Execute(ordered, preview);
+        return string.Empty;
     }
 }

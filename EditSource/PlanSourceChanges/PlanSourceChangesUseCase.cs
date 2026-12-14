@@ -99,7 +99,8 @@ internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
         for (var index = start; index < end; index++)
         {
             var change = request.Changes[index];
-            var literal = change.Operation is EditOperation.Replace or EditOperation.Between or EditOperation.Before or EditOperation.After;
+            var literal = change.Operation is EditOperation.Replace or EditOperation.ReplaceComment
+                or EditOperation.Between or EditOperation.Before or EditOperation.After;
             var result = literal
                 ? literals.Apply(text, change)
                 : ApplyStructuralChange(text, change, newline, isVisualBasic);

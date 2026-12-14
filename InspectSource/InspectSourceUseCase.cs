@@ -11,7 +11,11 @@ internal class InspectSourceUseCase
         return Execute(path, [name]);
     }
 
-    public SourceEditContent Execute(string path, List<string?> selectors, string? around = null)
+    public SourceEditContent Execute(
+        string path,
+        List<string?> selectors,
+        string? around = null,
+        bool comments = false)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is not (".cs" or ".vb"))
@@ -28,6 +32,17 @@ internal class InspectSourceUseCase
         {
             var bytes = File.ReadAllBytes(path);
             var source = FileContent.Decode(bytes);
+            if (comments)
+            {
+                var name = selectors.SingleOrDefault();
+                if (name != null && string.IsNullOrWhiteSpace(name))
+                {
+                    return new SourceEditContent { Error = MethodSelector.MissingName };
+                }
+
+                return InspectComments(source, name, extension == ".vb");
+            }
+
             if (around != null && selectors.Count == 0)
             {
                 return Excerpt(source, around);
@@ -122,5 +137,25 @@ internal class InspectSourceUseCase
             var block = source[lines[start].Start..lines[end].End];
             return $"L{firstLine + start}-{firstLine + end}{Environment.NewLine}{block}";
         }
+    }
+
+    private static SourceEditContent InspectComments(string source, string? name, bool isVisualBasic)
+    {
+        var selection = SourceComments.Select(source, name, isVisualBasic);
+        if (selection.Node is not { } scope)
+        {
+            return new SourceEditContent { Error = selection.Error };
+        }
+
+        var lines = new List<string>();
+        foreach (var comment in SourceComments.Enumerate(scope))
+        {
+            var line = comment.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            var text = comment.ToFullString().TrimEnd();
+            lines.Add($"L{line} {text}");
+        }
+
+        var output = lines.Count == 0 ? "No comments." : string.Join(Environment.NewLine, lines);
+        return new SourceEditContent { RemainingSource = output };
     }
 }

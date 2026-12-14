@@ -320,4 +320,35 @@ public class ProjectRefactorTests
         var search = await TestCli.Run(worktree, ["find", "Load"], 0);
         Assert.That(search, Does.Contain("Other.cs"));
     }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Rename_SkipsNestedGitCheckoutsAndCanTargetThemDirectly(bool linked)
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, ".git"));
+        var checkout = Directory.CreateDirectory(Path.Combine(_directory, "branches/Blue Branch")).FullName;
+        var marker = Path.Combine(checkout, ".git");
+        if (linked)
+        {
+            File.WriteAllText(marker, "gitdir: ../../.git/worktrees/blue");
+        }
+        else
+        {
+            Directory.CreateDirectory(marker);
+        }
+
+        const string client = "class Page { int Get(Store store) => store.Load(); }";
+        Write("Store.cs", "class Store { public int Load() => 1; }");
+        Write("branches/Blue Branch/Page.cs", client);
+
+        var search = await TestCli.Run(_directory, ["find", "Load"], 0);
+        Assert.That(search, Does.Not.Contain("Page.cs").And.Contain("Store.cs"));
+        await TestCli.Run(_directory, ["rename", "Store.Load", "Fetch", "--apply"], 0);
+        Assert.That(Read("Store.cs"), Does.Contain("int Fetch()"));
+        Assert.That(Read("branches/Blue Branch/Page.cs"), Is.EqualTo(client));
+
+        Write("branches/Blue Branch/Store.cs", "class Store { public int Load() => 2; }");
+        await TestCli.Run(_directory, ["rename", "Page.Get", "Run", "--root", checkout, "--apply"], 0);
+        Assert.That(Read("branches/Blue Branch/Page.cs"), Does.Contain("int Run("));
+    }
 }
