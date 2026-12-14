@@ -18,6 +18,7 @@ Writes use `--summary COMMAND --apply`. For wildcards and permanent deletes, run
 ~~~text
 map [dir]
 add-using Page.cs Widget --preview  # --apply after review
+# Or pipe build output to add-using --from-build --preview.
 definition Page.cs 12 18  # C# method or type at a use, 1-based line and column
 # Path only after first name.
 find|definitions Name [path] --next Other  # bare names only
@@ -25,19 +26,19 @@ references|callers 'Store.Load(int)' [path] --next Store.Save
 inspect A.cs [--outline] 'A.Read(int)' Save --next B.vb 'Load(Integer)' --around TEXT
   # File alone for outlines and interfaces.
 inspect A.cs 'Read(int)'  # Returns the declaration and body. Reuse both.
-  # For missing field or constructor context, use inspect A.cs --around TEXT.
+inspect A.cs --constructor 'A(int)' --next A.cs --field A._id
 inspect A.cs [Read] --comments  # includes XML docs, even on interfaces
 diagnostics  # pipe build log
 
 # Repeat edits. Unique anchors. --in selects body code.
-edit [--check] A.cs B.cs --in Run --replace=1,2 25 30  # exact counts per file
+edit --check-format --details A.cs --in Run --replace 25 30 --next B.cs --in Run --replace 25 30 --preview
   --replace '"old"' '"new"'
   --replace-comment Old New  # comments only. --in includes attached docs. =N for counts.
   --next C.vb --properties 'int Rank' 'string Name'
   --before|--after Anchor Text | --between Left Right Text
   --body Method Code  # For => expression only. Blocks omit braces.
   --add-method Declaration | --property 'int Id'
-  --add-dependency IClock  # alias --inject
+  --add-dependency IClock --position 1  # alias --inject
   --in Run --rename x id | --extract Helper | --extract-lines 8-14 Helper  # file lines
 
 # C# refactors include callers. End with [--root DIR] --apply or --preview.
@@ -63,6 +64,8 @@ move-file A.cs Tests/A.cs
 delete-files Old.cs Old.vb --preview
 setup [dir]
 ~~~
+
+For supported net8.0/net10.0 projects, capture a trusted build snapshot yourself; see edit --help project-references. EditBear does not run build targets. Multiline snippets can be pre-indented. For partial progress on independent changes, use separate commands; a batch is not globally atomic.
 
 Use signatures for overloads and both change commands. Original positions start at 1. Put trusted `--reference Lib.dll` before the command. Delete explicit paths only. Stop on permission or encryption errors.
 
