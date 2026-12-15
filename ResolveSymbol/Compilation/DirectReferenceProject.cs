@@ -56,7 +56,7 @@ internal static class DirectReferenceProject
         }
     }
 
-    private static FileInfo? LocalProject(string path, string directory)
+    internal static FileInfo? LocalProject(string path, string directory)
     {
         var local = path.Replace('\\', '/');
         if (Path.IsPathRooted(local) || local.IndexOfAny([':', '*', '?', '$', '%', ';', '@']) >= 0
@@ -119,12 +119,12 @@ internal static class DirectReferenceProject
         return file;
     }
 
-    private static XElement? Read(FileInfo file)
+    internal static XElement? Read(FileInfo file, bool allowTestProperties = false)
     {
         using var stream = file.OpenRead();
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         using var reader = XmlReader.Create(stream, settings);
-        var project = XElement.Load(reader);
+        var project = XElement.Load(reader, LoadOptions.SetLineInfo);
         if (project.Name != "Project" || project.Attributes().ToList() is not [var sdk]
             || sdk.Name != "Sdk" || sdk.Value != "Microsoft.NET.Sdk"
             || project.Elements().Any(child => child.Name != "PropertyGroup" && child.Name != "ItemGroup")
@@ -143,6 +143,7 @@ internal static class DirectReferenceProject
                 "TargetFramework" => value == "net10.0",
                 "Nullable" or "ImplicitUsings" => value is "enable" or "disable",
                 "OutputType" => value is "Exe" or "Library",
+                "IsTestProject" or "IsPackable" when allowTestProperties => value is "true" or "false",
                 _ => false,
             };
             if (!supported || property.HasAttributes || property.HasElements || !properties.Add(name))
@@ -154,7 +155,7 @@ internal static class DirectReferenceProject
         return properties.Contains("TargetFramework") ? project : null;
     }
 
-    private static CompilationLoad Compile(FileInfo file, XElement project, MetadataReference? reference = null)
+    internal static CompilationLoad Prepare(FileInfo file, XElement project)
     {
         if (file.Directory is not { } directory || !DefaultSources(directory, file.FullName))
         {
@@ -180,6 +181,17 @@ internal static class DirectReferenceProject
         var host = compilation.References.Where(item => Path.GetFileName(item.Display) is "EditBear.dll"
             or "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll" or "Microsoft.CodeAnalysis.VisualBasic.dll");
         compilation = compilation.WithAssemblyName(assembly).WithOptions(options).RemoveReferences(host);
+        return new CompilationLoad { Compilation = compilation };
+    }
+
+    private static CompilationLoad Compile(FileInfo file, XElement project, MetadataReference? reference = null)
+    {
+        var load = Prepare(file, project);
+        if (load.Compilation is not { } compilation)
+        {
+            return load;
+        }
+
         if (reference != null)
         {
             compilation = compilation.AddReferences(reference);

@@ -319,6 +319,21 @@ Supply a filename. Missing folders are created on apply. Existing
 destinations are refused. The exact bytes are verified before removal.
 A failure can leave both copies. Update namespaces and project files separately.
 
+## move-type
+move-type Core/Invoice.cs Model/Invoice.cs --namespace Sales.Model --projects Core/Core.csproj Model/Model.csproj App/App.csproj App.Tests/App.Tests.csproj --preview
+
+Replace --preview with --apply to move one public non-partial C# class
+alone in a named namespace. Use a new .cs path in another project.
+List every dependency and consumer, including tests, relative to the
+working directory. Only listed projects are checked. Use net10.0
+Microsoft.NET.Sdk projects with default C# items, distinct names and
+simple unconditional <ProjectReference Include="..." /> entries.
+No package references, inherited build settings or conditional sources.
+
+EditBear checks both graphs offline before writing. It updates bound
+uses, imports and direct project references. Build and test separately.
+Avoid concurrent saves. A later I/O failure can leave partial writes.
+
 ## move-tests
 move-tests OldTests.cs Saves 'Loads(int)' NewTests.cs --preview
 move-tests OldTests.cs Saves 'Loads(int)' NewTests.cs --before Deletes --apply

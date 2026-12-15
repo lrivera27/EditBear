@@ -11,6 +11,7 @@ using EditBear.ImplementInterface;
 using EditBear.InspectSource;
 using EditBear.ManageFiles;
 using EditBear.MoveMethod;
+using EditBear.MoveType;
 using EditBear.ProjectMap;
 using EditBear.Propagate;
 using EditBear.Refactor;
@@ -100,6 +101,8 @@ switch (arguments[0])
         return EditSourceCommand.Create().Run(arguments, summary, references);
     case "delete-files" or "move-file":
         return SourceFileCommand.Create().Run(arguments, summary);
+    case "move-type":
+        return MoveTypeCommand.Create().Run(arguments, summary, references);
     case "move-method" or "move-tests":
         return MoveMethodCommand.Create().Run(arguments, summary);
     case "propagate":

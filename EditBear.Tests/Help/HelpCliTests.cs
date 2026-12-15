@@ -65,6 +65,7 @@ public class HelpCliTests
 
     [TestCase("delete-files", "delete-files ")]
     [TestCase("move-file", "move-file ")]
+    [TestCase("move-type", "--projects")]
     [TestCase("move-tests", "move-tests ")]
     [TestCase("edit", "--properties")]
     [TestCase("definitions", "definitions GetOrders Services")]

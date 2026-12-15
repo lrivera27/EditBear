@@ -12,7 +12,7 @@ internal class HelpCommand
             Inspect    map, find, definition, definitions, references, callers, inspect, diagnostics
             Edit       edit, add-using, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
-            Files      create-classes, create-service, move-file, delete-files (permanent). Preview with --preview.
+            Files      create-classes, create-service, move-file, move-type, delete-files (permanent). Preview with --preview.
             Group      --next for lookups and edits, --then for C# refactors
             Setup      install --help for Claude Code, setup [project-folder] --preview|--apply for .agents
             """.ReplaceLineEndings();
