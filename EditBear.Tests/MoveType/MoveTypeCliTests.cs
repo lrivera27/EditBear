@@ -215,7 +215,7 @@ public class MoveTypeCliTests
             .Select(attribute => attribute.Value.Replace('\\', '/')).ToList();
     }
 
-    private string At(string path) => Path.Combine(_root, path);
+    private string At(string path) => Path.GetFullPath(Path.Combine(_root, path));
     private string Read(string path) => File.ReadAllText(At(path));
     private void Write(string path, string text) => File.WriteAllText(At(path), text);
 
