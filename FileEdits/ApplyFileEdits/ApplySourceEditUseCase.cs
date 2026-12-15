@@ -196,9 +196,10 @@ internal class ApplySourceEditUseCase
             if (plan.Destinations is [var target])
             {
                 Directory.CreateDirectory(plan.DestinationDirectory);
-                FileWriter.Write(target, plan.OriginalBytes);
+                var destinationBytes = plan.DestinationBytes ?? plan.OriginalBytes;
+                FileWriter.Write(target, destinationBytes);
                 result.ChangedFilePaths.Add(target);
-                if (!FileContent.Matches(target, plan.OriginalBytes))
+                if (!FileContent.Matches(target, destinationBytes))
                 {
                     result.Error = $"Verification failed. '{target}' differs from the plan.";
                     return result;
