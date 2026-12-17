@@ -81,6 +81,7 @@ public class CreateClassFilesCliTests
     [TestCase("Models Sample.class Catalog", "namespace")]
     [TestCase("Models 1Sample Catalog", "namespace")]
     [TestCase("Models Sample catalog", "Invalid class name")]
+    [TestCase("Models Sample.class catalog", "Invalid class name")]
     [TestCase("Models Sample Catalog CATALOG", "Multiple class names")]
     [TestCase("Models Sample Catalog --partial", "Unknown class option")]
     [TestCase("Generated/./ Sample Item", "affected by multiple steps")]

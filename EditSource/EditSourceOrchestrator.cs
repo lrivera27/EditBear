@@ -44,7 +44,7 @@ internal class EditSourceOrchestrator(
         }
 
         // Validate independent VB and loose-file edits alongside all projects in the original request order
-        var files = applyEdits.Execute(requests, preview, request =>
+        var edits = SourceEditBatch.Plan(requests, request =>
         {
             var edit = plans.TryGetValue(request.SourcePath, out var plan) ? plan : planChanges.Execute(request);
             if (checkFormat && edit.Error.Length == 0)
@@ -55,6 +55,7 @@ internal class EditSourceOrchestrator(
             return edit;
         });
 
+        var files = applyEdits.Execute(edits, preview);
         return new EditSourceResult { Requests = requests, Files = files };
     }
 

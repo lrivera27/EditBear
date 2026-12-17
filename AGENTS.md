@@ -29,6 +29,10 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [ARCH-12] Start with private methods. Move a group of rules into a supporting class beside its caller when the group has a distinct responsibility and a small set of entry points. Keep sequencing and failure handling visible in the caller - Let readers follow the workflow without splitting files to meet a line count.
 - [ARCH-13] Pass workflow collaborators through concrete constructors. Wire a single use case at dispatch and assemble larger workflows in the selected command's `Create` method. Keep requests, session state, timers and locks local to their owners - Show dependencies up front and reuse stateless operations without a container or global state.
 - [ARCH-14] Group file arguments with `--next` and dependent C# refactors with `--then`. Keep edit requests on the command line without a second file format or interactive parser - Give agents one compact syntax to learn and maintain.
+- [ARCH-15] A use case must never call another use case, directly or through a callback. Let the orchestrator sequence operations and pass results between them. Extract shared rules into focused helpers - Keep workflow dependencies visible in one place.
+- [ARCH-16] Keep Run to input translation, guards, dispatch and reporting. Keep Orchestrate to selecting and sequencing use cases, passing results and guarding failures. Put operation rules in use cases - Let readers follow the workflow without tracing business decisions across layers.
+- [ARCH-17] Give each use case exactly one Execute method. Read it as a sequence of named steps with guards. Use private methods for the details and translate different input formats at the boundary - Keep one entry point per operation and avoid chains of Execute overloads.
+- [ARCH-18] Guard a failed operation in its caller before passing data to the next operation. Keep domain validation inside the use case that owns the rule - Let each use case work independently of the preceding operation's result type.
 
 ## Explicit flow
 

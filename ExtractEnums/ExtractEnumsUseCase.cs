@@ -24,6 +24,6 @@ public class ExtractEnumsUseCase
     internal FileEditResult Execute(List<ExtractEnumsRequest> requests, bool preview)
     {
         var plans = requests.Select(_planEnums.Execute);
-        return _applyEdits.Execute(plans, preview, rejectUnmappedDevicePaths: false);
+        return _applyEdits.Execute<FileEditPlan>(plans, preview, rejectUnmappedDevicePaths: false);
     }
 }
