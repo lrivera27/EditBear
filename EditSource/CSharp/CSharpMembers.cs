@@ -204,6 +204,24 @@ internal static class CSharpMembers
         return first.IsKind(SyntaxKind.EndOfLineTrivia);
     }
 
+    internal static PropertyDeclarationSyntax? ReadProperty(string declaration)
+    {
+        var parts = declaration.Split('=', 2, StringSplitOptions.TrimEntries);
+        var initial = parts.Length == 2 ? $" = {parts[1]};" : string.Empty;
+        var code = $"public {parts[0]} {{ get; set; }}{initial}";
+        if (declaration.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0
+            || SyntaxFactory.ParseMemberDeclaration(code) is not PropertyDeclarationSyntax property
+            || property.ContainsDiagnostics || property.ContainsDirectives
+            || property.Modifiers.Count != 1 || property.ExplicitInterfaceSpecifier != null
+            || property.Type.ToString() == "void" || property.Type is RefTypeSyntax or PointerTypeSyntax
+            || property.DescendantTrivia().Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia)))
+        {
+            return null;
+        }
+
+        return property;
+    }
+
     internal static SourceEditContent Properties(string source, List<string> declarations, string newline)
     {
         var selection = FindTarget(source);
@@ -221,15 +239,8 @@ internal static class CSharpMembers
         var properties = new List<string>();
         foreach (var declaration in declarations)
         {
-            var parts = declaration.Split('=', 2, StringSplitOptions.TrimEntries);
-            var initial = parts.Length == 2 ? $" = {parts[1]};" : string.Empty;
-            var code = $"public {parts[0]} {{ get; set; }}{initial}";
-            if (declaration.AsSpan().IndexOfAny("\r\n\f\u0085\u2028\u2029") >= 0
-                || SyntaxFactory.ParseMemberDeclaration(code) is not PropertyDeclarationSyntax property
-                || property.ContainsDiagnostics || property.ContainsDirectives
-                || property.Modifiers.Count != 1 || property.ExplicitInterfaceSpecifier != null
-                || property.Type.ToString() == "void" || property.Type is RefTypeSyntax or PointerTypeSyntax
-                || property.DescendantTrivia().Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia)))
+            var property = ReadProperty(declaration);
+            if (property == null)
             {
                 return Failure("Supply each property as 'Type Name' or 'Type Name = expression'.");
             }
@@ -239,7 +250,7 @@ internal static class CSharpMembers
                 return Failure($"'{property.Identifier}' is already used in '{target.Identifier}'.");
             }
 
-            properties.Add(code);
+            properties.Add(property.ToFullString());
         }
 
         return Append(source, target, string.Join(newline, properties), newline);
@@ -369,19 +380,31 @@ internal static class CSharpMembers
         return Validate(updated);
     }
 
+    internal static string ParameterSuffix(SyntaxNode? last, string value)
+    {
+        return last == null ? value : ParameterSeparator(last) + value;
+    }
+
     internal static string BeforeParameter(SyntaxNode next, string value)
     {
-        var text = next.SyntaxTree.GetText();
-        var line = text.Lines.GetLineFromPosition(next.SpanStart);
-        var prefix = text.ToString(TextSpan.FromBounds(line.Start, next.SpanStart));
+        return value + ParameterSeparator(next);
+    }
+
+    private static string ParameterSeparator(SyntaxNode neighbor)
+    {
+        var text = neighbor.SyntaxTree.GetText();
+        var line = text.Lines.GetLineFromPosition(neighbor.SpanStart);
+        var linePrefix = TextSpan.FromBounds(line.Start, neighbor.SpanStart);
+        var prefix = text.ToString(linePrefix);
         if (!string.IsNullOrWhiteSpace(prefix) || line.LineNumber == 0)
         {
-            return value + ", ";
+            return ", ";
         }
 
         var previous = text.Lines[line.LineNumber - 1];
-        var newline = text.ToString(TextSpan.FromBounds(previous.End, line.Start));
-        return value + "," + newline + prefix;
+        var span = TextSpan.FromBounds(previous.End, line.Start);
+        var newline = text.ToString(span);
+        return "," + newline + prefix;
     }
 
     private static string? InsertParameterDoc(

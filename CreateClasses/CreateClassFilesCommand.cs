@@ -64,6 +64,7 @@ internal class CreateClassFilesCommand(PlanClassFilesUseCase planClasses, ApplyF
             var classes = CreateClassesCommand.Parse(options);
             if (classes == null)
             {
+                Console.Error.WriteLine(Usage);
                 return null;
             }
 

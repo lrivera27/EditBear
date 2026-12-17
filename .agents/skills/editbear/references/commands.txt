@@ -2,7 +2,8 @@ EditBear for the .NET 10 SDK
 
 Use the invocation from SKILL.md followed by a command below.
 Get examples with --help change-calls rename. For details use COMMAND --help
-or edit --help replace.
+or edit --help replace. The form --help edit replace also works. If the
+second name is a command such as rename, use edit --help rename for its option.
 
 ## --summary
 --summary rename 'Service.Load(int)' Fetch --apply
@@ -265,6 +266,9 @@ active branches. Each change verifies the text outside comments.
 ### before after
 --before Anchor Text and --after Anchor Text copy the first or last
 nonblank line's indent. Supply one unique, case-sensitive literal anchor.
+With --in, prefer a short code anchor. A line can include its complete
+trailing comment. To append with --replace, repeat the original anchor
+unchanged before the newline. Use --replace-comment to change comments.
 
 ### between
 edit A.cs --in Load --between '/*start*/' '/*end*/' ' Read(); ' --apply
@@ -392,6 +396,17 @@ in the same pass. The literal match still has to succeed.
 
 ## change-signature
 change-signature 'Job.Run(int)' --add 'bool log' --argument false --replace-argument 1 5 10 --rename-method Start --apply
+change-signature Store.Send --group verbose 'SendOptions options' --apply
+
+--group FIRST 'ClassName parameter' replaces FIRST through the last
+with a required options parameter and generates a sibling class. Give the
+first grouped parameter's name or its one-based position. Include at least
+two built-in parameters. Literal defaults become
+property defaults. Use a unique class method, or specify its signature.
+Use read-only parameters and no interface, override or method group.
+Keep grouped arguments last. Their original evaluation order is preserved.
+Named arguments, omitted defaults and calls inside the class are supported.
+Review XML documentation and name-sensitive uses before grouping.
 
 change-signature 'Service.Load(int)' --add 'bool active' --argument false --apply
 change-signature 'Service.Load(int,bool)' --rename active enabled --preview
@@ -414,8 +429,60 @@ Use --rename for a parameter and --rename-method for the method itself.
 
 ## add-dependency inject
 add-dependency Job IClock --argument clock --apply
+add-dependency Reader Writer --shared Config --create --context --apply
+add-dependency Reader Writer --shared Config --create --context --test-usage read write --apply
+add-dependency Reader Writer --shared Config --create --context --test-usage read write --fixture ConfigTests APP_SETTING --apply
+add-dependency Reader Writer --shared Config --apply
 add-dependency Job IClock --argument context.Clock --position 1 --param-doc 'Clock for timestamps.' --apply
 inject Job IClock --argument clock --apply
+
+--shared Type wires a concrete parameterless source class into one or more
+simple primary constructors. Add --create to generate a new public class
+beside the first target in its namespace. Give an unused simple name.
+Omit --create if the class already exists. Each method or constructor block
+gets one local initialized just before its first targeted construction.
+The local and new parameters use camel case. Use the parameter directly in
+the class body. Choose direct local declarations or return statements only.
+Conditional construction, existing name conflicts, optional parameters,
+overloads and indirect arguments require review. Include the entire scope
+with --root DIR before the mode when needed.
+
+--context shows the factory block count and up to eight planned factory
+calls with their updated line numbers. It also shows methods calling multiple
+targets and selected method group references. Larger callers use excerpts.
+It prints the planned source of the generated class and target files up
+to 12,000 characters total. Large files are omitted. Use inspect for details.
+It also samples up to eight other calls and twelve lines showing how
+members of result types are used, including receiver field initializers.
+Short repeated static helpers share a 1,200-character allowance. Examples
+come from the original compilation and may use other instances of a result
+type. Use callers for a full lookup. Omit --context to exclude source text.
+
+With --context, add --test-usage followed by one or two distinct string
+inputs before --root or the mode. These are literal values such as CLI
+command names. The first matching invocation in a test method is shown
+with nearby setup, up to 1,600 characters per input. The first fixture
+can include up to 512 characters of setup and teardown methods. One short
+static helper class may be shown up to 2,400 characters. Parameterized tests
+include the parameter list and up to four case attributes within 512
+characters. Match arguments by position when reusing a call. Data from an
+external provider is named only. Omitted data or missing matches are
+reported. This option reads the original C# scope and never runs tests.
+
+After --test-usage, optionally add --fixture CLASS ENV_KEY to generate a
+new test class alongside the matching CLI helper. All requested inputs
+must resolve to the same top-level static helper with a visible static
+string CliPath property. Use an unused class name. The variable name accepts
+ASCII letters, underscores and digits after the first character. Supply
+only the variable name. Existing test files stay intact.
+
+The class contains no tests. Add your framework import and replace // Tests.
+Await InDirectory with an async callback taking the temporary folder path.
+Await Run with that path, a value or null to unset, the expected exit code
+and the CLI arguments. Run sets the variable only on the child, checks the
+exit code and returns both streams. The helper can launch a managed DLL or
+an executable. EditBear plans and verifies the new source with the shared
+dependency. It never executes the generated code.
 
 Positions start at 1. Omit --position to append. When the constructor has
 one /// <param> line per parameter in order, the new entry is empty by
@@ -435,6 +502,15 @@ paths only. For a class-only edit use edit File.cs --add-dependency IClock --app
 
 ## propagate
 propagate 'string Title' Item.cs ItemDto.cs --map ToDto.cs FromDto.cs --apply
+propagate Model.cs View.cs --properties 'decimal Price' 'string? Note' --map Show.cs Save.cs --set View.Price 'value * 100m' --apply
+
+Use --properties for multiple C# declarations, nullable types and local
+reference types. List the two classes first. Supply both models and all
+mappers from one project. The combined changes are compiler checked before
+writing. Repeat --set Destination.Property 'expression' after the mapping
+paths to transform a value only for that destination. Use value to refer to
+the matching input property. Omit --set to copy unchanged. Unsupported
+expressions, duplicate assignments and unused overrides stop the whole plan.
 
 Add a property to both classes and update direct projections
 such as ItemDto Convert(Item item) => new ItemDto { Id = item.Id }.
@@ -453,6 +529,7 @@ generic types and constraints. Choose one public nonpartial class. The
 implement generator still accepts only its documented property subset.
 
 ## implement
+implement IStock.cs Stock.cs Legacy.vb --constructor --apply
 implement IPrice.cs Price.cs --method Total --body 'return count * Unit;' --preview
 
 From the C# project root, select one missing method by name or signature
@@ -461,8 +538,6 @@ Use one existing concrete, nonpartial class named after its file, declaring
 only that interface. Use built-in types and ordinary parameters without
 generics or inheritance. The source compilation must have no errors after
 insertion. Use --apply to write, then build and test the result.
-
-implement IStock.cs Stock.cs Legacy.vb --constructor --apply
 
 For new classes, use one public C# interface in a namespace with simple
 built-in property types. Use distinct class names starting with uppercase letters.

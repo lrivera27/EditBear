@@ -42,6 +42,27 @@ public class HelpCliTests
     }
 
     [TestCase("replace", "--replace=1,2")]
+    [TestCase("--after", "--after Anchor Text")]
+    [TestCase("properties", "Initializers are optional")]
+    public async Task Help_LeadingHelpAcceptsAnEditOption(string operation, string expected)
+    {
+        var help = await TestCli.Run(_project, ["--help", "edit", operation], 0);
+        var detail = await TestCli.Run(_project, ["edit", "--help", operation], 0);
+
+        Assert.That(help, Is.EqualTo(detail).And.Contain(expected));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [Test]
+    public async Task Help_MultipleCommandsStillShowCompactExamples()
+    {
+        var help = await TestCli.Run(_project, ["--help", "edit", "rename"], 0);
+
+        Assert.That(help, Does.StartWith("edit ").And.Contain("rename ").And.Not.Contain("--extract-lines"));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("replace", "--replace=1,2")]
     [TestCase("--between", "--between Left Right Text")]
     [TestCase("before", "--before Anchor Text")]
     [TestCase("add-method", "--add-method")]
@@ -115,7 +136,15 @@ public class HelpCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("implement", "--constructor")]
+    [TestCase("implement", "--method")]
     [TestCase("change-signature", "--add")]
+    [TestCase("change-signature", "--group verbose")]
+    [TestCase("add-dependency", "--shared Config")]
+    [TestCase("add-dependency", "--shared Config --create --context")]
+    [TestCase("add-dependency", "--test-usage read write")]
+    [TestCase("add-dependency", "--fixture ConfigTests APP_SETTING")]
+    [TestCase("propagate", "--set View.Price")]
     [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("extract-enums", "Writes immediately")]

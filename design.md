@@ -128,7 +128,52 @@ For dependency injection, choose a concrete class with at most one simple instan
 
 For standalone `edit`, C# compiler checks run when the working directory contains a .csproj, for C# local renames and for statement extraction. Use `edit --check ...` to opt in for loose C# sources. Compiler checks cover the C# portion only. A normal build and behavior tests still check the project's actual configuration.
 
+### Replacing repeated edits
+
+Use the installed project skill for the ready-to-run invocation. In a source checkout, build the Release CLI first and set `$cli` to its absolute DLL path. For known targets, group the relevant writes and build in one shell request. Check each exit code, the verified file count and the build result. The CLI already times writes made with `--summary`. Use ordinary edits for the rest of a custom feature.
+
+**A model, DTO and their mappers.** List the two class files before `--properties`. The compiler checks the full set of C# changes in one project. Nullable and project types are supported. Each requested property is copied directly unless a `--set` expression for the destination overrides it. Within that expression `value` stands for the corresponding property on the input. The command preserves unrelated overloads and refuses indirect projections, duplicate assignments and unused overrides.
+
+~~~powershell
+dotnet $cli --summary propagate Order.cs View.cs --properties 'decimal? Price' 'string Label = string.Empty' --map Show.cs Save.cs --set View.Price 'value * 100m' --set View.Label 'value.ToLowerInvariant()' --apply
+if ($LASTEXITCODE -eq 0) { dotnet build --no-restore }
+~~~
+
+**An options object.** Use `--group` with the name or one-based position of the first parameter to move. This example moves `verbose` and all later parameters to public properties on a sibling class. The method takes a required `SendOptions options` argument. The refactoring updates bound uses, retains literal defaults and preserves the evaluation order of supplied arguments. Choose at least two ordinary built-in parameters of a single concrete class method. Review captures, parameter writes, name-sensitive uses and method groups separately.
+
+~~~powershell
+dotnet $cli --summary change-signature Store.Send --group verbose 'SendOptions options' --root App --apply
+if ($LASTEXITCODE -eq 0) { dotnet build App --no-restore }
+~~~
+
+**One collaborator shared by several classes.** Use `--shared` for classes with simple primary constructors. For a new dependency, `--create` makes an empty public class beside the first target in its namespace and wires it in the same compiler-checked change. Supply a simple unused class name. For an existing concrete dependency with a parameterless constructor, omit `--create`. EditBear adds the new parameter and creates a single local before the first selected construction in each factory block. Use the parameter in the class body. An unread parameter can produce a warning until the custom logic uses it. Conditional constructions, name conflicts and indirect calls require review.
+
+~~~powershell
+dotnet $cli --summary add-dependency Reader Writer --shared Config --create --context --root App --apply
+if ($LASTEXITCODE -eq 0) { dotnet build App --no-restore }
+~~~
+
+Request `--context` to review the original consumers. EditBear shows up to four methods calling multiple targets. It includes complete methods within a combined 4,000-character budget. For longer methods it selects up to eight lines showing calls and locals that pass a result onward. You can also see up to four method group references. When a reader produces an intermediate object consumed by a writer, decide which stage should enforce a rule before adding the implementation. Changes to parameter counts can break method groups. The excerpts rely on statically bound member accesses. Use `callers` with a method signature for a full lookup.
+
+The same option also prints the planned source of the generated and target files immediately after the wiring step. It includes whole files up to a combined 12,000 characters and identifies omissions. In a chained refactoring later steps can change those files again. Leave `--context` off to keep source text out of the command output.
+
+The report counts factory blocks separately from calls. When two calls in the same block use the dependency, they share one local. The first eight planned constructor calls show the updated line numbers and arguments from the in-memory project. Long statements use the first line as a sample. This limit only affects the report.
+
+When the change includes CLI tests, use `--context --test-usage read write` with one or two actual command names. EditBear looks for exact string literals in calls inside methods with a recognized test attribute. It reports the first match per input in source order and includes nearby setup where it fits, up to 1,600 characters per input. The first fixture contributes up to 512 characters of complete setup and teardown methods. The report can also include one static helper class of up to 2,400 characters. Qualified type names identify both the fixture and the helper. This uses the existing C# compilation, so keep the test files under the selected root. The command reports missing matches and leaves the test code untouched. Run the requested checks separately.
+
+When a test takes parameters, the first matching excerpt also shows the parameter list and the original case attributes. Read corresponding rows together to preserve the positions of the arguments, including terminal modes. Up to four complete attributes share a 512-character allowance with the parameter list. An oversized row is skipped so that a later small row can still be shown. EditBear reports omissions and never invokes data providers.
+
+For a new CLI test fixture with a process-scoped environment variable, append `--fixture ConfigTests APP_SETTING` to the test inputs. Each selected call must bind to the same static launcher with an accessible string `CliPath` property. The new class goes beside that helper. Only its location, namespace, encoding and CLI path are reused. The plan keeps the original file under validation without replacing it. An incompatible launcher, missing input or conflicting destination stops the whole request before writing.
+
+The fixture has no test framework dependency or assertions about application behavior. Import the project's framework and add the requested methods at `// Tests`. Await `InDirectory` to run a callback in an isolated folder with cleanup. Within that callback, await `Run` with the folder, a setting value or null, the expected exit code and the command arguments. It runs the actual CLI in the child process and returns standard output and error after checking the exit code. A null setting removes an inherited value. EditBear does not execute the launcher or read the setting.
+
+To help trace the result of a call, the report samples up to eight other calls and twelve lines of related code from the original compilation. For nonprivate instance methods returning a project type, it looks for fields and properties of that type passed to a method in an initializer. It includes a receiver field's initializer when available. Static helpers used at multiple sampled calls share a 1,200-character source budget. These examples show how the type is used elsewhere. They do not establish that a particular value reaches those calls. Use the reported paths to inspect any missing details.
+
+For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. If a name is also a command, such as `rename`, `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
+
 ### Inspection and scoped edits
+
+With `--in`, a line anchor for `--before` or `--after` can include code and its complete trailing line comment. Prefer a short, unique piece of code. If using `--replace` to append after such a line, keep the original match verbatim before the newline. Use `--replace-comment` to change the comment itself.
 
 Combine lookups with `inspect Item.cs --outline 'Read(int)' Save Legacy.vb Service.cs Load`. Each .cs or .vb argument starts a new file, so include parentheses for a qualified selector ending in either extension, such as `Parser.Cs()`. Use `--outline` before the selectors to include the file outline. EditBear parses each file group once and reports the requested sections in order. Multi-file results carry path labels.
 

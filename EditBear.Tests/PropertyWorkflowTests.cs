@@ -25,6 +25,80 @@ public class PropertyWorkflowTests
         Directory.Delete(_root, recursive: true);
     }
 
+    [TestCase(",")]
+    [TestCase("")]
+    public async Task Propagate_MapsSeveralPropertiesWithTargetSpecificExpressions(string comma)
+    {
+        var reverse = $$"""
+            namespace Store;
+            class Reverse
+            {
+                Model Read(object other) => new Model { Id = 0 };
+                Model Read(Dto input) => new Model
+                {
+                    Id = input.Id{{comma}} // key
+                };
+            }
+            """.ReplaceLineEndings("\r\n");
+        Write("Reverse.cs", reverse);
+        Write("Parent.cs", "namespace Store; public class Parent {}");
+        var arguments = new List<string>
+        {
+            "--summary", "propagate", "Model.cs", "Dto.cs", "--properties", "string Key = string.Empty", "int? Rank",
+            "Parent? Owner", "--map", "Map.cs", "Reverse.cs", "--set", "Model.Key", "value.Trim()",
+            "--set", "Model.Rank", "value > 0 ? value : null",
+        };
+
+        var preview = await TestCli.Run(_root, [.. arguments, "--preview"], 0);
+        Assert.That(preview, Does.Contain("Would change Reverse.cs").And.Not.Contain("Verified"));
+        AssertOriginals();
+        Assert.That(Read("Reverse.cs"), Is.EqualTo(reverse));
+
+        var result = await TestCli.Run(_root, [.. arguments, "--apply"], 0);
+        Assert.That(result, Does.Contain("Verified 4 files").And.Contain("3 properties"));
+        Assert.That(Read("Model.cs"), Does.Contain("public string Key { get; set; } = string.Empty;"));
+        Assert.That(Read("Dto.cs"), Does.Contain("public Parent? Owner { get; set; }"));
+        Assert.That(Read("Map.cs"), Is.EqualTo(Map.Replace("Id = item.Id",
+            "Id = item.Id, Key = item.Key, Rank = item.Rank, Owner = item.Owner")));
+        var assignments = "Id = input.Id, // key\r\n        Key = input.Key.Trim(),\r\n"
+            + "        Rank = input.Rank > 0 ? input.Rank : null,\r\n        Owner = input.Owner" + comma;
+        Assert.That(Read("Reverse.cs"), Is.EqualTo(reverse.Replace("Id = input.Id" + comma + " // key", assignments)));
+    }
+
+    [TestCase("Model.Key", "value.Trim()")]
+    [TestCase("Dto.Unknown", "value")]
+    [TestCase("Dto.Key", "value.Missing()")]
+    [TestCase("Dto.Key", "value +")]
+    [TestCase("Dto.Key", "value, Id = 2")]
+    [TestCase("Dto.Key", "value => value")]
+    [TestCase("Dto.Key", "unrelated")]
+    [TestCase("Dto.Key", "value /* comment */")]
+    public async Task Propagate_RejectsUnusableTransformsBeforeWriting(string target, string expression)
+    {
+        var arguments = new List<string>
+        {
+            "propagate", "Model.cs", "Dto.cs", "--properties", "string Key = string.Empty", "int? Rank",
+            "--map", "Map.cs", "--set", target, expression,
+        };
+
+        await TestCli.Run(_root, [.. arguments, "--preview"], 1);
+        await TestCli.Run(_root, [.. arguments, "--apply"], 1);
+        AssertOriginals();
+    }
+
+    [TestCase("--set", "Dto.Id", "value")]
+    [TestCase("--set", "Dto.Key", "value", "--set", "Dto.Key", "value")]
+    [TestCase("--set", "Dto.Key")]
+    [TestCase("--unknown")]
+    public async Task Propagate_RejectsInvalidOptionsBeforeWriting(params string[] tail)
+    {
+        var arguments = new List<string> { "propagate", "Model.cs", "Dto.cs", "--properties", "int Key", "--map", "Map.cs" };
+
+        await TestCli.Run(_root, [.. arguments, .. tail, "--apply"], 1);
+
+        AssertOriginals();
+    }
+
     [TestCase(",", "string Title", "")]
     [TestCase("", "string Title = string.Empty", " = string.Empty;")]
     public async Task Propagate_UpdatesBothDirectionsAndPreservesOtherText(string trailingComma, string declaration, string initial)
