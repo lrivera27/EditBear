@@ -103,6 +103,17 @@ public class ExtractEnumsCliTests
         AssertUnchanged();
     }
 
+    [Test]
+    public async Task SingleSource_WithoutModeWritesAndReportsOnlyDestinationAndVerification()
+    {
+        var output = await TestCli.Run(_root, ["extract-enums", "Order.cs", "Status"], 0);
+
+        var destination = Path.Combine(_root, "Types", "Status.cs");
+        Assert.That(File.ReadAllText(destination), Does.Contain("enum Status"));
+        Assert.That(File.ReadAllText(_orders), Does.Contain("enum Priority").And.Not.Contain("enum Status"));
+        Assert.That(output.TrimEnd().ReplaceLineEndings("\n"), Is.EqualTo($"{destination}\nVerified 2 written files against the plan."));
+    }
+
     private void AssertUnchanged()
     {
         Assert.That(File.ReadAllText(_orders), Is.EqualTo(Orders));

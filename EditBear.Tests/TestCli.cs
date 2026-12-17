@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using EditBear.ExtractEnums;
+using EditBear.FileEdits;
 using NUnit.Framework;
 
 namespace EditBear.Tests;
@@ -7,7 +7,7 @@ namespace EditBear.Tests;
 internal static class TestCli
 {
     public static string CliPath { get; } = Environment.GetEnvironmentVariable("EDITBEAR_TEST_CLI")
-        ?? typeof(ExtractEnumsUseCase).Assembly.Location;
+        ?? typeof(FileEditResult).Assembly.Location;
 
     public static Process Start(string workingDirectory, List<string> arguments)
     {
