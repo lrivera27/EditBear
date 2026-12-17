@@ -6,6 +6,7 @@ internal class ChangeSignatureRequest : IRefactorStep
     public MethodEdit Operation { get; set; }
     public List<int> Order { get; set; } = [];
     public int ArgumentIndex { get; set; }
+    public string GroupStart { get; set; } = string.Empty;
     public ArgumentReplacement? Replacement { get; set; }
     public string? NewMethodName { get; set; }
     public string Parameter { get; set; } = string.Empty;

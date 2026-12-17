@@ -106,7 +106,7 @@ switch (arguments[0])
     case "move-method" or "move-tests":
         return MoveMethodCommand.Create().Run(arguments, summary);
     case "propagate":
-        return PropagateCommand.Create().Run(arguments, summary);
+        return PropagateCommand.Create().Run(arguments, summary, references);
     case "implement":
         return ImplementInterfaceCommand.Create().Run(arguments, summary);
     case "create-service":

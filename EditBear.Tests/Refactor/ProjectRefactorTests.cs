@@ -24,6 +24,22 @@ public class ProjectRefactorTests
         File.WriteAllText(Path.Combine(_directory, path), text);
     }
 
+    [Test]
+    public async Task ProjectCheck_ShowsDistinctFailuresInOneResponseWithoutWriting()
+    {
+        const string first = "class A { int Run() => 12; }";
+        const string second = "class B { int Run() => 12; }";
+        Write("A.cs", first);
+        Write("B.cs", second);
+
+        var error = await TestCli.Run(_directory,
+            ["edit", "--check", "A.cs", "--replace", "12", "MissingA", "--next", "B.cs", "--replace", "12", "MissingB", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("MissingA").And.Contain("MissingB").And.Contain("No files written"));
+        Assert.That(Read("A.cs"), Is.EqualTo(first));
+        Assert.That(Read("B.cs"), Is.EqualTo(second));
+    }
+
     private string Read(string path)
     {
         return File.ReadAllText(Path.Combine(_directory, path));

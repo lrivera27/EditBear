@@ -54,13 +54,47 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
                     }
                 }
 
-                return IsCode(method, span);
+                return IsCode(method, span) || KeepsTrailingComment(method, span, change);
             }
 
             return ApplyToText(body, change, newline, Locate, Accept, alignLines);
         }
 
         return _body.Edit(text, change.Scope, EditBody);
+    }
+
+    private static bool KeepsTrailingComment(SyntaxNode method, TextSpan span, SourceChange change)
+    {
+        // A line insertion can repeat its anchor in a replacement. Never discard or rewrite the comment.
+        if (change.Operation == EditOperation.Replace)
+        {
+            if (!change.Text.StartsWith(change.Find, StringComparison.Ordinal) || change.Text.Length <= change.Find.Length
+                || change.Text[change.Find.Length] is not ('\r' or '\n'))
+            {
+                return false;
+            }
+        }
+        else if (change.Operation is not (EditOperation.Before or EditOperation.After))
+        {
+            return false;
+        }
+
+        var comment = method.FindTrivia(span.End - 1);
+        if (comment.Span.End != span.End || comment.SpanStart <= span.Start
+            || !comment.IsKind(SyntaxKind.SingleLineCommentTrivia) && !comment.IsKind(VB.SyntaxKind.CommentTrivia))
+        {
+            return false;
+        }
+
+        var code = TextSpan.FromBounds(span.Start, comment.SpanStart);
+        var text = method.SyntaxTree.GetText();
+        var prefix = text.ToString(code);
+        if (string.IsNullOrWhiteSpace(prefix) || prefix.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0)
+        {
+            return false;
+        }
+
+        return IsCode(method, code);
     }
 
     private static bool IsCode(SyntaxNode method, TextSpan span)

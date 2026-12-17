@@ -52,7 +52,7 @@ internal class PlanMethodRemovalUseCase(SourceEditPlanner planSourceEdit)
                 return new SourceEditContent { Error = "Choose a static method for --update-callers." };
             }
 
-            if (request.TestsOnly && !HasTestAttribute(method))
+            if (request.TestsOnly && !CSharpMethod.HasTestAttribute(method))
             {
                 return new SourceEditContent { Error = $"'{selector}' has no recognized test attribute. Use move-method for helpers." };
             }
@@ -70,27 +70,5 @@ internal class PlanMethodRemovalUseCase(SourceEditPlanner planSourceEdit)
         var removals = methods.Select(method => new TextChange(method.FullSpan, string.Empty));
         var remaining = root.SyntaxTree.GetText().WithChanges(removals).ToString();
         return new SourceEditContent { RemainingSource = remaining };
-    }
-
-    private static bool HasTestAttribute(MethodDeclarationSyntax method)
-    {
-        var attributes = method.AttributeLists.SelectMany(list => list.Attributes);
-        return attributes.Any(attribute =>
-        {
-            var name = attribute.Name switch
-            {
-                QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
-                AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
-                SimpleNameSyntax simple => simple.Identifier.ValueText,
-                _ => string.Empty,
-            };
-
-            if (name.EndsWith("Attribute", StringComparison.Ordinal))
-            {
-                name = name[..^"Attribute".Length];
-            }
-
-            return name is "Test" or "TestCase" or "TestCaseSource" or "Theory" or "Fact" or "TestMethod" or "DataTestMethod";
-        });
     }
 }

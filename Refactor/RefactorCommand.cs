@@ -41,9 +41,16 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
 
         var preview = arguments[^1] == "--preview";
         var result = workflow.Orchestrate(steps, root, preview, references);
-        if (result.Files.Succeeded && summary == null)
+        if (result.Files.Succeeded)
         {
-            result.Outcomes.ForEach(PrintPlan);
+            foreach (var outcome in result.Outcomes)
+            {
+                outcome.Plan.Context.ForEach(Console.WriteLine);
+                if (summary == null)
+                {
+                    PrintPlan(outcome);
+                }
+            }
         }
 
         if (!result.Files.Succeeded || summary == null)
@@ -71,6 +78,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         var resolveSymbol = new ResolveSymbolUseCase();
         var extractInterface = new ExtractInterfaceUseCase();
         var addDependency = new AddDependencyUseCase();
+        var sharedDependency = new SharedDependencyUseCase(resolveSymbol);
         var changeSignature = new ChangeSignatureUseCase();
         var rename = new RenameUseCase();
         var applyEdits = ApplyFileEditsUseCase.Create();
@@ -81,6 +89,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             resolveSymbol,
             extractInterface,
             addDependency,
+            sharedDependency,
             changeSignature,
             rename,
             applyEdits);
@@ -90,9 +99,10 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
     private static void PrintPlan(RefactorOutcome outcome)
     {
         var plan = outcome.Plan;
-        if (outcome.Step is AddDependencyRequest)
+        if (outcome.Step is AddDependencyRequest or SharedDependencyRequest)
         {
-            Console.WriteLine($"Planned constructors: 1, call sites: {plan.Calls}.");
+            var constructors = outcome.Step is SharedDependencyRequest ? plan.Declarations : 1;
+            Console.WriteLine($"Planned constructors: {constructors}, call sites: {plan.Calls}.");
             return;
         }
 
@@ -114,6 +124,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         {
             ProjectEditRequest => WriteSummary.DescribeEdits(outcome.Edits),
             ExtractInterfaceRequest contract => $"extracted interface {contract.Name}",
+            SharedDependencyRequest shared => AddDependencyCommand.Describe(shared, outcome.Plan.Calls),
             AddDependencyRequest dependency => AddDependencyCommand.Describe(dependency, outcome.Plan.Calls),
             RenameRequest rename => RenameCommand.Describe(outcome, rename.NewName),
             ChangeSignatureRequest { NewMethodName: { } name } method => RenameCommand.Describe(outcome, name)
