@@ -33,7 +33,8 @@ internal class SourceFileCommand(PlanFileRemovalUseCase planRemoval, ApplyFileEd
                 "Verified destination bytes and source removal.");
         }
 
-        var deleted = applyEdits.Execute(paths, preview, path => planRemoval.Execute(path));
+        var plans = SourceEditBatch.Plan(paths, path => planRemoval.Execute(path));
+        var deleted = applyEdits.Execute(plans, preview);
         var count = WriteSummary.Count(deleted.ChangedFilePaths.Count, "file");
         var deletionReport = summary?.Format(deleted, $"deleted {count}");
         return FileEditReport.Print(deleted, Environment.CurrentDirectory, preview, deletionReport,

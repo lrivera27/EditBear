@@ -1,4 +1,3 @@
-using EditBear.CreateClasses;
 using EditBear.FileEdits;
 using EditBear.Reporting;
 
@@ -56,13 +55,10 @@ internal class ImplementInterfaceCommand(
     public static ImplementInterfaceCommand Create()
     {
         var planImplementations = new PlanImplementationsUseCase();
-        var createClasses = new CreateClassesUseCase();
-        var planClassFiles = new PlanClassFilesUseCase(createClasses);
         var applyEdits = ApplyFileEditsUseCase.Create();
         var verifyImplementations = new VerifyImplementationsUseCase();
         var workflow = new ImplementInterfaceOrchestrator(
             planImplementations,
-            planClassFiles,
             applyEdits,
             verifyImplementations);
         var implementMethod = new ImplementMethodUseCase(applyEdits);

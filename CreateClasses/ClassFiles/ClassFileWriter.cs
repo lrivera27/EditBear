@@ -3,17 +3,17 @@ using EditBear.FileEdits;
 
 namespace EditBear.CreateClasses;
 
-internal class WriteClassFilesUseCase
+internal class ClassFileWriter
 {
     private static readonly Encoding SourceEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
-    public FileEditResult Execute(PlannedClassFiles plan)
+    public FileEditResult Write(PlannedClassFiles plan)
     {
         var result = new FileEditResult();
         var currentPath = plan.DirectoryPath;
         try
         {
-            var directoryError = PlanClassFilesUseCase.ValidateDirectory(plan.DirectoryPath);
+            var directoryError = ClassFilePaths.ValidateDirectory(plan.DirectoryPath);
             if (directoryError.Length > 0)
             {
                 result.Error = directoryError;

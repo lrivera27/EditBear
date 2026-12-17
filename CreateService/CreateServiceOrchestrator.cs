@@ -13,6 +13,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace EditBear.CreateService;
 
 internal class CreateServiceOrchestrator(
+    CreateClassesUseCase createClasses,
     PlanClassFilesUseCase planClass,
     PlanFileExtractionUseCase planFiles,
     PlanSourceEditUseCase planSource,
@@ -41,9 +42,15 @@ internal class CreateServiceOrchestrator(
             {
                 DirectoryPath = folder.FullName,
                 Namespace = request.Namespace,
-                Classes = new CreateClassesRequest { ClassNames = names },
+                Classes = names.Select(className => new ClassDefinition { Name = className }).ToList(),
             };
-            var generated = planClass.Execute(creation);
+            var declarations = createClasses.Execute(creation.Classes);
+            if (!declarations.Succeeded)
+            {
+                return Failure(declarations.Error);
+            }
+
+            var generated = planClass.Execute(creation, declarations.Classes);
             if (generated.Error.Length > 0)
             {
                 return Failure(generated.Error);

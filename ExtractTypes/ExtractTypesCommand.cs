@@ -43,7 +43,8 @@ internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFil
         }
 
         var preview = arguments[^1] == "--preview";
-        var result = applyEdits.Execute(requests, preview, planTypes.Execute);
+        var plans = SourceEditBatch.Plan(requests, planTypes.Execute);
+        var result = applyEdits.Execute(plans, preview);
         string? report = null;
         if (summary != null)
         {
