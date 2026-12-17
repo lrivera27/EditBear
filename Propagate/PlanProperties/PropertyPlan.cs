@@ -6,7 +6,7 @@ internal class PropertyPlan
 {
     public string Error { get; set; } = string.Empty;
     public bool Succeeded => Error.Length == 0;
-    public string Name { get; set; } = string.Empty;
+    public List<string> Names { get; set; } = [];
     public PlannedSourceEdit Model { get; set; } = new();
     public PlannedSourceEdit Dto { get; set; } = new();
 }

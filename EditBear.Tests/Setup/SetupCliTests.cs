@@ -47,7 +47,12 @@ public class SetupCliTests
         var skill = Path.Combine(_project, ".agents/skills/editbear");
         Assert.That(output, Does.Contain("Verified 1 written file"));
         var installed = File.ReadAllText(Path.Combine(skill, "SKILL.md"));
-        Assert.That(installed, Does.Contain(Path.GetFileName(TestCli.CliPath)).And.Not.Contain("CLAUDE_SKILL_DIR"));
+        var cli = Path.GetFullPath(TestCli.CliPath);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var fromHome = home.Length == 0 ? cli : Path.GetRelativePath(home, cli);
+        var instructions = installed.Replace("''", "'");
+        Assert.That(instructions, Does.Contain(cli).Or.Contain(fromHome));
+        Assert.That(installed, Does.Not.Contain("CLAUDE_SKILL_DIR"));
         Assert.That(Directory.GetFileSystemEntries(skill), Has.Length.EqualTo(1));
 
         var rerun = await TestCli.Run(_project, ["setup", "--apply"], 0);

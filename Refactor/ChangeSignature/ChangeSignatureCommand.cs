@@ -7,6 +7,19 @@ internal static class ChangeSignatureCommand
 {
     public static ChangeSignatureRequest? Parse(List<string> arguments)
     {
+        if (arguments is ["change-signature", var target, "--group", var first, var declaration]
+            && declaration.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var type, var name])
+        {
+            return new ChangeSignatureRequest
+            {
+                Selector = target,
+                Operation = MethodEdit.GroupParameters,
+                GroupStart = first,
+                Parameter = type,
+                AddedParameterName = name,
+            };
+        }
+
         if (arguments.Count < 4 || !new MethodSelector(arguments[1]).HasSignature)
         {
             return null;
@@ -75,6 +88,7 @@ internal static class ChangeSignatureCommand
             MethodEdit.AddParameter => $"added a parameter to {name}",
             MethodEdit.RemoveParameter => $"removed {request.Parameter} from {name}",
             MethodEdit.RenameParameter => $"renamed {request.Parameter} to {request.Argument} in {name}",
+            MethodEdit.GroupParameters => $"grouped parameters of {name} into {request.Parameter}",
             MethodEdit.Reorder => $"reordered parameters of {name}",
             _ => $"updated {calls} to {name}",
         };

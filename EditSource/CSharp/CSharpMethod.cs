@@ -7,6 +7,25 @@ namespace EditBear.EditSource;
 
 internal static class CSharpMethod
 {
+    internal static bool HasTestAttribute(MethodDeclarationSyntax method)
+    {
+        var names = method.AttributeLists.SelectMany(list => list.Attributes).Select(AttributeName);
+        return names.Any(name => name is "Test" or "TestCase" or "TestCaseSource" or "Theory" or "Fact" or "TestMethod" or "DataTestMethod");
+    }
+
+    internal static string AttributeName(AttributeSyntax attribute)
+    {
+        var name = attribute.Name switch
+        {
+            QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+            AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => string.Empty,
+        };
+
+        return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name;
+    }
+
     internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool allowDirectives = false)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();

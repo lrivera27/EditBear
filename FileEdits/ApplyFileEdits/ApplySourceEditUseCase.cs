@@ -111,6 +111,20 @@ internal class ApplySourceEditUseCase
                 return result;
             }
 
+            if (plan.CreateDestinationsOnly)
+            {
+                if (!FileContent.Matches(sourcePath, plan.OriginalBytes))
+                {
+                    result.Error = SourceChangedError(sourcePath);
+                    return result;
+                }
+
+                applied = true;
+                result.FilePaths = plan.Destinations;
+                result.ChangedFilePaths.AddRange(createdFiles.Keys);
+                return result;
+            }
+
             var updated = FileContent.Encode(plan.Content.RemainingSource, plan.Encoding);
             applied = FileWriter.TryReplace(sourcePath, plan.OriginalBytes, updated);
             if (!applied)

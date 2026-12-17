@@ -1,28 +1,38 @@
 ---
 name: editbear
-description: Update C# callers or batch verified C# and VB.NET edits offline on Windows and Linux.
+description: Batch C# and VB.NET edits and migrate C# callers offline.
 ---
 
-Prefer one semantic command for the change and its callers. Batch related exact edits with `--next`. Use ordinary tools for trivial or unsupported edits.
+Use `dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'` from the target workspace. From source, build Release once with .NET 10 and use bin/Release/net10.0/EditBear.dll.
 
-With the .NET 10 SDK, run `git clone https://github.com/lrivera27/EditBear.git` if needed. Build once in the clone root with `dotnet build -c Release`. Set `cli` there.
+**New shared collaborator for C# primary constructors?** Start with this command before any searches, reads or manual edits. Substitute the requested types and root. For CLI tests replace COMMAND1 COMMAND2 with one or two actual command names from the task. For a new fixture with a process setting replace FIXTURE and ENV_KEY with the requested test class and environment variable.
 
-- Bash uses `cli="$PWD/bin/Release/net10.0/EditBear.dll"`
-- PowerShell uses `$cli = (Resolve-Path ./bin/Release/net10.0/EditBear.dll).Path`
-
-For explicit targets, run one `--summary COMMAND --apply` from the target checkout.
-
-~~~sh
-dotnet "$cli" --summary add-dependency Store IClock --argument context.Clock --position 1 --param-doc 'Clock for timestamps.' --apply
-dotnet "$cli" --summary edit A.cs --in 'Read(int)' --replace 25 30 --next B.cs --in Run --replace 10 20 --apply
+~~~text
+--summary add-dependency Reader Writer --shared Config --create --context --test-usage COMMAND1 COMMAND2 --fixture FIXTURE ENV_KEY --root src --apply
 ~~~
 
-For `--argument`, use a name or one readable instance property at all calls. Use `--param-doc` only with existing ordered XML param lines. Include all callers under the working directory or set `--root App` before `--apply`. Chain dependent C# steps with `refactor STEP --then STEP`.
+Omit `--fixture FIXTURE ENV_KEY` unless both names are given. Omit the test options for other work. Omit `--create` for existing classes. This wires every factory. Use the returned sources, callers and test inputs directly. Skip searches and rereads unless something is missing.
 
-Inspect only missing context. After `dotnet "$cli"`, use `find Store App --next IClock`, `callers 'Store.Load(int)' App` or `inspect A.cs 'Read(int)' --next B.cs Run`. Group independent lookups and check each result. Use declared types for overloads. With `--in`, match one exact body anchor.
+* For final-result rules give intermediate work its own method called only by the chaining consumer. Preserve delegate signatures.
+* Use the generated Run and InDirectory helpers. Import the test framework and replace `// Tests`. Keep every argument including the final mode, even for errors. For file limits write **all three tests** before building.
+  1. For generation measure a real output. Check exact equality succeeds. At the same limit request the fitting item followed by a larger one. Check the second name and no writes in apply.
+  2. For extraction use an alternate encoding with a preamble. Measure the written file, reset the inputs, then reject one byte below that measured size. Check the original survives.
+  3. Reject a malformed value in preview and check the setting name.
+* Use valid namespaces. Write all custom logic and tests together. Build and run the requested checks once. On Windows use `python -X utf8 -` with Unicode escapes.
 
-Only if needed, use `--help` for names, `--help rename change-signature` for examples, `COMMAND --help` for details or `edit --help replace` for one option. For trusted local dependencies, prefix the command with `--reference Lib.dll` or see `edit --help project-references`. C# checks are scoped. EditBear runs no build targets and does not compile VB.
+For generation, scoped changes or direct mappings, run these forms immediately with the requested names. Skip discovery unless ambiguous or a command fails. Batch the edits and build in one call. Gate each step with `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }` or `&&`.
 
-Use `--preview` first for wildcards, `add-using` and permanent deletes. Delete explicit paths only. `extract-enums` can write without a mode. Resolve ambiguity before applying. Stop on permission or encryption errors. Writes can fail independently.
+~~~text
+--summary implement IItem.cs A.cs B.cs Old.vb --constructor --apply
+--summary extract-types --all Orders.cs Products.cs --apply
+--summary edit A.cs B.vb --in Read --replace 4 9 --apply
+--summary propagate Order.cs View.cs --properties 'decimal? Price' 'string Label = string.Empty' --map Show.cs Save.cs --set View.Price 'value * 100m' --set View.Label 'value.ToLowerInvariant()' --apply
+~~~
 
-In the same shell call, build affected projects only after success (`&&` in Bash, `if ($LASTEXITCODE -eq 0) { dotnet build }` in PowerShell). Run relevant tests. Check verified paths and counts, skip routine rereads and end the final reply with one timed 🐻 line. Report builds and tests separately.
+List all outputs per contract, all bundles per split and all files per scoped edit. Propagate copies all properties both ways, skipping unrelated overloads. Repeat `--set Destination.Property 'expression'` only for transforms. `value` is the input property.
+
+Options class requested? `--summary change-signature Store.Send --group verbose 'SendOptions options' --apply` groups from parameter verbose to the end. Creates the sibling class, preserves defaults, updates body and callers. Add `--root DIR` before `--apply` for a subproject.
+
+Use ordinary edits for custom logic. Skip bin/obj, rereads and timers. Build and run requested checks.
+
+Preview wildcards, add-using and permanent deletes first. Stop on permission or encryption errors. Check counts and end the final reply with one timed 🐻 line. Report builds separately.

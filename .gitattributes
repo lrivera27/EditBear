@@ -1,5 +1,6 @@
 # Source downloads need only the CLI, its project file and the skill.
 /.gitattributes export-ignore
+/.github export-ignore
 /.gitignore export-ignore
 /AGENTS.md export-ignore
 /CLAUDE.md export-ignore

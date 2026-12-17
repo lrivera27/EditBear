@@ -6,19 +6,26 @@ namespace EditBear.Propagate;
 
 internal class PlanPropertyMappingsUseCase(PlanSourceEditUseCase planSourceEdit)
 {
-    public PropertyMappingPlan Execute(PropertyPlan properties, List<string> paths)
+    public PropertyMappingPlan Execute(PropertyPlan properties, PropagateRequest request)
     {
-        var projection = CreateProjection(properties);
+        var projection = CreateProjection(properties, request.Transforms);
         if (projection == null)
         {
             return new PropertyMappingPlan { ProjectionError = "Choose distinct non-generic classes in the same namespace without inheritance." };
         }
 
-        var edits = paths.Select(path => planSourceEdit.Execute(path, projection.Add)).ToList();
+        var edits = request.Mappings.Select(path => planSourceEdit.Execute(path, projection.Add)).ToList();
+        if (edits.All(edit => edit.Error.Length == 0) && projection.UnusedTransform is { } target)
+        {
+            return new PropertyMappingPlan { ProjectionError = $"No new property mapped to '{target}'. Use --set Target.Property expression." };
+        }
+
         return new PropertyMappingPlan { Edits = edits };
     }
 
-    private static PropertyProjection? CreateProjection(PropertyPlan properties)
+    private static PropertyProjection? CreateProjection(
+        PropertyPlan properties,
+        Dictionary<string, string> transforms)
     {
         var model = ReadClass(properties.Model);
         var dto = ReadClass(properties.Dto);
@@ -33,7 +40,7 @@ internal class PlanPropertyMappingsUseCase(PlanSourceEditUseCase planSourceEdit)
             return null;
         }
 
-        return new PropertyProjection(model.Identifier.Text, dto.Identifier.Text, scope, properties.Name);
+        return new PropertyProjection(model.Identifier.Text, dto.Identifier.Text, scope, properties.Names, transforms);
     }
 
     private static ClassDeclarationSyntax? ReadClass(PlannedSourceEdit plan)

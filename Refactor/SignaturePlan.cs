@@ -6,5 +6,6 @@ internal class SignaturePlan
     public int Declarations { get; set; }
     public int Calls { get; set; }
     public int Replacements { get; set; }
+    public List<string> Context { get; set; } = [];
     public string Error { get; set; } = string.Empty;
 }
