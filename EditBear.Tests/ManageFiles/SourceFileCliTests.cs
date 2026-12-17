@@ -81,15 +81,30 @@ public class SourceFileCliTests
     }
 
     [Test]
+    public void DeleteFiles_FailedBatchReturnsFirstErrorWithoutPartialEdits()
+    {
+        var first = Write("A.cs");
+        var missing = Path.Combine(_directory, "Missing.cs");
+        var planner = new PlanFileRemovalUseCase();
+
+        var plans = planner.Execute([first, missing, "Invalid.txt"]);
+
+        Assert.That(plans.Error, Does.Contain(missing));
+        Assert.That(plans.Edits, Is.Empty);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("A.cs"));
+    }
+
+    [Test]
     public void DeleteFiles_InterveningSaveStopsTheGroup()
     {
         var first = Write("A.cs");
         var second = Write("B.vb");
         var planner = new PlanFileRemovalUseCase();
-        List<PlannedSourceEdit> plans = [planner.Execute(first), planner.Execute(second)];
+        var plans = planner.Execute([first, second]);
+        Assert.That(plans.Error, Is.Null);
         File.WriteAllText(second, "C.vb");
 
-        var result = ApplyFileEditsUseCase.Create().Execute(plans, preview: false);
+        var result = ApplyFileEditsUseCase.Create().Execute(plans.Edits, preview: false);
 
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.ChangedFilePaths, Is.Empty);

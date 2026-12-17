@@ -4,69 +4,32 @@ namespace EditBear.ManageFiles;
 
 internal class PlanFileRemovalUseCase
 {
-    public PlannedSourceEdit Execute(string path, string? destination = null)
+    public FileRemovalPlan Execute(List<string> sources, string? destination = null)
     {
-        var plan = new PlannedSourceEdit { RemoveSource = true };
-        try
+        if (sources.Count == 0)
         {
-            plan.Error = PrepareSource(plan, path);
-            if (plan.Error.Length > 0)
-            {
-                return plan;
-            }
-
-            if (destination != null)
-            {
-                plan.Error = PrepareDestination(plan, destination);
-                if (plan.Error.Length > 0)
-                {
-                    return plan;
-                }
-            }
-
-            plan.Error = FileRemovalPaths.Validate(plan);
-            if (plan.Error.Length > 0)
-            {
-                return plan;
-            }
-
-            plan.OriginalBytes = File.ReadAllBytes(plan.SourcePath);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            plan.Error = $"Could not plan removal of '{path}'. {exception.Message}";
+            return new FileRemovalPlan { Error = "Supply at least one source file." };
         }
 
-        return plan;
+        if (destination != null && sources.Count != 1)
+        {
+            return new FileRemovalPlan { Error = "Supply exactly one source file to move." };
+        }
+
+        var edits = PlanFiles(sources, destination);
+        foreach (var edit in edits)
+        {
+            if (edit.Error.Length > 0)
+            {
+                return new FileRemovalPlan { Error = edit.Error };
+            }
+        }
+
+        return new FileRemovalPlan { Edits = edits };
     }
 
-    private static string PrepareSource(PlannedSourceEdit plan, string path)
+    private static IReadOnlyList<PlannedSourceEdit> PlanFiles(List<string> sources, string? destination)
     {
-        var source = Path.GetFullPath(path);
-        if (!SourceFiles.IsSource(source))
-        {
-            return "Choose a .cs or .vb source file.";
-        }
-
-        plan.SourcePath = source;
-        plan.PreviewPaths = [source];
-        return string.Empty;
-    }
-
-    private static string PrepareDestination(PlannedSourceEdit plan, string destination)
-    {
-        var target = Path.GetFullPath(destination);
-        var directory = Path.GetDirectoryName(target);
-        var extension = Path.GetExtension(plan.SourcePath);
-        var targetExtension = Path.GetExtension(target);
-        if (directory == null || !extension.Equals(targetExtension, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"Choose a destination with the same '{extension}' extension.";
-        }
-
-        plan.Destinations = [target];
-        plan.DestinationDirectory = directory;
-        plan.PreviewPaths.Add(target);
-        return string.Empty;
+        return SourceEditBatch.Plan(sources, source => FileRemovalPlanner.PlanFile(source, destination));
     }
 }

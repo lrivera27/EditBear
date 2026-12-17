@@ -8,15 +8,12 @@ internal class SourceFileOrchestrator(
 {
     public FileEditResult Orchestrate(List<string> sources, string? destination, bool preview)
     {
-        var plans = SourceEditBatch.Plan(sources, source => planRemoval.Execute(source, destination));
-        foreach (var plan in plans)
+        var plans = planRemoval.Execute(sources, destination);
+        if (plans.Error != null)
         {
-            if (plan.Error.Length > 0)
-            {
-                return new FileEditResult { Error = plan.Error };
-            }
+            return new FileEditResult { Error = plans.Error };
         }
 
-        return applyEdits.Execute(plans, preview);
+        return applyEdits.Execute(plans.Edits, preview);
     }
 }
