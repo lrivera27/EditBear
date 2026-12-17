@@ -2,14 +2,14 @@ using EditBear.ManageFiles;
 
 namespace EditBear.FileEdits;
 
-internal class ApplySourceEditUseCase
+internal class SourceEditWriter
 {
-    public FileEditResult Execute(PlannedSourceEdit plan)
+    public FileEditResult Write(PlannedSourceEdit plan)
     {
-        return Execute([plan]);
+        return Write([plan]);
     }
 
-    public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans)
+    public FileEditResult Write(IReadOnlyList<PlannedSourceEdit> plans)
     {
         // Hold each file mutex on this thread until all independent writes finish
         using var locks = new SourceEditLocks();
@@ -65,8 +65,8 @@ internal class ApplySourceEditUseCase
         try
         {
             var sourceError = plan.RemoveSource
-                ? PlanFileRemovalUseCase.Validate(plan)
-                : PlanSourceEditUseCase.ValidateSource(plan.SourcePath);
+                ? FileRemovalPaths.Validate(plan)
+                : SourceFiles.ValidateWritableSource(plan.SourcePath);
             if (sourceError.Length > 0)
             {
                 return sourceError;

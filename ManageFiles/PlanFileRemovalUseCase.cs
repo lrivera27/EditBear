@@ -9,36 +9,28 @@ internal class PlanFileRemovalUseCase
         var plan = new PlannedSourceEdit { RemoveSource = true };
         try
         {
-            var source = Path.GetFullPath(path);
-            if (!SourceFiles.IsSource(source))
+            plan.Error = PrepareSource(plan, path);
+            if (plan.Error.Length > 0)
             {
-                plan.Error = "Choose a .cs or .vb source file.";
                 return plan;
             }
 
-            plan.SourcePath = source;
-            plan.PreviewPaths = [source];
             if (destination != null)
             {
-                var target = Path.GetFullPath(destination);
-                var directory = Path.GetDirectoryName(target);
-                var extension = Path.GetExtension(source);
-                if (directory == null || !extension.Equals(Path.GetExtension(target), StringComparison.OrdinalIgnoreCase))
+                plan.Error = PrepareDestination(plan, destination);
+                if (plan.Error.Length > 0)
                 {
-                    plan.Error = $"Choose a destination with the same '{extension}' extension.";
                     return plan;
                 }
-
-                plan.Destinations = [target];
-                plan.DestinationDirectory = directory;
-                plan.PreviewPaths.Add(target);
             }
 
-            plan.Error = Validate(plan);
-            if (plan.Error.Length == 0)
+            plan.Error = FileRemovalPaths.Validate(plan);
+            if (plan.Error.Length > 0)
             {
-                plan.OriginalBytes = File.ReadAllBytes(source);
+                return plan;
             }
+
+            plan.OriginalBytes = File.ReadAllBytes(plan.SourcePath);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -48,48 +40,33 @@ internal class PlanFileRemovalUseCase
         return plan;
     }
 
-    internal static string Validate(PlannedSourceEdit plan)
+    private static string PrepareSource(PlannedSourceEdit plan, string path)
     {
-        foreach (var path in plan.Destinations.Prepend(plan.SourcePath))
+        var source = Path.GetFullPath(path);
+        if (!SourceFiles.IsSource(source))
         {
-            var error = ValidatePath(path);
-            if (error.Length > 0)
-            {
-                return error;
-            }
+            return "Choose a .cs or .vb source file.";
         }
 
-        var source = plan.SourcePath;
-        var sourceError = PlanSourceEditUseCase.ValidateSource(source);
-        if (sourceError.Length > 0)
-        {
-            return sourceError;
-        }
-
-        if (plan.Destinations is [var target] && Path.Exists(target))
-        {
-            return $"Destination '{target}' already exists.";
-        }
-
+        plan.SourcePath = source;
+        plan.PreviewPaths = [source];
         return string.Empty;
     }
 
-    private static string ValidatePath(string path)
+    private static string PrepareDestination(PlannedSourceEdit plan, string destination)
     {
-        if (OperatingSystem.IsWindows() && Path.GetFileName(path).Contains(':'))
+        var target = Path.GetFullPath(destination);
+        var directory = Path.GetDirectoryName(target);
+        var extension = Path.GetExtension(plan.SourcePath);
+        var targetExtension = Path.GetExtension(target);
+        if (directory == null || !extension.Equals(targetExtension, StringComparison.OrdinalIgnoreCase))
         {
-            return $"Choose a regular file without a stream name. Received '{path}'.";
+            return $"Choose a destination with the same '{extension}' extension.";
         }
 
-        // A linked ancestor could redirect a removal or a new copy outside the selected folder
-        for (var directory = Path.GetDirectoryName(path); directory != null; directory = Path.GetDirectoryName(directory))
-        {
-            if (File.Exists(directory) || Directory.Exists(directory) && File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
-            {
-                return $"'{directory}' must be a regular folder.";
-            }
-        }
-
+        plan.Destinations = [target];
+        plan.DestinationDirectory = directory;
+        plan.PreviewPaths.Add(target);
         return string.Empty;
     }
 }

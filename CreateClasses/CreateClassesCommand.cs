@@ -22,7 +22,7 @@ internal class CreateClassesCommand(CreateClassesUseCase createClasses)
         return 0;
     }
 
-    internal static CreateClassesRequest? Parse(IReadOnlyList<string> arguments)
+    internal static List<ClassDefinition>? Parse(IReadOnlyList<string> arguments)
     {
         var accessibility = ClassDefinition.DefaultAccessibility;
         var modifier = ClassDefinition.DefaultModifier;
@@ -59,11 +59,11 @@ internal class CreateClassesCommand(CreateClassesUseCase createClasses)
             }
         }
 
-        return new CreateClassesRequest
+        return classNames.Select(name => new ClassDefinition
         {
-            ClassNames = classNames,
+            Name = name,
             Accessibility = accessibility,
             Modifier = modifier,
-        };
+        }).ToList();
     }
 }

@@ -1,39 +1,76 @@
+using EditBear.FileEdits;
 using EditBear.Reporting;
 
 namespace EditBear.ExtractEnums;
 
-internal class ExtractEnumsCommand(ExtractEnumsUseCase extractEnums)
+internal class ExtractEnumsCommand(ExtractEnumsOrchestrator orchestrator)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
+        if (arguments.Count < 2)
+        {
+            return Usage();
+        }
+
         var explicitMode = arguments[^1] is "--preview" or "--apply";
+        var requests = Parse(arguments, explicitMode);
+        if (requests == null)
+        {
+            return Usage();
+        }
+
+        var preview = arguments[^1] == "--preview";
+        var result = orchestrator.Orchestrate(requests, preview);
+        return Report(result, explicitMode, preview, summary);
+    }
+
+    public static ExtractEnumsCommand Create()
+    {
+        var source = new SourceEditPlanner();
+        var planExtraction = new PlanFileExtractionUseCase(source);
+        var extractor = new CSharpEnumExtractor();
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var orchestrator = new ExtractEnumsOrchestrator(planExtraction, extractor, applyEdits);
+        return new ExtractEnumsCommand(orchestrator);
+    }
+
+    private static List<FileExtractionRequest>? Parse(IReadOnlyList<string> arguments, bool explicitMode)
+    {
         var end = explicitMode ? arguments.Count - 1 : arguments.Count;
-        var requests = new List<ExtractEnumsRequest>();
+        var requests = new List<FileExtractionRequest>();
         for (var index = 1; index < end; index++)
         {
             var argument = arguments[index];
             if (argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                var request = new ExtractEnumsRequest { SourcePath = argument };
+                var request = new FileExtractionRequest
+                {
+                    SourcePath = argument,
+                    DeclarationKind = "enum",
+                    DestinationSubdirectory = "Types",
+                };
                 requests.Add(request);
                 continue;
             }
 
             if (requests.Count == 0 || argument.StartsWith("--", StringComparison.Ordinal))
             {
-                return Usage();
+                return null;
             }
 
-            requests[^1].EnumNames.Add(argument);
+            requests[^1].Names.Add(argument);
         }
 
         if (requests.Count == 0 || !explicitMode && requests.Count > 1)
         {
-            return Usage();
+            return null;
         }
 
-        var preview = arguments[^1] == "--preview";
-        var result = extractEnums.Execute(requests, preview);
+        return requests;
+    }
+
+    private static int Report(FileEditResult result, bool explicitMode, bool preview, WriteSummary? summary)
+    {
         string? report = null;
         if (summary != null)
         {

@@ -5,7 +5,6 @@ namespace EditBear.ImplementInterface;
 
 internal class ImplementInterfaceOrchestrator(
     PlanImplementationsUseCase planImplementations,
-    PlanClassFilesUseCase planClassFiles,
     ApplyFileEditsUseCase applyEdits,
     VerifyImplementationsUseCase verifyImplementations)
 {
@@ -39,7 +38,7 @@ internal class ImplementInterfaceOrchestrator(
         return result;
     }
 
-    private IEnumerable<PlannedClassFiles> PlanFiles(ImplementationPlan plan)
+    private static IEnumerable<PlannedClassFiles> PlanFiles(ImplementationPlan plan)
     {
         foreach (var output in plan.Sources)
         {
@@ -52,7 +51,7 @@ internal class ImplementInterfaceOrchestrator(
 
             var fileName = Path.GetFileName(output.Key);
             var source = new Dictionary<string, string> { [fileName] = output.Value };
-            yield return planClassFiles.Execute(directory, source);
+            yield return ClassFilePaths.Plan(directory, source);
         }
     }
 }

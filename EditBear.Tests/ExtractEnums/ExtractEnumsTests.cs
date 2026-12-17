@@ -270,13 +270,19 @@ public class ExtractEnumsTests
 
     private FileEditResult Execute(List<string> names)
     {
-        var request = new ExtractEnumsRequest
+        var request = new FileExtractionRequest
         {
             SourcePath = SourcePath,
-            EnumNames = names,
+            Names = names,
+            DeclarationKind = "enum",
+            DestinationSubdirectory = "Types",
         };
 
-        var useCase = new ExtractEnumsUseCase();
-        return useCase.Execute(request);
+        var source = new SourceEditPlanner();
+        var planExtraction = new PlanFileExtractionUseCase(source);
+        var extractor = new CSharpEnumExtractor();
+        var applyEdits = ApplyFileEditsUseCase.Create();
+        var orchestrator = new ExtractEnumsOrchestrator(planExtraction, extractor, applyEdits);
+        return orchestrator.Orchestrate([request], preview: false);
     }
 }

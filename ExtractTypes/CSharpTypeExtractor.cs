@@ -8,7 +8,7 @@ namespace EditBear.ExtractTypes;
 
 internal class CSharpTypeExtractor
 {
-    public SourceEditContent Plan(string source, ExtractTypesRequest request)
+    public SourceEditContent Plan(string source, FileExtractionRequest request)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -33,8 +33,8 @@ internal class CSharpTypeExtractor
             return Failure("Type extraction requires a source file without file-local types.");
         }
 
-        var names = request.ExtractAll ? DiscoverTypes(scope, request.SourcePath) : request.TypeNames;
-        if (request.ExtractAll && names.Count == 0)
+        var names = request.DiscoverNames ? DiscoverTypes(scope, request.SourcePath) : request.Names;
+        if (request.DiscoverNames && names.Count == 0)
         {
             return Failure("No top-level classes or records need a separate file.");
         }

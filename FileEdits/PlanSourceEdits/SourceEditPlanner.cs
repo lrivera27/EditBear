@@ -1,8 +1,8 @@
 namespace EditBear.FileEdits;
 
-internal class PlanSourceEditUseCase
+internal class SourceEditPlanner
 {
-    public PlannedSourceEdit Execute(string path, Func<string, SourceEditContent> planContent)
+    public PlannedSourceEdit Plan(string path, Func<string, SourceEditContent> planContent)
     {
         var planned = new PlannedSourceEdit();
         try
@@ -15,7 +15,7 @@ internal class PlanSourceEditUseCase
                 return planned;
             }
 
-            var sourceError = ValidateSource(sourcePath);
+            var sourceError = SourceFiles.ValidateWritableSource(sourcePath);
             if (sourceError.Length > 0)
             {
                 planned.Error = sourceError;
@@ -46,26 +46,5 @@ internal class PlanSourceEditUseCase
         }
 
         return planned;
-    }
-
-    internal static string ValidateSource(string sourcePath)
-    {
-        var file = new FileInfo(sourcePath);
-        if (!file.Exists)
-        {
-            return $"Choose an existing source file. Could not find '{sourcePath}'.";
-        }
-
-        if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-        {
-            return $"Choose a regular source file. Received '{sourcePath}'.";
-        }
-
-        if (file.Attributes.HasFlag(FileAttributes.ReadOnly))
-        {
-            return $"Choose a writable source file. Received '{sourcePath}'.";
-        }
-
-        return FileWriter.ValidateReplacement(file);
     }
 }
