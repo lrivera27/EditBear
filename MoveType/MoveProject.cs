@@ -198,7 +198,7 @@ internal class MoveProject(FileInfo file, XElement xml, byte[] original, CSharpC
             OriginalBytes = bytes,
             Encoding = FileContent.GetSourceEncoding(bytes),
             Content = new SourceEditContent { RemainingSource = text },
-            Error = PlanSourceEditUseCase.ValidateSource(path),
+            Error = SourceFiles.ValidateWritableSource(path),
         };
     }
 }

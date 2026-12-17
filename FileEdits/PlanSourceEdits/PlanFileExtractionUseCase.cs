@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace EditBear.FileEdits;
 
-internal class PlanFileExtractionUseCase(PlanSourceEditUseCase planSourceEdit)
+internal class PlanFileExtractionUseCase(SourceEditPlanner planSourceEdit)
 {
     private const int MaximumFileNameLength = 255;
     private const string SourceExtension = ".cs";
@@ -11,18 +11,10 @@ internal class PlanFileExtractionUseCase(PlanSourceEditUseCase planSourceEdit)
         FileExtractionRequest request,
         Func<string, SourceEditContent> planContent)
     {
-        var planned = new PlannedSourceEdit();
-        if (string.IsNullOrWhiteSpace(request.SourcePath))
-        {
-            planned.Error = $"Supply a .cs source file and at least one {request.DeclarationKind} name.";
-            return planned;
-        }
-
-        var validationError = request.DiscoverNames ? string.Empty : ValidateNames(request.Names, request.DeclarationKind);
+        var validationError = ValidateRequest(request);
         if (validationError.Length > 0)
         {
-            planned.Error = validationError;
-            return planned;
+            return new PlannedSourceEdit { Error = validationError };
         }
 
         try
@@ -31,11 +23,10 @@ internal class PlanFileExtractionUseCase(PlanSourceEditUseCase planSourceEdit)
             var extension = Path.GetExtension(sourcePath);
             if (!string.Equals(extension, SourceExtension, StringComparison.OrdinalIgnoreCase))
             {
-                planned.Error = $"Choose an existing .cs source file. Received '{sourcePath}'.";
-                return planned;
+                return new PlannedSourceEdit { Error = $"Choose an existing .cs source file. Received '{sourcePath}'." };
             }
 
-            planned = planSourceEdit.Execute(sourcePath, planContent);
+            var planned = planSourceEdit.Plan(sourcePath, planContent);
             if (planned.Error.Length > 0)
             {
                 return planned;
@@ -55,10 +46,23 @@ internal class PlanFileExtractionUseCase(PlanSourceEditUseCase planSourceEdit)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            planned.Error = $"Could not plan extraction for '{request.SourcePath}'. {exception.Message}";
+            return new PlannedSourceEdit { Error = $"Could not plan extraction for '{request.SourcePath}'. {exception.Message}" };
+        }
+    }
+
+    private static string ValidateRequest(FileExtractionRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.SourcePath))
+        {
+            return $"Supply a .cs source file and at least one {request.DeclarationKind} name.";
         }
 
-        return planned;
+        if (request.DiscoverNames)
+        {
+            return string.Empty;
+        }
+
+        return ValidateNames(request.Names, request.DeclarationKind);
     }
 
     private static PlannedSourceEdit PlanDestinations(PlannedSourceEdit planned, string subdirectory)

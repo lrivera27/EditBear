@@ -48,6 +48,27 @@ internal static class SourceFiles
         }
     }
 
+    internal static string ValidateWritableSource(string sourcePath)
+    {
+        var file = new FileInfo(sourcePath);
+        if (!file.Exists)
+        {
+            return $"Choose an existing source file. Could not find '{sourcePath}'.";
+        }
+
+        if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            return $"Choose a regular source file. Received '{sourcePath}'.";
+        }
+
+        if (file.Attributes.HasFlag(FileAttributes.ReadOnly))
+        {
+            return $"Choose a writable source file. Received '{sourcePath}'.";
+        }
+
+        return FileWriter.ValidateReplacement(file);
+    }
+
     internal static bool IsSource(string path)
     {
         return Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".vb";

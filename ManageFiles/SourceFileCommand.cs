@@ -3,11 +3,11 @@ using EditBear.Reporting;
 
 namespace EditBear.ManageFiles;
 
-internal class SourceFileCommand(PlanFileRemovalUseCase planRemoval, ApplyFileEditsUseCase applyEdits)
+internal class SourceFileCommand(SourceFileOrchestrator orchestrator)
 {
     public int Run(List<string> arguments, WriteSummary? summary)
     {
-        var move = arguments[0] == "move-file";
+        var move = arguments.Count > 0 && arguments[0] == "move-file";
         if (arguments.Count < 3 || move && arguments.Count != 4 || arguments[^1] is not ("--preview" or "--apply"))
         {
             Console.Error.WriteLine(move
@@ -24,20 +24,24 @@ internal class SourceFileCommand(PlanFileRemovalUseCase planRemoval, ApplyFileEd
             return 1;
         }
 
+        var sources = move ? paths[..1] : paths;
+        var destination = move ? paths[1] : null;
+        var result = orchestrator.Orchestrate(sources, destination, preview);
+        return Report(result, move, preview, summary);
+    }
+
+    private static int Report(FileEditResult result, bool move, bool preview, WriteSummary? summary)
+    {
         if (move)
         {
-            var plan = planRemoval.Execute(paths[0], paths[1]);
-            var moved = applyEdits.Execute([plan], preview);
-            var report = summary?.Format(moved, "moved 1 file");
-            return FileEditReport.Print(moved, Environment.CurrentDirectory, preview, report,
+            var report = summary?.Format(result, "moved 1 file");
+            return FileEditReport.Print(result, Environment.CurrentDirectory, preview, report,
                 "Verified destination bytes and source removal.");
         }
 
-        var plans = SourceEditBatch.Plan(paths, path => planRemoval.Execute(path));
-        var deleted = applyEdits.Execute(plans, preview);
-        var count = WriteSummary.Count(deleted.ChangedFilePaths.Count, "file");
-        var deletionReport = summary?.Format(deleted, $"deleted {count}");
-        return FileEditReport.Print(deleted, Environment.CurrentDirectory, preview, deletionReport,
+        var count = WriteSummary.Count(result.ChangedFilePaths.Count, "file");
+        var deletionReport = summary?.Format(result, $"deleted {count}");
+        return FileEditReport.Print(result, Environment.CurrentDirectory, preview, deletionReport,
             $"Verified removal of {count}.", deletion: true);
     }
 
@@ -45,6 +49,7 @@ internal class SourceFileCommand(PlanFileRemovalUseCase planRemoval, ApplyFileEd
     {
         var planRemoval = new PlanFileRemovalUseCase();
         var applyEdits = ApplyFileEditsUseCase.Create();
-        return new SourceFileCommand(planRemoval, applyEdits);
+        var orchestrator = new SourceFileOrchestrator(planRemoval, applyEdits);
+        return new SourceFileCommand(orchestrator);
     }
 }

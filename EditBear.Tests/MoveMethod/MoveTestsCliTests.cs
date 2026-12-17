@@ -36,9 +36,9 @@ public class MoveTestsCliTests
     [TestCase(false)]
     public void OrderedMove_InterveningSaveStopsBothWrites(bool sourceChanged)
     {
-        var planner = new PlanSourceEditUseCase();
-        var insertion = planner.Execute(_destination, text => new SourceEditContent { RemainingSource = text.Insert(text.LastIndexOf('}'), First) });
-        var removal = planner.Execute(_source, text => new SourceEditContent { RemainingSource = text.Replace(First, "") });
+        var planner = new SourceEditPlanner();
+        var insertion = planner.Plan(_destination, text => new SourceEditContent { RemainingSource = text.Insert(text.LastIndexOf('}'), First) });
+        var removal = planner.Plan(_source, text => new SourceEditContent { RemainingSource = text.Replace(First, "") });
         List<FileEditPlan> ordered = [insertion, removal];
         var changed = sourceChanged ? _source : _destination;
         File.WriteAllText(changed, "class Saved {}");
