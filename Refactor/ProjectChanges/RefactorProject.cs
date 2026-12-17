@@ -146,7 +146,7 @@ internal class RefactorProject
 
     public List<PlannedSourceEdit> Plans()
     {
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
         return _original.AnalyzeFiles(tree => PlanFile(tree, planSourceEdit, planExtraction))
             .OfType<PlannedSourceEdit>()
@@ -155,7 +155,7 @@ internal class RefactorProject
 
     private PlannedSourceEdit? PlanFile(
         SyntaxTree original,
-        PlanSourceEditUseCase planSourceEdit,
+        SourceEditPlanner planSourceEdit,
         PlanFileExtractionUseCase planExtraction)
     {
         if (!_trees.TryGetValue(original.FilePath, out var next) || original == next)
@@ -184,7 +184,7 @@ internal class RefactorProject
 
         if (content.Sources.Count == 0)
         {
-            return planSourceEdit.Execute(original.FilePath, Plan);
+            return planSourceEdit.Plan(original.FilePath, Plan);
         }
 
         var extraction = new FileExtractionRequest

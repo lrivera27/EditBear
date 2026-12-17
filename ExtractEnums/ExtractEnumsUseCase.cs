@@ -9,7 +9,7 @@ public class ExtractEnumsUseCase
 
     public ExtractEnumsUseCase()
     {
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
         var extractor = new CSharpEnumExtractor();
         _planEnums = new PlanEnumExtractionUseCase(planExtraction, extractor);

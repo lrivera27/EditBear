@@ -65,8 +65,8 @@ internal class SourceEditWriter
         try
         {
             var sourceError = plan.RemoveSource
-                ? PlanFileRemovalUseCase.Validate(plan)
-                : PlanSourceEditUseCase.ValidateSource(plan.SourcePath);
+                ? FileRemovalPaths.Validate(plan)
+                : SourceFiles.ValidateWritableSource(plan.SourcePath);
             if (sourceError.Length > 0)
             {
                 return sourceError;

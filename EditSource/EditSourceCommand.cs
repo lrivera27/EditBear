@@ -53,7 +53,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
     public static EditSourceCommand Create()
     {
         var resolveTargets = new ResolveEditTargetsUseCase();
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
         var applyEdits = ApplyFileEditsUseCase.Create();
         var workflow = new EditSourceOrchestrator(resolveTargets, planChanges, applyEdits);

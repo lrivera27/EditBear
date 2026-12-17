@@ -10,7 +10,7 @@ internal class CreateServiceCommand(CreateServiceOrchestrator service)
     {
         var classes = new CreateClassesUseCase();
         var planClass = new PlanClassFilesUseCase();
-        var source = new PlanSourceEditUseCase();
+        var source = new SourceEditPlanner();
         var planFiles = new PlanFileExtractionUseCase(source);
         var apply = ApplyFileEditsUseCase.Create();
         var service = new CreateServiceOrchestrator(classes, planClass, planFiles, source, apply);

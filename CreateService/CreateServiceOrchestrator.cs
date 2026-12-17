@@ -16,7 +16,7 @@ internal class CreateServiceOrchestrator(
     CreateClassesUseCase createClasses,
     PlanClassFilesUseCase planClass,
     PlanFileExtractionUseCase planFiles,
-    PlanSourceEditUseCase planSource,
+    SourceEditPlanner planSource,
     ApplyFileEditsUseCase apply)
 {
     public FileEditResult Orchestrate(CreateServiceRequest request, bool preview)
@@ -176,7 +176,7 @@ internal class CreateServiceOrchestrator(
         var tree = declaration.SyntaxTree;
         var parameter = CSharpMembers.DependencyParameter(request.Interface);
         var type = $"global::{request.Namespace}.{request.Interface}";
-        return planSource.Execute(tree.FilePath, source =>
+        return planSource.Plan(tree.FilePath, source =>
         {
             if (source != tree.GetText().ToString())
             {

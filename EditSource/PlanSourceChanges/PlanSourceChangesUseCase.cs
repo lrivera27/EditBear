@@ -4,11 +4,11 @@ using Microsoft.CodeAnalysis;
 
 namespace EditBear.EditSource;
 
-internal class PlanSourceChangesUseCase(PlanSourceEditUseCase planSourceEdit)
+internal class PlanSourceChangesUseCase(SourceEditPlanner planSourceEdit)
 {
     public PlannedSourceEdit Execute(EditSourceRequest request)
     {
-        return planSourceEdit.Execute(request.SourcePath, source =>
+        return planSourceEdit.Plan(request.SourcePath, source =>
         {
             var result = PlanText(source, request, 0, request.Changes.Count);
             if (result.Error.Length == 0 && result.RemainingSource == source)
