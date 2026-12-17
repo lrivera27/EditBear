@@ -69,6 +69,7 @@ internal class CreateClassFilesCommand(CreateClassFileOrchestrator orchestrator)
             var classes = CreateClassesCommand.Parse(options);
             if (classes == null)
             {
+                Console.Error.WriteLine(Usage);
                 return null;
             }
 

@@ -10,6 +10,7 @@ internal class RefactorOrchestrator(
     ResolveSymbolUseCase resolveSymbol,
     ExtractInterfaceUseCase extractInterface,
     AddDependencyUseCase addDependency,
+    SharedDependencyUseCase sharedDependency,
     ChangeSignatureUseCase changeSignature,
     RenameUseCase rename,
     ApplyFileEditsUseCase applyEdits)
@@ -74,6 +75,7 @@ internal class RefactorOrchestrator(
             {
                 ExtractInterfaceRequest contract => extractInterface.Execute(project, contract),
                 ProjectEditRequest edit => PlanEdits(project, edit, outcome),
+                SharedDependencyRequest shared => PlanSharedDependency(project, shared, outcome),
                 _ => PlanSymbolChange(project, outcome),
             };
             if (error.Length > 0)
@@ -85,6 +87,15 @@ internal class RefactorOrchestrator(
         }
 
         return string.Empty;
+    }
+
+    private string PlanSharedDependency(
+        RefactorProject project,
+        SharedDependencyRequest request,
+        RefactorOutcome outcome)
+    {
+        outcome.Plan = sharedDependency.Execute(project, request);
+        return outcome.Plan.Error;
     }
 
     private string PlanEdits(RefactorProject project, ProjectEditRequest edit, RefactorOutcome outcome)
@@ -152,7 +163,7 @@ internal class RefactorOrchestrator(
         var newName = (step as RenameRequest)?.NewName;
         if (step is ChangeSignatureRequest method)
         {
-            outcome.Plan = changeSignature.Execute(resolution, method, changes);
+            outcome.Plan = changeSignature.Execute(project, resolution, method, changes);
             if (outcome.Plan.Error.Length > 0)
             {
                 return outcome.Plan.Error;

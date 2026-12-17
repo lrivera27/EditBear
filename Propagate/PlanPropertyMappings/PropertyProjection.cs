@@ -7,8 +7,17 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.Propagate;
 
-internal class PropertyProjection(string model, string dto, string scope, string name)
+internal class PropertyProjection(
+    string model,
+    string dto,
+    string scope,
+    List<string> names,
+    Dictionary<string, string> transforms)
 {
+    private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
+
+    public string? UnusedTransform => transforms.Keys.FirstOrDefault(key => !_applied.Contains(key));
+
     internal static string NamespaceOf(ClassDeclarationSyntax model)
     {
         return model.Parent is BaseNamespaceDeclarationSyntax scope ? scope.Name.ToString() : string.Empty;
@@ -51,8 +60,21 @@ internal class PropertyProjection(string model, string dto, string scope, string
                 return new SourceEditContent { Error = $"Use a direct projection such as new {target} {{ Id = item.Id }} in '{method.Identifier}'." };
             }
 
-            var assignment = $"{name} = {parameter.Identifier}.{name}";
-            var insertion = InsertAssignment(text, initializer, assignment);
+            var assignments = new List<string>();
+            foreach (var name in names)
+            {
+                var inputMember = $"{parameter.Identifier}.{name}";
+                var key = $"{target}.{name}";
+                var expression = ValueExpression(key, inputMember);
+                if (expression == null)
+                {
+                    return new SourceEditContent { Error = $"For '{key}', supply one C# expression using value, e.g. 'value.Trim()'." };
+                }
+
+                assignments.Add($"{name} = {expression}");
+            }
+
+            var insertion = InsertAssignments(text, initializer, assignments);
             changes.Add(insertion);
         }
 
@@ -68,6 +90,39 @@ internal class PropertyProjection(string model, string dto, string scope, string
             : new SourceEditContent { Error = error };
     }
 
+    private string? ValueExpression(string key, string inputMember)
+    {
+        if (!transforms.TryGetValue(key, out var transform))
+        {
+            return inputMember;
+        }
+
+        var expression = SyntaxFactory.ParseExpression(transform);
+        if (expression.ContainsDiagnostics || expression.ContainsDirectives
+            || transform.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
+            || expression.DescendantTrivia().Any(SourceComments.IsComment)
+            || expression.DescendantNodesAndSelf().Any(node => node is AnonymousFunctionExpressionSyntax
+                or AssignmentExpressionSyntax or QueryExpressionSyntax or DeclarationExpressionSyntax or VariableDesignationSyntax))
+        {
+            return null;
+        }
+
+        // Substitute only free value references, never a string, named argument or member name
+        var values = expression.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
+            .Where(node => node.Identifier.Text == "value" && node.Parent is not (NameColonSyntax or MemberBindingExpressionSyntax)
+                && !(node.Parent is MemberAccessExpressionSyntax member && member.Name == node))
+            .ToList();
+        if (values.Count == 0)
+        {
+            return null;
+        }
+
+        var input = SyntaxFactory.ParseExpression(inputMember);
+        var result = expression.ReplaceNodes(values, (node, _) => input.WithTriviaFrom(node));
+        _applied.Add(key);
+        return result.ToString();
+    }
+
     private bool IsDirectAssignment(ExpressionSyntax item, SyntaxToken parameter)
     {
         return item is AssignmentExpressionSyntax
@@ -75,10 +130,13 @@ internal class PropertyProjection(string model, string dto, string scope, string
             Left: IdentifierNameSyntax left,
             Right: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax receiver },
         } && item.IsKind(SyntaxKind.SimpleAssignmentExpression)
-            && left.Identifier.ValueText != name && receiver.Identifier.ValueText == parameter.ValueText;
+            && !names.Contains(left.Identifier.ValueText) && receiver.Identifier.ValueText == parameter.ValueText;
     }
 
-    private static TextChange InsertAssignment(SourceText text, InitializerExpressionSyntax initializer, string assignment)
+    private static TextChange InsertAssignments(
+        SourceText text,
+        InitializerExpressionSyntax initializer,
+        List<string> assignments)
     {
         var last = initializer.Expressions[^1];
         var end = initializer.Expressions.GetWithSeparators().Last();
@@ -86,16 +144,17 @@ internal class PropertyProjection(string model, string dto, string scope, string
         if (!newline.IsKind(SyntaxKind.EndOfLineTrivia))
         {
             var insertion = new TextSpan(last.Span.End, 0);
-            return new TextChange(insertion, ", " + assignment);
+            return new TextChange(insertion, ", " + string.Join(", ", assignments));
         }
 
         // Keep trailing comments with the original assignment and preserve the trailing comma style
         var line = text.Lines.GetLineFromPosition(last.SpanStart);
         var span = TextSpan.FromBounds(last.Span.End, end.FullSpan.End);
         var trailing = text.ToString(span);
-        var next = SourceIndentation.Leading(line) + assignment;
-        var replacement = end.IsToken ? trailing + next + "," : "," + trailing + next;
         var lineBreak = newline.ToString();
+        var indent = SourceIndentation.Leading(line);
+        var next = indent + string.Join("," + lineBreak + indent, assignments);
+        var replacement = end.IsToken ? trailing + next + "," : "," + trailing + next;
         return new TextChange(span, replacement + lineBreak);
     }
 }

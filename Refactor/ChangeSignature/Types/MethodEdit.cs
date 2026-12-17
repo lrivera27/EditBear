@@ -6,5 +6,6 @@ internal enum MethodEdit
     RemoveParameter,
     RenameParameter,
     Reorder,
+    GroupParameters,
     ReplaceArgument,
 }

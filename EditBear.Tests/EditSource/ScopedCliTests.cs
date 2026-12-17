@@ -23,6 +23,45 @@ public class ScopedCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("A.cs", "--before", "Next();\n    Run(); // reason")]
+    [TestCase("A.cs", "--after", "Run(); // reason\n    Next();")]
+    [TestCase("A.cs", "--replace", "Run(); // reason\n    Next();")]
+    [TestCase("A.vb", "--before", "NextCall()\n    Run() ' reason")]
+    [TestCase("A.vb", "--after", "Run() ' reason\n    NextCall()")]
+    [TestCase("A.vb", "--replace", "Run() ' reason\n    NextCall()")]
+    public async Task ScopedAnchor_MatchesCodeAndKeepsItsTrailingComment(string file, string operation, string expected)
+    {
+        var csharp = file == "A.cs";
+        var original = csharp ? "Run(); // reason" : "Run() ' reason";
+        var next = csharp ? "Next();" : "NextCall()";
+        var source = csharp
+            ? $"class A {{ void Save() {{\n    // {original}\n    {original}\n}} }}"
+            : $"Class A\nSub Save()\n    ' {original}\n    {original}\nEnd Sub\nEnd Class";
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+        var insertion = operation == "--replace" ? original + "\n" + next : next;
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Save", operation, original, insertion, "--apply"], 0);
+
+        var revised = source.Replace("\n    " + original, "\n    " + expected);
+        Assert.That(File.ReadAllText(path), Is.EqualTo(revised));
+    }
+
+    [TestCase("--after", "Run(); // rea", "Next();")]
+    [TestCase("--before", "Run(); // hidden", "Next();")]
+    [TestCase("--replace", "Run(); // reason", "Run(); // changed")]
+    [TestCase("--replace", "Run(); // reason", "Run(); // reason changed")]
+    [TestCase("--replace", " // reason", " // reason\nNext();")]
+    public async Task ScopedAnchor_RejectsPartialOrEditedComments(string operation, string anchor, string text)
+    {
+        const string source = "class A { void Save() {\n    // Run(); // hidden\n    Run(); // reason\n} }";
+        File.WriteAllText(_path, source);
+
+        await TestCli.Run(_directory, ["edit", "A.cs", "--in", "Save", operation, anchor, text, "--apply"], 1);
+
+        Assert.That(File.ReadAllText(_path), Is.EqualTo(source));
+    }
+
     [TestCase("--before", "Log();\n    Start();\n    End();")]
     [TestCase("--after", "Start();\n    Log();\n    End();")]
     [TestCase("--between", "Start(); Log(); End();")]

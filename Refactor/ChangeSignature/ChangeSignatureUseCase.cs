@@ -10,6 +10,7 @@ namespace EditBear.Refactor;
 internal class ChangeSignatureUseCase
 {
     public SignaturePlan Execute(
+        RefactorProject project,
         SymbolResolution resolution,
         ChangeSignatureRequest request,
         SourceChanges changes)
@@ -17,6 +18,31 @@ internal class ChangeSignatureUseCase
         if (resolution.Target is not IMethodSymbol target || CSharpMethod.IsImplicitName(target.Name))
         {
             return new SignaturePlan { Error = "Choose a C# method without implicit uses." };
+        }
+
+        if (request.Operation == MethodEdit.GroupParameters)
+        {
+            if (!ValidName(request.Parameter) || !ValidName(request.AddedParameterName))
+            {
+                return new SignaturePlan { Error = "Choose valid class and parameter names." };
+            }
+
+            if (SourceChange.ParseCount(request.GroupStart) is int position)
+            {
+                request.ArgumentIndex = position - 1;
+            }
+            else if (target.Parameters.FirstOrDefault(parameter => parameter.Name == request.GroupStart) is { } first)
+            {
+                request.ArgumentIndex = first.Ordinal;
+            }
+            else
+            {
+                var names = target.Parameters.Select(parameter => parameter.Name);
+                return new SignaturePlan { Error = $"Choose the first grouped parameter by name or one-based position. Parameters in order: {string.Join(", ", names)}." };
+            }
+
+            var grouping = new ParameterObject(resolution, request, changes);
+            return grouping.Plan(project, target);
         }
 
         var plan = new SignaturePlan { InterfaceName = string.Join(", ", resolution.Interfaces) };

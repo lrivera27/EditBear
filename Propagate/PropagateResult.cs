@@ -4,7 +4,7 @@ namespace EditBear.Propagate;
 
 internal class PropagateResult
 {
-    public string PropertyName { get; set; } = string.Empty;
+    public List<string> Names { get; set; } = [];
     public FileEditResult Files { get; set; } = new();
 
     public static PropagateResult Failure(string error)

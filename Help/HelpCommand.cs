@@ -13,6 +13,7 @@ internal class HelpCommand
             Edit       edit, add-using, refactor, move-method, move-tests, rename, change-calls, change-signature, add-dependency, propagate
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, create-service, move-file, move-type, delete-files (permanent). Preview with --preview.
+            Shared     add-dependency Reader Writer --shared Config --create --context --apply
             Group      --next for lookups and edits, --then for C# refactors
             Setup      install --help for Claude Code, setup [project-folder] --preview|--apply for .agents
             """.ReplaceLineEndings();
@@ -22,6 +23,11 @@ internal class HelpCommand
 
     public int RunExamples(List<string> topics)
     {
+        if (topics is ["edit", var option] && IsEditOption(option))
+        {
+            return Run("edit", option);
+        }
+
         foreach (var topic in topics.Distinct())
         {
             if (Run(topic, examplesOnly: true) != 0)
@@ -31,6 +37,34 @@ internal class HelpCommand
         }
 
         return 0;
+    }
+
+    private static bool IsEditOption(string topic)
+    {
+        using var stream = typeof(HelpCommand).Assembly.GetManifestResourceStream("commands.txt");
+        if (stream == null)
+        {
+            return false;
+        }
+
+        // Names such as rename are also standalone commands. Preserve multi-command examples.
+        var option = topic.TrimStart('-');
+        var found = false;
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal) && line[3..].Split(' ').Contains(topic))
+            {
+                return false;
+            }
+
+            if (line.StartsWith("### ", StringComparison.Ordinal) && line[4..].Split(' ').Contains(option))
+            {
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     public int Run(string topic, string? operation = null, bool examplesOnly = false)

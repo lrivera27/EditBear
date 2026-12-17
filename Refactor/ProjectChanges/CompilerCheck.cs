@@ -17,19 +17,38 @@ internal static class CompilerCheck
         // Loose source trees may already have missing package references. Count each diagnostic once
         var existing = original.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
             .GroupBy(item => Key(original, item)).ToDictionary(group => group.Key, group => group.Count());
+        // Show a few independent fixes in one reply, without flooding the agent with repeated diagnostics
+        const int maximumExamples = 3;
+        var examples = new List<Diagnostic>();
         foreach (var error in errors)
         {
             var key = Key(updated, error);
-            if (!existing.TryGetValue(key, out var remaining) || remaining == 0)
+            if (existing.TryGetValue(key, out var remaining) && remaining > 0)
             {
-                var hint = ReferenceHint(error, errors);
-                return $"New C# compiler error. {error} No files written.{hint}";
+                existing[key] = remaining - 1;
+                continue;
             }
 
-            existing[key] = remaining - 1;
+            if (examples.Any(item => item.Id == error.Id && item.GetMessage() == error.GetMessage()))
+            {
+                continue;
+            }
+
+            examples.Add(error);
+            if (examples.Count == maximumExamples)
+            {
+                break;
+            }
         }
 
-        return string.Empty;
+        if (examples.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var details = string.Join(Environment.NewLine, examples);
+        var hint = examples.Select(error => ReferenceHint(error, errors)).FirstOrDefault(text => text.Length > 0);
+        return $"New C# compiler error. {details} No files written.{hint}";
     }
 
     public static string ReferenceHint(Diagnostic error, IEnumerable<Diagnostic> diagnostics)

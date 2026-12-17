@@ -158,20 +158,21 @@ internal class RefactorProject
         SourceEditPlanner planSourceEdit,
         PlanFileExtractionUseCase planExtraction)
     {
-        if (!_trees.TryGetValue(original.FilePath, out var next) || original == next)
+        var hasDestination = _generated.TryGetValue(original.FilePath, out var destination);
+        if (!_trees.TryGetValue(original.FilePath, out var next) || original == next && !hasDestination)
         {
             return null;
         }
 
         var source = original.GetText().ToString();
         var updated = next.GetText().ToString();
-        if (source == updated && !_generated.ContainsKey(original.FilePath))
+        if (source == updated && !hasDestination)
         {
             return null;
         }
 
         var content = new SourceEditContent { RemainingSource = updated };
-        if (_generated.TryGetValue(original.FilePath, out var destination))
+        if (destination != null)
         {
             var fileName = Path.GetFileNameWithoutExtension(destination);
             var generatedSource = _trees[destination].GetText().ToString();
@@ -193,6 +194,14 @@ internal class RefactorProject
             Names = content.Sources.Keys.ToList(),
             DeclarationKind = "interface",
         };
-        return planExtraction.Execute(extraction, Plan);
+        var plan = planExtraction.Execute(extraction, Plan);
+        if (plan.Error.Length == 0 && source == updated)
+        {
+            // A new sibling can use an existing file for its location and encoding without replacing it
+            plan.CreateDestinationsOnly = true;
+            plan.PreviewPaths.Remove(plan.SourcePath);
+        }
+
+        return plan;
     }
 }
