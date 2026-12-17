@@ -1,5 +1,4 @@
 using EditBear.FileEdits;
-using EditBear.ManageFiles;
 using EditBear.Reporting;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -29,9 +28,8 @@ internal class MoveTypeCommand(MoveTypeUseCase move)
 
     public static MoveTypeCommand Create()
     {
-        var removal = new PlanFileRemovalUseCase();
         var apply = ApplyFileEditsUseCase.Create();
-        var move = new MoveTypeUseCase(removal, apply);
+        var move = new MoveTypeUseCase(apply);
         return new MoveTypeCommand(move);
     }
 

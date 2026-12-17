@@ -7,13 +7,15 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.MoveType;
 
-internal class MoveTypeUseCase(PlanFileRemovalUseCase removal, ApplyFileEditsUseCase apply)
+internal class MoveTypeUseCase(ApplyFileEditsUseCase apply)
 {
     public FileEditResult Execute(string source, string destination, string target, List<string> paths, bool preview)
     {
         try
         {
-            var move = removal.Execute(source.Replace('\\', '/'), destination.Replace('\\', '/'));
+            var sourcePath = source.Replace('\\', '/');
+            var destinationPath = destination.Replace('\\', '/');
+            var move = FileRemovalPlanner.PlanFile(sourcePath, destinationPath);
             if (move.Error.Length > 0)
             {
                 return Failure(move.Error);
