@@ -11,7 +11,7 @@ namespace EditBear.ResolveSymbol;
 internal static class SourceCompilation
 {
     // Inspect source only. Do not run MSBuild, load target assemblies or execute generators
-    public static CompilationLoad Create(string path, SourceScope scope)
+    public static CompilationLoad Create(string path, SourceScope scope, bool excludeTests = false)
     {
         var visualBasicFiles = new List<string>();
         var incomplete = string.Empty;
@@ -19,7 +19,9 @@ internal static class SourceCompilation
         var implicitUsings = false;
         var usesCompilerApi = false;
         var directory = new DirectoryInfo(path);
-        var files = directory.Exists ? SourceFiles.Enumerate(directory, IsInput, scope).ToList() : [new FileInfo(path)];
+        var files = directory.Exists
+            ? SourceFiles.Enumerate(directory, IsInput, scope, excludeTests).ToList()
+            : [new FileInfo(path)];
         var parsed = new SyntaxTree[files.Count];
         var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {

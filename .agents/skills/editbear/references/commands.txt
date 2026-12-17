@@ -87,12 +87,17 @@ find GetOrders --next SaveOrder
 definitions GetOrders Services --next SaveOrder
 references GetOrders Services
 references Customer.Email --next Customer.Name
-callers GetOrders
+callers GetOrders --exclude-tests
 callers 'Sales.Store.Load(int)' Services --next Sales.Store.Save
 
 Give the optional directory or file after the first name. It applies to
 every --next name. The default is the current directory. Results follow
 request order and stop at the first failure or incomplete search.
+Add --exclude-tests to any of these four commands to filter the whole
+directory search, including --next. It skips directories and project names
+ending in a dot-separated Test, Tests, UnitTest or UnitTests (or those
+names alone, ignoring case), and source names like OrderTest.cs and
+OrderTests.vb. Explicit file paths still search that file.
 Comma-separated numbers are lines. A repeated number means another hit
 on that line. Indented paths share the heading above them. Indented
 hits without a path reuse the previous file.

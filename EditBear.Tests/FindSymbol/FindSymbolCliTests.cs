@@ -20,6 +20,47 @@ public class FindSymbolCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
+    [TestCase("find")]
+    [TestCase("definitions")]
+    [TestCase("references")]
+    [TestCase("callers")]
+    public async Task ExcludeTests_FiltersEachNameAndKeepsSharedProductionSources(string command)
+    {
+        const string source = "class A { void Load() { Save(); } void Save() { Load(); } }";
+        File.WriteAllText(Path.Combine(_directory, "Contest.cs"), source);
+        var expected = await TestCli.Run(_directory, [command, "Load", "--next", "Save"], 0);
+
+        File.WriteAllText(Path.Combine(_directory, "App.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(_directory, "App.Tests.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(_directory, "StoreTest.cs"), source);
+        File.WriteAllText(Path.Combine(_directory, "StoreTests.vb"),
+            "Class B\nSub Load()\nSave()\nEnd Sub\nEnd Class");
+        var tests = Directory.CreateDirectory(Path.Combine(_directory, "App.UnitTests"));
+        File.WriteAllText(Path.Combine(tests.FullName, "Fixture.cs"), source);
+
+        var all = await TestCli.Run(_directory, [command, "Load", "--next", "Save"], 0);
+        var filtered = await TestCli.Run(_directory,
+            [command, "Load", ".", "--exclude-tests", "--next", "Save"], 0);
+
+        Assert.That(all, Does.Contain("Fixture.cs").And.Contain("StoreTests.vb"));
+        Assert.That(filtered, Is.EqualTo(expected));
+    }
+
+    [TestCase("Tests", "App.csproj")]
+    [TestCase("fixtures", "App.tests.vbproj")]
+    public async Task ExcludeTests_SkipsTestInputsBeforeBinding(string folder, string project)
+    {
+        File.WriteAllText(Path.Combine(_directory, "App.cs"),
+            "class A { void Load() {} void Run() { Load(); } }");
+        var tests = Directory.CreateDirectory(Path.Combine(_directory, folder));
+        File.WriteAllText(Path.Combine(tests.FullName, project), "<Project />");
+        File.WriteAllText(Path.Combine(tests.FullName, "Broken.cs"), "class {");
+
+        var output = await TestCli.Run(_directory, ["callers", "A.Load", "--exclude-tests"], 0);
+
+        Assert.That(output, Does.Contain("A.Load bound references: 1"));
+    }
+
     [TestCase("find", "Definition Ledger.cs:2", 2)]
     [TestCase("definitions", "Definition Ledger.cs:2", 1)]
     [TestCase("references", "Call Ledger.cs:2 in Read", 1)]

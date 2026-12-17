@@ -11,6 +11,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
     public int Run(List<string> arguments, List<string> references)
     {
         var command = arguments[0];
+        var excludeTests = arguments.Remove("--exclude-tests");
         var hasPath = arguments is [_, _, not "--next", ..];
         var path = hasPath ? arguments[2] : ".";
         var selectors = ReadSelectors(arguments, hasPath);
@@ -22,7 +23,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
 
         if (selectors.Count == 0)
         {
-            Console.Error.WriteLine($"Usage: {command} Name [directory|file.cs|file.vb] [--next Name ...]");
+            Console.Error.WriteLine($"Usage: {command} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests]");
             return 1;
         }
 
@@ -48,7 +49,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
 
         try
         {
-            return Search(command, path, selectors, references);
+            return Search(command, path, selectors, references, excludeTests);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -91,7 +92,12 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         return command is "callers" or "references" && selector.Contains('.');
     }
 
-    private int Search(string command, string path, List<string> selectors, List<string> references)
+    private int Search(
+        string command,
+        string path,
+        List<string> selectors,
+        List<string> references,
+        bool excludeTests)
     {
         Dictionary<string, SymbolReport>? later = null;
         var load = (ProjectLoadResult?)null;
@@ -112,13 +118,13 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
                     names = names.Distinct().ToList();
                 }
 
-                var matches = search.Execute(names, path);
+                var matches = search.Execute(names, path, excludeTests);
                 SymbolReport.Print(command, selector, matches, "name candidates", later);
                 continue;
             }
 
             // Qualified lookups share one read-only project for this invocation
-            load ??= RefactorProject.Load(path, references);
+            load ??= RefactorProject.Load(path, references, excludeTests: excludeTests);
             if (load.Project is not { } project)
             {
                 Console.Error.WriteLine(load.Error);

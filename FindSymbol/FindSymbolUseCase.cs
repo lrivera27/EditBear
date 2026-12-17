@@ -5,10 +5,10 @@ namespace EditBear.FindSymbol;
 
 internal class FindSymbolUseCase
 {
-    public IEnumerable<SymbolMatch> Execute(List<string> names, string path)
+    public IEnumerable<SymbolMatch> Execute(List<string> names, string path, bool excludeTests)
     {
         var root = new DirectoryInfo(path);
-        var files = root.Exists ? SourceFiles.Enumerate(root) : [new FileInfo(path)];
+        var files = root.Exists ? SourceFiles.Enumerate(root, excludeTests: excludeTests) : [new FileInfo(path)];
 
         // Limit how much source is held while streaming results in discovery order
         foreach (var batch in files.Chunk(Environment.ProcessorCount))
