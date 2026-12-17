@@ -9,11 +9,11 @@ internal class CreateServiceCommand(CreateServiceOrchestrator service)
     public static CreateServiceCommand Create()
     {
         var classes = new CreateClassesUseCase();
-        var planClass = new PlanClassFilesUseCase(classes);
-        var source = new PlanSourceEditUseCase();
+        var planClass = new PlanClassFilesUseCase();
+        var source = new SourceEditPlanner();
         var planFiles = new PlanFileExtractionUseCase(source);
         var apply = ApplyFileEditsUseCase.Create();
-        var service = new CreateServiceOrchestrator(planClass, planFiles, source, apply);
+        var service = new CreateServiceOrchestrator(classes, planClass, planFiles, source, apply);
         return new CreateServiceCommand(service);
     }
 

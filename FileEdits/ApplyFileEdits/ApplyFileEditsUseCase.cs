@@ -2,82 +2,66 @@ using EditBear.CreateClasses;
 
 namespace EditBear.FileEdits;
 
-internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteClassFilesUseCase writeClasses)
+internal class ApplyFileEditsUseCase(SourceEditWriter applySource, ClassFileWriter writeClasses)
 {
-    public FileEditResult Execute<TRequest>(
-        IReadOnlyList<TRequest> requests,
+    public FileEditResult Execute<TPlan>(
+        IEnumerable<TPlan> plans,
         bool preview,
-        Func<TRequest, PlannedSourceEdit> plan)
+        bool rejectUnmappedDevicePaths = true) where TPlan : FileEditPlan
     {
-        if (requests.Count == 1)
+        var validated = new List<TPlan>();
+        var error = ValidatePlans(plans, rejectUnmappedDevicePaths, validated);
+        if (error.Length > 0)
         {
-            var single = plan(requests[0]);
-            return Execute([single], preview);
+            return new FileEditResult { Error = error };
         }
 
-        var plans = new PlannedSourceEdit[requests.Count];
-        Parallel.For(0, requests.Count, index =>
+        if (preview)
         {
-            plans[index] = plan(requests[index]);
-        });
+            var paths = validated.SelectMany(plan => plan.PreviewPaths).ToList();
+            return new FileEditResult { ChangedFilePaths = paths };
+        }
 
-        return Execute(plans, preview);
-    }
+        // Independent source edits share locks. Ordered workflows supply FileEditPlan steps
+        if (validated is IReadOnlyList<PlannedSourceEdit> sources)
+        {
+            return applySource.Write(sources);
+        }
 
-    public FileEditResult Execute(IReadOnlyList<PlannedSourceEdit> plans, bool preview)
-    {
-        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths: true, applySource.Execute);
-    }
-
-    public FileEditResult Execute(IEnumerable<FileEditPlan> plans, bool preview, bool rejectUnmappedDevicePaths = true)
-    {
-        return ValidateAndApply(plans, preview, rejectUnmappedDevicePaths, ApplyInOrder);
+        return ApplyInOrder(validated);
     }
 
     public static ApplyFileEditsUseCase Create()
     {
-        var applySource = new ApplySourceEditUseCase();
-        var writeClasses = new WriteClassFilesUseCase();
+        var applySource = new SourceEditWriter();
+        var writeClasses = new ClassFileWriter();
         return new ApplyFileEditsUseCase(applySource, writeClasses);
     }
 
-    private static FileEditResult ValidateAndApply<TPlan>(
+    private static string ValidatePlans<TPlan>(
         IEnumerable<TPlan> plans,
-        bool preview,
         bool rejectUnmappedDevicePaths,
-        Func<IReadOnlyList<TPlan>, FileEditResult> apply) where TPlan : FileEditPlan
+        List<TPlan> validated) where TPlan : FileEditPlan
     {
         var pathIdentity = new FilePathIdentity(rejectUnmappedDevicePaths);
         var affectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var validated = new List<TPlan>();
         foreach (var plan in plans)
         {
             if (plan.Error.Length > 0)
             {
-                return new FileEditResult { Error = plan.Error };
+                return plan.Error;
             }
 
             var overlap = ReservePaths(plan, pathIdentity, affectedPaths);
             if (overlap.Length > 0)
             {
-                return new FileEditResult { Error = overlap };
+                return overlap;
             }
 
             validated.Add(plan);
         }
 
-        var conflict = FindParentConflict(affectedPaths);
-        if (conflict.Length > 0)
-        {
-            return new FileEditResult { Error = conflict };
-        }
-
-        if (preview)
-        {
-            return new FileEditResult { ChangedFilePaths = validated.SelectMany(plan => plan.PreviewPaths).ToList() };
-        }
-
-        return apply(validated);
+        return FindParentConflict(affectedPaths);
     }
 
     private FileEditResult ApplyInOrder(IReadOnlyList<FileEditPlan> plans)
@@ -87,7 +71,7 @@ internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteCl
         {
             foreach (var source in plans.OfType<PlannedSourceEdit>())
             {
-                var error = ApplySourceEditUseCase.Validate(source);
+                var error = SourceEditWriter.Validate(source);
                 if (error.Length > 0)
                 {
                     return new FileEditResult { Error = error };
@@ -116,9 +100,9 @@ internal class ApplyFileEditsUseCase(ApplySourceEditUseCase applySource, WriteCl
         switch (plan)
         {
             case PlannedSourceEdit extraction:
-                return applySource.Execute(extraction);
+                return applySource.Write(extraction);
             case PlannedClassFiles creation:
-                return writeClasses.Execute(creation);
+                return writeClasses.Write(creation);
             default:
                 var planType = plan.GetType().Name;
                 throw new InvalidOperationException($"Unsupported file plan '{planType}'.");

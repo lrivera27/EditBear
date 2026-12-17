@@ -3,7 +3,7 @@ using EditBear.Reporting;
 
 namespace EditBear.CreateClasses;
 
-internal class CreateClassFilesCommand(PlanClassFilesUseCase planClasses, ApplyFileEditsUseCase applyEdits)
+internal class CreateClassFilesCommand(CreateClassFileOrchestrator orchestrator)
 {
     private const string Usage = "Usage: create-classes Directory Namespace Name [Name ...] [--next ...] --preview|--apply";
 
@@ -22,8 +22,12 @@ internal class CreateClassFilesCommand(PlanClassFilesUseCase planClasses, ApplyF
         }
 
         var preview = arguments[^1] == "--preview";
-        var plans = requests.Select(planClasses.Execute);
-        var result = applyEdits.Execute(plans, preview);
+        var result = orchestrator.Orchestrate(requests, preview);
+        return Report(result, preview, summary);
+    }
+
+    private static int Report(FileEditResult result, bool preview, WriteSummary? summary)
+    {
         string? report = null;
         if (summary != null)
         {
@@ -37,9 +41,10 @@ internal class CreateClassFilesCommand(PlanClassFilesUseCase planClasses, ApplyF
     public static CreateClassFilesCommand Create()
     {
         var createClasses = new CreateClassesUseCase();
-        var planClasses = new PlanClassFilesUseCase(createClasses);
+        var planClasses = new PlanClassFilesUseCase();
         var applyEdits = ApplyFileEditsUseCase.Create();
-        return new CreateClassFilesCommand(planClasses, applyEdits);
+        var orchestrator = new CreateClassFileOrchestrator(createClasses, planClasses, applyEdits);
+        return new CreateClassFilesCommand(orchestrator);
     }
 
     private static List<CreateClassFilesRequest>? Parse(List<string> arguments)

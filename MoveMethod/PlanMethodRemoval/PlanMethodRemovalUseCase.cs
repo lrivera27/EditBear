@@ -7,12 +7,12 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.MoveMethod;
 
-internal class PlanMethodRemovalUseCase(PlanSourceEditUseCase planSourceEdit)
+internal class PlanMethodRemovalUseCase(SourceEditPlanner planSourceEdit)
 {
     public MethodRemovalPlan Execute(MoveMethodRequest request)
     {
         var plan = new MethodRemovalPlan();
-        plan.Edit = planSourceEdit.Execute(request.Source, source => Remove(source, request, plan.Methods));
+        plan.Edit = planSourceEdit.Plan(request.Source, source => Remove(source, request, plan.Methods));
         return plan;
     }
 

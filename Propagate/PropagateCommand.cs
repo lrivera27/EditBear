@@ -77,7 +77,7 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
 
     public static PropagateCommand Create()
     {
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
         var planProperties = new PlanPropertiesUseCase(planChanges);
         var planMappings = new PlanPropertyMappingsUseCase(planSourceEdit);

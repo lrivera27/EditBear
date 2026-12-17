@@ -114,8 +114,7 @@ switch (arguments[0])
     case "create-classes":
         return CreateClassFilesCommand.Create().Run(arguments, summary);
     case "extract-enums":
-        var extractEnums = new ExtractEnumsUseCase();
-        return new ExtractEnumsCommand(extractEnums).Run(arguments, summary);
+        return ExtractEnumsCommand.Create().Run(arguments, summary);
     case "extract-types":
         return ExtractTypesCommand.Create().Run(arguments, summary);
     default:

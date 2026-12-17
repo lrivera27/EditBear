@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Propagate;
 
-internal class PlanPropertyMappingsUseCase(PlanSourceEditUseCase planSourceEdit)
+internal class PlanPropertyMappingsUseCase(SourceEditPlanner planSourceEdit)
 {
     public PropertyMappingPlan Execute(PropertyPlan properties, PropagateRequest request)
     {
@@ -14,7 +14,7 @@ internal class PlanPropertyMappingsUseCase(PlanSourceEditUseCase planSourceEdit)
             return new PropertyMappingPlan { ProjectionError = "Choose distinct non-generic classes in the same namespace without inheritance." };
         }
 
-        var edits = request.Mappings.Select(path => planSourceEdit.Execute(path, projection.Add)).ToList();
+        var edits = request.Mappings.Select(path => planSourceEdit.Plan(path, projection.Add)).ToList();
         if (edits.All(edit => edit.Error.Length == 0) && projection.UnusedTransform is { } target)
         {
             return new PropertyMappingPlan { ProjectionError = $"No new property mapped to '{target}'. Use --set Target.Property expression." };

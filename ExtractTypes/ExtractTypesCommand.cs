@@ -3,7 +3,7 @@ using EditBear.Reporting;
 
 namespace EditBear.ExtractTypes;
 
-internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFileEditsUseCase applyEdits)
+internal class ExtractTypesCommand(ExtractTypesOrchestrator orchestrator)
 {
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary)
     {
@@ -14,7 +14,20 @@ internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFil
             return 1;
         }
 
-        var requests = new List<ExtractTypesRequest>();
+        var requests = Parse(arguments);
+        if (requests == null)
+        {
+            return 1;
+        }
+
+        var preview = arguments[^1] == "--preview";
+        var result = orchestrator.Orchestrate(requests, preview);
+        return Report(result, preview, summary);
+    }
+
+    private static List<FileExtractionRequest>? Parse(IReadOnlyList<string> arguments)
+    {
+        var requests = new List<FileExtractionRequest>();
         var extractAll = arguments[1] == "--all";
         var firstSource = extractAll ? 2 : 1;
         for (var index = firstSource; index < arguments.Count - 1; index++)
@@ -22,7 +35,12 @@ internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFil
             var argument = arguments[index];
             if (argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             {
-                var request = new ExtractTypesRequest { SourcePath = argument, ExtractAll = extractAll };
+                var request = new FileExtractionRequest
+                {
+                    SourcePath = argument,
+                    DiscoverNames = extractAll,
+                    DeclarationKind = "type",
+                };
                 requests.Add(request);
                 continue;
             }
@@ -30,20 +48,23 @@ internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFil
             if (extractAll)
             {
                 Console.Error.WriteLine("Supply only .cs source files after --all.");
-                return 1;
+                return null;
             }
 
             if (requests.Count == 0)
             {
                 Console.Error.WriteLine("Supply a .cs source file before the type names.");
-                return 1;
+                return null;
             }
 
-            requests[^1].TypeNames.Add(argument);
+            requests[^1].Names.Add(argument);
         }
 
-        var preview = arguments[^1] == "--preview";
-        var result = applyEdits.Execute(requests, preview, planTypes.Execute);
+        return requests;
+    }
+
+    private static int Report(FileEditResult result, bool preview, WriteSummary? summary)
+    {
         string? report = null;
         if (summary != null)
         {
@@ -56,11 +77,11 @@ internal class ExtractTypesCommand(PlanTypeExtractionUseCase planTypes, ApplyFil
 
     public static ExtractTypesCommand Create()
     {
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
         var extractor = new CSharpTypeExtractor();
-        var planTypes = new PlanTypeExtractionUseCase(planExtraction, extractor);
         var applyEdits = ApplyFileEditsUseCase.Create();
-        return new ExtractTypesCommand(planTypes, applyEdits);
+        var orchestrator = new ExtractTypesOrchestrator(planExtraction, extractor, applyEdits);
+        return new ExtractTypesCommand(orchestrator);
     }
 }

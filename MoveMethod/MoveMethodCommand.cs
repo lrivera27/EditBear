@@ -54,7 +54,7 @@ internal class MoveMethodCommand(MoveMethodOrchestrator workflow)
 
     public static MoveMethodCommand Create()
     {
-        var planSourceEdit = new PlanSourceEditUseCase();
+        var planSourceEdit = new SourceEditPlanner();
         var planRemoval = new PlanMethodRemovalUseCase(planSourceEdit);
         var applyEdits = ApplyFileEditsUseCase.Create();
         var planMove = new PlanStaticMoveUseCase();

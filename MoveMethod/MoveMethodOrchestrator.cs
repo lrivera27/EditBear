@@ -5,7 +5,7 @@ namespace EditBear.MoveMethod;
 
 internal class MoveMethodOrchestrator(
     PlanMethodRemovalUseCase planRemoval,
-    PlanSourceEditUseCase planSourceEdit,
+    SourceEditPlanner planSourceEdit,
     PlanStaticMoveUseCase planMove,
     ApplyFileEditsUseCase applyEdits)
 {
@@ -28,7 +28,7 @@ internal class MoveMethodOrchestrator(
 
     private PlannedSourceEdit PlanInsertion(MoveMethodRequest request, MethodRemovalPlan removal)
     {
-        return planSourceEdit.Execute(request.Destination, text =>
+        return planSourceEdit.Plan(request.Destination, text =>
         {
             return CSharpMembers.InsertMethods(text, removal.Methods, request.Anchor, request.Before, request.TestsOnly);
         });
