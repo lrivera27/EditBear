@@ -32,11 +32,12 @@ internal class RefactorProject
         string path,
         List<string> references,
         SourceScope scope = SourceScope.Checkout,
-        bool replaceFramework = false)
+        bool replaceFramework = false,
+        bool excludeTests = false)
     {
         try
         {
-            var load = SourceCompilation.Create(path, scope);
+            var load = SourceCompilation.Create(path, scope, excludeTests);
             if (load.Compilation is not { } compilation)
             {
                 return new ProjectLoadResult { Error = load.Error };
