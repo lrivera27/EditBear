@@ -14,14 +14,15 @@ internal static class FocusSource
     {
         var source = SourceFiles.Read(file.FullName);
         var found = MatchingTerms(terms.Names, source);
-        if (found.Count == 0)
+        var hints = MatchingTerms(terms.Hints, source);
+        if (found.Count == 0 && hints.Count < 2)
         {
             yield break;
         }
 
         var fileName = Path.GetFileNameWithoutExtension(file.Name);
-        var named = MatchingTerms(terms.Names, fileName);
-        var candidates = named.Count == 0 ? found : found.Concat(terms.Hints).ToList();
+        var candidates = found.Concat(hints).ToList();
+        var named = MatchingTerms(candidates, fileName);
         var path = Path.GetRelativePath(Environment.CurrentDirectory, file.FullName);
         var visualBasic = file.Extension.Equals(".vb", StringComparison.OrdinalIgnoreCase);
         SyntaxTree tree = visualBasic ? VisualBasicSyntaxTree.ParseText(source) : CSharpSyntaxTree.ParseText(source);
@@ -67,13 +68,21 @@ internal static class FocusSource
             section.Path = path;
             section.IsTest = isTest;
             section.Matches = MatchingTerms(found, fragment);
-            section.HintMatches = terms.Hints.Count(hint => fragment.Contains(hint, StringComparison.OrdinalIgnoreCase));
+            section.Hints = MatchingTerms(hints, fragment);
+            if (section.Matches.Count == 0 && section.Hints.Count < 2)
+            {
+                continue;
+            }
+
+            section.TypeMatches = terms.TypeMatches(fragment);
             section.Context = isTest ? TestContext(root, member) : string.Empty;
-            section.NameMatches = named.Count;
-            section.FileMatches = found.Count;
-            var identifier = DeclarationName(member);
-            section.Member = member != null && (!isTest || member is not ConstructorDeclarationSyntax);
-            section.Declaration = found.Contains(identifier, StringComparer.OrdinalIgnoreCase);
+            section.NameMatches = named;
+            section.FileMatches = candidates;
+            var identifier = DeclarationName(member ?? token.Parent);
+            section.Member = member != null && member is not ConstructorDeclarationSyntax;
+            section.ExactFile = found.Contains(fileName, StringComparer.OrdinalIgnoreCase);
+            var namedType = terms.FromDescription && section.ExactFile && identifier.Equals(fileName, StringComparison.OrdinalIgnoreCase);
+            section.Declaration = namedType || section.Member && found.Contains(identifier, StringComparer.OrdinalIgnoreCase);
             yield return section;
         }
     }
@@ -118,7 +127,8 @@ internal static class FocusSource
         return member switch
         {
             MethodDeclarationSyntax method => method.Identifier.ValueText,
-            ConstructorDeclarationSyntax constructor => constructor.Identifier.ValueText,
+            BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
+            VisualBasic.TypeStatementSyntax type => type.Identifier.ValueText,
             PropertyDeclarationSyntax property => property.Identifier.ValueText,
             VisualBasic.MethodBlockSyntax method => method.SubOrFunctionStatement.Identifier.ValueText,
             VisualBasic.PropertyBlockSyntax property => property.PropertyStatement.Identifier.ValueText,
@@ -129,14 +139,14 @@ internal static class FocusSource
     private static FocusExcerpt Excerpt(SourceText source, int position, SyntaxNode? member, bool isTest)
     {
         const int leadLines = 5;
-        const int followingLines = 10;
+        const int followingLines = 17;
         const int maximumTestCharacters = 1100;
         const int maximumSourceCharacters = 1950;
         var limit = isTest ? maximumTestCharacters : maximumSourceCharacters;
         var lines = source.Lines;
         var hit = lines.IndexOf(position);
         var first = member == null ? hit : lines.IndexOf(member.SpanStart);
-        var last = member == null ? Math.Min(first + followingLines, lines.Count - 1) : lines.IndexOf(member.Span.End - 1);
+        var last = member == null ? Math.Min(first + leadLines, lines.Count - 1) : lines.IndexOf(member.Span.End - 1);
         if (lines[last].End - lines[first].Start > limit)
         {
             first = Math.Max(first, hit - leadLines);

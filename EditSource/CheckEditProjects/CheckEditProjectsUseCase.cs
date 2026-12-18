@@ -15,6 +15,12 @@ internal class CheckEditProjectsUseCase
         foreach (var pair in projects)
         {
             var project = pair.Key;
+            if (project.Incomplete.Length == 0 && pair.Value.Any(request =>
+                project.Find(request.SourcePath) is { } tree && ConditionalEditCheck.HasConditions(tree)))
+            {
+                return "Review conditional compilation. An edit introduced #if directives. No files written.";
+            }
+
             var error = project.Incomplete.Length > 0 && !requireClean
                 ? ConditionalEditCheck.Validate(project, pair.Value)
                 : Validate(project, edited, requireClean);

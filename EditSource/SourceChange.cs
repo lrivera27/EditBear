@@ -18,6 +18,8 @@ internal class SourceChange
     public string End { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public int ExpectedMatches { get; set; } = 1;
+    public ReplacementTotal? Total { get; set; }
+    public int MatchedCount { get; set; }
     public IReadOnlyList<int> FileCounts { get; set; } = [];
 
     public string ChangeLabel(int index)
@@ -28,12 +30,12 @@ internal class SourceChange
 
     public SourceChange ForFile(int index)
     {
-        if (FileCounts.Count == 0 && !HasPattern)
+        if (FileCounts.Count == 0 && !HasPattern && Total == null)
         {
             return this;
         }
 
-        // A wildcard resolves independently on each file's planning worker
+        // Collect pattern matches and replacement totals separately for each file
         var change = (SourceChange)MemberwiseClone();
         if (FileCounts.Count > 0)
         {

@@ -6,11 +6,6 @@ namespace EditBear.InspectSource;
 
 internal class InspectSourceUseCase
 {
-    public SourceEditContent Execute(string path, string? name = null)
-    {
-        return Execute(path, [name]);
-    }
-
     public SourceEditContent Execute(
         string path,
         List<string?> selectors,
@@ -32,25 +27,30 @@ internal class InspectSourceUseCase
         {
             var bytes = File.ReadAllBytes(path);
             var source = FileContent.Decode(bytes);
+            if (!comments && around == null && selectors is ["--overloads", string method])
+            {
+                return OverloadInspection.Inspect(source, method, extension == ".vb");
+            }
+
+            if (selectors.Contains("--overloads"))
+            {
+                return new SourceEditContent { Error = OverloadInspection.Usage };
+            }
+
+            if (extension == ".cs" && !comments && around == null
+                && selectors is ["--constructor" or "--field", string member] && !string.IsNullOrWhiteSpace(member))
+            {
+                return CSharpOutline.InspectMember(source, member, selectors[0] == "--constructor");
+            }
+
             if (selectors.Any(item => item is "--constructor" or "--field"))
             {
-                if (extension != ".cs" || comments || around != null
-                    || selectors is not ["--constructor" or "--field", string member] || string.IsNullOrWhiteSpace(member))
-                {
-                    return new SourceEditContent { Error = "Use inspect File.cs --constructor 'Type(int)' or inspect File.cs --field Type._name." };
-                }
-
-                return CSharpOutline.InspectMember(source, member, selectors[0] == "--constructor");
+                return new SourceEditContent { Error = "Use inspect File.cs --constructor 'Type(int)' or inspect File.cs --field Type._name." };
             }
 
             if (comments)
             {
                 var name = selectors.SingleOrDefault();
-                if (name != null && string.IsNullOrWhiteSpace(name))
-                {
-                    return new SourceEditContent { Error = MethodSelector.MissingName };
-                }
-
                 return InspectComments(source, name, extension == ".vb");
             }
 
@@ -152,6 +152,11 @@ internal class InspectSourceUseCase
 
     private static SourceEditContent InspectComments(string source, string? name, bool isVisualBasic)
     {
+        if (name != null && string.IsNullOrWhiteSpace(name))
+        {
+            return new SourceEditContent { Error = MethodSelector.MissingName };
+        }
+
         var selection = SourceComments.Select(source, name, isVisualBasic);
         if (selection.Node is not { } scope)
         {

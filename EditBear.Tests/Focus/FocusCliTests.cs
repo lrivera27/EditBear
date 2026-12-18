@@ -177,6 +177,89 @@ public class FocusCliTests
         Assert.That(output.Length, Is.LessThan(4300));
     }
 
+    [Test]
+    public async Task Task_ShowsOverloadsWithTheRequestedCallbackTypeFirst()
+    {
+        var others = string.Concat(Enumerable.Range(1, 12)
+            .Select(i => $"    void ProcessAsync(Func<Other{i}, Task<Block>> action) => Ignore();\n"));
+        var source = "class Queue {\n" + others
+            + "    void ProcessAsync(Func<Block, Task<Block>> action) => Forward();\n"
+            + "    void ProcessAsync(Task<Block> task, Func<Block,Task<Block>> action) => Await();\n}";
+        Write("Queue.cs", source);
+
+        var output = await TestCli.Run(_directory, ["focus", "--task"], 0,
+            "The ProcessAsync overloads taking a Func<Block,Task<Block>> lose the original block.");
+
+        Assert.That(output, Does.StartWith("Queue.cs:14").And.Contain("Forward();").And.Contain("Await();"));
+    }
+
+    [Test]
+    public async Task Task_FindsAHelperWhenThePublicEntryPointDelegates()
+    {
+        Write("Audio.cs", "class Audio { bool IsClipped() => new Detector().Check(); }");
+        Write("Detector.cs", "class Detector {\n    bool Check() => samples.Any(sample => sample.peak > limit);\n}");
+        Write("App.Tests/DetectorTests.cs", "class DetectorTests { [Fact] void Limit() => Verify(samples, peak); }");
+
+        var output = await TestCli.Run(_directory, ["focus", "--task"], 0,
+            "IsClipped() throws AudioException when comparing samples with a peak above the limit.");
+
+        Assert.That(output, Does.Contain("IsClipped()").And.Contain("sample.peak > limit").And.Contain("DetectorTests.cs"));
+    }
+
+    [Test]
+    public async Task Task_PrefersTheRelatedMethodOverConstructorsAndExamples()
+    {
+        var calls = string.Concat(Enumerable.Range(1, 15).Select(i => $"    Project(Other{i} other) => Ignore();\n"));
+        Write("Project.cs", "class Project {\n" + calls + "    Project Combine(Project[] inputs) => Fold(inputs);\n}");
+        Write("App.Tests/CombineTests.cs", "class CombineTests { [Fact] void Multiple() => Project.Combine(rows); }");
+
+        var output = await TestCli.Run(_directory, ["focus", "--task"], 0,
+            "Extend Project with CombineAll<TInput>(params IList<TInput>[] items). Preserve the semantics of Combine.");
+
+        Assert.That(output, Does.Contain("Fold(inputs);").And.Contain("CombineTests.cs"));
+    }
+
+    [Test]
+    public async Task Focus_AnExcerptFromALongMethodDoesNotHideTheNextDeclaration()
+    {
+        var filler = string.Concat(Enumerable.Repeat("        Dispatch();\n", 125));
+        Write("Service.cs", "class Service {\n    void Send() {\n" + filler
+            + "        Flush();\n    }\n    bool Read() {\n" + filler[..300] + "        return Receive();\n    }\n}");
+
+        var output = await TestCli.Run(_directory, ["focus", "Flush", "Read"], 0);
+
+        Assert.That(output, Does.Contain("Flush();").And.Contain("return Receive();"));
+    }
+
+    [Test]
+    public async Task Task_RanksExactTypesAndUncommonWordsWithoutRepeatingDeclarations()
+    {
+        for (var index = 0; index < 25; index++)
+        {
+            Write($"App/Clients/Client{index}.cs", "class Client { void Send() => store.Send(record); }");
+        }
+
+        Write("App/MailQueue.cs", "class MailQueue {\n    void Send() => store.Enqueue(record);\n}");
+        Write("App/Badges.cs", "class Badges {\n    bool Contains(string badge) => expiredBadges.Contains(badge);\n}");
+
+        var output = await TestCli.Run(_directory, ["focus", "--task"], 0,
+            "Prevent MailQueue from accepting expired badges when a client calls Send().");
+
+        Assert.That(output, Does.Contain("MailQueue.cs").And.Contain("store.Enqueue").And.Contain("expiredBadges"));
+    }
+
+    [Test]
+    public async Task Task_KeepsARequestedNegativeNumberInViewDespiteCommonMatches()
+    {
+        var declarations = string.Concat(Enumerable.Range(0, 20).Select(i => $"    int Get(Data{i} item) => {i};\n"));
+        Write("Read.cs", "class Reader {\n" + declarations + "    int Missing() => -555;\n}");
+
+        var output = await TestCli.Run(_directory, ["focus", "--task"], 0,
+            "Reader should not treat -555 from Missing() as a valid result of Get().");
+
+        Assert.That(output, Does.Contain("Missing() => -555;"));
+    }
+
     private string Write(string path, string source)
     {
         var file = Path.Combine(_directory, path);

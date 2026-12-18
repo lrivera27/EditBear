@@ -55,7 +55,128 @@ public class ConditionalEditTests
         AssertUnchanged();
     }
 
-    [TestCase("Api.cs", "#if A\nclass Extra {}\n#endif")]
+    [TestCase("#if A\nclass Extra {}\n#endif")]
+    [TestCase("#if OUTER\n#if INNER\nclass Inside {}\n#endif\n#endif")]
+    public async Task Edit_FileWideReplacementChecksTheUnconditionalPartOfAConditionalTarget(string conditional)
+    {
+        var path = Path.Combine(_root, "Api.cs");
+        var original = Contract + "\n" + conditional;
+        File.WriteAllText(path, original);
+
+        await TestCli.Run(_root, ["edit", "Api.cs", "--replace", "=> id", "=> id + 1", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(original.Replace("=> id", "=> id + 1")));
+    }
+
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task Edit_ChecksReplacementsAcrossMutuallyExclusiveDeclarations(string mode, bool apply)
+    {
+        const string source = "#if A\n" + Contract + "\n#elif B\n" + Contract + "\n#else\n" + Contract + "\n#endif";
+        const string caller = "#if B\nclass Client { int Get() => new Api().Read(1); }\n#endif";
+        var api = Path.Combine(_root, "Api.cs");
+        var client = Path.Combine(_root, "Client.cs");
+        File.WriteAllText(api, source);
+        File.WriteAllText(client, caller);
+
+        await TestCli.Run(_root, ["edit", "Api.cs", "--replace=3", "Read", "Fetch",
+            "--next", "Client.cs", "--replace", "Read", "Fetch", mode], 0);
+
+        Assert.That(File.ReadAllText(api), Is.EqualTo(apply ? source.Replace("Read", "Fetch") : source));
+        Assert.That(File.ReadAllText(client), Is.EqualTo(apply ? caller.Replace("Read", "Fetch") : caller));
+    }
+
+    [TestCase("MissingName", "CS0103")]
+    [TestCase("id +", "syntax")]
+    public async Task Edit_AnInactiveDeclarationMustRemainValid(string updated, string reason)
+    {
+        const string source = "#if A && B\n" + Contract + "\n#endif";
+        var path = Path.Combine(_root, "Api.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_root, ["edit", "Pending.cs", "--replace", "1", "2",
+            "--next", "Api.cs", "--replace", "=> id", "=> " + updated, "--apply"], 1);
+
+        Assert.That(error, Does.Contain(reason));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(Path.Combine(_root, "Pending.cs")), Is.EqualTo(Pending));
+    }
+
+    [TestCase("#if A", "#if B")]
+    [TestCase("#if A", "#define B\n#if A")]
+    [TestCase("=> id;", "=> id;\n#if B\n#endif\n")]
+    public async Task Edit_ChangingDirectivesRefusesTheWholeBatch(string original, string updated)
+    {
+        const string source = "#if A\n" + Contract + "\n#endif";
+        var path = Path.Combine(_root, "Api.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_root, ["edit", "Pending.cs", "--replace", "1", "2",
+            "--next", "Api.cs", "--replace", original, updated, "--apply"], 1);
+
+        Assert.That(error, Does.Contain("conditional compilation").Or.Contain("Invalid C# edit"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(Path.Combine(_root, "Pending.cs")), Is.EqualTo(Pending));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Edit_CannotIntroduceAnUncheckedConditional(bool existingCaller)
+    {
+        if (existingCaller)
+        {
+            File.WriteAllText(Path.Combine(_root, "Client.cs"), "#if FEATURE\nclass Extra {}\n#endif");
+        }
+
+        var error = await TestCli.Run(_root, ["edit", "Pending.cs", "--replace", "1", "2",
+            "--next", "Api.cs", "--replace", Contract, "#if OTHER\n" + Contract + "\n#endif", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("conditional compilation"));
+        AssertUnchanged();
+    }
+
+    [Test]
+    public async Task Edit_CannotRemoveAnEntireCondition()
+    {
+        const string source = "#if A\n" + Contract + "\n#endif";
+        var path = Path.Combine(_root, "Api.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_root, ["edit", "Api.cs", "--replace", source, Contract, "--apply"], 1);
+
+        Assert.That(error, Does.Contain("conditional compilation"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Edit_InactiveOverloadsMakeMethodScopeAmbiguous()
+    {
+        const string source = Contract + "\n#if A\nclass Extra { int Read(int id) => id; }\n#endif";
+        var path = Path.Combine(_root, "Api.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_root, ["edit", "Api.cs", "--in", "Read", "--replace", "id", "id + 1", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("preprocessor directives"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Edit_UnreachableElseIsNeverAcceptedAsChecked()
+    {
+        const string source = "#define LOCAL\n#if LOCAL\n" + Contract + "\n#else\nclass Dead { int Get() => 7; }\n#endif";
+        var path = Path.Combine(_root, "Api.cs");
+        File.WriteAllText(path, source);
+
+        var error = await TestCli.Run(_root, ["edit", "Api.cs", "--replace", "=> 7", "=> 8", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("unreachable"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [TestCase("Api.cs", "#if false\nclass Extra {}\n#endif")]
+    [TestCase("Api.cs", "#if A && !A\nclass Extra {}\n#endif")]
+    [TestCase("Api.cs", "#if A\nclass Extra {}\n#elif A\nclass Other {}\n#endif")]
     [TestCase("Client.cs", "#if A || B || C || D || E\nclass Extra {}\n#endif")]
     [TestCase("Client.cs", "#if A\nclass MissingBrace {\n#endif")]
     public async Task Edit_IncompleteCoverageRefusesTheBatch(string file, string code)

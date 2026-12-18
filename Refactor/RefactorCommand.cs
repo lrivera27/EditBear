@@ -19,6 +19,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         var hasRoot = arguments[^3] == "--root";
         var root = hasRoot ? arguments[^2] : ".";
         var end = arguments.Count - (hasRoot ? 3 : 1);
+        var preview = arguments[^1] == "--preview";
         var steps = new List<IRefactorStep>();
         var start = batch ? 1 : 0;
         for (var index = start; index <= end; index++)
@@ -28,7 +29,8 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
                 continue;
             }
 
-            var step = Parse(arguments[start..index]);
+            var argumentsForStep = arguments[start..index];
+            var step = Parse(argumentsForStep, preview);
             if (step == null)
             {
                 Console.Error.WriteLine("Invalid refactoring. Use COMMAND --help for its arguments.");
@@ -39,7 +41,6 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             start = index + 1;
         }
 
-        var preview = arguments[^1] == "--preview";
         var result = workflow.Orchestrate(steps, root, preview, references);
         if (result.Files.Succeeded)
         {
@@ -100,7 +101,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         var plan = outcome.Plan;
         if (outcome.Step is ProjectEditRequest)
         {
-            FileEditReport.PrintMethodMatches(outcome.Edits);
+            FileEditReport.PrintMatches(outcome.Edits);
             return;
         }
 
@@ -151,11 +152,11 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         };
     }
 
-    private static IRefactorStep? Parse(List<string> arguments)
+    private static IRefactorStep? Parse(List<string> arguments, bool preview)
     {
         return arguments switch
         {
-            ["edit", _, ..] when EditSourceCommand.Parse(arguments, 1) is { } groups => new ProjectEditRequest { Groups = groups },
+            ["edit", _, ..] when EditSourceCommand.Parse(arguments, 1, preview) is { } groups => new ProjectEditRequest { Groups = groups },
             ["extract-interface", ..] => ExtractInterfaceCommand.Parse(arguments),
             ["add-dependency" or "inject", ..] => AddDependencyCommand.Parse(arguments),
             ["rename", ..] => RenameCommand.Parse(arguments),

@@ -12,20 +12,21 @@ internal static class ConditionalEditCheck
 
     public static string Validate(RefactorProject project, List<EditSourceRequest> requests)
     {
-        var changes = requests.SelectMany(request => request.Changes);
         var updated = project.Snapshot.Compilation;
-        if (changes.Any(change => change.RequiresCSharpModel || change.DependencyPosition != null)
-            || updated.References.OfType<CompilationReference>().Any())
+        if (updated.References.OfType<CompilationReference>().Any())
         {
-            return project.Incomplete;
+            return project.Incomplete + " Cannot check conditional code across project references. No files written.";
         }
 
-        // A plan resolved against one branch cannot be reused to select targets in another
-        var trees = project.Original.SyntaxTrees.Where(HasConditions).ToList();
-        if (trees.Count == 0 || trees.Any(tree => !updated.ContainsSyntaxTree(tree))
-            || updated.SyntaxTrees.Any(tree => !project.Original.ContainsSyntaxTree(tree) && HasConditions(tree)))
+        if (!SupportsChanges(project, requests))
         {
-            return project.Incomplete + " No files written. A target contains conditional code.";
+            return project.Incomplete + " In files containing #if use file-wide --replace. No files written.";
+        }
+
+        var trees = project.Original.SyntaxTrees.Where(HasConditions).ToList();
+        if (trees.Count == 0 || trees.Count != updated.SyntaxTrees.Count(HasConditions))
+        {
+            return project.Incomplete + " Keep preprocessor directives unchanged. No files written.";
         }
 
         var names = trees.SelectMany(Symbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
@@ -34,28 +35,58 @@ internal static class ConditionalEditCheck
             return project.Incomplete + $" No files written. An edit can check up to {MaximumSymbols} conditional symbols.";
         }
 
-        var error = CompilerCheck.NewErrors(project.Original, updated);
-        if (error.Length > 0)
+        var sources = new List<ConditionalSource>();
+        foreach (var tree in trees)
         {
-            return error;
+            if (project.Find(tree.FilePath) is not { } planned)
+            {
+                return project.Incomplete;
+            }
+
+            sources.Add(new ConditionalSource(tree, planned));
         }
 
-        // The ordinary compilation already checked the empty symbol set
         var configurations = 1 << names.Count;
-        for (var mask = 1; mask < configurations; mask++)
+        for (var mask = 0; mask < configurations; mask++)
         {
             var enabled = names.Where((name, index) => (mask & (1 << index)) != 0).ToList();
-            error = CheckConfiguration(project, trees, enabled);
+            var error = CheckConfiguration(project, sources, enabled);
             if (error.Length > 0)
             {
                 return error;
             }
         }
 
+        if (sources.FirstOrDefault(source => source.HasUncheckedBranches) is { } uncovered)
+        {
+            return $"Review conditional compilation in '{uncovered.Original.FilePath}'. A branch is unreachable. No files written.";
+        }
+
         return string.Empty;
     }
 
-    private static bool HasConditions(SyntaxTree tree)
+    private static bool SupportsChanges(RefactorProject project, List<EditSourceRequest> requests)
+    {
+        foreach (var request in requests)
+        {
+            if (request.Changes.Any(change => change.RequiresCSharpModel || change.DependencyPosition != null))
+            {
+                return false;
+            }
+
+            // A syntax or symbol selector from the default branch may miss an alternate declaration
+            var tree = project.Find(request.SourcePath);
+            if (tree == null || HasConditions(tree) && request.Changes.Any(change =>
+                change.Operation != EditOperation.Replace || change.Selector != null))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool HasConditions(SyntaxTree tree)
     {
         var root = tree.GetRoot();
         return root.ContainsDirectives && root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.IfDirectiveTrivia));
@@ -72,27 +103,44 @@ internal static class ConditionalEditCheck
 
     private static string CheckConfiguration(
         RefactorProject project,
-        List<SyntaxTree> trees,
+        List<ConditionalSource> sources,
         List<string> enabled)
     {
         var before = project.Original;
         var after = project.Snapshot.Compilation;
-        foreach (var tree in trees)
+        foreach (var source in sources)
         {
-            var options = (CSharpParseOptions)tree.Options;
-            var configured = options.WithPreprocessorSymbols(enabled);
-            var text = tree.GetText();
-            var active = CSharpSyntaxTree.ParseText(text, configured, tree.FilePath);
-            if (active.GetDiagnostics().Any(item => item.Severity == DiagnosticSeverity.Error))
+            var original = Configure(source.Original, enabled);
+            var updated = source.Original == source.Updated ? original : Configure(source.Updated, enabled);
+            var issue = source.Check(original, updated);
+            if (issue.Length > 0)
             {
-                return $"Review conditional compilation in '{tree.FilePath}'. An alternate branch has syntax errors. No files written.";
+                return issue;
             }
 
-            before = before.ReplaceSyntaxTree(tree, active);
-            after = after.ReplaceSyntaxTree(tree, active);
+            if (enabled.Count == 0)
+            {
+                continue;
+            }
+
+            before = before.ReplaceSyntaxTree(source.Original, original);
+            after = after.ReplaceSyntaxTree(source.Updated, updated);
         }
 
         var error = CompilerCheck.NewErrors(before, after);
-        return error.Length == 0 ? string.Empty : $"Compiler check failed with {string.Join(", ", enabled)} defined. {error}";
+        return error.Length == 0 || enabled.Count == 0 ? error : $"Compiler check failed with {string.Join(", ", enabled)} defined. {error}";
+    }
+
+    private static SyntaxTree Configure(SyntaxTree tree, List<string> enabled)
+    {
+        if (enabled.Count == 0)
+        {
+            return tree;
+        }
+
+        var options = (CSharpParseOptions)tree.Options;
+        var configured = options.WithPreprocessorSymbols(enabled);
+        var text = tree.GetText();
+        return CSharpSyntaxTree.ParseText(text, configured, tree.FilePath);
     }
 }
