@@ -197,6 +197,12 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         var anchorFilter = change.Operation is EditOperation.Before or EditOperation.After or EditOperation.Between
             ? acceptMatch : null;
         var start = FindAnchor(text, find, 0, anchorFilter);
+        if (start < 0 && change.Total != null)
+        {
+            change.MatchedCount = 0;
+            return new SourceEditContent { RemainingSource = text };
+        }
+
         if (start < 0)
         {
             var scope = change.Operation switch
@@ -210,7 +216,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
 
         var replacement = change.Text.ReplaceLineEndings(newline);
         if (change.Operation == EditOperation.ReplaceComment ||
-            change.Operation == EditOperation.Replace && (acceptMatch != null || change.ExpectedMatches > 1))
+            change.Operation == EditOperation.Replace && (acceptMatch != null || change.ExpectedMatches > 1 || change.Total != null))
         {
             return ReplaceMatches(text, find, replacement, change, locate, acceptMatch, alignLines);
         }
@@ -332,7 +338,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
                 continue;
             }
 
-            if (count == expected)
+            if (change.Total == null && count == expected)
             {
                 var message = expected == 1 ? "matched more than once" : $"found more than {expected} matches";
                 var matches = locate(copied - find.Length, match.Start);
@@ -364,9 +370,14 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             };
         }
 
-        if (count != expected)
+        if (change.Total == null && count != expected)
         {
             return new SourceEditContent { Error = $"expected {expected} matches but found {count}." };
+        }
+
+        if (change.Total != null)
+        {
+            change.MatchedCount = count;
         }
 
         var tail = text.AsSpan(copied);

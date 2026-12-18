@@ -86,9 +86,7 @@ internal static class CSharpMethod
         bool requireBody = true)
     {
         var selector = new MethodSelector(name);
-        var candidates = CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
-            .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
-                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText));
+        var candidates = Candidates(root, selector);
         var matches = candidates
             .Where(candidate => MatchesSignature(selector, candidate))
             .Take(2)
@@ -125,10 +123,18 @@ internal static class CSharpMethod
         return new SyntaxSelection<MethodDeclarationSyntax> { Node = matches[0] };
     }
 
-    private static string QualifiedName(MethodDeclarationSyntax method)
+    internal static IEnumerable<MethodDeclarationSyntax> Candidates(CompilationUnitSyntax root, MethodSelector selector)
     {
-        var owner = (TypeDeclarationSyntax)method.Parent!;
-        return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{Signature(method)}";
+        return CSharpOutline.Declarations(root).OfType<MethodDeclarationSyntax>()
+            .Where(candidate => candidate.Parent is TypeDeclarationSyntax owner
+                && selector.MatchesName(owner.Identifier.ValueText, candidate.Identifier.ValueText));
+    }
+
+    internal static string QualifiedName(MethodDeclarationSyntax method)
+    {
+        var owner = method.Ancestors().OfType<TypeDeclarationSyntax>().First();
+        var signature = Signature(method);
+        return $"{owner.Identifier.ValueText}.{method.Identifier.ValueText}{signature}";
     }
 
     internal static bool MatchesSignature(MethodSelector selector, BaseMethodDeclarationSyntax method)

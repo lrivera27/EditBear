@@ -133,7 +133,7 @@ internal class InspectMethodCommand(InspectSourceUseCase inspect)
                 // Without --in, only the last path owns the following method selectors
                 var result = shared || file == lastPath || comments && selectors.Count == 0
                     ? inspect.Execute(path, selectors, around, comments)
-                    : inspect.Execute(path);
+                    : inspect.Execute(path, []);
                 Report(path, result, showPath);
                 if (result.Error.Length > 0)
                 {

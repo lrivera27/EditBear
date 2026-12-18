@@ -65,6 +65,94 @@ public class MethodSelectorTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(original.Remove(position, 2).Insert(position, "80")));
     }
 
+    [TestCase("Stock.cs", "Stock.Load", 4, "Load(ref int)", "int Load(int x, string key)")]
+    [TestCase("Stock.vb", "stock.load", 3, "Load(INTEGER)", "Load(x As Integer, ByRef key As String)")]
+    public async Task InspectOverloads_ShowsDeclarationsAndBodiesForTheRequestedType(
+        string file,
+        string name,
+        int count,
+        string signature,
+        string body)
+    {
+        var path = Path.Combine(_directory, file);
+        var before = File.ReadAllBytes(path);
+
+        var output = await TestCli.Run(_directory, ["inspect", file, "--overloads", name], 0);
+
+        Assert.That(output, Does.Contain("L2").Or.Contain("L3"));
+        Assert.That(output, Does.Contain(signature).And.Contain(body).And.Not.Contain("Other."));
+        Assert.That(output.Split("Stock.Load("), Has.Length.EqualTo(count + 1));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task InspectOverloads_AllowsOtherNamesAndFilesInTheSameRead()
+    {
+        var result = await TestCli.Run(_directory, ["inspect", "Stock.cs", "--overloads", "Load",
+            "--next", "Stock.vb", "--overloads", "load", "--next", "Stock.cs", "Stock.Load()"], 0);
+
+        Assert.That(result, Does.Contain("Stock.Load(int)").And.Contain("Other.Load(int)").And.Contain("Stock.Load(INTEGER)"));
+        Assert.That(result.TrimEnd(), Does.EndWith("int Load() => 25;"));
+    }
+
+    [Test]
+    public async Task InspectOverloads_ListsSelectorsWhenTheSetIsTooLong()
+    {
+        var body = new string('x', 5000);
+        File.WriteAllText(Path.Combine(_directory, "Values.cs"), $"class Values {{ string Get() => \"{body}\"; string Get(int i) => i.ToString(); }}");
+
+        var result = await TestCli.Run(_directory, ["inspect", "Values.cs", "--overloads", "Get"], 0);
+
+        Assert.That(result, Does.Contain("Values.Get()").And.Contain("Values.Get(int)").And.Contain("signatures"));
+        Assert.That(result, Does.Not.Contain("ToString").And.Not.Contain(body));
+        Assert.That(result.Length, Is.LessThan(4200));
+    }
+
+    [TestCase("Missing")]
+    [TestCase("Load(int)")]
+    [TestCase("Lo*")]
+    [TestCase(" ")]
+    public async Task InspectOverloads_RejectsMissingOrIncompatibleSelectors(string selector)
+    {
+        var error = await TestCli.Run(_directory, ["inspect", "Stock.cs", "--overloads", selector], 1);
+
+        Assert.That(error, Does.Contain("--overloads").And.Not.Contain("25"));
+    }
+
+    [Test]
+    public async Task InspectOverloads_ReturnsOnlyActiveDeclarationsInSourceOrder()
+    {
+        const string source = "interface IStore {\nvoid Save();\n#if OFF\nvoid Save(string value);\n#endif\nvoid Save(int value);\n}";
+        var path = Path.Combine(_directory, "IStore.cs");
+        File.WriteAllText(path, source);
+
+        var result = await TestCli.Run(_directory, ["inspect", "IStore.cs", "--overloads", "Save"], 0);
+
+        Assert.That(result, Does.StartWith("L2 IStore.Save()").And.Contain("L6 IStore.Save(int)").And.Not.Contain("string"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task InspectOverloads_DoesNotSilentlyTruncateLargeSets()
+    {
+        var methods = string.Concat(Enumerable.Range(0, 400).Select(i => $"void Order(Item{i} value);\n"));
+        File.WriteAllText(Path.Combine(_directory, "Ship.cs"), "interface Ship {\n" + methods + "}");
+
+        var result = await TestCli.Run(_directory, ["inspect", "Ship.cs", "--overloads", "Order"], 1);
+
+        Assert.That(result, Does.Contain("Too many signatures").And.Not.Contain("Item0"));
+    }
+
+    [TestCase("--around", "return")]
+    [TestCase("--comments")]
+    [TestCase("Load")]
+    public async Task InspectOverloads_PreventsConflictingSelections(params string[] options)
+    {
+        var result = await TestCli.Run(_directory, ["inspect", "Stock.cs", "--overloads", "Load", .. options], 1);
+
+        Assert.That(result, Does.Contain("inspect").And.Not.Contain("25"));
+    }
+
     [TestCase("inspect", "Stock.cs", " ")]
     [TestCase("edit", "Stock.cs", "--body", " ", "return;", "--apply")]
     public async Task BlankSelector_IsReportedBeforeInvalidCSharpSyntax(params string[] arguments)

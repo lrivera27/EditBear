@@ -62,7 +62,39 @@ internal static class VisualBasicMethod
 
         var normalized = name.ToUpperInvariant();
         var selector = new MethodSelector(normalized);
-        var candidates = root.DescendantNodes(node => node is CompilationUnitSyntax or NamespaceBlockSyntax
+        var candidates = Candidates(root, selector, requireBody).ToList();
+
+        var matches = candidates.Where(method =>
+        {
+            if (!selector.HasSignature)
+            {
+                return true;
+            }
+
+            var signature = Signature(method);
+            return selector.MatchesSignature(signature);
+        }).Take(2).ToList();
+        if (matches.Count != 1)
+        {
+            var choices = matches.Count == 0 ? candidates : matches;
+            var signatures = choices.Select(QualifiedName);
+            var hint = MethodSelector.Suggestions(signatures, MethodSelector.OutlineHint);
+            return new SyntaxSelection<SyntaxNode> { Error = $"Choose one unique VB method for '{name}'." + hint };
+        }
+
+        var declaration = matches[0];
+        return new SyntaxSelection<SyntaxNode>
+        {
+            Node = declaration.Parent is MethodBlockBaseSyntax block ? block : declaration,
+        };
+    }
+
+    internal static IEnumerable<MethodBaseSyntax> Candidates(
+        SyntaxNode root,
+        MethodSelector selector,
+        bool requireBody)
+    {
+        return root.DescendantNodes(node => node is CompilationUnitSyntax or NamespaceBlockSyntax
                 or TypeBlockSyntax or MethodBlockBaseSyntax)
             .OfType<MethodBaseSyntax>()
             .Where(method =>
@@ -82,36 +114,15 @@ internal static class VisualBasicMethod
                 var type = owner.BlockStatement.Identifier.ValueText.ToUpperInvariant();
                 var member = method is MethodStatementSyntax named ? named.Identifier.ValueText.ToUpperInvariant() : "NEW";
                 return selector.MatchesName(type, member);
-            }).ToList();
-
-        var matches = candidates.Where(method =>
-        {
-            if (!selector.HasSignature)
-            {
-                return true;
-            }
-
-            var signature = Signature(method);
-            return selector.MatchesSignature(signature);
-        }).Take(2).ToList();
-        if (matches.Count != 1)
-        {
-            var choices = matches.Count == 0 ? candidates : matches;
-            var signatures = choices.Select(method =>
-            {
-                var owner = method.Ancestors().OfType<TypeBlockSyntax>().First();
-                var member = method is MethodStatementSyntax named ? named.Identifier.ValueText : "New";
-                return $"{owner.BlockStatement.Identifier.ValueText}.{member}{Signature(method)}";
             });
-            var hint = MethodSelector.Suggestions(signatures, MethodSelector.OutlineHint);
-            return new SyntaxSelection<SyntaxNode> { Error = $"Choose one unique VB method for '{name}'." + hint };
-        }
+    }
 
-        var declaration = matches[0];
-        return new SyntaxSelection<SyntaxNode>
-        {
-            Node = declaration.Parent is MethodBlockBaseSyntax block ? block : declaration,
-        };
+    internal static string QualifiedName(MethodBaseSyntax method)
+    {
+        var owner = method.Ancestors().OfType<TypeBlockSyntax>().First();
+        var member = method is MethodStatementSyntax named ? named.Identifier.ValueText : "New";
+        var signature = Signature(method);
+        return $"{owner.BlockStatement.Identifier.ValueText}.{member}{signature}";
     }
 
     internal static string Signature(MethodBaseSyntax method)

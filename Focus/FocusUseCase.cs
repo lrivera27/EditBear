@@ -7,7 +7,7 @@ internal class FocusUseCase
 {
     public List<FocusExcerpt> Execute(DirectoryInfo directory, FocusTerms terms)
     {
-        const int perFile = 4;
+        var perFile = terms.FromDescription ? 12 : 4;
         var implementation = new List<FocusExcerpt>();
         var tests = new List<FocusExcerpt>();
         var sources = SourceFiles.Enumerate(directory, scope: SourceScope.Checkout);
@@ -37,11 +37,41 @@ internal class FocusUseCase
             }
         }
 
+        if (terms.FromDescription)
+        {
+            WeighTerms(implementation);
+            WeighTerms(tests);
+        }
+
         // Keep a test example even when the main project has hundreds of call sites
         var result = Select(implementation, maximumCharacters: 4200, maximumSections: 5);
         var examples = Select(tests, maximumCharacters: 2200, maximumSections: 3);
         result.AddRange(examples);
         return result;
+    }
+
+    private static void WeighTerms(List<FocusExcerpt> excerpts)
+    {
+        // Terms repeated in nearly every file give little evidence about which method to show
+        const int negativeNumberScore = 11;
+        const int maximumContextScore = 10;
+        var files = excerpts.DistinctBy(item => item.Path).ToList();
+        var weights = files.SelectMany(item => item.FileMatches).GroupBy(term => term)
+            .ToDictionary(group => group.Key, group =>
+            {
+                var inverseFrequency = (files.Count + 1.0) / (group.Count() + 1);
+                return Math.Log2(inverseFrequency);
+            });
+        foreach (var item in excerpts)
+        {
+            var literal = item.Matches.Any(term => term.StartsWith('-'));
+            var local = item.Matches.Sum(term => weights[term]);
+            var context = item.Hints.Sum(term => weights[term]);
+            var file = item.FileMatches.Sum(term => weights[term]);
+            var name = item.NameMatches.Sum(term => weights[term]);
+            var exactNumber = literal && !item.IsTest ? negativeNumberScore : 0;
+            item.Weight = local + Math.Min(context, maximumContextScore) + file / 4 + name + exactNumber;
+        }
     }
 
     private static bool IsTest(FileInfo file, DirectoryInfo root)
@@ -70,7 +100,7 @@ internal class FocusUseCase
     private static void Keep(List<FocusExcerpt> candidates, FocusExcerpt match)
     {
         // Bound retained snippets during a checkout-wide search for a common name
-        const int retained = 96;
+        const int retained = 256;
         candidates.Add(match);
         if (candidates.Count >= retained * 2)
         {
@@ -95,13 +125,9 @@ internal class FocusUseCase
 
     private static IOrderedEnumerable<FocusExcerpt> Rank(IEnumerable<FocusExcerpt> matches)
     {
-        // Prefer exact declarations and terms found together over loose hits in unrelated files
-        return matches.OrderByDescending(match => match.FileMatches + match.NameMatches + (match.Declaration ? 1 : 0))
+        return matches.OrderByDescending(match => match.Relevance)
             .ThenByDescending(match => match.Declaration)
-            .ThenByDescending(match => match.NameMatches)
-            .ThenByDescending(match => match.Member)
-            .ThenByDescending(match => match.HintMatches)
-            .ThenByDescending(match => match.Matches.Count);
+            .ThenByDescending(match => match.FileMatches.Count);
     }
 
     private static List<FocusExcerpt> Select(List<FocusExcerpt> matches, int maximumCharacters, int maximumSections)
@@ -113,8 +139,8 @@ internal class FocusUseCase
         while (selected.Count < maximumSections)
         {
             var fitting = ranked.Where(item => item.Path.Length + item.Text.Length + item.Context.Length <= remaining);
-            var next = fitting.FirstOrDefault(item => item.Matches.Any(term => !seen.Contains(term)))
-                ?? fitting.FirstOrDefault();
+            var next = fitting.OrderByDescending(item => item.Relevance + 3 * item.Matches.Count(term => !seen.Contains(term)))
+                .FirstOrDefault();
             if (next == null)
             {
                 break;

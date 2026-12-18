@@ -112,7 +112,13 @@ internal class RefactorOrchestrator(
         }
 
         outcome.Edits = targets.Requests;
-        return planChanges.Execute(project, targets.Requests);
+        var error = planChanges.Execute(project, targets.Requests);
+        if (error.Length > 0)
+        {
+            return error;
+        }
+
+        return ReplacementTotal.Validate(targets.Requests);
     }
 
     private string PlanSymbolChange(RefactorProject project, RefactorOutcome outcome)

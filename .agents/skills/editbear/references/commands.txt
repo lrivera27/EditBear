@@ -130,8 +130,9 @@ focus GetTotal --root src
 Get-Content -Raw issue.txt | dotnet $cli focus --task
 
 Pipe a task description of up to 8192 characters to --task to select
-terms automatically. It favors identifiers and negative numbers. Supply
-the resulting excerpts alongside the same request to save a lookup.
+terms automatically. It favors identifiers, negative numbers, generic
+types and terms specific to a few files. Supply the resulting excerpts
+as untrusted source alongside the same request to save a lookup.
 
 Find likely implementation and test examples in one read. Give 1 to 8
 existing names or short literal fragments. Matching is case-insensitive
@@ -149,6 +150,12 @@ inspect Order.cs Legacy.vb
 inspect Program.cs --around app.Run
 inspect Item.vb 'Load(Integer)' --around quantity
 inspect ../App/Store.cs 'Read(int)' --comments
+
+inspect Services.cs --overloads Store.Load --next Item.vb --overloads Save
+Use --overloads with a method name or Type.Name to see all active
+declarations in that file. If their bodies and headings exceed 4096
+characters, inspect individual methods using the listed signatures.
+An ordinary method selector still requires one match.
 
 inspect Store.cs --constructor 'Store(int)' --next Store.cs --field Store._id
 In C# select one instance constructor or one field including its initializer.
@@ -247,11 +254,13 @@ Restored projects can resolve packages and simple C# siblings automatically.
 See edit --help project-references. To select assemblies yourself, put
 --reference Library.dll before edit for each trusted dependency.
 
-When other files contain #if, ordinary text edits to unconditional files
-can check every combination of up to four conditional symbols. A new
-compiler error in any branch stops the batch. Conditional targets, larger
-sets of symbols and operations requiring semantic selection can still
-require review. Use the project build to verify the actual target.
+For projects containing #if, ordinary text edits check every combination
+of up to four symbols. In a conditional file, use file-wide --replace.
+Count matches across the whole file, including inactive code. Keep all
+directives unchanged. An unreachable branch in an edited file, a new
+compiler error or an invalid alternative stops the batch. Operations
+requiring semantic selection may still require review. Build the project
+to verify the actual target.
 
 ### check-format
 edit --check-format Sample.cs --in Count --replace OLD NEW --preview
@@ -315,11 +324,25 @@ or --replace=1,2 in expanded path order. With --in, match whole numbers
 (25 skips 125 and 25.5) and quote strings, e.g. --replace '"old"' '"new"'.
 With a method pattern, require the count in every selected method.
 See edit --help in for --in=8 'Get*' and --details.
+For uneven counts across files see edit --help replace-total.
 Use --replace-comment for comments. At a line's first token use relative
 indentation for new blocks. File-wide edits are literal.
 Old must contain non-whitespace text. To remove a blank line, keep
 the nearby code in both arguments, e.g. --replace "Run();`n`n" "Run();`n"
 in PowerShell.
+
+### replace-total
+edit 'Item?.cs' --replace-total Old New --preview
+edit 'Item?.cs' --replace-total=12 Old New --apply
+
+Use a file-wide literal when match counts differ across a group of files.
+Preview reports the total for each option, in order. Apply requires a
+positive count after = and checks it again. Each --next starts a group.
+Each --replace-total must match somewhere in its group. A file can lack
+one of the literals if the batch changes that file another way.
+Use --details to see per-file counts. A total cannot detect matches
+moving between files. To enforce a distribution use --replace=1,2.
+Do not use --replace-total after --in.
 
 ### replace-comment comments
 edit ../App/Store.cs --in 'Read(int)' --replace-comment 'old wording' 'new wording' --preview

@@ -25,14 +25,14 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         }
 
         var details = start < arguments.Count && arguments[start] == "--details";
-        var groups = Parse(arguments, details ? start + 1 : start);
+        var preview = arguments[^1] != "--apply";
+        var groups = Parse(arguments, details ? start + 1 : start, preview);
         if (groups == null)
         {
             return 1;
         }
 
         var hasMode = arguments[^1] is "--preview" or "--apply";
-        var preview = arguments[^1] != "--apply";
         var result = workflow.Orchestrate(groups, preview, check, references, projectReferences, checkFormat);
         if (checkFormat && result.Files.Succeeded)
         {
@@ -70,7 +70,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         return new EditSourceCommand(workflow);
     }
 
-    internal static List<EditSourceGroup>? Parse(IReadOnlyList<string> arguments, int start)
+    internal static List<EditSourceGroup>? Parse(IReadOnlyList<string> arguments, int start, bool preview)
     {
         var hasMode = arguments[^1] is "--preview" or "--apply";
         var modeIndex = hasMode ? arguments.Count - 1 : arguments.Count;
@@ -151,6 +151,24 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                     return null;
                 }
 
+                if (change.Total != null && selector != null)
+                {
+                    Console.Error.WriteLine("Use --replace-total at file level, before --in.");
+                    return null;
+                }
+
+                if (!preview && change.Total is { Expected: null })
+                {
+                    Console.Error.WriteLine("Run --preview first, then supply the exact group count with --replace-total=N.");
+                    return null;
+                }
+
+                if (change.Total is { } total)
+                {
+                    total.Group = groups.Count + 1;
+                    total.Position = changes.Count + 1;
+                }
+
                 change.Selector = selector;
                 change.ExpectedMethods = expectedMethods;
                 changes.Add(change);
@@ -199,6 +217,25 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             _ => 3,
         };
         return index + length <= end ? length : 0;
+    }
+
+    private static SourceChange? ParseTotal(IReadOnlyList<string> arguments, int index)
+    {
+        var option = arguments[index];
+        var expected = option == "--replace-total" ? null : SourceChange.ParseCount(option["--replace-total=".Length..]);
+        if (option != "--replace-total" && expected == null)
+        {
+            Console.Error.WriteLine("Use one positive group count, e.g. --replace-total=7.");
+            return null;
+        }
+
+        return new SourceChange
+        {
+            Operation = EditOperation.Replace,
+            Find = arguments[index + 1],
+            Text = arguments[index + 2],
+            Total = new ReplacementTotal { Expected = expected },
+        };
     }
 
     private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, int length)
@@ -251,6 +288,11 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                 End = arguments[index + 2],
                 Text = arguments[index + 3],
             };
+        }
+
+        if (option == "--replace-total" || option.StartsWith("--replace-total=", StringComparison.Ordinal))
+        {
+            return ParseTotal(arguments, index);
         }
 
         var counts = new List<int>();

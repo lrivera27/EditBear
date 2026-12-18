@@ -24,7 +24,7 @@ internal static class FileEditReport
 
         if ((preview || details) && files.Succeeded)
         {
-            PrintMethodMatches(edit.Requests, details);
+            PrintMatches(edit.Requests, details);
         }
 
         if (!details && files.Succeeded)
@@ -44,15 +44,20 @@ internal static class FileEditReport
             var writeFailed = failed.Contains(path);
             var status = EditStatus(preview, replaced, writeFailed);
             var relative = Path.GetRelativePath(directory, path);
-            var count = WriteSummary.Count(request.Changes.Count, "change");
+            var changes = request.Changes.Where(change => change.Total == null || change.MatchedCount > 0).ToList();
+            var count = WriteSummary.Count(changes.Count, "change");
             if (grouped)
             {
-                var groups = request.Changes.Select(change => change.GroupNumber).Distinct().ToList();
+                var groups = changes.Select(change => change.GroupNumber).Distinct().ToList();
                 var origin = groups.Count == 1 ? $"group {groups[0]}" : $"groups {string.Join(", ", groups)}";
                 count += $" from {origin}";
             }
 
             output.WriteLine($"{status} {relative} ({count})");
+            if (details)
+            {
+                PrintFileTotals(request, output);
+            }
         }
 
         if (!files.Succeeded)
@@ -69,8 +74,25 @@ internal static class FileEditReport
         return 0;
     }
 
-    internal static void PrintMethodMatches(List<EditSourceRequest> requests, bool details = false)
+    private static void PrintFileTotals(EditSourceRequest request, TextWriter output)
     {
+        foreach (var change in request.Changes)
+        {
+            if (change.Total is { } total)
+            {
+                output.WriteLine($"  {total.Label} matched {change.MatchedCount}");
+            }
+        }
+    }
+
+    internal static void PrintMatches(List<EditSourceRequest> requests, bool details = false)
+    {
+        foreach (var total in ReplacementTotal.Measure(requests))
+        {
+            var files = WriteSummary.Count(total.Files, "file");
+            Console.WriteLine($"{total.Label} matched in {files}. Use --replace-total={total.Matches}.");
+        }
+
         foreach (var request in requests)
         {
             foreach (var change in request.Changes.Where(item => item.HasPattern))
