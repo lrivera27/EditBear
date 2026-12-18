@@ -123,6 +123,12 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             Console.WriteLine($"Matched {count} for '{rename.Selector}'.");
         }
 
+        if (plan.ParameterSources.Count > 0)
+        {
+            var sources = plan.ParameterSources.Distinct();
+            Console.WriteLine($"Forwarding from {string.Join(", ", sources)}.");
+        }
+
         var scope = plan.InterfaceName.Length == 0 ? string.Empty : $" Scope includes {plan.InterfaceName} callers.";
         var uses = outcome.OtherUses == 0 ? string.Empty : $", other uses: {outcome.OtherUses}";
         var onlyReplacements = outcome.Step is ChangeSignatureRequest { Operation: MethodEdit.ReplaceArgument, NewMethodName: null };

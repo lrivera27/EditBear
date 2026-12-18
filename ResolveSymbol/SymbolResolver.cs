@@ -60,10 +60,10 @@ internal class SymbolResolver
         return lookup;
     }
 
-    public void CollectReferences(List<SymbolResolution> targets)
+    public void CollectReferences(List<SymbolResolution> targets, bool includeNameOf = true)
     {
         SymbolCoverage.CheckVisualBasic(targets, _visualBasicFiles);
-        SymbolReferences.Collect(targets);
+        SymbolReferences.Collect(targets, includeNameOf);
     }
 
     public SymbolLookup Select(MethodSelector request)
@@ -133,7 +133,7 @@ internal class SymbolResolver
             or IPropertySymbol { IsIndexer: false } or IFieldSymbol;
     }
 
-    private SymbolResolution ResolveMember(ISymbol target)
+    internal SymbolResolution ResolveMember(ISymbol target)
     {
         var result = new SymbolResolution(_snapshot, target) { Incomplete = _incomplete };
         result.Family = MemberFamily.Find(target, _types);

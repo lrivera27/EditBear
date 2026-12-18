@@ -18,9 +18,7 @@ internal class ParameterObjectCalls(
         var type = scope.IsGlobalNamespace ? "global::" + request.Parameter : $"global::{scope}.{request.Parameter}";
         foreach (var token in resolution.References)
         {
-            var expression = token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
-                ? token.Parent.Parent
-                : token.Parent;
+            var expression = SignatureEdits.ReferenceExpression(token);
             if (expression?.Parent is not InvocationExpressionSyntax call || call.Expression != expression)
             {
                 return "Review method groups before grouping parameters.";

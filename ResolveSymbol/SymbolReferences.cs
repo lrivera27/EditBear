@@ -1,12 +1,13 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace EditBear.ResolveSymbol;
 
 internal static class SymbolReferences
 {
-    public static void Collect(List<SymbolResolution> targets)
+    public static void Collect(List<SymbolResolution> targets, bool includeNameOf)
     {
         if (targets.Count == 0)
         {
@@ -16,7 +17,7 @@ internal static class SymbolReferences
         // All selectors share this compilation. Resolve a use once even for related contracts or overloads
         var snapshot = targets[0].Snapshot;
         var names = IndexNames(targets);
-        var files = snapshot.Compilation.AnalyzeFiles(tree => InspectFile(tree, snapshot, names));
+        var files = snapshot.Compilation.AnalyzeFiles(tree => InspectFile(tree, snapshot, names, includeNameOf));
         foreach (var file in files)
         {
             foreach (var entry in file)
@@ -62,7 +63,8 @@ internal static class SymbolReferences
     private static Dictionary<SymbolResolution, FileReferences> InspectFile(
         SyntaxTree tree,
         CompilationSnapshot snapshot,
-        Dictionary<string, List<SymbolResolution>> names)
+        Dictionary<string, List<SymbolResolution>> names,
+        bool includeNameOf)
     {
         var file = new Dictionary<SymbolResolution, FileReferences>();
         var model = (SemanticModel?)null;
@@ -82,6 +84,13 @@ internal static class SymbolReferences
             }
 
             var info = model.GetSymbolInfo(name);
+            // A name-only use has no argument to forward, even when it names several overloads
+            if (!includeNameOf && info.CandidateReason == CandidateReason.MemberGroup
+                && name.Ancestors().OfType<InvocationExpressionSyntax>().Any(node => model.GetOperation(node) is INameOfOperation))
+            {
+                continue;
+            }
+
             var symbol = MemberFamily.BoundSymbol(info);
             var definition = symbol == null ? null : MemberFamily.Definition(symbol);
             foreach (var target in targets)

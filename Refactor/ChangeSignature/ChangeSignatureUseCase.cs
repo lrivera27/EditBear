@@ -20,6 +20,11 @@ internal class ChangeSignatureUseCase
             return new SignaturePlan { Error = "Choose a C# method without implicit uses." };
         }
 
+        if (request.Operation == MethodEdit.ThreadParameter)
+        {
+            return ThreadParameter(project, resolution, request, changes);
+        }
+
         if (request.Operation == MethodEdit.GroupParameters)
         {
             if (!ValidName(request.Parameter) || !ValidName(request.AddedParameterName))
@@ -65,6 +70,28 @@ internal class ChangeSignatureUseCase
         return plan;
     }
 
+    private static SignaturePlan ThreadParameter(
+        RefactorProject project,
+        SymbolResolution resolution,
+        ChangeSignatureRequest request,
+        SourceChanges changes)
+    {
+        var name = request.AddedParameterName;
+        if (!ValidName(name))
+        {
+            return new SignaturePlan { Error = "Choose a valid parameter name for --thread." };
+        }
+
+        var argument = ForwardedArgument.Find(resolution, request.Argument);
+        if (argument == null)
+        {
+            return new SignaturePlan { Error = $"Select one exact literal, default or static argument in '{request.Selector}' with --from." };
+        }
+
+        var forwarding = new ThreadedParameter(project, argument, name, changes);
+        return forwarding.Plan(resolution);
+    }
+
     private static string ChangeDeclarations(
         SymbolResolution resolution,
         ChangeSignatureRequest request,
@@ -99,9 +126,7 @@ internal class ChangeSignatureUseCase
     {
         foreach (var token in resolution.References)
         {
-            var expression = token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
-                ? token.Parent.Parent
-                : token.Parent;
+            var expression = SignatureEdits.ReferenceExpression(token);
             var model = resolution.Snapshot.GetSemanticModel(token.SyntaxTree!);
             if (expression?.Parent is not InvocationExpressionSyntax call || call.Expression != expression)
             {

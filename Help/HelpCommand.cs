@@ -14,6 +14,7 @@ internal class HelpCommand
             Generate   implement, extract-interface, extract-types, extract-enums, or supply class names
             Files      create-classes, create-service, move-file, move-type, delete-files (permanent). Preview with --preview.
             Shared     add-dependency Reader Writer --shared Config --create --context --apply
+            Forward    change-signature Job.Load --thread token --from CancellationToken.None --preview
             Group      --next for lookups and edits, --then for C# refactors
             Patterns   callers 'Api.Get*' --count or rename 'Api.Get*' 'Fetch*' --expect 8 --preview
             Setup      install --help for Claude Code, setup [project-folder] --preview|--apply for .agents

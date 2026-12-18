@@ -8,7 +8,8 @@ internal class ResolveSymbolUseCase
     public List<SymbolLookup> Execute(
         List<string> selectors,
         RefactorProject project,
-        bool expandPatterns = false)
+        bool expandPatterns = false,
+        bool includeNameOf = true)
     {
         var resolver = new SymbolResolver(project);
         var results = new List<SymbolLookup>(selectors.Count);
@@ -30,7 +31,7 @@ internal class ResolveSymbolUseCase
         }
 
         var targets = unique.Values.SelectMany(item => item.Matches).ToList();
-        resolver.CollectReferences(targets);
+        resolver.CollectReferences(targets, includeNameOf);
         return results;
     }
 }
