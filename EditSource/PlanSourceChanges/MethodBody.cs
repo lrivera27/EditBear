@@ -42,28 +42,38 @@ internal class MethodBody(bool isVisualBasic)
             return new SourceEditContent { Error = revised.Error };
         }
 
-        // Keep the original terminator, including the line boundary before End Sub/Function
         var delta = edited.Length - source.Length;
-        if (updated.Span.End != method.Span.End + delta
-            || updated is MethodBlockBaseSyntax && GetSpan(updated).End != span.End + delta)
+        var error = BoundaryError(method, updated, delta);
+        if (error != null)
         {
-            return new SourceEditContent { Error = "The change would cross the method boundary." };
-        }
-
-        if (method.ContainsDirectives || updated.ContainsDirectives)
-        {
-            var originalDirectives = Directives(method);
-            var updatedDirectives = Directives(updated);
-            if (!originalDirectives.SequenceEqual(updatedDirectives))
-            {
-                return new SourceEditContent { Error = "Keep preprocessor directives unchanged in a method edit." };
-            }
+            return new SourceEditContent { Error = error };
         }
 
         _verifiedSource = edited;
         _verifiedName = name;
         _verifiedMethod = revised;
         return new SourceEditContent { RemainingSource = edited };
+    }
+
+    // Keep the original terminator, including the line boundary before End Sub/Function
+    internal static string? BoundaryError(SyntaxNode method, SyntaxNode updated, int delta)
+    {
+        if (updated.Span.End != method.Span.End + delta
+            || updated is MethodBlockBaseSyntax && GetSpan(updated).End != GetSpan(method).End + delta)
+        {
+            return "The change would cross the method boundary.";
+        }
+
+        if (!method.ContainsDirectives && !updated.ContainsDirectives)
+        {
+            return null;
+        }
+
+        var originalDirectives = Directives(method);
+        var updatedDirectives = Directives(updated);
+        return originalDirectives.SequenceEqual(updatedDirectives)
+            ? null
+            : "Keep preprocessor directives unchanged in a method edit.";
     }
 
     private SyntaxSelection<SyntaxNode> Find(string source, string name)

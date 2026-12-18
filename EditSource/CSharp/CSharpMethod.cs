@@ -51,21 +51,27 @@ internal static class CSharpMethod
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = MethodSelector.MissingName };
         }
 
-        var parsed = Parse(source, allowDirectives: true);
+        var parsed = ParseForEdit(source);
         if (parsed.Node is not { } root)
         {
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
         }
 
-        if (root.ContainsDirectives && root.DescendantTrivia().Any(UnsupportedDirective))
+        return Find(root, name);
+    }
+
+    internal static SyntaxSelection<CompilationUnitSyntax> ParseForEdit(string source)
+    {
+        var parsed = Parse(source, allowDirectives: true);
+        if (parsed.Node is not { ContainsDirectives: true } root || !root.DescendantTrivia().Any(UnsupportedDirective))
         {
-            return new SyntaxSelection<MethodDeclarationSyntax>
-            {
-                Error = "Method edits only support #region, #nullable and #pragma warning preprocessor directives.",
-            };
+            return parsed;
         }
 
-        return Find(root, name);
+        return new SyntaxSelection<CompilationUnitSyntax>
+        {
+            Error = "Method edits only support #region, #nullable and #pragma warning preprocessor directives.",
+        };
     }
 
     private static bool UnsupportedDirective(SyntaxTrivia trivia)

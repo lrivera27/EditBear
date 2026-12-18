@@ -114,7 +114,7 @@ internal static class VisualBasicMethod
         };
     }
 
-    private static string Signature(MethodBaseSyntax method)
+    internal static string Signature(MethodBaseSyntax method)
     {
         if (method.ParameterList == null)
         {

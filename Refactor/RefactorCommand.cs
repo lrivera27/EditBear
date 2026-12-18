@@ -99,6 +99,12 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
     private static void PrintPlan(RefactorOutcome outcome)
     {
         var plan = outcome.Plan;
+        if (outcome.Step is ProjectEditRequest)
+        {
+            FileEditReport.PrintMethodMatches(outcome.Edits);
+            return;
+        }
+
         if (outcome.Step is AddDependencyRequest or SharedDependencyRequest)
         {
             var constructors = outcome.Step is SharedDependencyRequest ? plan.Declarations : 1;

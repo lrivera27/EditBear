@@ -83,7 +83,8 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
 
             // A separator is special only in option position. Any literal can be "--next"
             var changes = new List<SourceChange>();
-            var scope = string.Empty;
+            var selector = (MethodSelector?)null;
+            var expectedMethods = (int?)null;
             while (index < modeIndex && arguments[index] != "--next")
             {
                 if (changes.Count > 0 && !arguments[index].StartsWith("--", StringComparison.Ordinal))
@@ -93,7 +94,8 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                     return null;
                 }
 
-                if (arguments[index] == "--in")
+                var option = arguments[index];
+                if (option == "--in" || option.StartsWith("--in=", StringComparison.Ordinal))
                 {
                     if (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1]))
                     {
@@ -101,7 +103,15 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                         return null;
                     }
 
-                    scope = arguments[index + 1];
+                    selector = new MethodSelector(arguments[index + 1]);
+                    expectedMethods = option == "--in" ? null : SourceChange.ParseCount(option["--in=".Length..]);
+
+                    if (option != "--in" && (!selector.HasPattern || expectedMethods == null))
+                    {
+                        Console.Error.WriteLine("Use a positive method count and a pattern, e.g. --in=3 'Load*'.");
+                        return null;
+                    }
+
                     index += 2;
                 }
 
@@ -112,20 +122,27 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                     return null;
                 }
 
-                if (scope.Length == 0 && change.Operation is EditOperation.Rename or EditOperation.Extract or EditOperation.ExtractLines)
+                if (selector == null && change.Operation is EditOperation.Rename or EditOperation.Extract or EditOperation.ExtractLines)
                 {
                     Console.Error.WriteLine("Use --in Method before --rename, --extract or --extract-lines.");
                     return null;
                 }
 
-                if (scope.Length > 0 && change.Operation is EditOperation.AddMethod or EditOperation.Properties
+                if (selector != null && change.Operation is EditOperation.AddMethod or EditOperation.Properties
                     or EditOperation.AddDependency or EditOperation.Body)
                 {
                     Console.Error.WriteLine("Place file-level changes before --in.");
                     return null;
                 }
 
-                change.Scope = scope;
+                if (selector?.HasPattern == true && change.Operation != EditOperation.Replace)
+                {
+                    Console.Error.WriteLine("Use --replace with a method pattern. Other operations need one exact method.");
+                    return null;
+                }
+
+                change.Selector = selector;
+                change.ExpectedMethods = expectedMethods;
                 changes.Add(change);
                 index += length;
             }

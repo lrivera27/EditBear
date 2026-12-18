@@ -22,11 +22,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         }
 
         var insert = change.Operation is EditOperation.Before or EditOperation.After;
-        var scopedReplace = change.Operation == EditOperation.Replace && change.Scope.Length > 0;
-        var multiline = change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0;
-        var multilineData = multiline && (insert || scopedReplace)
-            && (isVisualBasic ? VisualBasicMethod.ContainsMultilineLiteral(change.Text) : ContainsMultilineString(change.Text));
-        if (insert && multilineData)
+        if (insert && ContainsMultilineData(change.Text))
         {
             return new SourceEditContent { Error = "Use --replace to preserve multiline literal data." };
         }
@@ -36,31 +32,50 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ApplyToText(text, change, newline, (first, second) => Positions(text, first, second));
         }
 
-        var alignLines = scopedReplace && multiline && !multilineData;
+        return _body.Edit(text, change.Scope, (body, offset, method) => ApplyInBody(text, change, method, body, offset));
+    }
 
-        SourceEditContent EditBody(string body, int offset, SyntaxNode method)
+    internal SourceEditContent ApplyInBody(
+        string text,
+        SourceChange change,
+        SyntaxNode method,
+        string body,
+        int offset)
+    {
+        var alignLines = change.Operation == EditOperation.Replace
+            && change.Text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) >= 0
+            && !ContainsMultilineData(change.Text);
+        return ApplyToText(body, change, newline, Locate, Accept, alignLines);
+
+        string Locate(int first, int second) => Positions(text, offset + first, offset + second);
+
+        bool Accept(TextSpan match)
         {
-            string Locate(int first, int second) => Positions(text, offset + first, offset + second);
-            bool Accept(TextSpan match)
+            var location = new TextSpan(offset + match.Start, match.Length);
+            // Preserve explicit comment anchors such as --between /*start*/ /*end*/
+            if (change.Operation != EditOperation.Replace && IsCommentAnchor(method, location))
             {
-                var span = new TextSpan(offset + match.Start, match.Length);
-                // Preserve explicit comment anchors such as --between /*start*/ /*end*/
-                if (change.Operation != EditOperation.Replace)
-                {
-                    var trivia = method.FindTrivia(span.Start);
-                    if (trivia.Span == span && SourceComments.IsComment(trivia))
-                    {
-                        return true;
-                    }
-                }
-
-                return IsCode(method, span) || KeepsTrailingComment(method, span, change);
+                return true;
             }
 
-            return ApplyToText(body, change, newline, Locate, Accept, alignLines);
+            return IsCode(method, location) || KeepsTrailingComment(method, location, change);
+        }
+    }
+
+    private bool ContainsMultilineData(string text)
+    {
+        if (text.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) < 0)
+        {
+            return false;
         }
 
-        return _body.Edit(text, change.Scope, EditBody);
+        return isVisualBasic ? VisualBasicMethod.ContainsMultilineLiteral(text) : ContainsMultilineString(text);
+    }
+
+    private static bool IsCommentAnchor(SyntaxNode method, TextSpan location)
+    {
+        var trivia = method.FindTrivia(location.Start);
+        return trivia.Span == location && SourceComments.IsComment(trivia);
     }
 
     private static bool KeepsTrailingComment(SyntaxNode method, TextSpan span, SourceChange change)

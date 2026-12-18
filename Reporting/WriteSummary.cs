@@ -83,10 +83,11 @@ internal class WriteSummary
         return InScope(action, scope);
     }
 
-    private static int ChangeCount(SourceChange change)
+    private static long ChangeCount(SourceChange change)
     {
         return change.Operation switch
         {
+            EditOperation.Replace when change.HasPattern => (long)change.ExpectedMatches * change.MatchedMethods.Count,
             EditOperation.Replace or EditOperation.ReplaceComment => change.ExpectedMatches,
             EditOperation.Properties => change.Properties.Count,
             _ => 1,
