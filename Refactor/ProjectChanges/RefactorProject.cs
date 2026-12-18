@@ -8,10 +8,10 @@ namespace EditBear.Refactor;
 
 internal class RefactorProject
 {
-    private readonly CSharpCompilation _original;
     private readonly Dictionary<string, SyntaxTree> _trees;
     private readonly Dictionary<string, string> _generated = new(StringComparer.OrdinalIgnoreCase);
 
+    internal CSharpCompilation Original { get; }
     public CompilationSnapshot Snapshot { get; private set; }
     public string Incomplete { get; }
     public List<string> VisualBasicFiles { get; }
@@ -19,7 +19,7 @@ internal class RefactorProject
 
     internal RefactorProject(CSharpCompilation original, string root, string incomplete, List<string> visualBasicFiles)
     {
-        _original = original;
+        Original = original;
         Snapshot = new CompilationSnapshot(original);
         Root = root;
         Incomplete = incomplete;
@@ -149,7 +149,7 @@ internal class RefactorProject
 
         if (!requireClean)
         {
-            return CompilerCheck.NewErrors(_original, updated);
+            return CompilerCheck.NewErrors(Original, updated);
         }
 
         var failure = updated.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
@@ -160,7 +160,7 @@ internal class RefactorProject
     {
         var planSourceEdit = new SourceEditPlanner();
         var planExtraction = new PlanFileExtractionUseCase(planSourceEdit);
-        return _original.AnalyzeFiles(tree => PlanFile(tree, planSourceEdit, planExtraction))
+        return Original.AnalyzeFiles(tree => PlanFile(tree, planSourceEdit, planExtraction))
             .OfType<PlannedSourceEdit>()
             .ToList();
     }

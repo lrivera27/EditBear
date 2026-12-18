@@ -148,7 +148,7 @@ internal static class SourceFiles
         }
     }
 
-    private static bool IsTestDirectory(string name)
+    internal static bool IsTestDirectory(string name)
     {
         var suffix = name[(name.LastIndexOf('.') + 1)..];
         return suffix.ToLowerInvariant() is "test" or "tests" or "unittest" or "unittests";
@@ -178,7 +178,7 @@ internal static class SourceFiles
         return foundProject;
     }
 
-    private static bool IsTestFile(FileInfo file)
+    internal static bool IsTestFile(FileInfo file)
     {
         var name = Path.GetFileNameWithoutExtension(file.Name);
         return IsTestDirectory(name) || name.EndsWith("Tests", StringComparison.Ordinal)
