@@ -1,8 +1,8 @@
 using System.IO.Enumeration;
+using System.Text;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.EditSource;
@@ -42,6 +42,11 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
 
     public SourceEditContent Apply(string source, List<SourceChange> changes, int start, int end)
     {
+        if (end == start + 1)
+        {
+            return ApplyOne(source, changes[start], start);
+        }
+
         var group = changes[start..end];
         var combined = Replace(source, group);
         if (combined.Error.Length == 0)
@@ -49,28 +54,26 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
             return combined;
         }
 
-        if (group[0].HasPattern)
+        // Replay in command order for exact diagnostics, keeping valid ranges together
+        var middle = start + (end - start) / 2;
+        var earlier = Apply(source, changes, start, middle);
+        if (earlier.Error.Length > 0)
         {
-            combined.Error = $"{group[0].ChangeLabel(start)} {combined.Error}";
-            return combined;
+            return earlier;
         }
 
-        // Preserve the exact selector's diagnostics and the first failure in command order
-        var text = source;
-        for (var index = start; index < end; index++)
-        {
-            var change = changes[index];
-            var result = literals.Apply(text, change);
-            if (result.Error.Length > 0)
-            {
-                result.Error = $"{change.ChangeLabel(index)} {result.Error}";
-                return result;
-            }
+        return Apply(earlier.RemainingSource, changes, middle, end);
+    }
 
-            text = result.RemainingSource;
+    private SourceEditContent ApplyOne(string source, SourceChange change, int index)
+    {
+        var result = change.HasPattern ? Replace(source, [change]) : literals.Apply(source, change);
+        if (result.Error.Length > 0)
+        {
+            result.Error = $"{change.ChangeLabel(index)} {result.Error}";
         }
 
-        return new SourceEditContent { RemainingSource = text };
+        return result;
     }
 
     private SourceEditContent Replace(string source, List<SourceChange> group)
@@ -99,7 +102,10 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
             return new SourceEditContent { Error = $"Expected {expected} {noun} matching '{first.Scope}' but found {targets.Count}." };
         }
 
-        var edits = new List<TextChange>(targets.Count);
+        // Targets follow source order, so copy every unchanged region exactly once
+        var output = new StringBuilder(source.Length);
+        var shifts = new List<int>(targets.Count);
+        var copied = 0;
         foreach (var target in targets)
         {
             var method = target.Key;
@@ -116,12 +122,15 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
                 return new SourceEditContent { Error = $"Method {Location(method)} {result.Error}" };
             }
 
-            var edit = new TextChange(span, result.RemainingSource);
-            edits.Add(edit);
+            output.Append(source, copied, span.Start - copied);
+            output.Append(result.RemainingSource);
+            copied = span.End;
+            shifts.Add(output.Length - copied);
         }
 
-        var updated = root.SyntaxTree.GetText().WithChanges(edits).ToString();
-        var error = Verify(updated, targets, edits);
+        output.Append(source, copied, source.Length - copied);
+        var updated = output.ToString();
+        var error = Verify(updated, targets, shifts);
         if (error != null)
         {
             return new SourceEditContent { Error = error };
@@ -229,7 +238,7 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
     private string? Verify(
         string updated,
         OrderedDictionary<SyntaxNode, SourceChange> targets,
-        List<TextChange> edits)
+        List<int> shifts)
     {
         var parsed = Parse(updated);
         if (parsed.Node is not { } root)
@@ -238,19 +247,18 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals)
         }
 
         var revised = Declarations(root).ToDictionary(method => method.SpanStart);
-        var delta = 0;
         for (var index = 0; index < targets.Count; index++)
         {
             var original = targets.GetAt(index).Key;
-            var start = original.SpanStart + delta;
+            var shiftBefore = index == 0 ? 0 : shifts[index - 1];
+            var start = original.SpanStart + shiftBefore;
             if (!revised.TryGetValue(start, out var method))
             {
                 return "The change would cross the method boundary.";
             }
 
-            var edit = edits[index];
-            delta += (edit.NewText?.Length ?? 0) - edit.Span.Length;
-            var error = MethodBody.BoundaryError(original, method, delta);
+            var shiftAfter = shifts[index];
+            var error = MethodBody.BoundaryError(original, method, shiftAfter);
             if (error != null)
             {
                 return error;
