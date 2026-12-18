@@ -54,9 +54,19 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
     {
         var resolveTargets = new ResolveEditTargetsUseCase();
         var planSourceEdit = new SourceEditPlanner();
-        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var textEdits = new SourceTextEdits(planSourceEdit);
+        var planFiles = new PlanEditFilesUseCase(textEdits);
+        var planChanges = new PlanSourceChangesUseCase();
         var applyEdits = ApplyFileEditsUseCase.Create();
-        var workflow = new EditSourceOrchestrator(resolveTargets, planChanges, applyEdits);
+        var loadProject = new LoadEditProjectUseCase();
+        var checkProjects = new CheckEditProjectsUseCase();
+        var workflow = new EditSourceOrchestrator(
+            resolveTargets,
+            loadProject,
+            planChanges,
+            checkProjects,
+            planFiles,
+            applyEdits);
         return new EditSourceCommand(workflow);
     }
 

@@ -65,6 +65,8 @@ public class HelpCliTests
     [TestCase("replace", "--replace=1,2")]
     [TestCase("--between", "--between Left Right Text")]
     [TestCase("before", "--before Anchor Text")]
+    [TestCase("after", "MSYS2_ARG_CONV_EXCL='//'")]
+    [TestCase("project-references", "obj/project.assets.json")]
     [TestCase("add-method", "--add-method")]
     [TestCase("body", "--body")]
     public async Task Help_EditOperationPrintsOnlyItsSection(string operation, string expected)

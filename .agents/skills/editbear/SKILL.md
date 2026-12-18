@@ -17,6 +17,8 @@ extract-types --all Models.cs Orders.cs --apply
 
 Use `--in 'Read(int)'` in C# or `--in 'Read(Integer)'` in VB. For overloads, give all declared types without parameter names. Keep consecutive replacements together under that selector.
 
+For restored C# tests, try ordinary `edit` first. Supported projects resolve packages and direct sibling sources before a successful build. For missing types see `edit --help project-references`. In Windows Git Bash prefix commands containing `//` or `///` arguments with `MSYS2_ARG_CONV_EXCL='//'` to preserve the slashes.
+
 C# renames and signature changes cover contracts and callers. `--thread` replaces one argument and forwards a value from existing parameters by type through intermediate methods. `--group` moves the named parameter and all following ones into a new class. Mappings copy both ways. Repeat `--set` for each transformed destination.
 
 For missing details use `--help COMMAND` or `COMMAND --help`. `change-signature --add` needs a matching literal. Stop on access or encryption errors. Report checks separately and end the final reply with one timed 🐻 line for verified writes.

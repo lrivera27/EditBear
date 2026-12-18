@@ -1,12 +1,14 @@
 using EditBear.FileEdits;
 using EditBear.Refactor;
-using Microsoft.CodeAnalysis;
 
 namespace EditBear.EditSource;
 
 internal class EditSourceOrchestrator(
     ResolveEditTargetsUseCase resolveTargets,
+    LoadEditProjectUseCase loadProject,
     PlanSourceChangesUseCase planChanges,
+    CheckEditProjectsUseCase checkProjects,
+    PlanEditFilesUseCase planFiles,
     ApplyFileEditsUseCase applyEdits)
 {
     public EditSourceResult Orchestrate(
@@ -43,18 +45,7 @@ internal class EditSourceOrchestrator(
             return EditSourceResult.Failure(error);
         }
 
-        // Validate independent VB and loose-file edits alongside all projects in the original request order
-        var edits = SourceEditBatch.Plan(requests, request =>
-        {
-            var edit = plans.TryGetValue(request.SourcePath, out var plan) ? plan : planChanges.Execute(request);
-            if (checkFormat && edit.Error.Length == 0)
-            {
-                edit.Error = ChangedFormatting.Check(edit);
-            }
-
-            return edit;
-        });
-
+        var edits = planFiles.Execute(requests, plans, checkFormat);
         var files = applyEdits.Execute(edits, preview);
         return new EditSourceResult { Requests = requests, Files = files };
     }
@@ -74,25 +65,13 @@ internal class EditSourceOrchestrator(
         var roots = new EditProjectRoots();
         try
         {
-            if (projectReferences)
+            var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase).ToList();
+            if (projectReferences && groups is not [{ Key: not null }])
             {
-                var projects = csharp.Select(request => roots.Resolve(request, requireCheck)).Distinct().Take(2).ToList();
-                if (projects is not [string root])
-                {
-                    return "Use --project-references with files from one C# project.";
-                }
-
-                var snapshot = new EditProjectReferences();
-                var error = snapshot.Load(root, references);
-                if (error.Length > 0)
-                {
-                    return error;
-                }
-
-                return PlanProject(root, csharp, references, plans, snapshot);
+                return "Use --project-references with files from one C# project.";
             }
 
-            var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase);
+            var projects = new OrderedDictionary<RefactorProject, List<EditSourceRequest>>();
             foreach (var group in groups)
             {
                 if (group.Key == null)
@@ -100,77 +79,27 @@ internal class EditSourceOrchestrator(
                     continue;
                 }
 
+                var load = loadProject.Execute(group.Key, references, projectReferences);
+                if (load.Project is not { } project)
+                {
+                    return load.Error;
+                }
+
                 var requests = group.ToList();
-                var error = PlanProject(group.Key, requests, references, plans);
+                var error = planChanges.Execute(project, requests);
                 if (error.Length > 0)
                 {
                     return error;
                 }
+
+                projects.Add(project, requests);
             }
+
+            return checkProjects.Execute(projects, plans, projectReferences);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return $"Could not plan C# project edits. {error.Message}";
         }
-
-        return string.Empty;
-    }
-
-    private string PlanProject(
-        string root,
-        List<EditSourceRequest> requests,
-        List<string> references,
-        Dictionary<string, PlannedSourceEdit> plans,
-        EditProjectReferences? snapshot = null)
-    {
-        var replaceFramework = snapshot?.IncludesFramework == true;
-        var load = RefactorProject.Load(root, references, SourceScope.Project, replaceFramework);
-        if (load.Project is not { } project)
-        {
-            return load.Error;
-        }
-
-        var error = planChanges.Execute(project, requests);
-        if (error.Length > 0)
-        {
-            return error;
-        }
-
-        if (snapshot != null && project.Incomplete.Length == 0)
-        {
-            var failure = project.Snapshot.Compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
-            if (failure != null)
-            {
-                return $"Cannot verify the edited C# project. {failure} No files written.";
-            }
-        }
-        else
-        {
-            error = project.Validate();
-            if (error.Length > 0)
-            {
-                return error;
-            }
-        }
-
-        foreach (var plan in project.Plans())
-        {
-            if (plan.Error.Length > 0)
-            {
-                return plan.Error;
-            }
-
-            plans.Add(plan.SourcePath, plan);
-        }
-
-        foreach (var request in requests)
-        {
-            if (!plans.ContainsKey(request.SourcePath))
-            {
-                return $"The changes leave '{request.SourcePath}' unchanged.";
-            }
-        }
-
-        return string.Empty;
     }
 }

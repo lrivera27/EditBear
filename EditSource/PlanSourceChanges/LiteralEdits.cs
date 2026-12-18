@@ -411,7 +411,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
         }
 
         var indent = text[lineStart..indentEnd];
-        var snippet = SourceIndentation.RelativeSnippet(replacement, newline);
+        var snippet = SourceIndentation.RelativeSnippet(replacement, newline, keepTrailingBlankLines: true);
         var block = SourceIndentation.Apply(snippet, indent, newline);
         if (operation == EditOperation.Before)
         {

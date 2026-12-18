@@ -44,7 +44,7 @@ internal static class SourceIndentation
         return string.Join(newline, lines);
     }
 
-    internal static string RelativeSnippet(string code, string newline)
+    internal static string RelativeSnippet(string code, string newline, bool keepTrailingBlankLines = false)
     {
         if (code.AsSpan().IndexOfAny(FileContent.LineBreakCharacters) < 0 || string.IsNullOrWhiteSpace(code))
         {
@@ -69,7 +69,9 @@ internal static class SourceIndentation
         }
 
         var length = margin.Length;
-        var relative = lines[first..(last + 1)].Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : line[length..]);
+        // Insertions supply one separator. Additional complete blank lines belong to the snippet
+        var end = keepTrailingBlankLines ? Math.Max(last + 1, lines.Count - 1) : last + 1;
+        var relative = lines[first..end].Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : line[length..]);
         return string.Join(newline, relative);
     }
 

@@ -56,7 +56,7 @@ internal static class DirectReferenceProject
         }
     }
 
-    internal static FileInfo? LocalProject(string path, string directory)
+    internal static FileInfo? LocalProject(string path, string directory, string? boundary = null)
     {
         var local = path.Replace('\\', '/');
         if (Path.IsPathRooted(local) || local.IndexOfAny([':', '*', '?', '$', '%', ';', '@']) >= 0
@@ -72,7 +72,7 @@ internal static class DirectReferenceProject
         {
             if (part == "..")
             {
-                if (current == Environment.CurrentDirectory || Path.GetDirectoryName(current) is not { } parent)
+                if (current == (boundary ?? Environment.CurrentDirectory) || Path.GetDirectoryName(current) is not { } parent)
                 {
                     return null;
                 }
@@ -119,7 +119,7 @@ internal static class DirectReferenceProject
         return file;
     }
 
-    internal static XElement? Read(FileInfo file, bool allowTestProperties = false)
+    internal static XElement? Read(FileInfo file, bool allowTestProperties = false, bool restored = false)
     {
         using var stream = file.OpenRead();
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
@@ -140,8 +140,9 @@ internal static class DirectReferenceProject
             var value = property.Value.Trim();
             var supported = name switch
             {
-                "TargetFramework" => value == "net10.0",
+                "TargetFramework" => value == "net10.0" || restored && value == "net8.0",
                 "Nullable" or "ImplicitUsings" => value is "enable" or "disable",
+                "LangVersion" when restored => value is "latest" or "default" or "14.0",
                 "OutputType" => value is "Exe" or "Library",
                 "IsTestProject" or "IsPackable" when allowTestProperties => value is "true" or "false",
                 _ => false,
@@ -155,9 +156,9 @@ internal static class DirectReferenceProject
         return properties.Contains("TargetFramework") ? project : null;
     }
 
-    internal static CompilationLoad Prepare(FileInfo file, XElement project)
+    internal static CompilationLoad Prepare(FileInfo file, XElement project, bool allowCheckoutRoot = false)
     {
-        if (file.Directory is not { } directory || !DefaultSources(directory, file.FullName))
+        if (file.Directory is not { } directory || !DefaultSources(directory, file.FullName, allowCheckoutRoot))
         {
             return Failure($"Choose default C# sources without nested projects or links for '{file.Name}'.");
         }
@@ -207,7 +208,7 @@ internal static class DirectReferenceProject
         return new CompilationLoad { Compilation = compilation };
     }
 
-    private static bool DefaultSources(DirectoryInfo directory, string project)
+    private static bool DefaultSources(DirectoryInfo directory, string project, bool allowCheckoutRoot = false)
     {
         foreach (var entry in directory.EnumerateFileSystemInfos())
         {
@@ -218,7 +219,7 @@ internal static class DirectReferenceProject
 
             if (entry is DirectoryInfo child)
             {
-                if (child.Name is "bin" or "obj")
+                if (child.Name is "bin" or "obj" || allowCheckoutRoot && child.Name == ".git")
                 {
                     continue;
                 }

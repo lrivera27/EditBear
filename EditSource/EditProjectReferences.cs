@@ -1,8 +1,8 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
+using EditBear.ResolveSymbol;
 
 namespace EditBear.EditSource;
 
@@ -16,21 +16,26 @@ internal class EditProjectReferences
     public string Load(string root, List<string> references)
     {
         var directory = new DirectoryInfo(root);
-        if (root.StartsWith(@"\\", StringComparison.Ordinal) || HasLinkedAncestor(directory))
+        if (root.StartsWith(@"\\", StringComparison.Ordinal) || LocalReference.HasLinkedAncestor(directory))
         {
             return "Choose a local project without links.";
         }
 
         var projects = directory.EnumerateFiles("*.csproj").Take(2).ToList();
-        if (projects is not [var project] || Linked(project))
+        if (projects is not [var project] || LocalReference.Linked(project))
         {
             return "Choose a folder with one local C# project.";
         }
 
         var obj = new DirectoryInfo(Path.Combine(root, "obj"));
         var snapshot = new FileInfo(Path.Combine(obj.FullName, "EditBear.references.json"));
-        if (!obj.Exists || Linked(obj) || !snapshot.Exists || Linked(snapshot)
-            || snapshot.Length > 8 * 1024 * 1024 || snapshot.LastWriteTimeUtc < project.LastWriteTimeUtc)
+        if (!obj.Exists || LocalReference.Linked(obj) || !snapshot.Exists)
+        {
+            return "No verified restore or reference snapshot. Before a successful build, put --reference Library.dll "
+                + "before edit for each trusted assembly. See edit --help project-references.";
+        }
+
+        if (LocalReference.Linked(snapshot) || snapshot.Length > 8 * 1024 * 1024 || snapshot.LastWriteTimeUtc < project.LastWriteTimeUtc)
         {
             return Refresh;
         }
@@ -79,7 +84,7 @@ internal class EditProjectReferences
             }
 
             var output = new FileInfo(path);
-            if (output.Directory is not { } directory || HasLinkedAncestor(directory) || !output.Exists || Linked(output))
+            if (output.Directory is not { } directory || LocalReference.HasLinkedAncestor(directory) || !output.Exists || LocalReference.Linked(output))
             {
                 return null;
             }
@@ -105,7 +110,7 @@ internal class EditProjectReferences
 
         // PreserveCompilationContext copies the build's targeting pack beside the project output
         var pack = new DirectoryInfo(Path.Combine(directory.FullName, "refs"));
-        if (IncludesFramework && (!pack.Exists || Linked(pack)))
+        if (IncludesFramework && (!pack.Exists || LocalReference.Linked(pack)))
         {
             return $"Missing or linked .NET 8 refs directory. {Refresh}";
         }
@@ -186,14 +191,14 @@ internal class EditProjectReferences
             if (aspNet)
             {
                 var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-                if (matches is not [var installed] || !installed.FullName.Equals(path, comparison) || Linked(installed))
+                if (matches is not [var installed] || !installed.FullName.Equals(path, comparison) || LocalReference.Linked(installed))
                 {
                     return $"Use the installed {AspNet}.Ref {aspNetVersion} for {target}. "
                         + $"'{name}' must match its unlinked targeting pack path.";
                 }
             }
 
-            if (matches is not [var file] || Linked(file) || file.LastWriteTimeUtc > captured)
+            if (matches is not [var file] || LocalReference.Linked(file) || file.LastWriteTimeUtc > captured)
             {
                 return $"Missing, linked, ambiguous or stale output '{name}'. {Refresh}";
             }
@@ -217,10 +222,9 @@ internal class EditProjectReferences
 
     private static ILookup<string, FileInfo>? AspNetPack(FileInfo project, string target, string version)
     {
-        // Derive the pack from the running installation. Never open the path supplied by the snapshot.
-        var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
-        if (runtime.Parent is not { Name: "Microsoft.NETCore.App", Parent: { Name: "shared", Parent: { } root } }
-            || !Version.TryParse(version, out var patch) || patch.Build < 0 || patch.ToString(3) != version
+        // Derive the pack from the local installation. Never open the path supplied by the snapshot
+        var root = DotNetInstallation.Root();
+        if (root == null || !Version.TryParse(version, out var patch) || patch.Build < 0 || patch.ToString(3) != version
             || $"net{patch.Major}.{patch.Minor}" != target)
         {
             return null;
@@ -243,24 +247,6 @@ internal class EditProjectReferences
 
         var path = Path.Combine(root.FullName, "packs", AspNet + ".Ref", version, "ref", target);
         var folder = new DirectoryInfo(path);
-        return HasLinkedAncestor(folder) ? null : folder.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static bool HasLinkedAncestor(DirectoryInfo directory)
-    {
-        for (var folder = directory; folder != null; folder = folder.Parent)
-        {
-            if (!folder.Exists || Linked(folder))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool Linked(FileSystemInfo entry)
-    {
-        return entry.Attributes.HasFlag(FileAttributes.ReparsePoint);
+        return LocalReference.HasLinkedAncestor(folder) ? null : folder.EnumerateFiles().ToLookup(file => file.Name, StringComparer.OrdinalIgnoreCase);
     }
 }
