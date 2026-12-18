@@ -235,6 +235,69 @@ public class MethodBatchCliTests
         }
     }
 
+    [TestCase(true, "Invalid C# edit", "no exact match")]
+    [TestCase(false, "no exact match", "Invalid C# edit")]
+    public async Task CheckedFiles_KeepArgumentOrderForSyntaxAndPlanningFailures(bool syntaxFirst, string first, string other)
+    {
+        var path = Path.Combine(_root, "Page.cs");
+        var second = Path.Combine(_root, "Other.cs");
+        File.WriteAllText(path, CSharp);
+        File.WriteAllText(second, "class C { int Read() => 12; }");
+        var syntax = new List<string> { "Page.cs", "--replace", "class Page", "class {" };
+        var missing = new List<string> { "Other.cs", "--replace", "missing", "4" };
+        var args = new List<string> { "--summary", "edit", "--check" };
+        args.AddRange(syntaxFirst ? syntax : missing);
+        args.Add("--next");
+        args.AddRange(syntaxFirst ? missing : syntax);
+        args.Add("--apply");
+
+        var output = await TestCli.Run(_root, args, 1);
+
+        Assert.That(output, Does.Contain(first).And.Not.Contain(other).And.Not.Contain("🐻"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(CSharp));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("class C { int Read() => 12; }"));
+    }
+
+    [Test]
+    public async Task CheckedFiles_VerifyCombinedChangesAndRespectLaterSemanticEdits()
+    {
+        var path = Path.Combine(_root, "A.cs");
+        var client = Path.Combine(_root, "B.cs");
+        File.WriteAllText(path, "class A { public static int Get() => 25; }");
+        File.WriteAllText(client, "class B { int Run() { var sum = A.Get(); return sum; } }");
+
+        var output = await TestCli.Run(_root, ["--summary", "refactor", "edit", "B.cs", "--replace", "A.Get()", "A.Fetch()",
+            "--next", "A.cs", "--replace", "Get()", "Fetch()", "--in=1", "Fetch*", "--replace", "25", "40",
+            "--then", "edit", "B.cs", "--in", "Run", "--rename", "sum", "total", "--apply"], 0);
+
+        Assert.That(output, Does.Contain("Verified 2 files"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("class A { public static int Fetch() => 40; }"));
+        Assert.That(File.ReadAllText(client), Is.EqualTo("class B { int Run() { var total = A.Fetch(); return total; } }"));
+    }
+
+    [TestCase("Large.cs", 5)]
+    [TestCase("Large.vb", 13)]
+    public async Task LateFailure_ReportsTheFirstBadSelectorInCommandOrder(string file, int firstError)
+    {
+        var path = Path.Combine(_root, file);
+        var methods = Enumerable.Range(1, 17).Reverse();
+        var source = file == "Large.cs"
+            ? "class A {\n" + string.Concat(methods.Select(i => $"int M{i}() => 1;\n")) + "}"
+            : "Class A\n" + string.Concat(methods.Select(i => $"Function M{i}() As Integer\nReturn 1\nEnd Function\n")) + "End Class";
+        File.WriteAllText(path, source);
+        var args = new List<string> { "edit", file };
+        for (var index = 1; index <= 17; index++)
+        {
+            var find = index == firstError || index == 17 ? "99" : "1";
+            args.AddRange(["--in", $"M{index}", "--replace", find, "1000"]);
+        }
+
+        var error = await TestCli.Run(_root, [.. args, "--apply"], 1);
+
+        Assert.That(error, Does.Contain($"Change {firstError} found no exact match").And.Not.Contain("Change 17"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+    }
+
     [Test]
     public async Task ScopedGroups_SeeEarlierChangesAndReportTheFirstFailedRequest()
     {

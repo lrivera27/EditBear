@@ -22,6 +22,12 @@ internal class PlanSourceChangesUseCase(SourceEditPlanner planSourceEdit)
 
     public string Execute(RefactorProject project, List<EditSourceRequest> requests)
     {
+        var combined = PlanIndependentFiles(project, requests);
+        if (combined != null)
+        {
+            return combined;
+        }
+
         foreach (var request in requests)
         {
             var error = PlanFile(project, request);
@@ -32,6 +38,43 @@ internal class PlanSourceChangesUseCase(SourceEditPlanner planSourceEdit)
         }
 
         return string.Empty;
+    }
+
+    private static string? PlanIndependentFiles(RefactorProject project, List<EditSourceRequest> requests)
+    {
+        if (requests.Count < 2 || requests.Any(request => request.Changes.Any(change => change.RequiresCSharpModel)))
+        {
+            return null;
+        }
+
+        // Two paths can resolve to the same tree. Such edits must see the previous version
+        var trees = requests.Select(request => project.Find(request.SourcePath)).OfType<SyntaxTree>().ToList();
+        if (trees.Distinct().Count() != requests.Count)
+        {
+            return null;
+        }
+
+        var plans = new SourceEditContent[requests.Count];
+        var failures = SourceFiles.AnalyzeInParallel(requests.Count, index =>
+        {
+            var source = trees[index].GetText().ToString();
+            var request = requests[index];
+            plans[index] = PlanText(source, request, 0, request.Changes.Count);
+        });
+
+        // An earlier file may have a syntax error before a later one fails to match
+        if (failures.Any(failure => failure != null) || plans.Any(plan => plan.Error.Length > 0))
+        {
+            return null;
+        }
+
+        var changes = new SourceChanges();
+        for (var index = 0; index < requests.Count; index++)
+        {
+            changes.Replace(trees[index], plans[index].RemainingSource);
+        }
+
+        return project.Change(changes);
     }
 
     private static string PlanFile(RefactorProject project, EditSourceRequest request)
