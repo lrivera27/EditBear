@@ -1,0 +1,228 @@
+{
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never"
+  ],
+  "builds": {
+    "direct": null,
+    "candidate": "744e83b4b12dc745a3fac1a0ff370babf545aa5e4867745a9418be743ffaa6f2",
+    "prior": "367c7c03f96fad848fc8ef456570d938369dbf4bd358132172133354b3fbcd49"
+  },
+  "plan": [
+    [
+      1,
+      "billing",
+      1,
+      "direct"
+    ],
+    [
+      1,
+      "billing",
+      2,
+      "candidate"
+    ],
+    [
+      1,
+      "billing",
+      3,
+      "prior"
+    ],
+    [
+      1,
+      "retry",
+      1,
+      "candidate"
+    ],
+    [
+      1,
+      "retry",
+      2,
+      "direct"
+    ],
+    [
+      1,
+      "retry",
+      3,
+      "prior"
+    ],
+    [
+      1,
+      "exclusions",
+      1,
+      "prior"
+    ],
+    [
+      1,
+      "exclusions",
+      2,
+      "direct"
+    ],
+    [
+      1,
+      "exclusions",
+      3,
+      "candidate"
+    ],
+    [
+      2,
+      "retry",
+      1,
+      "direct"
+    ],
+    [
+      2,
+      "retry",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "retry",
+      3,
+      "candidate"
+    ],
+    [
+      2,
+      "exclusions",
+      1,
+      "direct"
+    ],
+    [
+      2,
+      "exclusions",
+      2,
+      "candidate"
+    ],
+    [
+      2,
+      "exclusions",
+      3,
+      "prior"
+    ],
+    [
+      2,
+      "billing",
+      1,
+      "candidate"
+    ],
+    [
+      2,
+      "billing",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "billing",
+      3,
+      "direct"
+    ],
+    [
+      3,
+      "exclusions",
+      1,
+      "candidate"
+    ],
+    [
+      3,
+      "exclusions",
+      2,
+      "prior"
+    ],
+    [
+      3,
+      "exclusions",
+      3,
+      "direct"
+    ],
+    [
+      3,
+      "billing",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "billing",
+      2,
+      "direct"
+    ],
+    [
+      3,
+      "billing",
+      3,
+      "candidate"
+    ],
+    [
+      3,
+      "retry",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "retry",
+      2,
+      "candidate"
+    ],
+    [
+      3,
+      "retry",
+      3,
+      "direct"
+    ]
+  ],
+  "tasks": {
+    "billing": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "98726c9fb9072ae2e793a1d684863506f7bdbf9284c52b926ec70748756ec8dd",
+        "candidate": "31412a46d626f4e5da468bcbfa2a4f1305a743d2e45e74b475336ccd37ccea10",
+        "prior": "5b8187f2900b125825b9934409d981af27c1e5ae8c95855d0bea8d27c69d5738"
+      }
+    },
+    "retry": {
+      "before": "49d02f3c0fb4c7de2126f0b2dd5fe619675415edd8537f03651c9b545322fe14",
+      "prompts": {
+        "direct": "4ce65a7832a920bd5fc51f0e10d7e31ef6b8ed9c2fe1a0d23b7bc69786a2cfbb",
+        "candidate": "c6977d947b0ebabba51a47f7fec3fbe455acb218359d5725f7a27966541505e6",
+        "prior": "d57475e8458be9f139640bce6dc394ada4f4a99094c79ffc56af1829ac898dd2"
+      }
+    },
+    "exclusions": {
+      "before": "6a92f667750bd481479db684da4430ae1bbd9c81fc7bcc63cc99f38e85314958",
+      "prompts": {
+        "direct": "c766856bdaad8f0eb726bcabdbb645a08e0d1f7de9f7aa80064b279f2b8e06e5",
+        "candidate": "35bf3b9e316ff8fb160f008c2715501852a069e6a53efb65de44a75fab3314c9",
+        "prior": "954dfcdf1a7793740214dea78e0077de91b1b776119994f27f3273596962f8e8"
+      }
+    }
+  }
+}

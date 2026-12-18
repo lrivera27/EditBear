@@ -145,7 +145,26 @@ For standalone `edit`, C# compiler checks run when the working directory contain
 
 Use the installed project skill for the ready-to-run invocation. In a source checkout, build the Release CLI first and set `$cli` to its absolute DLL path. For known targets, group the relevant writes and build in one shell request. Check each exit code, the verified file count and the build result. The CLI already times writes made with `--summary`. Use ordinary edits for the rest of a custom feature.
 
-**A model, DTO and their mappers.** List the two class files before `--properties`. The compiler checks the full set of C# changes in one project. Nullable and project types are supported. Each requested property is copied directly unless a `--set` expression for the destination overrides it. Within that expression `value` stands for the corresponding property on the input. The command preserves unrelated overloads and refuses indirect projections, duplicate assignments and unused overrides.
+**Forward a value through callers.** If a service passes `CancellationToken.None` to a transport, select that service method and give the exact argument to replace. Use its declared parameter types for overloaded methods. Preview reports the sources of the value and the affected paths.
+
+~~~powershell
+dotnet $cli change-signature 'RemoteTracking.FindAsync(string)' --thread cancellationToken --from CancellationToken.None --preview
+dotnet $cli --summary change-signature 'RemoteTracking.FindAsync(string)' --thread cancellationToken --from CancellationToken.None --apply
+~~~
+
+EditBear infers the type from one exact argument in the selected method. It replaces the argument with the new name and appends a required parameter. It follows calls back through intermediate methods, interfaces and overrides until an existing parameter supplies the value. The same command can forward a tenant clock with `--thread clock --from TimeProvider.System`. For built-in scalar types, the existing parameter must have the requested name as well as the expected type.
+
+Review the source parameters for domain intent. Two clocks in the same method are ambiguous. A method with one clock can still have the wrong clock for the job. Include all callers in the C# scope. A path without an input, unsupported callback, name conflict, change in binding or new compiler error prevents the plan from writing. Only simple named types and direct arguments such as static fields, properties, defaults and literals are supported. Replacing a property removes that getter call. Verify behavior with the application's own tests.
+
+**A model, DTO and their mappers.** If you know both class names, `--map-all` discovers mapping methods by their bound parameter and return types. Use the project directory as the working directory or specify `--root DIR` before the mode. Qualify either name with its namespace when necessary. Preview the matching files, then apply the same request.
+
+~~~powershell
+dotnet $cli propagate Parcel ParcelRecord --properties 'decimal InsuredValue' 'string? CurrencyCode' --map-all --set ParcelRecord.InsuredValue 'value * 100m' --set Parcel.InsuredValue 'value / 100m' --preview
+~~~
+
+Use one input and an object initializer per mapping. The checked workflow preserves input-based computations such as `item.Label.Trim()` and supports target-typed `new()`. Unsupported matching signatures or bodies stop the plan. Discovery excludes nested projects and does not follow wrapped return types such as `Task<Parcel>`, collection mappings or external mapping libraries.
+
+To select files yourself, list the two class files before `--properties`. The compiler checks the full set of C# changes in one project. Nullable and project types are supported. Each requested property is copied directly unless a `--set` expression for the destination overrides it. Within that expression `value` stands for the corresponding property on the input. The command preserves unrelated overloads and refuses indirect projections, duplicate assignments and unused overrides.
 
 ~~~powershell
 dotnet $cli --summary propagate Order.cs View.cs --properties 'decimal? Price' 'string Label = string.Empty' --map Show.cs Save.cs --set View.Price 'value * 100m' --set View.Label 'value.ToLowerInvariant()' --apply
@@ -359,6 +378,10 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 2. Give implementation and test sessions separate files and the same public contract. Have an independent reviewer try to produce a wrong edit that still succeeds. Use disposable synthetic projects.
 3. The coordinator reviews the combined diff, reproduces failures and runs NUnit, the portable self-rebuild and focused behavior checks. Check for added dependencies, offline compatibility and package growth.
 4. Compare with direct editing and the previous command on the same input. Report failures, elapsed time and token usage separately. Keep the change small, document supported cases and push a verified checkpoint before expanding scope.
+
+### Complete Codex sessions
+
+The [paired session study](work/codex-sessions/README.md) compares direct edits, the earlier EditBear release and the new workflow. It includes whole-turn time, input and output tokens, verified results and per-run source changes. The [protocol](work/codex-sessions/protocol.md) describes the tickets and hidden checks.
 
 ### Local comparison of C# refactorings
 

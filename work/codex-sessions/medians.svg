@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1112" height="774" viewBox="0 0 1112 774" role="img" aria-labelledby="title description">
+  <title id="title">Codex session time and token usage by task</title>
+  <desc id="description">Median elapsed time and total tokens for direct Codex versus Codex with the new EditBear. Shorter bars are better. Full numerical results and verification details follow in the report.</desc>
+  <g font-family="Segoe UI, DejaVu Sans, sans-serif">
+    <rect x="0" y="0" width="1112" height="774" rx="0" fill="#ffffff"/>
+    <text x="30" y="46" font-size="30" font-weight="700" fill="#102a40" text-anchor="start">Codex on eight maintenance tasks</text>
+    <text x="30" y="78" font-size="18" font-weight="400" fill="#4d667c" text-anchor="start">Median of three fresh sessions per workflow and ticket. Shorter bars are better.</text>
+    <rect x="732" y="28" width="17" height="17" rx="3" fill="#455f79"/>
+    <text x="758" y="43" font-size="18" font-weight="600" fill="#455f79" text-anchor="start">Direct</text>
+    <rect x="842" y="28" width="17" height="17" rx="3" fill="#087560"/>
+    <text x="868" y="43" font-size="18" font-weight="600" fill="#087560" text-anchor="start">With EditBear</text>
+    <rect x="30" y="101" width="1052" height="1" rx="0" fill="#dbe6ec"/>
+    <text x="30" y="136" font-size="18" font-weight="700" fill="#102a40" text-anchor="start">Ticket</text>
+    <text x="252" y="136" font-size="18" font-weight="700" fill="#102a40" text-anchor="start">Elapsed time</text>
+    <text x="690" y="136" font-size="18" font-weight="700" fill="#102a40" text-anchor="start">Total tokens</text>
+    <text x="635" y="136" font-size="15" font-weight="400" fill="#4d667c" text-anchor="end">seconds</text>
+    <text x="1081" y="136" font-size="15" font-weight="400" fill="#4d667c" text-anchor="end">input + output</text>
+    <rect x="16" y="154" width="1080" height="68" rx="6" fill="#f3f7f9"/>
+    <text x="30" y="194" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Caller cancellation</text>
+    <rect x="252" y="169" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="169" width="184.2" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="181" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">24.3</text>
+    <rect x="690" y="169" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="169" width="222.7" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="181" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">58,811</text>
+    <rect x="252" y="195" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="195" width="89.8" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="207" font-size="17" font-weight="600" fill="#087560" text-anchor="end">11.9</text>
+    <rect x="690" y="195" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="195" width="86.6" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="207" font-size="17" font-weight="600" fill="#087560" text-anchor="end">22,874</text>
+    <text x="30" y="262" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Label options</text>
+    <rect x="252" y="237" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="237" width="229.2" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="249" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">30.3</text>
+    <rect x="690" y="237" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="237" width="239.8" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="249" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">63,317</text>
+    <rect x="252" y="263" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="263" width="92.0" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="275" font-size="17" font-weight="600" fill="#087560" text-anchor="end">12.2</text>
+    <rect x="690" y="263" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="263" width="86.4" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="275" font-size="17" font-weight="600" fill="#087560" text-anchor="end">22,814</text>
+    <rect x="16" y="290" width="1080" height="68" rx="6" fill="#f3f7f9"/>
+    <text x="30" y="330" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Customs mapping</text>
+    <rect x="252" y="305" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="305" width="181.0" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="317" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">23.9</text>
+    <rect x="690" y="305" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="305" width="220.3" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="317" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">58,170</text>
+    <rect x="252" y="331" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="331" width="150.6" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="343" font-size="17" font-weight="600" fill="#087560" text-anchor="end">19.9</text>
+    <rect x="690" y="331" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="331" width="177.8" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="343" font-size="17" font-weight="600" fill="#087560" text-anchor="end">46,942</text>
+    <text x="30" y="398" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">API rename</text>
+    <rect x="252" y="373" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="373" width="168.7" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="385" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">22.3</text>
+    <rect x="690" y="373" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="373" width="221.6" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="385" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">58,507</text>
+    <rect x="252" y="399" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="399" width="111.8" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="411" font-size="17" font-weight="600" fill="#087560" text-anchor="end">14.8</text>
+    <rect x="690" y="399" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="399" width="130.2" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="411" font-size="17" font-weight="600" fill="#087560" text-anchor="end">34,380</text>
+    <rect x="16" y="426" width="1080" height="68" rx="6" fill="#f3f7f9"/>
+    <text x="30" y="466" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Invoice rounding</text>
+    <rect x="252" y="441" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="441" width="165.4" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="453" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">21.8</text>
+    <rect x="690" y="441" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="441" width="214.4" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="453" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">56,607</text>
+    <rect x="252" y="467" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="467" width="208.0" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="479" font-size="17" font-weight="600" fill="#087560" text-anchor="end">27.5</text>
+    <rect x="690" y="467" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="467" width="228.5" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="479" font-size="17" font-weight="600" fill="#087560" text-anchor="end">60,328</text>
+    <text x="30" y="534" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">VB retries</text>
+    <rect x="252" y="509" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="509" width="141.6" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="521" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">18.7</text>
+    <rect x="690" y="509" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="509" width="171.6" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="521" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">45,320</text>
+    <rect x="252" y="535" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="535" width="152.0" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="547" font-size="17" font-weight="600" fill="#087560" text-anchor="end">20.1</text>
+    <rect x="690" y="535" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="535" width="223.3" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="547" font-size="17" font-weight="600" fill="#087560" text-anchor="end">58,950</text>
+    <rect x="16" y="562" width="1080" height="68" rx="6" fill="#f3f7f9"/>
+    <text x="30" y="602" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Exclude tests</text>
+    <rect x="252" y="577" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="577" width="240.9" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="589" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">31.8</text>
+    <rect x="690" y="577" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="577" width="226.4" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="589" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">59,785</text>
+    <rect x="252" y="603" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="603" width="252.2" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="615" font-size="17" font-weight="600" fill="#087560" text-anchor="end">33.3</text>
+    <rect x="690" y="603" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="603" width="237.4" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="615" font-size="17" font-weight="600" fill="#087560" text-anchor="end">62,673</text>
+    <text x="30" y="670" font-size="18" font-weight="600" fill="#102a40" text-anchor="start">Tenant clocks</text>
+    <rect x="252" y="645" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="645" width="194.2" height="12" rx="3" fill="#455f79"/>
+    <text x="635" y="657" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">25.6</text>
+    <rect x="690" y="645" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="645" width="235.0" height="12" rx="3" fill="#455f79"/>
+    <text x="1081" y="657" font-size="17" font-weight="600" fill="#455f79" text-anchor="end">62,051</text>
+    <rect x="252" y="671" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="252" y="671" width="90.4" height="12" rx="3" fill="#087560"/>
+    <text x="635" y="683" font-size="17" font-weight="600" fill="#087560" text-anchor="end">11.9</text>
+    <rect x="690" y="671" width="303" height="12" rx="3" fill="#e4edf1"/>
+    <rect x="690" y="671" width="87.1" height="12" rx="3" fill="#087560"/>
+    <text x="1081" y="683" font-size="17" font-weight="600" fill="#087560" text-anchor="end">22,990</text>
+    <rect x="30" y="714" width="1052" height="1" rx="0" fill="#dbe6ec"/>
+    <text x="30" y="747" font-size="16" font-weight="400" fill="#4d667c" text-anchor="start">Full turns include tools, builds and replies. Token totals include cached input. See the report for pass rates.</text>
+  </g>
+</svg>

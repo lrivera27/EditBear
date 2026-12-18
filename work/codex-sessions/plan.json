@@ -1,0 +1,538 @@
+{
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never"
+  ],
+  "builds": {
+    "direct": null,
+    "candidate": "367c7c03f96fad848fc8ef456570d938369dbf4bd358132172133354b3fbcd49",
+    "prior": "bfd04e450a91f743fc651abb87b080f63f5b1dc3f9877aab9f709182729549fe"
+  },
+  "plan": [
+    [
+      1,
+      "cancellation",
+      1,
+      "direct"
+    ],
+    [
+      1,
+      "cancellation",
+      2,
+      "candidate"
+    ],
+    [
+      1,
+      "cancellation",
+      3,
+      "prior"
+    ],
+    [
+      1,
+      "options",
+      1,
+      "candidate"
+    ],
+    [
+      1,
+      "options",
+      2,
+      "direct"
+    ],
+    [
+      1,
+      "options",
+      3,
+      "prior"
+    ],
+    [
+      1,
+      "customs",
+      1,
+      "prior"
+    ],
+    [
+      1,
+      "customs",
+      2,
+      "direct"
+    ],
+    [
+      1,
+      "customs",
+      3,
+      "candidate"
+    ],
+    [
+      1,
+      "reader",
+      1,
+      "prior"
+    ],
+    [
+      1,
+      "reader",
+      2,
+      "candidate"
+    ],
+    [
+      1,
+      "reader",
+      3,
+      "direct"
+    ],
+    [
+      1,
+      "billing",
+      1,
+      "candidate"
+    ],
+    [
+      1,
+      "billing",
+      2,
+      "prior"
+    ],
+    [
+      1,
+      "billing",
+      3,
+      "direct"
+    ],
+    [
+      1,
+      "retry",
+      1,
+      "direct"
+    ],
+    [
+      1,
+      "retry",
+      2,
+      "prior"
+    ],
+    [
+      1,
+      "retry",
+      3,
+      "candidate"
+    ],
+    [
+      1,
+      "exclusions",
+      1,
+      "direct"
+    ],
+    [
+      1,
+      "exclusions",
+      2,
+      "candidate"
+    ],
+    [
+      1,
+      "exclusions",
+      3,
+      "prior"
+    ],
+    [
+      1,
+      "clocks",
+      1,
+      "candidate"
+    ],
+    [
+      1,
+      "clocks",
+      2,
+      "direct"
+    ],
+    [
+      1,
+      "clocks",
+      3,
+      "prior"
+    ],
+    [
+      2,
+      "options",
+      1,
+      "direct"
+    ],
+    [
+      2,
+      "options",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "options",
+      3,
+      "candidate"
+    ],
+    [
+      2,
+      "customs",
+      1,
+      "direct"
+    ],
+    [
+      2,
+      "customs",
+      2,
+      "candidate"
+    ],
+    [
+      2,
+      "customs",
+      3,
+      "prior"
+    ],
+    [
+      2,
+      "reader",
+      1,
+      "candidate"
+    ],
+    [
+      2,
+      "reader",
+      2,
+      "direct"
+    ],
+    [
+      2,
+      "reader",
+      3,
+      "prior"
+    ],
+    [
+      2,
+      "billing",
+      1,
+      "prior"
+    ],
+    [
+      2,
+      "billing",
+      2,
+      "direct"
+    ],
+    [
+      2,
+      "billing",
+      3,
+      "candidate"
+    ],
+    [
+      2,
+      "retry",
+      1,
+      "prior"
+    ],
+    [
+      2,
+      "retry",
+      2,
+      "candidate"
+    ],
+    [
+      2,
+      "retry",
+      3,
+      "direct"
+    ],
+    [
+      2,
+      "exclusions",
+      1,
+      "candidate"
+    ],
+    [
+      2,
+      "exclusions",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "exclusions",
+      3,
+      "direct"
+    ],
+    [
+      2,
+      "clocks",
+      1,
+      "direct"
+    ],
+    [
+      2,
+      "clocks",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "clocks",
+      3,
+      "candidate"
+    ],
+    [
+      2,
+      "cancellation",
+      1,
+      "candidate"
+    ],
+    [
+      2,
+      "cancellation",
+      2,
+      "prior"
+    ],
+    [
+      2,
+      "cancellation",
+      3,
+      "direct"
+    ],
+    [
+      3,
+      "customs",
+      1,
+      "candidate"
+    ],
+    [
+      3,
+      "customs",
+      2,
+      "prior"
+    ],
+    [
+      3,
+      "customs",
+      3,
+      "direct"
+    ],
+    [
+      3,
+      "reader",
+      1,
+      "direct"
+    ],
+    [
+      3,
+      "reader",
+      2,
+      "prior"
+    ],
+    [
+      3,
+      "reader",
+      3,
+      "candidate"
+    ],
+    [
+      3,
+      "billing",
+      1,
+      "direct"
+    ],
+    [
+      3,
+      "billing",
+      2,
+      "candidate"
+    ],
+    [
+      3,
+      "billing",
+      3,
+      "prior"
+    ],
+    [
+      3,
+      "retry",
+      1,
+      "candidate"
+    ],
+    [
+      3,
+      "retry",
+      2,
+      "direct"
+    ],
+    [
+      3,
+      "retry",
+      3,
+      "prior"
+    ],
+    [
+      3,
+      "exclusions",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "exclusions",
+      2,
+      "direct"
+    ],
+    [
+      3,
+      "exclusions",
+      3,
+      "candidate"
+    ],
+    [
+      3,
+      "clocks",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "clocks",
+      2,
+      "candidate"
+    ],
+    [
+      3,
+      "clocks",
+      3,
+      "direct"
+    ],
+    [
+      3,
+      "cancellation",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "cancellation",
+      2,
+      "direct"
+    ],
+    [
+      3,
+      "cancellation",
+      3,
+      "candidate"
+    ],
+    [
+      3,
+      "options",
+      1,
+      "prior"
+    ],
+    [
+      3,
+      "options",
+      2,
+      "candidate"
+    ],
+    [
+      3,
+      "options",
+      3,
+      "direct"
+    ]
+  ],
+  "tasks": {
+    "cancellation": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "863dd5bd69dc6ff17e6733b3a6e6fbfcc8e697cdf73d4a4f483aa0e8e2bbeddc",
+        "candidate": "4364ac1d57f39c007b9b7da44edacd096733c98b91a9d136468982bb399f1590",
+        "prior": "803a976f1274ab1fc42c5ab3830ed9b5ef2c66d45ecdcbde54abe3b2755315cc"
+      }
+    },
+    "options": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "80b817625783ab08f1fb4651f3599bc9b9c78ddbc3e66ae57ba4b40e30aaf844",
+        "candidate": "d5e11df6bc4098cfa1860824bd8ab0b48bc39d2e22be24fd86536cdd079d3b10",
+        "prior": "f92c1a0d1d4f3faf9f3d9f07f5d9406cf524e83c41c6b5a643773554d955365a"
+      }
+    },
+    "customs": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "ae0ad36b262da5258e56f46926912f0e47ebbd3861ce81f320c96570d2db3396",
+        "candidate": "0e1283b83d9d8e626415b8e5850749ebe2bf506211b748cf20e4033de313d1d9",
+        "prior": "ca77f1395c8c1b339e2a8c859539c64e8d9410fe91e648e8fcbe60d3ed4b65ba"
+      }
+    },
+    "reader": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "a6b2bf33de8f8f08972eba7f6b2b760c072146c92fb1f520145b5f870d51b4e8",
+        "candidate": "001917c1456ede92bd0da27c430f3a99406bd02ac5bda1c15eccd88c1e7f0a9a",
+        "prior": "c7c2d26633ad065b107feba38e733621184b0a3d25661484a280418a5bb1ceae"
+      }
+    },
+    "billing": {
+      "before": "76e6e48137b878b179b2199765fb27b41cf270cb73a401bc40ade18733426e9d",
+      "prompts": {
+        "direct": "98726c9fb9072ae2e793a1d684863506f7bdbf9284c52b926ec70748756ec8dd",
+        "candidate": "5b8187f2900b125825b9934409d981af27c1e5ae8c95855d0bea8d27c69d5738",
+        "prior": "4d74f26eaf45e51aa94005cb6333fafc87571b7f39a19251928308ec149d32eb"
+      }
+    },
+    "retry": {
+      "before": "49d02f3c0fb4c7de2126f0b2dd5fe619675415edd8537f03651c9b545322fe14",
+      "prompts": {
+        "direct": "4ce65a7832a920bd5fc51f0e10d7e31ef6b8ed9c2fe1a0d23b7bc69786a2cfbb",
+        "candidate": "d57475e8458be9f139640bce6dc394ada4f4a99094c79ffc56af1829ac898dd2",
+        "prior": "4bb5dfa149002987e782a4380282dd1259ea106e0a0238040b535854689651b0"
+      }
+    },
+    "exclusions": {
+      "before": "6a92f667750bd481479db684da4430ae1bbd9c81fc7bcc63cc99f38e85314958",
+      "prompts": {
+        "direct": "c766856bdaad8f0eb726bcabdbb645a08e0d1f7de9f7aa80064b279f2b8e06e5",
+        "candidate": "954dfcdf1a7793740214dea78e0077de91b1b776119994f27f3273596962f8e8",
+        "prior": "9cd82031e5360ea2ca953c839e7aedbbf23979a9a5df289866d64c9e83dace81"
+      }
+    },
+    "clocks": {
+      "before": "bd61efa281be31a90d08c7da4730d90fa83070e236e1b8c0faecfccc873fab62",
+      "prompts": {
+        "direct": "040a2171900094e504ceadb7874e96759ee69895f1204167e13d3b72dc3de68f",
+        "candidate": "4e86d6df860777e08e8227b586d3a4010070816f9d5b9153a0dddb99d94e87ea",
+        "prior": "b6cfd211a94309ca0fc05577feac2ba43250cb99aed4b9ed0cac26e0e7ac702e"
+      }
+    }
+  }
+}

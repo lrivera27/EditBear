@@ -2,6 +2,22 @@
 
 EditBear is an offline CLI for coding agents that edit C# and VB.NET. An agent can name the types to move, preview the changes, and apply them in one batch. EditBear verifies each file it writes.
 
+## How much does EditBear save in Codex?
+
+In [72 actual Codex sessions](work/codex-sessions/README.md) on eight synthetic .NET maintenance tasks, the new EditBear used **20.1% less time and 25.0% fewer tokens** than direct editing. The complete sessions fell well short of 100×. Each workflow ran the same tasks three times, including a build and final reply. Total tokens include cached input.
+
+| Workflow | Time for 24 sessions | Total tokens | Passed including the extra search check |
+|---|---:|---:|---:|
+| Direct Codex | 588.800 s | 1,413,050 | 24/24 |
+| Previous EditBear | 791.948 s | 2,422,957 | 23/24 |
+| New EditBear | 470.172 s | 1,060,202 | 23/24 |
+
+All submissions passed the planned checks. An [extra directory test](work/codex-sessions/README.md#what-the-checks-caught) caught two search implementations that included a file they should have skipped. Both runs count in the totals.
+
+The largest gains came from C# refactors such as [passing a value through callers and updating model mappings](design.md#replacing-repeated-edits). Direct editing did better on some custom logic. The current skill includes revised instructions from a [separate 27-session test](work/codex-sessions/guidance/README.md) on the three weaker tasks. On those tasks the revision still took about 3% more time and tokens than direct editing.
+
+[Per-task chart](work/codex-sessions/medians.svg) · [Session records](work/codex-sessions/sessions.csv) · [Rebuild the submissions](work/codex-sessions/README.md#inspect-or-reproduce-the-evidence)
+
 ## Change a family of methods
 
 To change one code occurrence in each of eight methods, preview the selection, then apply it with the expected count. Here `$cli` points to the built EditBear DLL.
