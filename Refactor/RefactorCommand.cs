@@ -78,7 +78,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
         var resolveSymbol = new ResolveSymbolUseCase();
         var extractInterface = new ExtractInterfaceUseCase();
         var addDependency = new AddDependencyUseCase();
-        var sharedDependency = new SharedDependencyUseCase(resolveSymbol);
+        var sharedDependency = new SharedDependencyUseCase();
         var changeSignature = new ChangeSignatureUseCase();
         var rename = new RenameUseCase();
         var applyEdits = ApplyFileEditsUseCase.Create();
@@ -117,6 +117,12 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             return;
         }
 
+        if (outcome.Step is RenameRequest { Pattern: not null } rename)
+        {
+            var count = WriteSummary.Count(outcome.SelectedMembers, "member");
+            Console.WriteLine($"Matched {count} for '{rename.Selector}'.");
+        }
+
         var scope = plan.InterfaceName.Length == 0 ? string.Empty : $" Scope includes {plan.InterfaceName} callers.";
         var uses = outcome.OtherUses == 0 ? string.Empty : $", other uses: {outcome.OtherUses}";
         var onlyReplacements = outcome.Step is ChangeSignatureRequest { Operation: MethodEdit.ReplaceArgument, NewMethodName: null };
@@ -147,7 +153,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             ["edit", _, ..] when EditSourceCommand.Parse(arguments, 1) is { } groups => new ProjectEditRequest { Groups = groups },
             ["extract-interface", ..] => ExtractInterfaceCommand.Parse(arguments),
             ["add-dependency" or "inject", ..] => AddDependencyCommand.Parse(arguments),
-            ["rename", var selector, var name] => new RenameRequest { Selector = selector, NewName = name },
+            ["rename", ..] => RenameCommand.Parse(arguments),
             ["change-signature" or "change-calls", ..] => ChangeSignatureCommand.Parse(arguments),
             _ => null,
         };

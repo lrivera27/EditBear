@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Refactor;
 
-internal class SharedDependencyUseCase(ResolveSymbolUseCase resolve)
+internal class SharedDependencyUseCase
 {
     public SignaturePlan Execute(RefactorProject project, SharedDependencyRequest request)
     {
@@ -20,7 +20,8 @@ internal class SharedDependencyUseCase(ResolveSymbolUseCase resolve)
             }
         }
 
-        var lookup = resolve.Execute(request.Dependency, project);
+        var resolver = new SymbolResolver(project);
+        var lookup = resolver.Resolve(request.Dependency);
         if (lookup.Resolution?.Target is not INamedTypeSymbol
             { TypeKind: TypeKind.Class, IsAbstract: false, IsGenericType: false, IsFileLocal: false, ContainingType: null } dependency
             || !dependency.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0))
@@ -39,7 +40,7 @@ internal class SharedDependencyUseCase(ResolveSymbolUseCase resolve)
         var writtenType = dependency.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         foreach (var selector in request.Targets)
         {
-            var target = resolve.Execute(selector, project);
+            var target = resolver.Resolve(selector);
             if (target.Resolution is not { } resolution)
             {
                 return new SignaturePlan { Error = target.Error };
@@ -87,7 +88,7 @@ internal class SharedDependencyUseCase(ResolveSymbolUseCase resolve)
         return plan;
     }
 
-    private string CreateDependency(RefactorProject project, SharedDependencyRequest request)
+    private static string CreateDependency(RefactorProject project, SharedDependencyRequest request)
     {
         var name = request.Dependency;
         var compilation = project.Snapshot.Compilation;
@@ -97,7 +98,8 @@ internal class SharedDependencyUseCase(ResolveSymbolUseCase resolve)
             return "Use --create with an unused, unqualified class name. Omit --create to wire an existing dependency.";
         }
 
-        var first = resolve.Execute(request.Targets[0], project);
+        var resolver = new SymbolResolver(project);
+        var first = resolver.Resolve(request.Targets[0]);
         if (first.Resolution?.Target is not INamedTypeSymbol { DeclaringSyntaxReferences: [var syntax] } type
             || syntax.GetSyntax() is not ClassDeclarationSyntax declaration)
         {

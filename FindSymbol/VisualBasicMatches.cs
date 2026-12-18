@@ -6,15 +6,18 @@ namespace EditBear.FindSymbol;
 
 internal static class VisualBasicMatches
 {
-    internal static IEnumerable<SymbolMatch> Find(string source, List<string> names)
+    internal static IEnumerable<SymbolMatch> Find(
+        string source,
+        ILookup<string, string> spellings,
+        bool countOnly)
     {
-        if (!names.Exists(name => source.Contains(name, StringComparison.OrdinalIgnoreCase)))
+        if (!spellings.Any(group => source.Contains(group.Key, StringComparison.OrdinalIgnoreCase)))
         {
             yield break;
         }
 
         var tree = VisualBasicSyntaxTree.ParseText(source);
-        var lines = tree.GetText().Lines;
+        var lines = countOnly ? null : tree.GetText().Lines;
         foreach (var token in tree.GetRoot().DescendantTokens())
         {
             if (token.Kind() is not (SyntaxKind.IdentifierToken or SyntaxKind.NewKeyword)
@@ -23,22 +26,19 @@ internal static class VisualBasicMatches
                 continue;
             }
 
-            foreach (var name in names)
+            foreach (var name in spellings[token.ValueText])
             {
-                if (!token.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase))
+                var match = new SymbolMatch { Name = name, Kind = Classify(node) };
+                if (lines == null)
                 {
+                    yield return match;
                     continue;
                 }
 
-                var kind = Classify(node);
-                var method = kind == MatchKind.Definition ? null : node.FirstAncestorOrSelf<MethodBlockSyntax>();
-                yield return new SymbolMatch
-                {
-                    Name = name,
-                    Kind = kind,
-                    Line = lines.GetLineFromPosition(token.SpanStart),
-                    Member = method?.SubOrFunctionStatement.Identifier.ValueText ?? string.Empty,
-                };
+                var method = match.Kind == MatchKind.Definition ? null : node.FirstAncestorOrSelf<MethodBlockSyntax>();
+                match.Line = lines.GetLineFromPosition(token.SpanStart);
+                match.Member = method?.SubOrFunctionStatement.Identifier.ValueText ?? string.Empty;
+                yield return match;
             }
         }
     }

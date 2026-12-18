@@ -125,63 +125,74 @@ internal class RefactorOrchestrator(
             ChangeSignatureRequest signature => signature.Selector,
             _ => string.Empty,
         };
-        var lookup = resolveSymbol.Execute(selector, project);
-        if (lookup.Resolution is not { } resolution)
+        var expand = step is RenameRequest { Pattern: not null };
+        var lookups = resolveSymbol.Execute([selector], project, expand);
+        var lookup = lookups[0];
+        if (lookup.Error.Length > 0)
         {
             return lookup.Error;
         }
 
-        if (resolution.Incomplete.Length > 0)
+        var resolutions = lookup.Matches;
+        foreach (var resolution in resolutions)
         {
-            return resolution.Incomplete;
-        }
+            if (resolution.Incomplete.Length > 0)
+            {
+                return resolution.Incomplete;
+            }
 
-        if (resolution.RenameRestriction.Length > 0)
-        {
-            return resolution.RenameRestriction;
+            if (resolution.RenameRestriction.Length > 0)
+            {
+                return resolution.RenameRestriction;
+            }
         }
 
         if (step is AddDependencyRequest injection)
         {
-            outcome.Plan = addDependency.Execute(project, resolution, injection);
+            outcome.Plan = addDependency.Execute(project, resolutions[0], injection);
             return outcome.Plan.Error;
         }
 
-        return PlanSignatureAndRename(project, resolution, outcome);
+        return PlanSignatureAndRename(project, resolutions, outcome);
     }
 
     private string PlanSignatureAndRename(
         RefactorProject project,
-        SymbolResolution resolution,
+        List<SymbolResolution> resolutions,
         RefactorOutcome outcome)
     {
         var step = outcome.Step;
 
         // A signature change and a rename can share the original symbols, spans and binding check
         var changes = new SourceChanges();
-        var names = new List<string> { resolution.Target.Name };
-        var newName = (step as RenameRequest)?.NewName;
+        var names = resolutions.Select(item => item.Target.Name).ToList();
         if (step is ChangeSignatureRequest method)
         {
-            outcome.Plan = changeSignature.Execute(project, resolution, method, changes);
-            if (outcome.Plan.Error.Length > 0)
-            {
-                return outcome.Plan.Error;
-            }
-
-            newName = method.NewMethodName;
+            var target = resolutions[0];
+            outcome.Plan = changeSignature.Execute(project, target, method, changes);
         }
 
-        if (newName != null)
+        if (outcome.Plan.Error.Length > 0)
         {
-            var error = rename.Execute(resolution, newName, changes);
-            if (error.Length > 0)
-            {
-                return error;
-            }
+            return outcome.Plan.Error;
+        }
 
-            names.Add(newName);
-            outcome.RecordRename(resolution);
+        var request = step switch
+        {
+            RenameRequest direct => direct,
+            ChangeSignatureRequest { NewMethodName: { } name } signature =>
+                new RenameRequest { Selector = signature.Selector, NewName = name },
+            _ => null,
+        };
+        var error = request == null ? string.Empty : rename.Execute(resolutions, request, changes, names);
+        if (error.Length > 0)
+        {
+            return error;
+        }
+
+        if (request != null)
+        {
+            outcome.RecordRename(resolutions);
         }
 
         var changeError = project.Change(changes);
@@ -190,6 +201,6 @@ internal class RefactorOrchestrator(
             return changeError;
         }
 
-        return BindingCheck.Verify(resolution.Snapshot, project, changes, names);
+        return BindingCheck.Verify(resolutions[0].Snapshot, project, changes, names);
     }
 }
