@@ -5,19 +5,26 @@ using EditBear.Refactor;
 namespace EditBear.Propagate;
 
 internal class PropagateOrchestrator(
+    ResolveMappingsUseCase resolveMappings,
     PlanPropertiesUseCase planProperties,
     PlanPropertyMappingsUseCase planMappings,
     ApplyFileEditsUseCase applyEdits)
 {
     public PropagateResult Orchestrate(PropagateRequest request)
     {
-        var properties = planProperties.Execute(request);
+        var selection = resolveMappings.Execute(request);
+        if (selection.Request is not { } targets)
+        {
+            return PropagateResult.Failure(selection.Error);
+        }
+
+        var properties = planProperties.Execute(targets);
         if (!properties.Succeeded)
         {
             return PropagateResult.Failure(properties.Error);
         }
 
-        var mappings = planMappings.Execute(properties, request);
+        var mappings = planMappings.Execute(properties, targets);
         if (mappings.ProjectionError.Length > 0)
         {
             return PropagateResult.Failure(mappings.ProjectionError);
@@ -25,35 +32,51 @@ internal class PropagateOrchestrator(
 
         var edits = new List<PlannedSourceEdit> { properties.Model, properties.Dto };
         edits.AddRange(mappings.Edits);
-        if (request.CheckProject || request.References.Count > 0)
+        var check = targets.CheckProject || targets.References.Count > 0;
+        var error = check ? CheckChanges(edits, targets.References, selection.Project) : string.Empty;
+        if (error.Length > 0)
         {
-            var error = CheckChanges(edits, request.References);
-            if (error.Length > 0)
-            {
-                return PropagateResult.Failure(error);
-            }
+            return PropagateResult.Failure(error);
         }
 
-        var files = applyEdits.Execute(edits, request.Preview);
-        return new PropagateResult { Names = properties.Names, Files = files };
+        var files = applyEdits.Execute(edits, targets.Preview);
+        return new PropagateResult { Names = properties.Names, Files = files, MappingCount = mappings.Edits.Count };
     }
 
-    private static string CheckChanges(List<PlannedSourceEdit> edits, List<string> references)
+    private static ProjectLoadResult LoadProject(string model, List<string> references)
     {
         var roots = new EditProjectRoots();
-        var target = new EditSourceRequest { SourcePath = edits[0].SourcePath };
+        var target = new EditSourceRequest { SourcePath = model };
         var root = roots.Resolve(target, requireCheck: true);
         if (root == null)
         {
-            return "Choose a C# model in the target project.";
+            return new ProjectLoadResult { Error = "Choose a C# model in the target project." };
         }
 
-        var load = RefactorProject.Load(root, references, SourceScope.Project);
+        return RefactorProject.Load(root, references, SourceScope.Project);
+    }
+
+    private static string CheckChanges(
+        List<PlannedSourceEdit> edits,
+        List<string> references,
+        RefactorProject? discovered)
+    {
+        if (discovered != null)
+        {
+            return Validate(edits, discovered);
+        }
+
+        var load = LoadProject(edits[0].SourcePath, references);
         if (load.Project is not { } project)
         {
             return load.Error;
         }
 
+        return Validate(edits, project);
+    }
+
+    private static string Validate(List<PlannedSourceEdit> edits, RefactorProject project)
+    {
         var changes = new SourceChanges();
         foreach (var edit in edits)
         {

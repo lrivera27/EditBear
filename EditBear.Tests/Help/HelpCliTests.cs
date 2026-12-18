@@ -150,6 +150,7 @@ public class HelpCliTests
     [TestCase("add-dependency", "--test-usage read write")]
     [TestCase("add-dependency", "--fixture ConfigTests APP_SETTING")]
     [TestCase("propagate", "--set View.Price")]
+    [TestCase("propagate", "--map-all")]
     [TestCase("definitions", "definitions GetOrders Services")]
     [TestCase("callers", "callers GetOrders")]
     [TestCase("extract-enums", "Writes immediately")]

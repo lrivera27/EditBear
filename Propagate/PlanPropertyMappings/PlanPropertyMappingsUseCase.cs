@@ -8,7 +8,7 @@ internal class PlanPropertyMappingsUseCase(SourceEditPlanner planSourceEdit)
 {
     public PropertyMappingPlan Execute(PropertyPlan properties, PropagateRequest request)
     {
-        var projection = CreateProjection(properties, request.Transforms);
+        var projection = CreateProjection(properties, request);
         if (projection == null)
         {
             return new PropertyMappingPlan { ProjectionError = "Choose distinct non-generic classes in the same namespace without inheritance." };
@@ -25,7 +25,7 @@ internal class PlanPropertyMappingsUseCase(SourceEditPlanner planSourceEdit)
 
     private static PropertyProjection? CreateProjection(
         PropertyPlan properties,
-        Dictionary<string, string> transforms)
+        PropagateRequest request)
     {
         var model = ReadClass(properties.Model);
         var dto = ReadClass(properties.Dto);
@@ -40,7 +40,7 @@ internal class PlanPropertyMappingsUseCase(SourceEditPlanner planSourceEdit)
             return null;
         }
 
-        return new PropertyProjection(model.Identifier.Text, dto.Identifier.Text, scope, properties.Names, transforms);
+        return new PropertyProjection(model.Identifier.Text, dto.Identifier.Text, scope, properties.Names, request);
     }
 
     private static ClassDeclarationSyntax? ReadClass(PlannedSourceEdit plan)
