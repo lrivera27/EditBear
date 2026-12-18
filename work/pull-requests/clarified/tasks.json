@@ -1,0 +1,18 @@
+{
+  "study": [
+    "guard344"
+  ],
+  "rounds": 5,
+  "tasks": {
+    "guard344": {
+      "repo": "ardalis/GuardClauses",
+      "number": 344,
+      "base": "04f04876641f683e468305e28ae0ba0edf0cf033",
+      "merge": "b4771e5567fc916dd343717f4c946ffe43b7a8bb",
+      "test": "test/GuardClauses.UnitTests/GuardClauses.UnitTests.csproj",
+      "framework": "net7.0",
+      "production": "src/GuardClauses",
+      "request": "Add a trailing optional Exception? exception = null to the Guard.Against guard extension overloads across the library. On a guard failure throw the caller's exact exception if supplied. Support forwarded calls, value and reference types, ranges, strings, async expressions and NotFound. Preserve default behavior, successful returns, caller argument expressions and the existing validation of the guard arguments themselves. Update XML documentation for the added parameter and add tests across the guard families. For string length guards, use the supplied exception also for nonpositive minimum or maximum length and for reversed string-length bounds. Keep the original argument exception for reversed numeric ranges."
+    }
+  }
+}

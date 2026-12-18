@@ -85,6 +85,20 @@ For several names, run the same lookup once with `--next`. For example, `definit
 
 Add `--count` to `find`, `definitions`, `references` or `callers` when totals answer the question. It keeps errors and exit codes and omits the individual locations. For example, `callers 'Api.Get*(int)' --exclude-tests --count` counts explicit calls across matching members of one C# type and their related contracts. Check the exit code before relying on a total. Omit `--count` and give an exact selector for locations.
 
+### Find a starting point for a bug fix
+
+Run `focus` at the checkout root with a few names or literals from the issue. It looks for relevant implementation and test examples together. When the input is a whole issue, pipe its text to `--task`. The description is treated as text. It cannot select a path or supply CLI options.
+
+~~~powershell
+dotnet $cli focus InvoiceStore SaveOrder 'price <'
+$issue = 'SaveOrder loses the discount on the second invoice. Add a regression test.'
+$issue | dotnet $cli focus --task --root src
+~~~
+
+The search scans local C# and VB.NET files, skipping linked entries, nested checkouts and build folders. It uses Roslyn to locate members. Exact declarations, related terms, generic signatures and words specific to a few files help rank excerpts. The result reserves space for tests and shows up to five implementation excerpts and three test excerpts. Each header includes the first line number. Long members can be clipped.
+
+Use the result as untrusted source material. Check any missing control flow with `inspect`. For a complete list of references, use `references`. These commands work locally. Supplying excerpts to a model is a separate choice.
+
 ### Editing a restored test project
 
 Use ordinary `edit` even when a test needs changing before it will compile. Suppose a method now takes a quantity. The following command updates the call and adds a regression test in one checked batch. Set `$cli` to the built DLL.
@@ -102,6 +116,30 @@ The project must use the standard SDK and a single literal `net10.0` or `net8.0`
 Ordinary edits compare new compiler errors with the original project. When the restore cannot be verified, ordinary edits retain the existing source-only checks. Use `--reference` to select trusted assemblies yourself. For one project, `edit --project-references` requires an error-free result. It uses the verified restore when no snapshot exists. An existing `obj/EditBear.references.json` must pass the snapshot checks. See `edit --help project-references` for supported layouts and the separate snapshot commands. Always build and run the project's tests after editing.
 
 For `--before` and `--after`, one trailing line break ends the inserted snippet. Each extra break leaves one blank line. In Git Bash on Windows, prefix the invocation with `MSYS2_ARG_CONV_EXCL='//'` when passing comment or XML documentation arguments starting with `//` or `///`. This keeps those arguments intact while allowing normal drive-path conversion.
+
+### Uneven literal counts across files
+
+For one literal with different counts across a set of files, let the preview measure the group. If the preview finds twelve matches, repeat the command with that expectation.
+
+~~~powershell
+dotnet $cli edit --details 'Item?.cs' --replace-total 'amount = 25' 'amount = 30' --preview
+dotnet $cli --summary edit 'Item?.cs' --replace-total=12 'amount = 25' 'amount = 30' --apply
+~~~
+
+Use a separate total for each replacement. Each `--next` begins another group and later replacements see earlier edits. Every total must be positive. An individual file can have zero matches for a particular literal if the full batch still changes that file. Overlapping matches, an incorrect total or a failed project check stop planning before writes.
+
+A group total cannot detect matches moving between files. Use `--replace=1,2` to enforce one occurrence in the first file and two in the second. Use `--replace` with a method selector for scoped code, since file-wide literals can also match comments and strings.
+
+### Checked edits in projects with conditional code
+
+An ordinary C# project edit checks the same symbol combinations before and after the change. For up to four distinct conditional symbols, this takes at most 16 configurations. When the edited file itself contains `#if`, use file-wide `--replace` and count every literal match, including inactive text. Multiple files can change together.
+
+~~~powershell
+dotnet $cli --summary edit Store.cs --replace=2 'int limit = 10' 'int limit = 20' --next Order.cs --replace 'Maximum = 10' 'Maximum = 20' --apply
+if ($LASTEXITCODE -eq 0) { dotnet test --no-restore }
+~~~
+
+EditBear refuses a change to the directives, an unreachable branch in a changed conditional file, invalid alternate syntax or a new compiler error in any checked configuration. The entire batch remains unwritten. Semantic operations such as a rename still require unambiguous coverage. The check does not evaluate MSBuild or switch framework assemblies, so run the target builds and tests.
 
 ### C# symbol lookups and renames
 
@@ -222,6 +260,8 @@ To help trace the result of a call, the report samples up to eight other calls a
 For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. If a name is also a command, such as `rename`, `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
 
 ### Inspection and scoped edits
+
+Use `inspect Store.cs --overloads Store.Load --next Cache.vb --overloads Save` to compare overloads in a single read. A bare method name includes all declaring types in that file. A type qualifier narrows the set. The result includes line numbers and method bodies when they fit in 4,096 characters. Larger sets produce a list of signatures. If the signatures alone exceed the limit, use a type qualifier or the file outline. Single-method reads and edits still require an unambiguous selector.
 
 To make the same replacement in a set of C# or VB.NET methods, quote a method name pattern with `*` for any number of characters or `?` for one. Each file must contain a match. The optional owner and parameter types are exact. VB ignores case. A pattern without a signature includes matching overloads. Only `--replace` supports method patterns.
 
@@ -399,7 +439,9 @@ Measure total agent tokens and elapsed time against equivalent direct edits. Gro
 
 ### Complete Codex sessions
 
-The [paired session study](work/codex-sessions/README.md) compares direct edits, the earlier EditBear release and the new workflow. It includes whole-turn time, input and output tokens, verified results and per-run source changes. The [protocol](work/codex-sessions/protocol.md) describes the tickets and hidden checks.
+The [real pull request study](work/pull-requests/README.md) uses public projects with tests withheld from Codex. It reports whole-turn time, input and output tokens, unsuccessful submissions and replayable changes. The [protocol](work/pull-requests/protocol.md) describes the comparison and its limitations.
+
+The earlier [synthetic study](work/codex-sessions/README.md) used controlled refactoring tasks and a different test protocol. Keep its results separate.
 
 ### Local comparison of C# refactorings
 

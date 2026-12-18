@@ -12,10 +12,23 @@ from verify import WINDOWS_SANDBOX, digest, environment, populate, workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "work/pull-requests"
-PLAN = json.loads((DATA / "tasks.json").read_text(encoding="utf8"))
-TASKS = PLAN["tasks"]
+SERIES = ("primary", "validation", "repeat", "clarified")
 SANDBOX = ["codex", "sandbox", *WINDOWS_SANDBOX, "-c", 'sandbox_mode="workspace-write"', "--"]
 SUMMARY = re.compile(r"Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)")
+
+
+class Series:
+    def __init__(self, name):
+        if name not in SERIES:
+            raise ValueError("Unknown session series")
+        self.path = DATA if name == "primary" else DATA / name
+        settings = json.loads((self.path / "tasks.json").read_text(encoding="utf8"))
+        self.tasks = settings["tasks"]
+        self.names = settings["study"]
+        self.rounds = settings.get("rounds", 5)
+
+
+PRIMARY = Series("primary")
 
 
 def check(condition, message):
@@ -37,8 +50,7 @@ def git(repo, *args, **options):
 def fetch(repo, tasks):
     if not repo.exists():
         subprocess.run(["git", "init", "--bare", "-q", repo], check=True)
-    for name in tasks:
-        item = TASKS[name]
+    for item in tasks.values():
         check(re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", item["repo"]), "Unexpected repository")
         check(re.fullmatch(r"[a-f0-9]{40}", item["merge"]), "Expected a pinned commit")
         git(repo, "-c", "credential.helper=", "fetch", "-q", "--no-tags", "--depth=2",
@@ -52,7 +64,7 @@ def check_path(path):
           f"Not a plain relative path: {path}")
 
 
-def tree(repo, commit):
+def tree(repo, commit, *, windows_checkout=False):
     # Preserve raw Git bytes, including line endings, binary assets and export-ignored files.
     entries = git(repo, "ls-tree", "-rz", commit).rstrip(b"\0").split(b"\0")
     blobs = {}
@@ -70,7 +82,12 @@ def tree(repo, commit):
     for name, oid in blobs.items():
         key, kind, size = stream.readline().split()
         check(key == oid and kind == b"blob", "Unexpected Git object")
-        files[name] = stream.read(int(size))
+        contents = stream.read(int(size))
+        # CsvHelper uses raw strings to assert the platform line ending. Both pinned trees
+        # were compared byte for byte with Git checkout-index and core.autocrlf=true.
+        if windows_checkout and b"\r" not in contents and b"\0" not in contents:
+            contents = contents.replace(b"\n", b"\r\n")
+        files[name] = contents
         check(stream.read(1) == b"\n", "Truncated checkout")
     return files
 
@@ -137,19 +154,24 @@ def detected(outcome):
 
 
 class PullRequest:
-    def __init__(self, repo, name):
+    def __init__(self, repo, name, series=PRIMARY):
         self.name = name
-        self.item = item = TASKS[name]
-        parents = git(repo, "rev-list", "--parents", "-1", item["merge"]).decode().split()
-        check(parents[:2] == [item["merge"], item["base"]], f"{name} first parent mismatch")
-        self.before = tree(repo, item["base"])
-        self.merged = tree(repo, item["merge"])
+        self.item = item = series.tasks[name]
+        # A later shallow fetch can hide a parent from rev-list without changing either Git object.
+        header = git(repo, "cat-file", "commit", item["merge"]).split(b"\n\n", 1)[0]
+        parents = [line[7:].decode("ascii") for line in header.splitlines() if line.startswith(b"parent ")]
+        check(parents and parents[0] == item["base"], f"{name} first parent mismatch")
+        windows_checkout = item.get("windows_checkout", False)
+        self.before = tree(repo, item["base"], windows_checkout=windows_checkout)
+        self.merged = tree(repo, item["merge"], windows_checkout=windows_checkout)
         self.tests = item["test"].rsplit("/", 1)[0] + "/"
         self.library = item["production"] + "/"
         self.framework = item["framework"]
         self.flags = []
         if self.framework != "net48":
-            self.flags = ["-p:TargetFrameworks=" + self.framework, "-p:GeneratePackageOnBuild=false"]
+            self.flags = ["-p:GeneratePackageOnBuild=false"]
+        if self.framework != "net48" and not item.get("project_targets"):
+            self.flags.insert(0, "-p:TargetFrameworks=" + self.framework)
         if name == "guard344":
             self.flags.append("-p:AnnotatedReferenceAssemblyVersion=3.1.0")
         self.test = ["test", item["test"], "-c", "Release", "-f", self.framework,

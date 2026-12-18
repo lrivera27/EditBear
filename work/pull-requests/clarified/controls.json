@@ -1,0 +1,77 @@
+{
+  "guard344": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 806,
+      "skipped": 0,
+      "total": 806,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS1739"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 957,
+      "skipped": 0,
+      "total": 957,
+      "errors": []
+    },
+    "files": 97,
+    "changed": [
+      "src/GuardClauses/GuardAgainstEmptyOrWhiteSpaceExtensions.cs",
+      "src/GuardClauses/GuardAgainstExpressionExtensions.cs",
+      "src/GuardClauses/GuardAgainstInvalidFormatExtensions.cs",
+      "src/GuardClauses/GuardAgainstNegativeExtensions.cs",
+      "src/GuardClauses/GuardAgainstNotFoundExtensions.cs",
+      "src/GuardClauses/GuardAgainstNullExtensions.cs",
+      "src/GuardClauses/GuardAgainstOutOfRangeExtensions.cs",
+      "src/GuardClauses/GuardAgainstStringLengthExtensions.cs",
+      "src/GuardClauses/GuardAgainstZeroExtensions.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstDefault.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstExpression.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstInvalidFormatTests.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNegative.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNegativeOrZero.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNotFound.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNull.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrEmpty.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrInvalidInput.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForClassIComparable.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForNullableInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfSQLDateRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrWhiteSpace.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDateTime.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDecimal.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDouble.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnum.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableDecimal.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableDouble.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableFloat.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableLong.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableTimeSpan.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForFloat.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForInvalidInput.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForStructIComparable.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForTimeSpan.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForUint.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfSQLDateRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringLengthOutOfRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringTooLong.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringTooShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstZero.cs"
+    ],
+    "before": "39c7408dfc01f7ccdac97313958f40c52ad5f8b0ace3fcc10d99ae0aeef2e60e",
+    "after": "84a5dc69fbf142dddabde57b8ef8e535a6279c248557dd66223ff86447b7ee86"
+  }
+}

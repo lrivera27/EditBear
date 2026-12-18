@@ -1,0 +1,631 @@
+{
+  "plan": [
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "csv2275",
+      "round": 2,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "csv2275",
+      "round": 2,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "csv2275",
+      "round": 2,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "csv2275",
+      "round": 2,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "fv2372",
+      "round": 2,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2372",
+      "round": 2,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 2,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "fv2372",
+      "round": 2,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "endo758",
+      "round": 2,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "endo758",
+      "round": 2,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "endo758",
+      "round": 2,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "endo758",
+      "round": 2,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless658",
+      "round": 2,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless658",
+      "round": 2,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "stateless658",
+      "round": 2,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless658",
+      "round": 2,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent221",
+      "round": 2,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fluent221",
+      "round": 2,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 2,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent221",
+      "round": 2,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "endo760",
+      "round": 2,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "endo760",
+      "round": 2,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 2,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "endo760",
+      "round": 2,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "noda1930",
+      "round": 2,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1930",
+      "round": 2,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 2,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "noda1930",
+      "round": 2,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1928",
+      "round": 2,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "noda1928",
+      "round": 2,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1928",
+      "round": 2,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1928",
+      "round": 2,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 3,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 3,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fv2372",
+      "round": 3,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2372",
+      "round": 3,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo758",
+      "round": 3,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "endo758",
+      "round": 3,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "endo758",
+      "round": 3,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo758",
+      "round": 3,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless658",
+      "round": 3,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "stateless658",
+      "round": 3,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless658",
+      "round": 3,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless658",
+      "round": 3,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent221",
+      "round": 3,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 3,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent221",
+      "round": 3,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent221",
+      "round": 3,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "endo760",
+      "round": 3,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 3,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "endo760",
+      "round": 3,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "endo760",
+      "round": 3,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1930",
+      "round": 3,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 3,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "noda1930",
+      "round": 3,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1930",
+      "round": 3,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1928",
+      "round": 3,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1928",
+      "round": 3,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1928",
+      "round": 3,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1928",
+      "round": 3,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "csv2275",
+      "round": 3,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "csv2275",
+      "round": 3,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "csv2275",
+      "round": 3,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "csv2275",
+      "round": 3,
+      "position": 4,
+      "arm": "installed"
+    }
+  ],
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never",
+    "-c",
+    "skills.bundled.enabled=false",
+    "-c",
+    "skills.config=<disable local skill paths>"
+  ],
+  "builds": {
+    "release": {
+      "EditBear.dll": "5b2f785792b26f5b4f2c2ef2ffd622c3894cb179120b02f143e66d51d7a242c4",
+      "SKILL.md": "5f310595d605c0969fa10de234f0474c72e1560ba2d241157a96bbde16fe5093"
+    },
+    "installed": {
+      "EditBear.dll": "07f196a6505f80ac8186f6fb0ae8a53c88c03d317f89b496315421f98bd27349",
+      "SKILL.md": "1f7a7f20759322ccbcfe5405d14c567b5d47a2b20df1f0e35fec3804d1ebcf72"
+    },
+    "prepared": {
+      "EditBear.dll": "07f196a6505f80ac8186f6fb0ae8a53c88c03d317f89b496315421f98bd27349",
+      "SKILL.md": "1f7a7f20759322ccbcfe5405d14c567b5d47a2b20df1f0e35fec3804d1ebcf72"
+    }
+  },
+  "tasks_sha256": "b97e95cdf79f9af247162a518aff67aafaa3f1b385053d230cc392f882fe2678",
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "sdk": "10.0.102"
+}

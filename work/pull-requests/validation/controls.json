@@ -1,0 +1,270 @@
+{
+  "noda1928": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 21652,
+      "skipped": 0,
+      "total": 21652,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 2,
+      "passed": 21653,
+      "skipped": 0,
+      "total": 21655,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 21655,
+      "skipped": 0,
+      "total": 21655,
+      "errors": []
+    },
+    "files": 609,
+    "changed": [
+      "src/NodaTime.Test/PeriodTest.cs",
+      "src/NodaTime/Period.cs"
+    ],
+    "before": "62071f588f459f4633a1957a075e2552dc6931c215fb895a8c1583d461c6a9aa",
+    "after": "30872c1a1d9d68ff2295ba11d5f9fb79cf75445f0ff090972d01b990d8f6fcb3"
+  },
+  "csv2275": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 1056,
+      "skipped": 0,
+      "total": 1056,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 4,
+      "passed": 1058,
+      "skipped": 0,
+      "total": 1062,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 1062,
+      "skipped": 0,
+      "total": 1062,
+      "errors": []
+    },
+    "files": 773,
+    "changed": [
+      "src/CsvHelper/TypeConversion/DefaultTypeConverter.cs",
+      "tests/CsvHelper.Tests/Mocks/ReaderRowMock.cs",
+      "tests/CsvHelper.Tests/TypeConversion/NullableConverterTests.cs"
+    ],
+    "before": "93308141f3c5d76680b31aa65f42b7d6a4e46084ab8a41ff4a08a811e44f0789",
+    "after": "00afa86a9e1356106b46e3add9fb97a4e3c8b7577ead03d0a5746cfe00621a78"
+  },
+  "fv2372": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 877,
+      "skipped": 1,
+      "total": 878,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 2,
+      "passed": 878,
+      "skipped": 1,
+      "total": 881,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 880,
+      "skipped": 1,
+      "total": 881,
+      "errors": []
+    },
+    "files": 296,
+    "changed": [
+      "src/FluentValidation.Tests/PropertyChainTests.cs",
+      "src/FluentValidation/Internal/PropertyChain.cs"
+    ],
+    "before": "2bc296e5f78362c596446f2cc4fde162c7d2bec371d8809f52e20beb2d7b5bff",
+    "after": "f9873b9b55d79f6e027ca1f7b6abf4db698053f7ab9dda3fcdf44e8e37133eca"
+  },
+  "endo758": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 196,
+      "skipped": 0,
+      "total": 196,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS1501"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 200,
+      "skipped": 0,
+      "total": 200,
+      "errors": []
+    },
+    "files": 149,
+    "changed": [
+      "src/RulesEngine/RulesCache.cs",
+      "src/RulesEngine/RulesEngine.cs",
+      "test/RulesEngine.UnitTest/CacheRemoveAndStaleGlobalParamsTest.cs"
+    ],
+    "before": "e6d6e29a0be5affb099b6fbb2dda311984637f47b6ebc66c6725e54d2b5cb4f5",
+    "after": "13243f12d7c5b003f6c6b0f847ffe1064817acf0d53eaf0b3e2d396c6540b3fa"
+  },
+  "stateless658": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 432,
+      "skipped": 0,
+      "total": 432,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 7,
+      "passed": 436,
+      "skipped": 0,
+      "total": 443,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 443,
+      "skipped": 0,
+      "total": 443,
+      "errors": []
+    },
+    "files": 128,
+    "changed": [
+      ".gitignore",
+      "src/Stateless/StateMachine.cs",
+      "src/Stateless/StateRepresentation.Async.cs",
+      "test/Stateless.Tests/AsyncActionsFixture.cs",
+      "test/Stateless.Tests/AsyncTransitionTests.cs",
+      "test/Stateless.Tests/DynamicAsyncTriggerBehaviourFixture.cs"
+    ],
+    "before": "1c2fe8c839c86540bc9d1cf78be77b88bb86a3dd5050d51a16066c9a41e56541",
+    "after": "e21bd84626a8b3e6a200fb3793351b321841d85471334ca5bef82498833b6662"
+  },
+  "fluent221": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 225,
+      "skipped": 0,
+      "total": 225,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS1061"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 228,
+      "skipped": 0,
+      "total": 228,
+      "errors": []
+    },
+    "files": 157,
+    "changed": [
+      "src/FluentResults.Test/OrFailIfTests.cs",
+      "src/FluentResults/Extensions/ResultExtensions.cs"
+    ],
+    "before": "757c0391abd3b5dbea09811a0d80916a4d255da24abfa5f9ba07125d84d520dd",
+    "after": "2fb577617379bd1d14460c38944819718e24c9c1b627af8d2b95f8b1b38afea9"
+  },
+  "endo760": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 188,
+      "skipped": 0,
+      "total": 188,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 5,
+      "passed": 191,
+      "skipped": 0,
+      "total": 196,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 196,
+      "skipped": 0,
+      "total": 196,
+      "errors": []
+    },
+    "files": 148,
+    "changed": [
+      "src/RulesEngine/Actions/EvaluateRuleAction.cs",
+      "src/RulesEngine/RulesCache.cs",
+      "src/RulesEngine/RulesEngine.cs",
+      "test/RulesEngine.UnitTest/Issue626Test.cs"
+    ],
+    "before": "2c00ae2f2821999ef83cf65c559858a94cbead31919c1505e0d7ce7984f7027c",
+    "after": "87146e960e65edf1ec380cdd3c32a794316dcf347be4c4cbcfed993e701bceae"
+  },
+  "noda1930": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 22987,
+      "skipped": 0,
+      "total": 22987,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 8,
+      "passed": 22987,
+      "skipped": 0,
+      "total": 22995,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 22995,
+      "skipped": 0,
+      "total": 22995,
+      "errors": []
+    },
+    "files": 611,
+    "changed": [
+      "src/NodaTime.Test/Calendars/PersianCalendarSystemTest.cs",
+      "src/NodaTime/Calendars/PersianYearMonthDayCalculator.cs"
+    ],
+    "before": "423f45c0623e3ab0d44a1978715f8cc8ce0a6c0149c0c955ea1918b6eb44c583",
+    "after": "323d6323f50cdfcb63fc2a791e1dae105b37909c10bd5d76e624df3d9f79605f"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "study": [
+    "noda1928",
+    "csv2275",
+    "fv2372",
+    "endo758",
+    "stateless658",
+    "fluent221",
+    "endo760",
+    "noda1930"
+  ],
+  "rounds": 3,
+  "tasks": {
+    "noda1928": {
+      "repo": "nodatime/nodatime",
+      "number": 1928,
+      "base": "3d290520894faa6f16c80eebac8c5ebbf9df136a",
+      "merge": "fa91eefaa39153da91ca27adf6834c1411eaf136",
+      "test": "src/NodaTime.Test/NodaTime.Test.csproj",
+      "framework": "net10.0",
+      "production": "src/NodaTime",
+      "request": "For widely separated LocalDateTime values, Period.Between can lose requested nanoseconds or return them when only ticks were requested. Honor all PeriodUnits combinations even when the interval cannot fit in a 64-bit nanosecond count. Test both directions using whole hours plus a sub-microsecond remainder with ticks, nanoseconds and both.",
+      "project_targets": true
+    },
+    "csv2275": {
+      "repo": "JoshClose/CsvHelper",
+      "number": 2275,
+      "base": "34edcc60a0ab5843bebdfd7eba23317f51a21194",
+      "merge": "2c95a02ec533c8906c72a681080c02c1f07a0720",
+      "test": "tests/CsvHelper.Tests/CsvHelper.Tests.csproj",
+      "framework": "net9.0",
+      "production": "src/CsvHelper",
+      "request": "UseDefaultOnConversionFailure ignores an explicitly configured null default when converting an invalid field to a nullable member. Honor valid defaults including null for reference and nullable types and boxed values of the underlying type. Keep the configured null-string behavior. Invalid defaults, missing defaults and disabled fallback must still throw TypeConverterException with the existing diagnostics and raw-data policy. Add tests for nullable fields.",
+      "windows_checkout": true
+    },
+    "fv2372": {
+      "repo": "FluentValidation/FluentValidation",
+      "number": 2372,
+      "base": "57061a26d18bc278d09168aebfc4f46126268344",
+      "merge": "ef4933f197829f8b6689e83ac82159400cd88901",
+      "test": "src/FluentValidation.Tests/FluentValidation.Tests.csproj",
+      "framework": "net8.0",
+      "production": "src/FluentValidation",
+      "request": "PropertyChain.IsChildChainOf confuses sibling property names that have the same prefix. For example, Person.NameSuffix is not a child of Person.Name. Respect exact member boundaries using ordinal comparison independent of culture. Equal chains and true descendants must still count as children. Cover both single and nested chains."
+    },
+    "endo758": {
+      "repo": "microsoft/RulesEngine",
+      "number": 758,
+      "base": "d19335b0dffff1d906dbe47c758bc45904f92725",
+      "merge": "ffbcb4b31c50bd1184cdf74d28ddfb8d1931998a",
+      "test": "test/RulesEngine.UnitTest/RulesEngine.UnitTest.csproj",
+      "framework": "net10.0",
+      "production": "src/RulesEngine",
+      "request": "Removing a workflow must evict only its own compiled rules and global parameters, even when another workflow's name starts with the same text or a hyphenated prefix. Make RulesCache.AddOrUpdateCompiledRule accept the compiled key, owning workflow name and rules in that order. Updating a workflow to remove its GlobalParams, or replacing them with ones that fail to compile, must never reuse the previous delegate. Add tests for name collisions and stale parameters."
+    },
+    "stateless658": {
+      "repo": "dotnet-state-machine/stateless",
+      "number": 658,
+      "base": "2e1adf655260c7624a9e988198728380d3d168ba",
+      "merge": "7234ca304342934af5e5fca17c9671dffb807cf0",
+      "test": "test/Stateless.Tests/Stateless.Tests.csproj",
+      "framework": "net10.0",
+      "production": "src/Stateless",
+      "request": "Fix async trigger resolution. FireAsync should report unmet guard descriptions to OnUnhandledTriggerAsync and in the default error, including guards on a superstate. Resolve sync and async handlers together. Select the single passing local handler before searching the superstate, throw InvalidOperationException when both pass and report all failed guards if neither does. Sync Fire on a passing async destination selector must throw InvalidOperationException mentioning FireAsync without invoking the selector or changing state, including parameterized triggers. Keep the async transition path working. Add regression tests."
+    },
+    "fluent221": {
+      "repo": "altmann/FluentResults",
+      "number": 221,
+      "base": "4ae76f444330ea6403b70e673d98b6fbfb744e5a",
+      "merge": "fead38d978ebcf03ad32b1e492910e54801ed089",
+      "test": "src/FluentResults.Test/FluentResults.Test.csproj",
+      "framework": "net48",
+      "production": "src/FluentResults",
+      "request": "Add OrFailIf(this Result source, bool isFailure, string error) in the existing FluentResults extensions. Allow additional validation steps after an initial Result. A failed source must be returned unchanged. For a successful source, return a failure with the specified error when the condition is true and the original success otherwise. Include XML docs and tests for all three cases."
+    },
+    "endo760": {
+      "repo": "microsoft/RulesEngine",
+      "number": 760,
+      "base": "682b8063e60d2cccd4e8083bf4206a47df714f4d",
+      "merge": "946c80eb5de66436855abca0a499bad6cf3ee5ce",
+      "test": "test/RulesEngine.UnitTest/RulesEngine.UnitTest.csproj",
+      "framework": "net10.0",
+      "production": "src/RulesEngine",
+      "request": "Fix EvaluateRule actions chaining into a workflow with GlobalParams. Inputs forwarded from the source can already contain evaluated variables. Exclude names the target will recompute after applying inputFilter and before adding explicit additionalInputs. Respect IsExpressionCaseSensitive and EnableScopedParams. Preserve real inputs and source variables that the target does not redefine. Cover both ExecuteActionWorkflowAsync and ExecuteAllRulesAsync and both exception modes. Add regression tests."
+    },
+    "noda1930": {
+      "repo": "nodatime/nodatime",
+      "number": 1930,
+      "base": "51307d031b531c612155d890bd60beffa2fbddf7",
+      "merge": "6e024ddefed3ea21169f0eca5ab5c32312adb9cf",
+      "test": "src/NodaTime.Test/NodaTime.Test.csproj",
+      "framework": "net10.0",
+      "production": "src/NodaTime",
+      "request": "The arithmetic Persian calendar marks incorrect leap years before year 474. The 2820-year leap cycle should repeat across the supported range including negative offsets from the cycle origin. Correct both the leap-year calculation and the start of the year without changing later years. Add calendar tests including year 24 (common) and year 25 (leap) and check year boundaries.",
+      "project_targets": true
+    }
+  }
+}

@@ -1,0 +1,247 @@
+{
+  "plan": [
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    }
+  ],
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never",
+    "-c",
+    "skills.bundled.enabled=false",
+    "-c",
+    "skills.config=<disable local skill paths>"
+  ],
+  "builds": {
+    "release": {
+      "EditBear.dll": "5b2f785792b26f5b4f2c2ef2ffd622c3894cb179120b02f143e66d51d7a242c4",
+      "SKILL.md": "5f310595d605c0969fa10de234f0474c72e1560ba2d241157a96bbde16fe5093"
+    },
+    "installed": {
+      "EditBear.dll": "07f196a6505f80ac8186f6fb0ae8a53c88c03d317f89b496315421f98bd27349",
+      "SKILL.md": "1f7a7f20759322ccbcfe5405d14c567b5d47a2b20df1f0e35fec3804d1ebcf72"
+    },
+    "prepared": {
+      "EditBear.dll": "07f196a6505f80ac8186f6fb0ae8a53c88c03d317f89b496315421f98bd27349",
+      "SKILL.md": "1f7a7f20759322ccbcfe5405d14c567b5d47a2b20df1f0e35fec3804d1ebcf72"
+    }
+  },
+  "tasks_sha256": "1894af579dc0a3382fbc635dc1e32bddcb1250aa3e485d9a4a121294d5b9f828",
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "sdk": "10.0.102"
+}

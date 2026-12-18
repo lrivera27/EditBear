@@ -42,8 +42,8 @@ def prompt(ticket, artifact):
     return f"{ticket.request.strip()}\n\n{shell}{COMMON}\n\n{policy.strip()}\n"
 
 
-def session(root, text, model, record):
-    args = ["codex", *FLAGS, "--model", model, "-"]
+def session(root, text, model, record, *, extra_flags=()):
+    args = ["codex", *FLAGS, *extra_flags, "--model", model, "-"]
     (record / "prompt.txt").write_text(text, encoding="utf8", newline="\n")
     timeline = []
     with (record / "stderr.log").open("wb") as err, (record / "events.jsonl").open("wb") as events:

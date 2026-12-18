@@ -2,13 +2,14 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import time
 
-from pr_workspace import (DATA, PLAN, ROOT, TASKS, PullRequest, changed, check, configure, counts,
+from pr_workspace import (PRIMARY, ROOT, SERIES, PullRequest, Series, changed, check, configure, counts,
                           fetch, snapshot, warm_net7)
 from run import ASSISTED, DIRECT, FLAGS, measures, session
 from verify import digest, environment, populate, sha, workspace
@@ -19,7 +20,6 @@ COMMON = """Implement this change in the current checkout. Edit only production 
 To finish, run the following command exactly as written and briefly report the result.
 {test}"""
 ARMS = ("direct", "release", "installed", "prepared")
-ROUNDS = 5
 
 
 def save(path, data):
@@ -30,10 +30,10 @@ def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def schedule():
+def schedule(series=PRIMARY):
     # Balance positions within each round. All four workflows get adjacent turns on a ticket.
-    names = PLAN["study"]
-    for turn in range(ROUNDS):
+    names = series.names
+    for turn in range(series.rounds):
         for position in range(len(names)):
             i = (position + turn) % len(names)
             arms = list(ARMS)
@@ -99,20 +99,35 @@ def timeline(record, clock, prep_ns):
     return actions, tests
 
 
-def manifest(artifacts):
+def skill_overrides(series, *, redact=False):
+    if series.path == PRIMARY.path:
+        return []
+    # Use per-process overrides only. --ignore-user-config alone can still advertise workstation skills.
+    common = ["-c", "skills.bundled.enabled=false"]
+    if redact:
+        return [*common, "-c", "skills.config=<disable local skill paths>"]
+    user = Path.home()
+    home = Path(os.environ.get("CODEX_HOME", user / ".codex"))
+    paths = {file.absolute().as_posix() for folder in (home / "skills", user / ".agents" / "skills")
+             for file in folder.glob("*/SKILL.md") if file.is_file()}
+    entries = ["{path=" + json.dumps(path, ensure_ascii=False) + ",enabled=false}" for path in sorted(paths)]
+    return [*common, "-c", "skills.config=[" + ",".join(entries) + "]"]
+
+
+def manifest(artifacts, series=PRIMARY):
     builds = {}
     for arm, dll in artifacts.items():
         if not dll:
             continue
         check(dll.name == "EditBear.dll", "Use managed Release builds")
         builds[arm] = {name: sha((dll.parent / name).read_bytes()) for name in ("EditBear.dll", "SKILL.md")}
-    return dict(plan=list(schedule()), model=MODEL, flags=FLAGS, builds=builds,
-                tasks_sha256=sha((DATA / "tasks.json").read_text(encoding="utf8").encode("utf8")),
+    return dict(plan=list(schedule(series)), model=MODEL, flags=FLAGS + skill_overrides(series, redact=True), builds=builds,
+                tasks_sha256=sha((series.path / "tasks.json").read_text(encoding="utf8").encode("utf8")),
                 cli=subprocess.check_output(["codex", "--version"], text=True).strip(),
                 sdk=subprocess.check_output(["dotnet", "--version"], text=True).strip())
 
 
-def collect(pr, artifact, plan, record):
+def collect(pr, artifact, plan, record, series=PRIMARY):
     request = pr.item["request"]
     text = prompt(request, pr.command, artifact)
     record.mkdir()
@@ -129,7 +144,7 @@ def collect(pr, artifact, plan, record):
             prep_ns = time.perf_counter_ns() - start
         text += context
         save(record / "preparation.json", dict(prep_ns=prep_ns, context_chars=len(context)))
-        clock = session(source, text, MODEL, record)
+        clock = session(source, text, MODEL, record, extra_flags=skill_overrides(series))
         final = snapshot(source)
         updates = {p: final[p] for p in changed(pr.before, final) if p in final}
         populate(record / "updates", updates)
@@ -178,8 +193,8 @@ def finish(pr, plan, record, control):
     return row
 
 
-def run_plan(repo, out, controls, artifacts, resume):
-    version = manifest(artifacts)
+def run_plan(repo, out, controls, artifacts, resume, series=PRIMARY):
+    version = manifest(artifacts, series)
     plan_file = out / "plan.json"
     if resume:
         check(read(plan_file) == version, "CLI, model, task or tool change during run")
@@ -195,13 +210,13 @@ def run_plan(repo, out, controls, artifacts, resume):
             record = out / f"{name}-{attempt}"
         if (record / "result.json").exists():
             continue
-        pr = PullRequest(repo, item["task"])
+        pr = PullRequest(repo, item["task"], series)
         ctl = read(controls / pr.name / "control.json")
         check(ctl["before"] == digest(pr.before) and ctl["after"] == digest(pr.merged), "Controls changed")
-        check(ctl == read(DATA / "controls.json")[pr.name], "Review differences from published test controls")
+        check(ctl == read(series.path / "controls.json")[pr.name], "Review differences from published test controls")
         if not record.exists():
             print("Starting", record.name, flush=True)
-            collect(pr, artifacts[item["arm"]], item, record)
+            collect(pr, artifacts[item["arm"]], item, record, series)
         # A grading failure or file lock must never cause another model call.
         check((record / "checkout.json").exists(), f"Review unfinished session {record}.")
         row = finish(pr, item, record, ctl)
@@ -212,6 +227,7 @@ def run_plan(repo, out, controls, artifacts, resume):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--series", choices=SERIES, default="primary")
     parser.add_argument("--repo", required=True, type=Path, help="Bare Git store outside the clone")
     parser.add_argument("--packages", required=True, type=Path, help="Isolated, sandbox-readable NuGet cache")
     parser.add_argument("--controls", required=True, type=Path)
@@ -221,15 +237,17 @@ def main():
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
+    series = Series(args.series)
     configure(args.packages)
     for directory in (args.repo, args.packages, args.controls, args.out):
         if directory and directory.resolve().is_relative_to(ROOT):
             parser.error("Keep cloned projects, caches and raw events outside EditBear")
     if args.prepare:
-        fetch(args.repo, TASKS)
-        warm_net7()
-        for name in TASKS:
-            pr = PullRequest(args.repo, name)
+        fetch(args.repo, series.tasks)
+        if "guard344" in series.tasks:
+            warm_net7()
+        for name in series.tasks:
+            pr = PullRequest(args.repo, name, series)
             logs = args.controls / name
             logs.mkdir(parents=True, exist_ok=True)
             with workspace() as root:
@@ -242,7 +260,7 @@ def main():
     release = args.release.resolve(strict=True)
     candidate = args.candidate.resolve(strict=True)
     tools = dict(direct=None, release=release, installed=candidate, prepared=candidate)
-    run_plan(args.repo, args.out, args.controls, tools, args.resume)
+    run_plan(args.repo, args.out, args.controls, tools, args.resume, series)
 
 
 if __name__ == "__main__":

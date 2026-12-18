@@ -1,0 +1,96 @@
+{
+  "study": [
+    "log2247",
+    "fluent215",
+    "result275",
+    "stateless574",
+    "fv2375",
+    "guard344",
+    "stateless657",
+    "result271"
+  ],
+  "rounds": 1,
+  "tasks": {
+    "log2247": {
+      "repo": "serilog/serilog",
+      "number": 2247,
+      "base": "49b5339ce85385dc52d4d8e8f2b8308becf23506",
+      "merge": "bebc7719004f76187ae72e64ce138ec2540f2070",
+      "test": "test/Serilog.Tests/Serilog.Tests.csproj",
+      "framework": "net10.0",
+      "production": "src/Serilog",
+      "request": "A message template with an alignment width of -2147483648 throws an OverflowException when Serilog parses the template. A placeholder with this width (e.g. {Hello,-2147483648}) should be preserved as literal text like other malformed properties. Preserve other alignments and add a regression test."
+    },
+    "fluent215": {
+      "repo": "altmann/FluentResults",
+      "number": 215,
+      "base": "067c42e1286ca7fe8a9fde29f0afb81e0810f836",
+      "merge": "2e84311cb123be22cd8c517b820abdb9f11de7cc",
+      "test": "src/FluentResults.Test/FluentResults.Test.csproj",
+      "framework": "net48",
+      "production": "src/FluentResults",
+      "request": "Extend Result with MergeFlat<TValue,TArray>(params Result<TArray>[] results) where TArray is any IEnumerable<TValue>. Produce a Result<IEnumerable<TValue>> containing all values in input order. Preserve the reasons and failure behavior of Merge, keep the existing overloads working and cover lists, arrays and enumerable-typed inputs in tests."
+    },
+    "result275": {
+      "repo": "ardalis/Result",
+      "number": 275,
+      "base": "1941287f3deccea02f757f81abe35be9930e3b46",
+      "merge": "4081854d7cf5b169326b5676a50699087bacebb7",
+      "test": "tests/Ardalis.Result.UnitTests/Ardalis.Result.UnitTests.csproj",
+      "framework": "net10.0",
+      "production": "src/Ardalis.Result",
+      "request": "The BindAsync overloads taking a non-generic Result or Task<Result> and a Func<Result,Task<Result>> currently lose the source in the callback. Supply the exact successful Result instance (including its message), handle Created consistently and keep unsuccessful results short-circuiting. Add tests covering both overloads."
+    },
+    "stateless574": {
+      "repo": "dotnet-state-machine/stateless",
+      "number": 574,
+      "base": "67b18faf2d3c09b7ebaa3ea59ff338995269b3a7",
+      "merge": "2e79d566da9ee8825d05f39b622d36e9d5acfd0b",
+      "test": "test/Stateless.Tests/Stateless.Tests.csproj",
+      "framework": "net8.0",
+      "production": "src/Stateless",
+      "request": "When a trigger has parameters, I need to ask CanFire with actual guard arguments without firing. Extend StateMachine with overloads for typed TriggerWithParameters of arity 1, 2 and 3, each with and without a trailing out ICollection<string> unmetGuards. Preserve the old overloads, reject null triggers, document the API and cover parameter-dependent guards in tests.",
+      "exclude": "Stateless.Tests.SynchronizationContextFixture"
+    },
+    "fv2375": {
+      "repo": "FluentValidation/FluentValidation",
+      "number": 2375,
+      "base": "82348e50e1d4a74ae9b93d29b4a10a7118c81286",
+      "merge": "a8ca6ac3e7f35da9448a28e0ab84ae914cca4fb1",
+      "test": "src/FluentValidation.Tests/FluentValidation.Tests.csproj",
+      "framework": "net8.0",
+      "production": "src/FluentValidation",
+      "request": "IsInEnum() throws OverflowException when a ulong-backed [Flags] enum declares a flag with bit 63 set. It must accept defined combinations (including the high bit), return a validation failure for undefined bits and keep the other underlying types working. Add regression tests for valid and invalid values."
+    },
+    "guard344": {
+      "repo": "ardalis/GuardClauses",
+      "number": 344,
+      "base": "04f04876641f683e468305e28ae0ba0edf0cf033",
+      "merge": "b4771e5567fc916dd343717f4c946ffe43b7a8bb",
+      "test": "test/GuardClauses.UnitTests/GuardClauses.UnitTests.csproj",
+      "framework": "net7.0",
+      "production": "src/GuardClauses",
+      "request": "Add a trailing optional Exception? exception = null to the Guard.Against guard extension overloads across the library. On a guard failure throw the caller's exact exception if supplied. Support forwarded calls, value and reference types, ranges, strings, async expressions and NotFound. Preserve default behavior, successful returns, caller argument expressions and the existing validation of the guard arguments themselves. Update XML documentation for the added parameter and add tests across the guard families."
+    },
+    "stateless657": {
+      "repo": "dotnet-state-machine/stateless",
+      "number": 657,
+      "base": "928080a4799804e2e404bbd374200a8852a5f963",
+      "merge": "2cb2d96e2c26f056124bc9ef1d3ea343696bd898",
+      "test": "test/Stateless.Tests/Stateless.Tests.csproj",
+      "framework": "net10.0",
+      "production": "src/Stateless",
+      "request": "Make MermaidGraph output robust to syntax characters without changing the public API. Encode displayed state labels, transitions, actions, guards, dynamic transitions and clusters exactly once. Map CRLF, CR and LF to <br/>. Translate %, :, ; and # to #37;, #58;, #59; and #35; respectively and use #amp;, #lt; and #gt; for &, < and >. Never encode Mermaid delimiters or re-encode generated entities. For state aliases remove whitespace and the characters :-%#;\"{}[]<>&. Use StateAlias if empty and suffix _1, _2, etc. to avoid existing names, other aliases and the case-insensitive keywords accDescr, accTitle, class, classDef, click, default, href, note, scale, state, stateDiagram and style. Keep all four directions working and reject unsupported directions with ArgumentOutOfRangeException. Add tests for escaping and collisions."
+    },
+    "result271": {
+      "repo": "ardalis/Result",
+      "number": 271,
+      "base": "40cb1e67c47f2606bd0315b018055976adf2394b",
+      "merge": "1a2e9a9c77db5327940a890e3c640669d22237b4",
+      "test": "tests/Ardalis.Result.UnitTests/Ardalis.Result.UnitTests.csproj",
+      "framework": "net10.0",
+      "production": "src/Ardalis.Result",
+      "request": "Generic pipelines need to construct a failed TResponse without reflection. Introduce IResultFactory<TSelf> with a self constraint and static abstract failure factories for .NET 7+. Implement it for Result, Result<T> and PagedResult<T>. Mirror the existing Error (string and optional ErrorList), Invalid (single, params and enumerable), NotFound, Forbidden, Unauthorized, Conflict, CriticalError, Unavailable (params strings) and NoContent APIs. Failures built via PagedResult<T> must actually return that type, with null PagedInfo, correct status, validation errors, messages and correlation ID. Keep older targets compatible. Add tests exercising generic calls and paged failures."
+    }
+  }
+}
