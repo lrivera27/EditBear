@@ -15,7 +15,9 @@ internal class CheckEditProjectsUseCase
         foreach (var pair in projects)
         {
             var project = pair.Key;
-            var error = Validate(project, edited, requireClean);
+            var error = project.Incomplete.Length > 0 && !requireClean
+                ? ConditionalEditCheck.Validate(project, pair.Value)
+                : Validate(project, edited, requireClean);
             if (error.Length > 0)
             {
                 return error;

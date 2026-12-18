@@ -124,6 +124,26 @@ explicit method calls and references for all explicit uses, including
 method groups and nameof. Related interfaces and overrides are included.
 An incomplete search lists known hits and exits 1. See rename --help for scope.
 
+## focus
+focus SaveOrder OrderStore 'price <'
+focus GetTotal --root src
+Get-Content -Raw issue.txt | dotnet $cli focus --task
+
+Pipe a task description of up to 8192 characters to --task to select
+terms automatically. It favors identifiers and negative numbers. Supply
+the resulting excerpts alongside the same request to save a lookup.
+
+Find likely implementation and test examples in one read. Give 1 to 8
+existing names or short literal fragments. Matching is case-insensitive
+in C# and VB. Each term is independent. Related matches in file names,
+members and declarations help rank excerpts. Each path ends with the
+first line number of the excerpt. Long members may be clipped.
+
+Results are samples, up to five implementation sections and three test
+sections. Test folders and file names are hints. The search skips nested
+checkouts, linked entries and ordinary build directories. For complete
+name lookups use find or references. For a specific body use inspect.
+
 ## inspect
 inspect Order.cs Legacy.vb
 inspect Program.cs --around app.Run
@@ -189,6 +209,7 @@ As with other writes, I/O failures can leave earlier files changed.
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
 edit Client.cs --in=8 'Get*' --replace 25 50 --preview
+edit Handler.cs --replace=2 Old New --apply
 edit ../App/Store.cs ../Legacy/Store.vb --in Read --replace-comment old new --preview
 
 ### apply preview next
@@ -225,6 +246,12 @@ working tree, checks use their containing folder. VB is not compiled.
 Restored projects can resolve packages and simple C# siblings automatically.
 See edit --help project-references. To select assemblies yourself, put
 --reference Library.dll before edit for each trusted dependency.
+
+When other files contain #if, ordinary text edits to unconditional files
+can check every combination of up to four conditional symbols. A new
+compiler error in any branch stops the batch. Conditional targets, larger
+sets of symbols and operations requiring semantic selection can still
+require review. Use the project build to verify the actual target.
 
 ### check-format
 edit --check-format Sample.cs --in Count --replace OLD NEW --preview

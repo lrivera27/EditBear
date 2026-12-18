@@ -6,6 +6,7 @@ using EditBear.EditSource;
 using EditBear.ExtractEnums;
 using EditBear.ExtractTypes;
 using EditBear.FindSymbol;
+using EditBear.Focus;
 using EditBear.Help;
 using EditBear.ImplementInterface;
 using EditBear.InspectSource;
@@ -89,6 +90,9 @@ switch (arguments[0])
         return new DefinitionCommand(definition).Run(arguments, references);
     case "find" or "definitions" or "references" or "callers":
         return FindSymbolCommand.Create().Run(arguments, references);
+    case "focus":
+        var focus = new FocusUseCase();
+        return new FocusCommand(focus).Run(arguments);
     case "inspect":
         var inspect = new InspectSourceUseCase();
         return new InspectMethodCommand(inspect).Run(arguments);
