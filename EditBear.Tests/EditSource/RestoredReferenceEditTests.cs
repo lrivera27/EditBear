@@ -109,6 +109,20 @@ public class RestoredReferenceEditTests
         Assert.That(Directory.GetFiles(_root, "*.dll", SearchOption.AllDirectories), Is.Empty);
     }
 
+    [TestCase(3)]
+    [TestCase(4)]
+    public async Task StrictCheck_ResolvesBothSupportedAssetsFormats(int version)
+    {
+        var data = JsonNode.Parse(_restored) ?? throw new InvalidOperationException();
+        data["version"] = version;
+        File.WriteAllText(_assets, data.ToJsonString());
+
+        var preview = await Run(true, false, Method, "--preview", 0);
+
+        Assert.That(preview, Does.Contain("Would change"));
+        AssertUnchanged();
+    }
+
     [TestCase(false, "Invoice().Missing", "CS1061")]
     [TestCase(true, "Invoice().Missing", "CS1061")]
     [TestCase(false, "Invoice().Id", "CS0122")]
@@ -288,6 +302,7 @@ public class RestoredReferenceEditTests
     [TestCase("wrong sibling")]
     [TestCase("bad snapshot")]
     [TestCase("bad assets")]
+    [TestCase("unknown assets format")]
     public async Task StrictCheck_RejectsUnverifiedOrStaleInputs(string issue)
     {
         var data = JsonNode.Parse(_restored) ?? throw new InvalidOperationException();
@@ -309,6 +324,9 @@ public class RestoredReferenceEditTests
                 break;
             case "alias":
                 File.WriteAllText(_project, Project.Replace("Include=\"NUnit\"", "Include=\"NUnit\" Aliases=\"n\""));
+                break;
+            case "unknown assets format":
+                data["version"] = 5;
                 break;
             case "bad project":
                 restore["projectPath"] = Path.Combine(_root, "Other.csproj");

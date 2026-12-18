@@ -91,7 +91,8 @@ internal class RestoredProject(
     private bool MatchesProject(JsonElement restore)
     {
         var name = Path.GetFileNameWithoutExtension(project.Name);
-        return assets.GetProperty("version").GetInt32() == 3
+        // SDK 10.0.1xx and 10.0.4xx emit different formats for the same single-target restore
+        return assets.GetProperty("version").GetInt32() is 3 or 4
             && restore.GetProperty("projectStyle").GetString() == "PackageReference"
             && restore.GetProperty("projectName").GetString() == name
             && restore.GetProperty("projectPath").GetString() == project.FullName
