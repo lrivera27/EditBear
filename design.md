@@ -81,7 +81,9 @@ Call in Read
 Store.Load(int) bound references: 4
 ~~~
 
-For several names, run the same lookup once with `--next`. For example, `definitions GetOrders Services --next SaveOrder` searches `Services` for both names. Give the path only after the first name. Each name gets its own report in request order. A failure or incomplete search stops the command with exit code 1. Bare searches stream matches separately. Qualified C# lookups share one compilation and its semantic models until the command exits.
+For several names, run the same lookup once with `--next`. For example, `definitions GetOrders Services --next SaveOrder` searches `Services` for both names. Give the path only after the first name. Each name gets its own report in request order. A failure or incomplete search stops the command with exit code 1. Bare names share a scan. Qualified C# lookups resolve the requested symbols in one compilation and visit each source tree once for their references.
+
+Add `--count` to `find`, `definitions`, `references` or `callers` when totals answer the question. It keeps errors and exit codes and omits the individual locations. For example, `callers 'Api.Get*(int)' --exclude-tests --count` counts explicit calls across matching members of one C# type and their related contracts. Check the exit code before relying on a total. Omit `--count` and give an exact selector for locations.
 
 ### C# symbol lookups and renames
 
@@ -102,6 +104,17 @@ The selected directory is one source compilation. A lookup can also use one C# f
 To supply a missing dependency, use `--reference path/to/Library.dll` before the command, after `--summary` if present. Repeat for other trusted local assemblies. Paths are relative to the working directory. EditBear reads metadata without running the library. For example, `--reference EditBear.Tests/bin/Release/net10.0/nunit.framework.dll edit ...` can check an edit to this repository's tests after a local Release build.
 
 ### Combining C# refactorings
+
+For a common naming change, quote a single `*` on each side. For example, to rename eight members of one C# type from `Get...` to `Fetch...`, run the preview and review the counts and files before applying.
+
+~~~powershell
+dotnet $cli rename 'Sales.Store.Get*' 'Fetch*' --root App --preview
+dotnet $cli --summary rename 'Sales.Store.Get*' 'Fetch*' --expect 8 --root App --apply
+~~~
+
+The capture can be empty. The pattern selects ordinary methods, fields and non-indexer properties declared on the named type. If a name has overloads, supply declared parameter types, such as `'Sales.Store.Get*(int)'`. The optional `--expect` checks the selected member count on that type. The total declaration count can be larger because interfaces, overrides and partial declarations follow the selected members.
+
+The planner binds all targets against the current compilation, applies one set of text changes and checks references to every old and new name for changes in binding. It rejects conflicts in the set before writing. Keep using `refactor ... --then ...` for dependent operations. Each step gets the preceding step's in-memory result.
 
 When changing one method, select its original overload once. This command changes first-parameter literals from 25 to 50, adds a required parameter and renames the method. It covers the bound interface, implementations and callers together.
 
@@ -172,6 +185,17 @@ To help trace the result of a call, the report samples up to eight other calls a
 For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. If a name is also a command, such as `rename`, `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
 
 ### Inspection and scoped edits
+
+To make the same replacement in a set of C# or VB.NET methods, quote a method name pattern with `*` for any number of characters or `?` for one. Each file must contain a match. The optional owner and parameter types are exact. VB ignores case. A pattern without a signature includes matching overloads. Only `--replace` supports method patterns.
+
+~~~powershell
+dotnet $cli edit --details Current.cs Legacy.vb --in 'Read*' --replace 25 100 --preview
+dotnet $cli --summary edit Current.cs Legacy.vb --in=8 'Read*' --replace 25 100 --apply
+~~~
+
+Here `--in=8` checks for exactly eight methods **per file**. Each needs one matching code occurrence. Use `--replace=2` for two matches **per method** or `--replace=1,2` for one per C# method and two per VB method in this example. Preview reports the number of methods. Add `--details` before the files for their names and line numbers. Apply resolves the selection again. The count guard checks the number of matches, so review the selection again if the sources change.
+
+Consecutive `--in` replacements with distinct method names also share the initial parse and the final syntax check. The planner copies the surrounding source once, then verifies each method's terminator and directives. Repeated edits to the same method still run in order. If a group of exact selectors fails, the planner splits it in command order to locate the original error. Independent C# files can be planned in parallel before the combined compiler check. See the [reproducible batch comparison](work/batch-results.md).
 
 With `--in`, a line anchor for `--before` or `--after` can include code and its complete trailing line comment. Prefer a short, unique piece of code. If using `--replace` to append after such a line, keep the original match verbatim before the newline. Use `--replace-comment` to change the comment itself.
 

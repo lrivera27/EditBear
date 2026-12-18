@@ -2,6 +2,23 @@
 
 EditBear is an offline CLI for coding agents that edit C# and VB.NET. An agent can name the types to move, preview the changes, and apply them in one batch. EditBear verifies each file it writes.
 
+## Change a family of methods
+
+To change one code occurrence in each of eight methods, preview the selection, then apply it with the expected count. Here `$cli` points to the built EditBear DLL.
+
+~~~powershell
+dotnet $cli edit --details Client.cs --in 'Get*' --replace 25 100 --preview
+dotnet $cli --summary edit Client.cs --in=8 'Get*' --replace 25 100 --apply
+~~~
+
+Use `--in GetOrders` for a single method. C# and VB.NET support the same patterns. For C# project-wide changes, `callers 'Api.Get*' --count` gives a total and `rename 'Api.Get*' 'Fetch*' --preview` checks a rename across declarations, interfaces and callers.
+
+**On a generated, standalone C# file with 992 matching methods**, preview and apply fell from 52.459 s to 0.261 s in a [five-round comparison](work/batch-results.md) with the previous CLI. Replaying the identical long command on the new build took 0.270 s. The pattern cut explicit command and output text from 24,200 to 88 tokens. Generating the old arguments with PowerShell narrowed that to 149 versus 101.
+
+The [complete C# project workflow](work/batch-results.md#what-changes-in-a-complete-script) included discovery, skill, help, compiler checks and a build. It was 16.3× faster with 40.9% fewer text tokens. A direct PowerShell script tailored to the fixture was fastest. These measurements cover local scripts and CLI output. Agent token usage depends on the session.
+
+## Agent comparison with direct editing
+
 ![GPT-6.2 Sol creates 32 files and edits eight across C# and VB.NET. Direct editing took 38.445 seconds and 1,333 output tokens. EditBear took 16.885 seconds and 357 output tokens. Both builds passed.](work/EditBear-vs-Direct.gif)
 
 **32 files created and eight edited.** Each agent implemented two interfaces in 16 C# and VB.NET classes, extracted 16 C# types from four files and changed the limit in four methods. Direct editing allowed scripts. The EditBear prompt included examples of `implement`, `extract-types` and `edit`.
