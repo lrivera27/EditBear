@@ -144,6 +144,7 @@ public class HelpCliTests
     [TestCase("implement", "--method")]
     [TestCase("change-signature", "--add")]
     [TestCase("change-signature", "--group verbose")]
+    [TestCase("change-signature", "--thread token --from CancellationToken.None")]
     [TestCase("add-dependency", "--shared Config")]
     [TestCase("add-dependency", "--shared Config --create --context")]
     [TestCase("add-dependency", "--test-usage read write")]

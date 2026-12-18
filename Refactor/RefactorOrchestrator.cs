@@ -126,7 +126,8 @@ internal class RefactorOrchestrator(
             _ => string.Empty,
         };
         var expand = step is RenameRequest { Pattern: not null };
-        var lookups = resolveSymbol.Execute([selector], project, expand);
+        var threading = step is ChangeSignatureRequest { Operation: MethodEdit.ThreadParameter };
+        var lookups = resolveSymbol.Execute([selector], project, expand, includeNameOf: !threading);
         var lookup = lookups[0];
         if (lookup.Error.Length > 0)
         {
@@ -177,6 +178,7 @@ internal class RefactorOrchestrator(
             return outcome.Plan.Error;
         }
 
+        names.AddRange(outcome.Plan.BindingNames);
         var request = step switch
         {
             RenameRequest direct => direct,

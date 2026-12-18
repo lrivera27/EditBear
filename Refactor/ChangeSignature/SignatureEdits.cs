@@ -30,7 +30,12 @@ internal static class SignatureEdits
 
         var adding = request.Operation == MethodEdit.AddParameter;
         var newName = adding ? request.AddedParameterName : request.Argument;
-        if (newName.Length > 0 && method.DescendantTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == newName))
+        if (newName.Length > 0 && method.DescendantTokens().Any(token =>
+        {
+            // A named argument labels another method's parameter
+            return token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText == newName
+                && token.Parent?.Parent is not NameColonSyntax { Parent: ArgumentSyntax };
+        }))
         {
             return $"Review existing parameter or identifier '{newName}'.";
         }
@@ -95,9 +100,7 @@ internal static class SignatureEdits
         var arguments = list.Arguments;
         if (request.Operation == MethodEdit.AddParameter)
         {
-            var name = request.AddedParameterName;
-            var value = arguments.Any(item => item.NameColon != null) ? $"{name}: {request.Argument}" : request.Argument;
-            Append(changes, list.CloseParenToken, arguments.Count, value);
+            AppendArgument(changes, call, request.AddedParameterName, request.Argument);
             if (request.Replacement == null)
             {
                 plan.Calls++;
@@ -169,6 +172,25 @@ internal static class SignatureEdits
         }
 
         return string.Empty;
+    }
+
+    internal static SyntaxNode? ReferenceExpression(SyntaxToken token)
+    {
+        return token.Parent?.Parent is MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
+            ? token.Parent.Parent
+            : token.Parent;
+    }
+
+    internal static void AppendArgument(
+        SourceChanges changes,
+        InvocationExpressionSyntax call,
+        string name,
+        string argument)
+    {
+        var list = call.ArgumentList;
+        var arguments = list.Arguments;
+        var value = arguments.Any(item => item.NameColon != null) ? $"{name}: {argument}" : argument;
+        Append(changes, list.CloseParenToken, arguments.Count, value);
     }
 
     private static void ReorderParameters(MethodDeclarationSyntax method, List<int> order, SourceChanges changes)

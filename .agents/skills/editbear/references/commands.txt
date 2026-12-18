@@ -440,6 +440,21 @@ in the same pass. The literal match still has to succeed.
 ## change-signature
 change-signature 'Job.Run(int)' --add 'bool log' --argument false --replace-argument 1 5 10 --rename-method Start --apply
 change-signature Store.Send --group verbose 'SendOptions options' --apply
+change-signature 'Job.Load(string)' --thread token --from CancellationToken.None --preview
+
+To pass an existing value down a C# call chain, choose the concrete method
+with the placeholder. Give its exact spelling as one --from argument.
+Use one literal, default or static field or property in an argument list.
+EditBear infers the type, replaces that argument and adds a required final
+parameter through the callers, including interfaces and overrides.
+
+Each path stops at a method with one parameter of that type. For built-in
+scalar types the parameter name must also match. Review the reported
+sources in preview. Missing or ambiguous sources stop the whole operation.
+Choose simple named types, ordinary methods and direct calls. Method
+groups, callbacks, variable arguments, new name conflicts and incomplete
+bindings require review. Keep the full C# caller tree under --root.
+Use --thread as a separate step when combining changes with refactor.
 
 --group FIRST 'ClassName parameter' replaces FIRST through the last
 with a required options parameter and generates a sibling class. Give the

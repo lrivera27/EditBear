@@ -20,6 +20,17 @@ internal static class ChangeSignatureCommand
             };
         }
 
+        if (arguments is ["change-signature", var method, "--thread", var parameterName, "--from", var value])
+        {
+            return new ChangeSignatureRequest
+            {
+                Selector = method,
+                Operation = MethodEdit.ThreadParameter,
+                AddedParameterName = parameterName,
+                Argument = value,
+            };
+        }
+
         if (arguments.Count < 4 || !new MethodSelector(arguments[1]).HasSignature)
         {
             return null;
@@ -86,6 +97,7 @@ internal static class ChangeSignatureCommand
         var action = request.Operation switch
         {
             MethodEdit.AddParameter => $"added a parameter to {name}",
+            MethodEdit.ThreadParameter => $"threaded {request.AddedParameterName} into {name}",
             MethodEdit.RemoveParameter => $"removed {request.Parameter} from {name}",
             MethodEdit.RenameParameter => $"renamed {request.Parameter} to {request.Argument} in {name}",
             MethodEdit.GroupParameters => $"grouped parameters of {name} into {request.Parameter}",
