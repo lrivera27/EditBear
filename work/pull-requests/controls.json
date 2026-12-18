@@ -1,0 +1,411 @@
+{
+  "fv2370": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 875,
+      "skipped": 1,
+      "total": 876,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 2,
+      "passed": 875,
+      "skipped": 1,
+      "total": 878,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 877,
+      "skipped": 1,
+      "total": 878,
+      "errors": []
+    },
+    "files": 296,
+    "changed": [
+      "src/FluentValidation.Tests/ExclusiveBetweenValidatorTests.cs",
+      "src/FluentValidation.Tests/InclusiveBetweenValidatorTests.cs",
+      "src/FluentValidation/Validators/RangeValidator.cs"
+    ],
+    "before": "fadb74adbc529b78864312a286f45525f3cdaec988b4df0d0cf358acb6359a14",
+    "after": "afe5fcee792a5973743dcef4ba63850da5e99f89dd6c66f086f9cdc0665e3c18"
+  },
+  "guard406": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 957,
+      "skipped": 0,
+      "total": 957,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS0453"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 959,
+      "skipped": 0,
+      "total": 959,
+      "errors": []
+    },
+    "files": 97,
+    "changed": [
+      "src/GuardClauses/GuardAgainstExpressionExtensions.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstExpression.cs"
+    ],
+    "before": "f364b928508982a442ff1cd2570d74ddb7ec490857ffc46ade6b209655b111b1",
+    "after": "716948c7acbea7be3cf8636268fe77eded1647d0f9d4ca3d0e0936f3a5cac71f"
+  },
+  "stateless655": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 424,
+      "skipped": 0,
+      "total": 424,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 2,
+      "passed": 424,
+      "skipped": 0,
+      "total": 426,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 426,
+      "skipped": 0,
+      "total": 426,
+      "errors": []
+    },
+    "files": 128,
+    "changed": [
+      "src/Stateless/Graph/MermaidGraphStyle.cs",
+      "test/Stateless.Tests/MermaidGraphFixture.cs"
+    ],
+    "before": "629922c1c3e4319776fe0bb1849f218ffaf5680f738819d8723ababb0e4cb7df",
+    "after": "b9120dba38cb06cc0effcef24daa38d1329ba5017b65a697b10199e6b5576ade"
+  },
+  "log2247": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 815,
+      "skipped": 0,
+      "total": 815,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 1,
+      "passed": 815,
+      "skipped": 0,
+      "total": 816,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 816,
+      "skipped": 0,
+      "total": 816,
+      "errors": []
+    },
+    "files": 284,
+    "changed": [
+      "src/Serilog/Parsing/MessageTemplateParser.cs",
+      "test/Serilog.Tests/Parsing/MessageTemplateParserTests.cs"
+    ],
+    "before": "515b8470bc0d9d7554498f21e1cd4eb153e74a6100e8681052911f452e842786",
+    "after": "511e46b1205dfcc7090a9a84f65fa7fef23a13701d414feccf046cd09e46744b"
+  },
+  "fluent215": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 220,
+      "skipped": 0,
+      "total": 220,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS0117"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 223,
+      "skipped": 0,
+      "total": 223,
+      "errors": []
+    },
+    "files": 157,
+    "changed": [
+      "README.md",
+      "src/FluentResults.Test/MergeTests.cs",
+      "src/FluentResults/Factories/ResultHelper.cs",
+      "src/FluentResults/Factories/Results.cs"
+    ],
+    "before": "7b15ebcbefdeb6ceaf03b5230bba7a0b8bb44de419ef1b2fc6e68dbf67c12848",
+    "after": "d829fda1caef735bfabe392911edecea3cdc8479fd3fe7669a79a2c80542e242"
+  },
+  "result275": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 292,
+      "skipped": 0,
+      "total": 292,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 1,
+      "passed": 293,
+      "skipped": 0,
+      "total": 294,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 294,
+      "skipped": 0,
+      "total": 294,
+      "errors": []
+    },
+    "files": 167,
+    "changed": [
+      "src/Ardalis.Result/ResultExtensions.cs",
+      "tests/Ardalis.Result.UnitTests/ResultBindAsync.cs"
+    ],
+    "before": "f10cefb8663914a471a53fac250a527e93b2c3d2af287f121453e94f524a3eac",
+    "after": "9885cc2b1ac57c727abf2a36b31caa5d80ce56370b0a8c6a14902bc5d2dd9c51"
+  },
+  "stateless574": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 284,
+      "skipped": 0,
+      "total": 284,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS1501",
+        "CS1503",
+        "CS1620"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 298,
+      "skipped": 0,
+      "total": 298,
+      "errors": []
+    },
+    "files": 111,
+    "changed": [
+      "src/Stateless/StateMachine.cs",
+      "test/Stateless.Tests/StateMachineFixture.cs"
+    ],
+    "before": "f344a0f9a23e294ee5720be4c5dc380fe20c82eae6af3dd710e184f0a3bcb7b7",
+    "after": "fc18a846700ea6b57810e441dc93dd9896806f986725a978a0ecd2d4589a4ab6"
+  },
+  "fv2375": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 892,
+      "skipped": 1,
+      "total": 893,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 2,
+      "passed": 892,
+      "skipped": 1,
+      "total": 895,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 894,
+      "skipped": 1,
+      "total": 895,
+      "errors": []
+    },
+    "files": 296,
+    "changed": [
+      "src/FluentValidation.Tests/EnumValidatorTests.cs",
+      "src/FluentValidation/Validators/EnumValidator.cs"
+    ],
+    "before": "b109d0bf592c5a247041dd1ea82e7ae53602d4ac6abdc79c0da7a0f19dda3a89",
+    "after": "19a047673b2c1844fc6e6e24ecbaba25f7022e08923fc7b9e374aecccca3b9ff"
+  },
+  "guard344": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 806,
+      "skipped": 0,
+      "total": 806,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS1739"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 957,
+      "skipped": 0,
+      "total": 957,
+      "errors": []
+    },
+    "files": 97,
+    "changed": [
+      "src/GuardClauses/GuardAgainstEmptyOrWhiteSpaceExtensions.cs",
+      "src/GuardClauses/GuardAgainstExpressionExtensions.cs",
+      "src/GuardClauses/GuardAgainstInvalidFormatExtensions.cs",
+      "src/GuardClauses/GuardAgainstNegativeExtensions.cs",
+      "src/GuardClauses/GuardAgainstNotFoundExtensions.cs",
+      "src/GuardClauses/GuardAgainstNullExtensions.cs",
+      "src/GuardClauses/GuardAgainstOutOfRangeExtensions.cs",
+      "src/GuardClauses/GuardAgainstStringLengthExtensions.cs",
+      "src/GuardClauses/GuardAgainstZeroExtensions.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstDefault.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstExpression.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstInvalidFormatTests.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNegative.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNegativeOrZero.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNotFound.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNull.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrEmpty.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrInvalidInput.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForClassIComparable.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfRangeForNullableInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrOutOfSQLDateRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstNullOrWhiteSpace.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDateTime.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDecimal.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForDouble.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnum.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableDecimal.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableDouble.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableFloat.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableLong.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForEnumerableTimeSpan.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForFloat.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForInt.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForInvalidInput.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForStructIComparable.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForTimeSpan.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfRangeForUint.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstOutOfSQLDateRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringLengthOutOfRange.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringTooLong.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstStringTooShort.cs",
+      "test/GuardClauses.UnitTests/GuardAgainstZero.cs"
+    ],
+    "before": "39c7408dfc01f7ccdac97313958f40c52ad5f8b0ace3fcc10d99ae0aeef2e60e",
+    "after": "84a5dc69fbf142dddabde57b8ef8e535a6279c248557dd66223ff86447b7ee86"
+  },
+  "stateless657": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 443,
+      "skipped": 0,
+      "total": 443,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "failed": 20,
+      "passed": 447,
+      "skipped": 0,
+      "total": 467,
+      "errors": []
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 467,
+      "skipped": 0,
+      "total": 467,
+      "errors": []
+    },
+    "files": 128,
+    "changed": [
+      "src/Stateless/Graph/MermaidGraph.cs",
+      "src/Stateless/Graph/MermaidGraphStyle.cs",
+      "test/Stateless.Tests/MermaidGraphFixture.cs"
+    ],
+    "before": "622be7fcf5439ede132dd3bb6c2fb153e6874f6b3a41db4e56760abdc1d9a2c1",
+    "after": "c0b0247f03efb48d937b65d0cb7772d5a22f13fa5c94013e25cf172791d3c295"
+  },
+  "result271": {
+    "parent": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 265,
+      "skipped": 0,
+      "total": 265,
+      "errors": []
+    },
+    "regression": {
+      "exit": 1,
+      "errors": [
+        "CS0246"
+      ]
+    },
+    "merged": {
+      "exit": 0,
+      "failed": 0,
+      "passed": 292,
+      "skipped": 0,
+      "total": 292,
+      "errors": []
+    },
+    "files": 161,
+    "changed": [
+      "AGENTS.md",
+      "README.md",
+      "src/Ardalis.Result/IResultFactory.cs",
+      "src/Ardalis.Result/PagedResult.cs",
+      "src/Ardalis.Result/Result.Void.cs",
+      "src/Ardalis.Result/Result.cs",
+      "tests/Ardalis.Result.UnitTests/IResultFactoryStaticMembers.cs",
+      "tests/Ardalis.Result.UnitTests/PagedResultFactoryMethods.cs"
+    ],
+    "before": "e692e38ab1a06bdb9f03bf68bfa1287e1123580de2ad55e80cf1f3af6dc126ea",
+    "after": "efa022c85987a5ab4d3ee721c6e6b06d26af7409a97a74837e91709a437976ce"
+  }
+}

@@ -1,0 +1,1011 @@
+{
+  "plan": [
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 2,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 2,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 2,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent215",
+      "round": 2,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "result275",
+      "round": 2,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 2,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 2,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "result275",
+      "round": 2,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless574",
+      "round": 2,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 2,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 2,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless574",
+      "round": 2,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 2,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 2,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 2,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 2,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 2,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 2,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 2,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 2,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless657",
+      "round": 2,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 2,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 2,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless657",
+      "round": 2,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 2,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 2,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 2,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 2,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 2,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 2,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 2,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "log2247",
+      "round": 2,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 3,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 3,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "result275",
+      "round": 3,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 3,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 3,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 3,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless574",
+      "round": 3,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 3,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 3,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 3,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 3,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 3,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 3,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 3,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 3,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 3,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 3,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 3,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless657",
+      "round": 3,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 3,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 3,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 3,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 3,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 3,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "log2247",
+      "round": 3,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 3,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "log2247",
+      "round": 3,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 3,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 3,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 3,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent215",
+      "round": 3,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 3,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless574",
+      "round": 4,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless574",
+      "round": 4,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 4,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 4,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 4,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 4,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 4,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 4,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 4,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 4,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 4,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 4,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 4,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless657",
+      "round": 4,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 4,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 4,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 4,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 4,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 4,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 4,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 4,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "log2247",
+      "round": 4,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 4,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 4,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 4,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent215",
+      "round": 4,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 4,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 4,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 4,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "result275",
+      "round": 4,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 4,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 4,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 5,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2375",
+      "round": 5,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 5,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 5,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 5,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 5,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 5,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "guard344",
+      "round": 5,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 5,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "stateless657",
+      "round": 5,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 5,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 5,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 5,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 5,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 5,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "result271",
+      "round": 5,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 5,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 5,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 5,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 5,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 5,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 5,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 5,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 5,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 5,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 5,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 5,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 5,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 5,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 5,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 5,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 5,
+      "position": 4,
+      "arm": "installed"
+    }
+  ],
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never"
+  ],
+  "builds": {
+    "release": {
+      "EditBear.dll": "f15f4a1c21e86a1aecc04779d4ca249fd25613353523f3f60fef56b4b67d8ca0",
+      "SKILL.md": "1e3a812efe1035a84a97c9c553e39c1f0599a0a2ead62cdaa532fc7bc67f20d0"
+    },
+    "installed": {
+      "EditBear.dll": "5b2f785792b26f5b4f2c2ef2ffd622c3894cb179120b02f143e66d51d7a242c4",
+      "SKILL.md": "5f310595d605c0969fa10de234f0474c72e1560ba2d241157a96bbde16fe5093"
+    },
+    "prepared": {
+      "EditBear.dll": "5b2f785792b26f5b4f2c2ef2ffd622c3894cb179120b02f143e66d51d7a242c4",
+      "SKILL.md": "5f310595d605c0969fa10de234f0474c72e1560ba2d241157a96bbde16fe5093"
+    }
+  },
+  "tasks_sha256": "1d2141f576f2a3c664020c3a5cab9321bf2edcbf8349032748836d758f1f6580",
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "sdk": "10.0.102"
+}
