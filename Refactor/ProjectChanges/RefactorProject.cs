@@ -17,7 +17,7 @@ internal class RefactorProject
     public List<string> VisualBasicFiles { get; }
     public string Root { get; }
 
-    private RefactorProject(CSharpCompilation original, string root, string incomplete, List<string> visualBasicFiles)
+    internal RefactorProject(CSharpCompilation original, string root, string incomplete, List<string> visualBasicFiles)
     {
         _original = original;
         Snapshot = new CompilationSnapshot(original);
@@ -137,12 +137,23 @@ internal class RefactorProject
 
     public string Validate()
     {
+        return Validate(Snapshot.Compilation, requireClean: false);
+    }
+
+    internal string Validate(CSharpCompilation updated, bool requireClean)
+    {
         if (Incomplete.Length > 0)
         {
             return Incomplete;
         }
 
-        return CompilerCheck.NewErrors(_original, Snapshot.Compilation);
+        if (!requireClean)
+        {
+            return CompilerCheck.NewErrors(_original, updated);
+        }
+
+        var failure = updated.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+        return failure == null ? string.Empty : $"Cannot verify the edited C# project. {failure} No files written.";
     }
 
     public List<PlannedSourceEdit> Plans()

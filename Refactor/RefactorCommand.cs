@@ -73,8 +73,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
     public static RefactorCommand Create()
     {
         var resolveTargets = new ResolveEditTargetsUseCase();
-        var planSourceEdit = new SourceEditPlanner();
-        var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var planChanges = new PlanSourceChangesUseCase();
         var resolveSymbol = new ResolveSymbolUseCase();
         var extractInterface = new ExtractInterfaceUseCase();
         var addDependency = new AddDependencyUseCase();

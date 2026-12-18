@@ -222,8 +222,9 @@ checkout. Projects are checked separately before any writes. Use --check
 to include loose C# files and comment-only edits. Local renames and
 statement extractions always check C#. For loose files outside the
 working tree, checks use their containing folder. VB is not compiled.
-For external types, put --reference Library.dll before edit. Use a trusted
-local assembly. See --reference --help.
+Restored projects can resolve packages and simple C# siblings automatically.
+See edit --help project-references. To select assemblies yourself, put
+--reference Library.dll before edit for each trusted dependency.
 
 ### check-format
 edit --check-format Sample.cs --in Count --replace OLD NEW --preview
@@ -237,10 +238,28 @@ Indentation checks skip uncertain cases. This option does not reformat,
 enable compiler checks or run a build. Verified refers to written bytes.
 
 ### project-references
-From one trusted, restored C# test project directory, capture references
-as part of a successful build with the .NET 10 SDK. Run this yourself:
+edit Specs/PricingTests.cs --replace 'Post()' 'Post(2)' --apply
+edit --project-references Specs/PricingTests.cs --replace 20 21 --preview
+
+Start with ordinary edit on a trusted, restored C# project. It can use
+obj/project.assets.json and project.nuget.cache before the project builds.
+It checks the final batch for new compiler errors. Use --project-references
+for one project when the edited source must compile without any errors.
+That option requires a valid obj/EditBear.references.json if present.
+With no snapshot it accepts a verified local restore.
+
+Restore support covers simple net10.0 or net8.0 SDK projects, literal
+PackageReference versions, namespace imports and direct C# project
+references without dependencies. Use the default cache or set NUGET_PACKAGES
+to the same absolute local folder used for restore. For net8.0 the SDK
+must have one matching .NET 8 targeting pack. No aliases, linked paths,
+inherited build settings, conditions or generators are evaluated.
+For other projects pass trusted --reference DLLs before edit or use
+a snapshot. Do not combine --reference with --project-references.
+
+To capture a snapshot, run this yourself in the trusted project directory.
+It requires a successful build with the .NET 10 SDK.
 dotnet msbuild Specs.csproj -t:Build -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath -getResultOutputFile:obj/EditBear.references.json
-edit --project-references PricingTests.cs --replace 20 21 --preview
 
 Use --apply to write. Refresh the local snapshot after builds or dependency
 changes. Only use trusted snapshots and outputs. Keep the JSON private.
@@ -248,12 +267,13 @@ For net8.0 use this build command instead. It copies the .NET 8 targeting
 pack into the output's refs folder. Keep that folder with the build.
 dotnet msbuild Specs.csproj -t:Build -p:PreserveCompilationContext=true -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath,TargetFramework -getResultOutputFile:obj/EditBear.references.json
 
-Requires one .csproj, default assembly name, bin/Debug or bin/Release
+Snapshots require one .csproj, default assembly name, bin/Debug or bin/Release
 with a net10.0 or net8.0 folder, and unique copy-local DLLs matching the
 listed assembly identities. Package references need lib assets. No aliases,
 links or extra --reference flags. For Microsoft.AspNetCore.App declare
 one unconditional FrameworkReference and a literal TargetFramework.
-Build with the same .NET installation as EditBear. The snapshot must
+Use the running SDK installation for managed EditBear, or the machine
+installation under Program Files for native Windows. The snapshot must
 point to its matching Microsoft.AspNetCore.App.Ref pack under packs.
 NuGet-cache paths for that pack are unsupported.
 For Microsoft.NETCore.App, net8.0 requires the copied references and
@@ -285,6 +305,9 @@ active branches. Each change verifies the text outside comments.
 ### before after
 --before Anchor Text and --after Anchor Text copy the first or last
 nonblank line's indent. Supply one unique, case-sensitive literal anchor.
+One trailing line break ends the inserted text. Each additional break
+leaves a blank line. To keep // and /// intact in Windows Git Bash, use
+MSYS2_ARG_CONV_EXCL='//' dotnet "$cli" --summary edit A.cs --before '/// <param' '/// <summary>Read.</summary>' --apply
 With --in, prefer a short code anchor. A line can include its complete
 trailing comment. To append with --replace, repeat the original anchor
 unchanged before the newline. Use --replace-comment to change comments.
@@ -663,9 +686,11 @@ Selected enums move to a sibling Types folder.
 create-service Services/Report.cs App.Services --like Program.cs App.Clock --inject App.Clock App.Logger --apply
 create-service Services/Report.cs App.Services --like Program.cs App.IClock --interface IReport --into App.Worker --preview
 
-For net10.0, the managed CLI uses the matching ASP.NET Core shared framework
-beside its running .NET runtime. Any --reference before create-service
-replaces these defaults. For an explicit list, supply trusted paths to
+For net10.0, the managed CLI checks the ASP.NET Core shared framework
+beside its running .NET runtime. Native Windows checks the machine-wide
+installation under Program Files. The exact runtime patch must match.
+Any --reference before create-service replaces these defaults.
+For an explicit list, supply trusted paths to
 Microsoft.Extensions.DependencyInjection.Abstractions.dll and either
 Microsoft.Extensions.DependencyInjection.dll for a console provider or
 Microsoft.AspNetCore.dll for the Web builder. Repeat --reference per DLL.

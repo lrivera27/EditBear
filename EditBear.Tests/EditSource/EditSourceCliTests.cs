@@ -282,6 +282,70 @@ public class EditSourceCliTests
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
 
+    [TestCase("A.cs", "--before", "", 0)]
+    [TestCase("A.cs", "--before", "\n", 0)]
+    [TestCase("A.cs", "--before", "\n\n", 1)]
+    [TestCase("A.cs", "--after", "\r\n\r\n\r\n", 2)]
+    [TestCase("A.vb", "--before", "\r\n\r\n", 1)]
+    [TestCase("A.vb", "--after", "\n\t\n    ", 1)]
+    public async Task Insert_PreservesExplicitBlankLinesAfterTheSnippet(
+        string file,
+        string operation,
+        string ending,
+        int blankLines)
+    {
+        var csharp = file.EndsWith(".cs");
+        var source = csharp
+            ? "class A\r\n{\r\n    void Work()\r\n    {\r\n        Start();\r\n        Finish();\r\n    }\r\n}"
+            : "Class A\n\tSub Work()\n\t\tStart()\n\t\tFinish()\n\tEnd Sub\nEnd Class";
+        var indent = csharp ? "        " : "\t\t";
+        var call = csharp ? "Log();" : "Log()";
+        var anchor = operation == "--after" ? "Start()" : "Finish()";
+        var newline = csharp ? "\r\n" : "\n";
+        var block = indent + call + string.Concat(Enumerable.Repeat(newline, blankLines + 1));
+        var expected = source.Replace(indent + "Finish()", block + indent + "Finish()");
+        var path = Path.Combine(_directory, file);
+        File.WriteAllText(path, source);
+
+        await TestCli.Run(_directory, ["edit", file, "--in", "Work", operation, anchor, "\n    " + call + ending, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(path), Is.EqualTo(expected));
+    }
+
+    [TestCase("\n", true)]
+    [TestCase("\n", false)]
+    [TestCase("\r\n", true)]
+    [TestCase("\r\n", false)]
+    public async Task After_UsesTheLastLineOfACheckedMultilineAnchorOnCrLf(string newline, bool scoped)
+    {
+        const string source = "class Work\r\n{\r\n    int Read(int n)\r\n    {\r\n        var total = n +\r\n            1;\r\n        return total;\r\n    }\r\n}\r\n";
+        var file = Path.Combine(_directory, "Work.cs");
+        File.WriteAllText(file, source);
+        var anchor = "var total = n +" + newline + "            1;";
+        var args = new List<string> { "edit", "--check", file };
+        if (scoped)
+        {
+            args.AddRange(["--in", "Read"]);
+        }
+
+        await TestCli.Run(_directory, [.. args, "--after", anchor, "total += 2;", "--apply"], 0);
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo(source.Replace("1;\r\n", "1;\r\n            total += 2;\r\n")));
+    }
+
+    [Test]
+    public async Task Before_LeavesTripleSlashXmlDocumentationIntact()
+    {
+        const string source = "class Work\r\n{\r\n    /// <param name=\"n\">Input</param>\r\n    int Read(int n) => n;\r\n}";
+        const string summary = "/// <summary>Read a number.</summary>";
+        var file = Path.Combine(_directory, "Work.cs");
+        File.WriteAllText(file, source);
+
+        await TestCli.Run(_directory, ["edit", "--check", file, "--before", "/// <param", summary, "--apply"], 0);
+
+        Assert.That(File.ReadAllText(file), Is.EqualTo(source.Replace("/// <param", summary + "\r\n    /// <param")));
+    }
+
     [TestCase("--before", "Run();")]
     [TestCase("--after", "Run();")]
     [TestCase("--body", "Work")]

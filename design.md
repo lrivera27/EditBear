@@ -85,6 +85,24 @@ For several names, run the same lookup once with `--next`. For example, `definit
 
 Add `--count` to `find`, `definitions`, `references` or `callers` when totals answer the question. It keeps errors and exit codes and omits the individual locations. For example, `callers 'Api.Get*(int)' --exclude-tests --count` counts explicit calls across matching members of one C# type and their related contracts. Check the exit code before relying on a total. Omit `--count` and give an exact selector for locations.
 
+### Editing a restored test project
+
+Use ordinary `edit` even when a test needs changing before it will compile. Suppose a method now takes a quantity. The following command updates the call and adds a regression test in one checked batch. Set `$cli` to the built DLL.
+
+~~~powershell
+$method = '[Test] public void NewInvoice() { Assert.That(new InvoiceDto().Quantity, Is.Zero); }'
+dotnet $cli --summary edit Specs/OrderTests.cs --replace 'item.Post()' 'item.Post(2)' --add-method $method --apply
+if ($LASTEXITCODE -eq 0) { dotnet test Specs/Specs.csproj --no-restore }
+~~~
+
+For supported C# projects, EditBear reads the existing `obj/project.assets.json` and successful `project.nuget.cache`. It checks the project path, framework, declared references and package versions against the project file. Package locations come from the user's default cache or an absolute `NUGET_PACKAGES` path. Each compile DLL must match its local package. Identical copies across packages are shared. No restore, build target, analyzer or generator runs inside EditBear.
+
+The project must use the standard SDK and a single literal `net10.0` or `net8.0` target. The .NET 8 path requires a single verified .NET 8 targeting pack under the current installation, or the machine installation for native Windows. The reader supports unconditional package references, simple namespace imports and direct C# project references to dependency-free siblings targeting the same framework. It compiles each sibling from current source in memory. If the batch edits a sibling too, the final compiler check sees those changes in either request order.
+
+Ordinary edits compare new compiler errors with the original project. When the restore cannot be verified, ordinary edits retain the existing source-only checks. Use `--reference` to select trusted assemblies yourself. For one project, `edit --project-references` requires an error-free result. It uses the verified restore when no snapshot exists. An existing `obj/EditBear.references.json` must pass the snapshot checks. See `edit --help project-references` for supported layouts and the separate snapshot commands. Always build and run the project's tests after editing.
+
+For `--before` and `--after`, one trailing line break ends the inserted snippet. Each extra break leaves one blank line. In Git Bash on Windows, prefix the invocation with `MSYS2_ARG_CONV_EXCL='//'` when passing comment or XML documentation arguments starting with `//` or `///`. This keeps those arguments intact while allowing normal drive-path conversion.
+
 ### C# symbol lookups and renames
 
 Qualify a name to resolve explicit uses with Roslyn. For example, in EditBear's own source, `callers Execute` lists many candidates. `callers FindSymbolUseCase.Execute` finds the call through the local variable in `FindSymbolCommand`. Use `references` to include other uses such as method groups and `nameof`. Supply the declared parameter types for overloads, including `ref`, `in` or `out`. A namespace can distinguish types with the same name.

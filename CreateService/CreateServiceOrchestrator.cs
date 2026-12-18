@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
 using EditBear.CreateClasses;
 using EditBear.EditSource;
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -107,15 +107,15 @@ internal class CreateServiceOrchestrator(
 
     private static List<string> FrameworkReferences(DirectoryInfo project, bool web)
     {
-        // Only the sibling of the running shared runtime, never the working directory or another installation
-        var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
-        if (Environment.Version is not { Major: 10, Minor: 0 } || runtime.Name != Environment.Version.ToString()
-            || runtime.Parent is not { Name: "Microsoft.NETCore.App", Parent: { Name: "shared" } shared })
+        var installation = DotNetInstallation.Root();
+        if (Environment.Version is not { Major: 10, Minor: 0 } || installation == null)
         {
             return [];
         }
 
-        var framework = new DirectoryInfo(Path.Combine(shared.FullName, "Microsoft.AspNetCore.App", runtime.Name));
+        var version = Environment.Version.ToString();
+        var frameworkPath = Path.Combine(installation.FullName, "shared", "Microsoft.AspNetCore.App", version);
+        var framework = new DirectoryInfo(frameworkPath);
         var relative = Path.GetRelativePath(project.FullName, framework.FullName);
         if (!Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             || !framework.Exists)
@@ -144,7 +144,7 @@ internal class CreateServiceOrchestrator(
 
             // Assembly versions stay at 10.0.0.0 across patches. The product version includes the patch.
             var info = FileVersionInfo.GetVersionInfo(path);
-            if (info.OriginalFilename != file || info.ProductVersion?.Split('+')[0] != runtime.Name)
+            if (info.OriginalFilename != file || info.ProductVersion?.Split('+')[0] != version)
             {
                 return [];
             }
