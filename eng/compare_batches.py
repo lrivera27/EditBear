@@ -149,7 +149,7 @@ def invoke(root, cli, command, count):
     managed = cli.suffix.lower() == ".dll"
     prefix = ["dotnet", str(cli)] if managed else [str(cli)]
     printable = "dotnet $cli" if managed else "& $cli"
-    text = printable + " " + " ".join(f"'{part}'" if "*" in part else part for part in command)
+    text = printable + " " + " ".join(f"'{part}'" if "*" in part or "(" in part else part for part in command)
     args = [*prefix, *command]
     if os.name == "nt" and len(subprocess.list2cmdline(args)) >= 32767:
         raise ValueError("Reduce --size so the original command fits in one process.")
