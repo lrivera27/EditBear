@@ -177,6 +177,7 @@ As with other writes, I/O failures can leave earlier files changed.
 
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
+edit Client.cs --in=8 'Get*' --replace 25 50 --preview
 edit ../App/Store.cs ../Legacy/Store.vb --in Read --replace-comment old new --preview
 
 ### apply preview next
@@ -186,7 +187,7 @@ Pass each value as one argument. In PowerShell arrays, wrap concatenated
 values in parentheses, e.g. @('--replace', $old, ($new + $newline)).
 Groups see earlier edits. Each file is written once. Preview * and ?
 patterns first. Apply expands them again.
-End with --preview (paths only) or --apply (verified bytes).
+End with --preview (paths and method pattern counts) or --apply (verified bytes).
 With no mode, a complete edit previews read-only and exits 1.
 Preflight failures leave every group unapplied. Writes can run in parallel.
 An I/O failure can leave other files written. Check the per-file results
@@ -254,6 +255,8 @@ edit 'Row?.cs' --in 'Load(int)' --replace=2 '25' '80' --preview
 --replace Old New expects one exact match per file. Use =N for N matches
 or --replace=1,2 in expanded path order. With --in, match whole numbers
 (25 skips 125 and 25.5) and quote strings, e.g. --replace '"old"' '"new"'.
+With a method pattern, require the count in every selected method.
+See edit --help in for --in=8 'Get*' and --details.
 Use --replace-comment for comments. At a line's first token use relative
 indentation for new blocks. File-wide edits are literal.
 Old must contain non-whitespace text. To remove a blank line, keep
@@ -282,6 +285,17 @@ everything inside. Include indentation. Use --replace to check old text.
 
 ### in body rename extract extract-lines
 --in Method scopes code edits to the body until another --in or --next.
+edit --details Client.cs --in 'Client.Get*(int)' --replace 25 50 --preview
+edit Client.cs --in=8 'Client.Get*(int)' --replace 25 50 --apply
+Quote * (zero or more characters) and ? (one character) in the method
+name. The optional owner and declared parameter types are exact. VB
+ignores case. A pattern selects all matching methods, including overloads.
+Use --replace only. Each file must match at least one method. --in=N
+requires exactly N methods per file. --replace=N requires N code matches
+per method. Preview first. Add --details before the files for names and
+line numbers. Apply resolves the selection again. A failed check prevents
+all writes. For one exact method keep using --in without a count.
+
 Use --replace-comment for attached documentation and inline comments.
 Use --body Get 'return count;' without braces, or only the expression for =>.
 C# body edits preserve #region, #nullable and #pragma warning. Use --in
@@ -488,6 +502,13 @@ and the CLI arguments. Run sets the variable only on the child, checks the
 exit code and returns both streams. The helper can launch a managed DLL or
 an executable. EditBear plans and verifies the new source with the shared
 dependency. It never executes the generated code.
+
+For process settings keep every CLI argument including the final mode,
+even on errors. For a file-size limit measure real outputs, test equality
+and an oversized later item in the same request, and check that neither
+file was written. Include an encoded extraction with a preamble at one
+byte below its measured size and a malformed setting in preview. Check
+the original bytes and the reported setting name.
 
 Positions start at 1. Omit --position to append. When the constructor has
 one /// <param> line per parameter in order, the new entry is empty by

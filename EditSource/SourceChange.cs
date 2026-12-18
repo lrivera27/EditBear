@@ -8,7 +8,11 @@ internal class SourceChange
     public int? DependencyPosition { get; set; }
     public EditOperation Operation { get; set; }
     public int GroupNumber { get; set; }
-    public string Scope { get; set; } = string.Empty;
+    public MethodSelector? Selector { get; set; }
+    public string Scope => Selector?.Text ?? string.Empty;
+    public bool HasPattern => Selector?.HasPattern == true;
+    public int? ExpectedMethods { get; set; }
+    public List<string> MatchedMethods { get; set; } = [];
     public List<string> Properties { get; set; } = [];
     public string Find { get; set; } = string.Empty;
     public string End { get; set; } = string.Empty;
@@ -24,13 +28,18 @@ internal class SourceChange
 
     public SourceChange ForFile(int index)
     {
-        if (FileCounts.Count == 0)
+        if (FileCounts.Count == 0 && !HasPattern)
         {
             return this;
         }
 
+        // A wildcard resolves independently on each file's planning worker
         var change = (SourceChange)MemberwiseClone();
-        change.ExpectedMatches = FileCounts[index];
+        if (FileCounts.Count > 0)
+        {
+            change.ExpectedMatches = FileCounts[index];
+        }
+
         return change;
     }
 

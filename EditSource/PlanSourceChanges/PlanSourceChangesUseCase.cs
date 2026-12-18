@@ -102,23 +102,46 @@ internal class PlanSourceChangesUseCase(SourceEditPlanner planSourceEdit)
         var text = source;
         var newline = FileContent.GetLineBreak(source);
         var literals = new LiteralEdits(newline, isVisualBasic);
-        for (var index = start; index < end; index++)
+        var methods = new MethodBatch(isVisualBasic, literals);
+        var index = start;
+        while (index < end)
         {
             var change = request.Changes[index];
-            var literal = change.Operation is EditOperation.Replace or EditOperation.ReplaceComment
-                or EditOperation.Between or EditOperation.Before or EditOperation.After;
-            var result = literal
-                ? literals.Apply(text, change)
-                : ApplyStructuralChange(text, change, newline, isVisualBasic);
+            var next = methods.EndOfGroup(request.Changes, index, end);
+            var result = change.HasPattern || next > index + 1
+                ? methods.Apply(text, request.Changes, index, next)
+                : ApplySingle(text, change, index, literals, newline, isVisualBasic);
             if (result.Error.Length > 0)
             {
-                return new SourceEditContent { Error = $"{change.ChangeLabel(index)} {result.Error}" };
+                return result;
             }
 
             text = result.RemainingSource;
+            index = next;
         }
 
         return new SourceEditContent { RemainingSource = text };
+    }
+
+    private static SourceEditContent ApplySingle(
+        string text,
+        SourceChange change,
+        int index,
+        LiteralEdits literals,
+        string newline,
+        bool isVisualBasic)
+    {
+        var literal = change.Operation is EditOperation.Replace or EditOperation.ReplaceComment
+            or EditOperation.Between or EditOperation.Before or EditOperation.After;
+        var result = literal
+            ? literals.Apply(text, change)
+            : ApplyStructuralChange(text, change, newline, isVisualBasic);
+        if (result.Error.Length > 0)
+        {
+            result.Error = $"{change.ChangeLabel(index)} {result.Error}";
+        }
+
+        return result;
     }
 
     private static SourceEditContent ApplyStructuralChange(string text, SourceChange change, string newline, bool isVisualBasic)

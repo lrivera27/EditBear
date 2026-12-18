@@ -22,6 +22,11 @@ internal static class FileEditReport
             return 1;
         }
 
+        if ((preview || details) && files.Succeeded)
+        {
+            PrintMethodMatches(edit.Requests, details);
+        }
+
         if (!details && files.Succeeded)
         {
             return Print(files, directory, preview, summary);
@@ -62,6 +67,23 @@ internal static class FileEditReport
         }
 
         return 0;
+    }
+
+    internal static void PrintMethodMatches(List<EditSourceRequest> requests, bool details = false)
+    {
+        foreach (var request in requests)
+        {
+            foreach (var change in request.Changes.Where(item => item.HasPattern))
+            {
+                var path = Path.GetRelativePath(Environment.CurrentDirectory, request.SourcePath);
+                var count = WriteSummary.Count(change.MatchedMethods.Count, "method");
+                Console.WriteLine($"{path} matched {count} for '{change.Scope}'.");
+                if (details)
+                {
+                    Console.WriteLine($"  {string.Join(" ", change.MatchedMethods)}");
+                }
+            }
+        }
     }
 
     internal static string EditStatus(bool preview, bool replaced, bool writeFailed)

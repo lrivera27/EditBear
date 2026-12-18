@@ -7,11 +7,13 @@ internal class MethodSelector
 
     private readonly string _signature;
 
+    public string Text { get; }
     public string? Owner { get; }
     public string Method { get; }
 
     public MethodSelector(string selector)
     {
+        Text = selector;
         var opening = selector.IndexOf('(');
         var target = opening < 0 ? selector : selector[..opening].TrimEnd();
         var separator = target.LastIndexOf('.');
@@ -25,11 +27,16 @@ internal class MethodSelector
         return Method == method && (Owner is null || Owner == owner);
     }
 
+    // A pointer or nullable parameter type is part of an exact signature
+    public bool HasPattern => Method.Contains('*') || Method.Contains('?');
+
     public bool HasSignature => _signature.Length > 0;
 
-    public bool MatchesSignature(string signature)
+    public bool MatchesSignature(string signature, bool ignoreCase = false)
     {
-        return _signature == Normalize(signature);
+        var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var normalized = Normalize(signature);
+        return _signature.Equals(normalized, comparison);
     }
 
     private static string Normalize(string signature)
