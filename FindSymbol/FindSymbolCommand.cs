@@ -12,6 +12,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
     {
         var command = arguments[0];
         var excludeTests = arguments.Remove("--exclude-tests");
+        var countOnly = arguments.Remove("--count");
         var hasPath = arguments is [_, _, not "--next", ..];
         var path = hasPath ? arguments[2] : ".";
         var selectors = ReadSelectors(arguments, hasPath);
@@ -23,7 +24,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
 
         if (selectors.Count == 0)
         {
-            Console.Error.WriteLine($"Usage: {command} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests]");
+            Console.Error.WriteLine($"Usage: {command} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests] [--count]");
             return 1;
         }
 
@@ -49,7 +50,16 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
 
         try
         {
-            return Search(command, path, selectors, references, excludeTests);
+            var request = new FindSymbolRequest
+            {
+                Command = command,
+                Path = path,
+                Selectors = selectors,
+                References = references,
+                CountOnly = countOnly,
+                ExcludeTests = excludeTests,
+            };
+            return Search(request);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -92,46 +102,47 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         return command is "callers" or "references" && selector.Contains('.');
     }
 
-    private int Search(
-        string command,
-        string path,
-        List<string> selectors,
-        List<string> references,
-        bool excludeTests)
+    private int Search(FindSymbolRequest request)
     {
-        Dictionary<string, SymbolReport>? later = null;
+        var command = request.Command;
+        var names = request.Selectors.Where(name => !IsQualified(command, name)).ToList();
+        var queries = request.Selectors.Where(name => IsQualified(command, name)).ToList();
+        var later = names.Count > 1
+            ? names.Skip(1).Distinct().ToDictionary(name => name, _ => new SymbolReport())
+            : null;
         var load = (ProjectLoadResult?)null;
-        foreach (var selector in selectors)
+        var qualified = (List<SymbolLookup>?)null;
+        var index = 0;
+        var searchedNames = false;
+        foreach (var selector in request.Selectors)
         {
-            if (!IsQualified(command, selector))
+            var bound = IsQualified(command, selector);
+            if (!bound && searchedNames && later != null)
             {
-                if (later != null)
-                {
-                    later[selector].PrintBuffered(selector);
-                    continue;
-                }
+                later[selector].PrintBuffered(selector);
+                continue;
+            }
 
-                var names = selectors.Count == 1 ? selectors : selectors.Where(name => !IsQualified(command, name)).ToList();
-                if (names.Count > 1)
-                {
-                    later = names.Skip(1).Distinct().ToDictionary(name => name, _ => new SymbolReport());
-                    names = names.Distinct().ToList();
-                }
-
-                var matches = search.Execute(names, path, excludeTests);
-                SymbolReport.Print(command, selector, matches, "name candidates", later);
+            if (!bound)
+            {
+                var distinct = names.Distinct().ToList();
+                var matches = search.Execute(distinct, request);
+                SymbolReport.Print(command, selector, matches, "name candidates", request.CountOnly, later);
+                searchedNames = true;
                 continue;
             }
 
             // Qualified lookups share one read-only project for this invocation
-            load ??= RefactorProject.Load(path, references, excludeTests: excludeTests);
+            load ??= RefactorProject.Load(request.Path, request.References, excludeTests: request.ExcludeTests);
             if (load.Project is not { } project)
             {
                 Console.Error.WriteLine(load.Error);
                 return 1;
             }
 
-            var exitCode = ReportQualified(command, selector, project);
+            qualified ??= resolveSymbol.Execute(queries, project, expandPatterns: request.CountOnly);
+            var lookup = qualified[index++];
+            var exitCode = ReportQualified(command, selector, lookup, request.CountOnly);
             if (exitCode != 0)
             {
                 return exitCode;
@@ -141,31 +152,54 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         return 0;
     }
 
-    private int ReportQualified(string command, string selector, RefactorProject project)
+    private static IEnumerable<SymbolMatch> Describe(IEnumerable<SyntaxToken> matches, bool countOnly)
     {
-        var lookup = resolveSymbol.Execute(selector, project);
-        if (lookup.Resolution is not { } resolved)
+        foreach (var token in matches)
+        {
+            if (token.Parent is not { } node)
+            {
+                continue;
+            }
+
+            var match = CSharpMatches.Describe(token, node, countOnly);
+            if (!countOnly)
+            {
+                match.Path = Path.GetRelativePath(Environment.CurrentDirectory, node.SyntaxTree.FilePath);
+            }
+
+            yield return match;
+        }
+    }
+
+    private static int ReportQualified(
+        string command,
+        string selector,
+        SymbolLookup lookup,
+        bool countOnly)
+    {
+        if (lookup.Error.Length > 0)
         {
             Console.Error.WriteLine(lookup.Error);
             return 1;
         }
 
-        if (command == "callers" && resolved.Target is not IMethodSymbol)
+        if (command == "callers" && lookup.Matches.Any(item => item.Target is not IMethodSymbol))
         {
             Console.Error.WriteLine("Choose a C# method for callers. Use references for other symbols.");
             return 1;
         }
 
-        var matches = resolved.References.Select(token =>
+        var matches = lookup.Matches.SelectMany(item => item.References);
+        var descriptions = Describe(matches, countOnly);
+        var label = lookup.Matches.Count == 1
+            ? "bound references"
+            : $"bound references across {lookup.Matches.Count} members";
+        SymbolReport.Print(command, selector, descriptions, label, countOnly);
+
+        var incomplete = lookup.Matches.FirstOrDefault(item => item.Incomplete.Length > 0);
+        if (incomplete != null)
         {
-            var match = CSharpMatches.Describe(token);
-            match.Path = Path.GetRelativePath(Environment.CurrentDirectory, token.SyntaxTree!.FilePath);
-            return match;
-        });
-        SymbolReport.Print(command, selector, matches, "bound references");
-        if (resolved.Incomplete.Length > 0)
-        {
-            Console.Error.WriteLine($"Search incomplete. {resolved.Incomplete}");
+            Console.Error.WriteLine($"Search incomplete. {incomplete.Incomplete}");
             return 1;
         }
 

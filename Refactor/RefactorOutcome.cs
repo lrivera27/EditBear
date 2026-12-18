@@ -12,22 +12,25 @@ internal class RefactorOutcome
     public List<EditSourceRequest> Edits { get; set; } = [];
     public string Name { get; set; } = string.Empty;
     public int OtherUses { get; set; }
+    public int SelectedMembers { get; private set; }
 
     public RefactorOutcome(IRefactorStep step)
     {
         Step = step;
     }
 
-    public void RecordRename(SymbolResolution resolution)
+    public void RecordRename(List<SymbolResolution> resolutions)
     {
-        Name = resolution.Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-        Plan.Declarations = resolution.Declarations.Count;
-        Plan.InterfaceName = string.Join(", ", resolution.Interfaces);
-        if (resolution.Target is IMethodSymbol)
-        {
-            Plan.Calls = resolution.References.Count(token => token.Parent is { } node && CSharpMatches.Classify(node) == MatchKind.Call);
-        }
-
-        OtherUses = resolution.References.Count - Plan.Calls;
+        SelectedMembers = resolutions.Count;
+        Name = Step is RenameRequest { Pattern: not null } rename
+            ? rename.Selector
+            : resolutions[0].Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
+        Plan.Declarations = resolutions.Sum(item => item.Declarations.Count);
+        var contracts = resolutions.SelectMany(item => item.Interfaces).Distinct(StringComparer.Ordinal);
+        Plan.InterfaceName = string.Join(", ", contracts);
+        Plan.Calls = resolutions.Where(item => item.Target is IMethodSymbol)
+            .SelectMany(item => item.References)
+            .Count(token => token.Parent is { } node && CSharpMatches.Classify(node) == MatchKind.Call);
+        OtherUses = resolutions.Sum(item => item.References.Count) - Plan.Calls;
     }
 }

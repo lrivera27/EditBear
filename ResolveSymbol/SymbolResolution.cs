@@ -6,6 +6,7 @@ internal class SymbolResolution
 {
     public CompilationSnapshot Snapshot { get; }
     public ISymbol Target { get; }
+    public HashSet<ISymbol> Family { get; set; } = new(SymbolEqualityComparer.Default);
     public Dictionary<SyntaxToken, ISymbol> Declarations { get; } = [];
     public List<SyntaxToken> References { get; } = [];
     public List<string> Interfaces { get; } = [];

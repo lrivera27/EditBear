@@ -8,17 +8,31 @@ namespace EditBear.Refactor;
 
 internal class RenameUseCase
 {
-    public string Execute(SymbolResolution resolution, string newName, SourceChanges changes)
+    public string Execute(
+        List<SymbolResolution> resolutions,
+        RenameRequest request,
+        SourceChanges changes,
+        List<string> names)
     {
-        var error = ValidateRename(resolution, newName);
-        if (error.Length > 0)
+        if (request.Pattern?.ExpectedMembers is int expected && expected != resolutions.Count)
         {
-            return error;
+            return $"Expected {expected} matches for '{request.Selector}' but found {resolutions.Count}.";
         }
 
-        foreach (var token in resolution.Declarations.Keys.Concat(resolution.References))
+        foreach (var resolution in resolutions)
         {
-            changes.Replace(token, newName);
+            var newName = request.Pattern?.Replace(resolution.Target.Name) ?? request.NewName;
+            var error = ValidateRename(resolution, newName);
+            if (error.Length > 0)
+            {
+                return request.Pattern == null ? error : $"Cannot rename '{resolution.Target}'. {error}";
+            }
+
+            names.Add(newName);
+            foreach (var token in resolution.Declarations.Keys.Concat(resolution.References))
+            {
+                changes.Replace(token, newName);
+            }
         }
 
         return string.Empty;

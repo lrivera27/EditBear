@@ -96,7 +96,8 @@ internal class DefinitionUseCase
         }
 
         var target = MemberFamily.Definition(info.Symbol);
-        return new SymbolLookup { Resolution = new SymbolResolution(snapshot, target) };
+        var resolution = new SymbolResolution(snapshot, target);
+        return new SymbolLookup { Matches = [resolution] };
     }
 
     private static bool IsDynamicCall(SemanticModel model, TypeSyntax name)

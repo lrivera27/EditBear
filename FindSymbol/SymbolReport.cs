@@ -29,6 +29,7 @@ internal class SymbolReport
         string selector,
         IEnumerable<SymbolMatch> matches,
         string label,
+        bool countOnly,
         Dictionary<string, SymbolReport>? later = null)
     {
         var report = new SymbolReport(Console.Out);
@@ -44,12 +45,12 @@ internal class SymbolReport
                 // Stream the first selector. Keep only formatted output for later names, never source trees
                 if (later != null && later.TryGetValue(match.Name, out var buffered))
                 {
-                    buffered.Add(match, command);
+                    buffered.Add(match, command, countOnly);
                 }
 
                 if (later == null || match.Name == selector)
                 {
-                    report.Add(match, command);
+                    report.Add(match, command, countOnly);
                 }
             }
         }
@@ -70,9 +71,14 @@ internal class SymbolReport
         Console.WriteLine($"{selector} name candidates: {_count}");
     }
 
-    private void Add(SymbolMatch match, string command)
+    private void Add(SymbolMatch match, string command, bool countOnly)
     {
         _count++;
+        if (countOnly)
+        {
+            return;
+        }
+
         if (_kind != match.Kind || _member != match.Member || _pending == MaximumGroupSize)
         {
             Flush();

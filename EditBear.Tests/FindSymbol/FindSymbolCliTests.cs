@@ -98,6 +98,129 @@ public class FindSymbolCliTests
         Assert.That(grouped, Is.EqualTo(load + lower + save + load));
     }
 
+    [TestCase("find")]
+    [TestCase("definitions")]
+    [TestCase("references")]
+    [TestCase("callers")]
+    public async Task Counts_AgreeWithFullReportsIncludingRepeatsAndCase(string command)
+    {
+        File.WriteAllText(Path.Combine(_directory, "C.cs"),
+            "class C { void Read() {} void Go() { Read(); Read(); } }");
+        File.WriteAllText(Path.Combine(_directory, "V.vb"),
+            "Class V\nSub Read()\nEnd Sub\nSub Go()\nrEAd()\nEnd Sub\nEnd Class");
+        File.WriteAllText(Path.Combine(_directory, "O.Tests.cs"), "class O { void Read() {} }");
+        var selectors = new List<string> { "Read", "--next", "read", "--next", "NoHit", "--next", "Read", "--exclude-tests" };
+
+        var full = await TestCli.Run(_directory, [command, .. selectors], 0);
+        var counts = await TestCli.Run(_directory, [command, "--count", .. selectors], 0);
+
+        var totals = full.ReplaceLineEndings("\n").Split('\n').Where(line => line.Contains("name candidates:")).ToList();
+        Assert.That(totals, Has.Count.EqualTo(4));
+        Assert.That(counts, Is.EqualTo(string.Join(Environment.NewLine, totals) + Environment.NewLine));
+        Assert.That(counts, Does.Contain("NoHit name candidates: 0"));
+    }
+
+    [TestCase("callers", 2)]
+    [TestCase("references", 3)]
+    public async Task BoundBatch_SeparatesOverloadsSharingAnIdentifierAndFollowsContracts(string command, int total)
+    {
+        const string source = """
+            interface IApi { int Read(int id); }
+            class Api : IApi
+            {
+                public int Read(int id) => id;
+                public int Read(string key) => key.Length;
+                public int Run(IApi client)
+                {
+                    System.Func<int, int> read = Read;
+                    return Read(1) + client.Read(2) + Read("3");
+                }
+            }
+            """;
+        File.WriteAllText(Path.Combine(_directory, "Api.cs"), source);
+        var selectors = new List<string> { "Api.Read(int)", "Api.Read(string)", "IApi.Read", "Api.Read(int)" };
+        var arguments = new List<string> { command, selectors[0] };
+        var expected = new StringBuilder();
+        foreach (var selector in selectors)
+        {
+            expected.Append(await TestCli.Run(_directory, [command, selector], 0));
+        }
+
+        foreach (var selector in selectors.Skip(1))
+        {
+            arguments.AddRange(["--next", selector]);
+        }
+
+        var full = await TestCli.Run(_directory, arguments, 0);
+        var counts = await TestCli.Run(_directory, [.. arguments, "--count"], 0);
+        Assert.That(full, Is.EqualTo(expected.ToString()));
+        var lines = $"Api.Read(int) bound references: {total}\nApi.Read(string) bound references: 1\n"
+            + $"IApi.Read bound references: {total}\nApi.Read(int) bound references: {total}\n";
+        Assert.That(counts, Is.EqualTo(lines.ReplaceLineEndings()));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task BoundBatch_ReportsKnownHitsAndStopsAtTheFirstIncompleteSearch(bool countOnly)
+    {
+        const string source = """
+            class A
+            {
+                int Ok() => 1;
+                int Broken() => 2;
+                int Later() => 3;
+                int Use(dynamic value) => Ok() + Broken() + value.Broken() + Later();
+            }
+            """;
+        File.WriteAllText(Path.Combine(_directory, "A.cs"), source);
+        var arguments = new List<string> { "callers", "A.Ok", "--next", "A.Broken", "--next", "A.Later", "--next", "A.Missing" };
+        if (countOnly)
+        {
+            arguments.Add("--count");
+        }
+
+        var output = await TestCli.Run(_directory, arguments, 1);
+
+        Assert.That(output, Does.Contain("A.Ok bound references: 1").And.Contain("A.Broken bound references: 1"));
+        Assert.That(output, Does.Contain("Search incomplete.").And.Contain("A.cs:6").And.Not.Contain("A.Later").And.Not.Contain("A.Missing"));
+        Assert.That(output.Contains("Call A.cs:"), Is.EqualTo(!countOnly));
+    }
+
+    [TestCase("LoadA", "LoadB", "Z.vb", "A.vb")]
+    [TestCase("LoadB", "LoadA", "A.vb", "Z.vb")]
+    public async Task BoundBatch_PreservesSelectorPriorityWhenScanningVbFiles(
+        string first,
+        string second,
+        string blocked,
+        string later)
+    {
+        File.WriteAllText(Path.Combine(_directory, "Api.cs"), "class Api { public void LoadA() {} public void LoadB() {} }");
+        File.WriteAllText(Path.Combine(_directory, "Z.vb"), "Class Z\nSub Run(api As Api)\napi.LoadA()\nEnd Sub\nEnd Class");
+        File.WriteAllText(Path.Combine(_directory, "A.vb"), "Class A\nSub Run(api As Api)\napi.LoadB()\nEnd Sub\nEnd Class");
+        File.WriteAllBytes(Path.Combine(_directory, "ZZ.vb"), [0xff, 0x80]);
+
+        var output = await TestCli.Run(_directory, ["references", $"Api.{first}", "--next", $"Api.{second}", "--count"], 1);
+
+        Assert.That(output, Does.Contain($"Api.{first} bound references: 0").And.Contain("VB reference").And.Contain(blocked));
+        Assert.That(output, Does.Not.Contain($"Api.{second}").And.Not.Contain(later).And.Not.Contain("Unsupported encoding"));
+    }
+
+    [Test]
+    public async Task BoundBatch_SeparatesAttributeShorthandFromAnOrdinaryMethod()
+    {
+        const string source = """
+            namespace App;
+            class ReadyAttribute : System.Attribute { }
+            [Ready] class Page { void Ready() {} void Run() { Ready(); } }
+            [ReadyAttribute] class Other { }
+            """;
+        File.WriteAllText(Path.Combine(_directory, "Page.cs"), source);
+        var output = await TestCli.Run(_directory,
+            ["references", "App.ReadyAttribute", "--next", "Page.Ready", "--count"], 0);
+
+        Assert.That(output, Is.EqualTo("App.ReadyAttribute bound references: 2\nPage.Ready bound references: 1\n".ReplaceLineEndings()));
+    }
+
     [TestCase("A.Load", 0)]
     [TestCase("A.Missing", 1)]
     public async Task GroupedNames_RespectInterveningQualifiedLookup(string qualified, int exitCode)

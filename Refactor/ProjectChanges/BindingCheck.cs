@@ -14,6 +14,7 @@ internal static class BindingCheck
         SourceChanges changes,
         List<string> names)
     {
+        var identifiers = names.ToHashSet(StringComparer.Ordinal);
         var positions = changes.Files.ToDictionary(file => file.Key, file => new PositionMap(file.Value));
         var errors = original.Compilation.AnalyzeFiles(CheckFile);
         return errors.FirstOrDefault(error => error.Length > 0) ?? string.Empty;
@@ -29,7 +30,7 @@ internal static class BindingCheck
             var newModel = (SemanticModel?)null;
             foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
             {
-                if (!names.Contains(name.Identifier.ValueText) || name.Parent is NameEqualsSyntax { Parent: UsingDirectiveSyntax })
+                if (!identifiers.Contains(name.Identifier.ValueText) || name.Parent is NameEqualsSyntax { Parent: UsingDirectiveSyntax })
                 {
                     continue;
                 }

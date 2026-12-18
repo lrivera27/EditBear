@@ -5,19 +5,17 @@ using Microsoft.CodeAnalysis;
 
 namespace EditBear.ResolveSymbol;
 
-internal static class SymbolCoverage
+internal class SymbolCoverage
 {
-    public static string Check(
-        SymbolResolution result,
-        List<INamedTypeSymbol> types,
-        HashSet<ISymbol> family,
-        List<string> visualBasicFiles,
-        string method)
+    private readonly Dictionary<INamedTypeSymbol, string> _declarationErrors = new(SymbolEqualityComparer.Default);
+    private List<INamedTypeSymbol>? _unknownContracts;
+
+    public string CheckDeclaration(SymbolResolution result, List<INamedTypeSymbol> types)
     {
         var target = result.Target;
         var incomplete = result.Incomplete;
 
-        if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, family))
+        if (target is IMethodSymbol or IPropertySymbol && HasUnknownContract(types, result.Family))
         {
             incomplete = $"Review unresolved base types related to '{target}'.";
         }
@@ -27,50 +25,87 @@ internal static class SymbolCoverage
             incomplete = DeclarationError(result);
         }
 
-        foreach (var file in visualBasicFiles)
-        {
-            var source = SourceFiles.Read(file);
-            if (VisualBasicSource.MayReferenceMethod(source, method))
-            {
-                return $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
-            }
-        }
-
         return incomplete;
     }
 
-    private static string DeclarationError(SymbolResolution resolution)
+    public static void CheckVisualBasic(List<SymbolResolution> targets, List<string> files)
+    {
+        // Search in file order without keeping every VB source in memory. After a hit, only
+        // an earlier selector can take priority over that diagnostic
+        var limit = targets.Count;
+        foreach (var file in files)
+        {
+            if (limit == 0)
+            {
+                return;
+            }
+
+            var source = SourceFiles.Read(file);
+            for (var index = 0; index < limit; index++)
+            {
+                var target = targets[index];
+                if (!VisualBasicSource.MayReferenceMethod(source, target.Target.Name))
+                {
+                    continue;
+                }
+
+                target.Incomplete = $"Review possible VB reference in '{file}'. Semantic edits require C# callers.";
+                limit = index;
+                break;
+            }
+        }
+    }
+
+    private string DeclarationError(SymbolResolution resolution)
     {
         var owners = resolution.Declarations.Values.Select(member => member as INamedTypeSymbol ?? member.ContainingType)
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var owner in owners)
         {
-            foreach (var part in owner.DeclaringSyntaxReferences)
+            if (!_declarationErrors.TryGetValue(owner, out var error))
             {
-                var model = resolution.Snapshot.GetSemanticModel(part.SyntaxTree);
-                var diagnostics = model.GetDeclarationDiagnostics(part.Span);
-                var error = diagnostics.FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
-                if (error != null)
-                {
-                    var hint = CompilerCheck.ReferenceHint(error, diagnostics);
-                    return $"Fix the C# declaration first. {error}{hint}";
-                }
+                error = CheckOwner(resolution.Snapshot, owner);
+                _declarationErrors.Add(owner, error);
+            }
+
+            if (error.Length > 0)
+            {
+                return error;
             }
         }
 
         return string.Empty;
     }
 
-    private static bool HasUnknownContract(List<INamedTypeSymbol> types, HashSet<ISymbol> family)
+    private static string CheckOwner(CompilationSnapshot snapshot, INamedTypeSymbol owner)
     {
-        var owners = family.Select(member => member.ContainingType).ToHashSet(SymbolEqualityComparer.Default);
-        foreach (var type in types)
+        foreach (var part in owner.DeclaringSyntaxReferences)
         {
-            if (type.BaseType?.TypeKind != TypeKind.Error && type.Interfaces.All(contract => contract.TypeKind != TypeKind.Error))
+            var model = snapshot.GetSemanticModel(part.SyntaxTree);
+            var diagnostics = model.GetDeclarationDiagnostics(part.Span);
+            var error = diagnostics.FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+            if (error != null)
             {
-                continue;
+                var hint = CompilerCheck.ReferenceHint(error, diagnostics);
+                return $"Fix the C# declaration first. {error}{hint}";
             }
+        }
 
+        return string.Empty;
+    }
+
+    private bool HasUnknownContract(List<INamedTypeSymbol> types, HashSet<ISymbol> family)
+    {
+        _unknownContracts ??= types.Where(type => type.BaseType?.TypeKind == TypeKind.Error
+            || type.Interfaces.Any(contract => contract.TypeKind == TypeKind.Error)).ToList();
+        if (_unknownContracts.Count == 0)
+        {
+            return false;
+        }
+
+        var owners = family.Select(member => member.ContainingType).ToHashSet(SymbolEqualityComparer.Default);
+        foreach (var type in _unknownContracts)
+        {
             // A derived class can use an inherited method to implement another contract
             if (type.AllInterfaces.Any(contract => owners.Contains(contract.OriginalDefinition)))
             {

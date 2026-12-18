@@ -84,6 +84,8 @@ public class HelpCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("rename", "--expect 8")]
+    [TestCase("references", "Customer.Old*")]
     [TestCase("delete-files", "delete-files ")]
     [TestCase("move-file", "move-file ")]
     [TestCase("move-type", "--projects")]
@@ -136,6 +138,8 @@ public class HelpCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("callers", "--count")]
+    [TestCase("edit", "--in=8")]
     [TestCase("implement", "--constructor")]
     [TestCase("implement", "--method")]
     [TestCase("change-signature", "--add")]
