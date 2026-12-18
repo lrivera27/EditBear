@@ -3,8 +3,18 @@ name: editbear
 description: Batch C# and VB.NET edits and migrate callers offline.
 ---
 
-Run `dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'`. From source build bin/Release/net10.0/EditBear.dll with .NET 10. Use `--help` or `--help COMMAND`.
+Run `dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'` with .NET 10. From source build bin/Release/net10.0/EditBear.dll. Prefix writes with `--summary`. When targets are explicit, start with the matching command and build on success in one shell call. Check reported paths and counts. Skip extra reads and repeat builds unless something is unclear. Preview wildcards, --map-all, add-using and deletes first.
 
-`--summary edit A.cs B.vb --in=8 'Get*' --replace 25 50 --preview`
+~~~text
+--summary edit A.cs B.vb --in=8 'Get*' --replace 25 50 --preview
+change-signature 'Job.Load(string)' --thread token --from CancellationToken.None --apply
+change-signature Store.Send --group verbose 'SendOptions options' --apply
+rename 'Api.Get*' 'Fetch*' --expect 8 --preview
+propagate Order View --properties 'decimal Tax' 'string? Note' --map-all --set View.Tax 'value * 100m' --preview
+implement IItem.cs Item.cs Old.vb --constructor --apply
+extract-types --all Models.cs Orders.cs --apply
+~~~
 
-Use `--in Read` for one method. Preview wildcards, add-using and deletes before `--apply`. Check paths and counts. Stop on access or encryption errors. Build on success. Report checks separately and end the final reply with one timed 🐻 line.
+Use `--in Read` for one method. C# renames and signature changes cover contracts and callers. `--thread` replaces one argument and forwards a value from existing parameters by type through intermediate methods. `--group` moves the named parameter and all following ones into a new class. Mappings copy both ways. Repeat `--set` for each transformed destination.
+
+For missing details use `--help COMMAND` or `COMMAND --help`. Use ordinary edits for custom logic. Stop on access or encryption errors. Report checks separately and end the final reply with one timed 🐻 line for verified writes.

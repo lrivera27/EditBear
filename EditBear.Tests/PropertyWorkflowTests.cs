@@ -294,6 +294,114 @@ public class PropertyWorkflowTests
         Assert.That(Directory.GetFiles(_root, "IModel.*", SearchOption.AllDirectories), Is.Empty);
     }
 
+    [TestCase("--preview", false)]
+    [TestCase("--apply", true)]
+    public async Task MapAll_ResolvesQualifiedClassesAndEveryMappingOnce(string mode, bool apply)
+    {
+        var forward = Map.Replace("item.Id", "item.Id * 10").Replace("new Dto", "new()");
+        const string reverse = "namespace Store; class Reverse { Model Read(Dto row) => new Model { Id = row.Id / 10 }; "
+            + "Model Copy(Dto record) { return new Model { Id = record.Id }; } }";
+        const string decoy = "namespace Other; class Model { public int Id; } class Dto { public int Id; } "
+            + "class Map { Dto Convert(Model item) => new Dto { Id = item.Id }; }";
+        Write("Map.cs", forward);
+        Write("Reverse.cs", reverse);
+        Write("Other.cs", decoy);
+
+        var report = await TestCli.Run(_root, ["--summary", "propagate", "Store.Model", "Store.Dto",
+            "--properties", "decimal Cost", "bool Active", "--map-all", "--set", "Dto.Cost", "value * 100m",
+            "--set", "Model.Cost", "value / 100m", mode], 0);
+
+        var paths = apply ? "Model Dto Map Reverse" : "Would change Reverse.cs";
+        Assert.That(report, Does.Contain(paths).And.Not.Contain("Other"));
+        Assert.That(report.Contains("Verified 4 files"), Is.EqualTo(apply));
+        Assert.That(Read("Map.cs"), Is.EqualTo(apply
+            ? forward.Replace("item.Id * 10", "item.Id * 10, Cost = item.Cost * 100m, Active = item.Active")
+            : forward));
+        Assert.That(Read("Reverse.cs"), Is.EqualTo(apply
+            ? reverse.Replace("row.Id / 10", "row.Id / 10, Cost = row.Cost / 100m, Active = row.Active")
+                .Replace("record.Id", "record.Id, Cost = record.Cost / 100m, Active = record.Active")
+            : reverse));
+        Assert.That(Read("Other.cs"), Is.EqualTo(decoy));
+        Assert.That(Read("Model.cs").Contains("decimal Cost"), Is.EqualTo(apply));
+        Assert.That(Read("Dto.cs").Contains("bool Active"), Is.EqualTo(apply));
+    }
+
+    [Test]
+    public async Task MapAll_LimitsDiscoveryToTheRequestedRoot()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "App"));
+        Write("App/Model.cs", Model);
+        Write("App/Dto.cs", Dto);
+        Write("App/Read.cs", Map);
+
+        var output = await TestCli.Run(_root, ["--summary", "propagate", "Model", "Dto", "--properties",
+            "int Sort", "--map-all", "--root", "App", "--apply"], 0);
+
+        Assert.That(output, Does.Contain("1 mapping file").And.Contain("Verified 3 files"));
+        Assert.That(Read("App/Read.cs"), Does.Contain("Sort = item.Sort"));
+        AssertOriginals();
+    }
+
+    [TestCase("--map-all")]
+    [TestCase("--map")]
+    public async Task CheckedMappings_KeepPreviousTransformsWhenAddingMoreProperties(string mode)
+    {
+        await TestCli.Run(_root, ["propagate", "Model.cs", "Dto.cs", "--properties",
+            "string Label = string.Empty", "--map", "Map.cs", "--set", "Dto.Label", "value.Trim().ToUpperInvariant()", "--apply"], 0);
+
+        var options = mode == "--map-all"
+            ? new List<string> { "Model", "Dto", "--properties", "int Rank", mode }
+            : new List<string> { "Model.cs", "Dto.cs", "--properties", "int Rank", mode, "Map.cs" };
+        await TestCli.Run(_root, ["propagate", .. options, "--apply"], 0);
+
+        Assert.That(Read("Map.cs"), Does.Contain("Label = item.Label.Trim().ToUpperInvariant(), Rank = item.Rank"));
+    }
+
+    [TestCase("namespace Another; class Model { }", "one C# class")]
+    [TestCase("namespace Store; class Broken { Unknown Value() => null; }", "declarations")]
+    [TestCase("namespace Store; class Extra { Model Load(Dto dto, int id) => new Model { Id = id }; }", "one input")]
+    [TestCase("namespace Store; class Extra { Model Load(Dto dto) => new Model { Id = 5 }; }", "direct projection")]
+    [TestCase("namespace Store; class Extra { Model Load(Dto dto) => new Model { Id = dto.Id++ }; }", "direct projection")]
+    [TestCase("namespace Store; class Extra { Model Load(Dto dto) => new Model { Id = dto.Id + other.Id }; Dto other = new(); }", "direct projection")]
+    [TestCase("#if DEBUG\nnamespace Store; class Extra { }\n#endif", "conditional compilation")]
+    public async Task MapAll_IncompleteOrUnsupportedCoverageBlocksEveryWrite(string extra, string error)
+    {
+        Write("Other.cs", extra);
+
+        var output = await TestCli.Run(_root, ["propagate", "Model", "Dto", "--properties", "int Sort",
+            "--map-all", "--apply"], 1);
+
+        Assert.That(output, Does.Contain(error).IgnoreCase);
+        AssertOriginals();
+        Assert.That(Read("Other.cs"), Is.EqualTo(extra));
+    }
+
+    [Test]
+    public async Task MapAll_DoesNotMissASecondQualifiedProjectionInTheSameFile()
+    {
+        var file = Map.Replace("; }", "; Store.Model Reverse(Dto dto) => new Model { Id = dto.Id }; }");
+        Write("Map.cs", file);
+
+        var output = await TestCli.Run(_root, ["propagate", "Model", "Dto", "--properties", "int Sort",
+            "--map-all", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("Reverse"));
+        Assert.That(Read("Map.cs"), Is.EqualTo(file));
+        Assert.That(Read("Model.cs"), Is.EqualTo(Model));
+        Assert.That(Read("Dto.cs"), Is.EqualTo(Dto));
+    }
+
+    [TestCase("value++")]
+    [TestCase("--value")]
+    [TestCase("value += 1")]
+    public async Task CheckedMappings_RefuseTransformsThatMutateTheInput(string expression)
+    {
+        await TestCli.Run(_root, ["propagate", "Model", "Dto", "--properties", "int Rank",
+            "--map-all", "--set", "Dto.Rank", expression, "--apply"], 1);
+
+        AssertOriginals();
+    }
+
     private void AssertOriginals()
     {
         Assert.That(Read("Model.cs"), Is.EqualTo(Model));

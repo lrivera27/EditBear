@@ -12,6 +12,7 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
         if (request == null)
         {
             Console.Error.WriteLine("Usage: propagate Model.cs Dto.cs --properties 'string Title' ... --map Map.cs ... [--set Dto.Title 'value.Trim()'] --preview|--apply");
+            Console.Error.WriteLine("Or use type names: propagate Model Dto --properties 'string Title' --map-all [--root DIR] --preview|--apply");
             return 1;
         }
 
@@ -19,7 +20,7 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
         string? report = null;
         if (summary != null)
         {
-            var mappings = WriteSummary.Count(request.Mappings.Count, "mapping file");
+            var mappings = WriteSummary.Count(result.MappingCount, "mapping file");
             var label = result.Names.Count == 1 ? result.Names[0] : $"{result.Names.Count} properties";
             report = summary.Format(result.Files, $"propagated {label} through the model, DTO and {mappings}");
         }
@@ -44,8 +45,10 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
             return request;
         }
 
-        var map = arguments.IndexOf("--map");
-        if (arguments[3] != "--properties" || map < 5 || map >= arguments.Count - 2)
+        var discover = arguments.Contains("--map-all");
+        var map = arguments.IndexOf(discover ? "--map-all" : "--map");
+        var end = arguments.Count - 1;
+        if (arguments[3] != "--properties" || map < 5 || !discover && map + 1 >= end)
         {
             return null;
         }
@@ -54,16 +57,23 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
         request.Dto = arguments[2];
         request.Properties = arguments[4..map];
         request.CheckProject = true;
+        if (discover)
+        {
+            var hasRoot = arguments[^3] == "--root";
+            request.MappingRoot = hasRoot ? arguments[^2] : ".";
+            end -= hasRoot ? 2 : 0;
+        }
+
         var index = map + 1;
-        while (index < arguments.Count - 1 && !arguments[index].StartsWith("--", StringComparison.Ordinal))
+        while (!discover && index < end && !arguments[index].StartsWith("--", StringComparison.Ordinal))
         {
             request.Mappings.Add(arguments[index]);
             index++;
         }
 
-        while (index < arguments.Count - 1)
+        while (index < end)
         {
-            if (arguments[index] != "--set" || index + 3 >= arguments.Count
+            if (arguments[index] != "--set" || index + 3 > end
                 || !request.Transforms.TryAdd(arguments[index + 1], arguments[index + 2]))
             {
                 return null;
@@ -79,10 +89,11 @@ internal class PropagateCommand(PropagateOrchestrator workflow)
     {
         var planSourceEdit = new SourceEditPlanner();
         var planChanges = new PlanSourceChangesUseCase(planSourceEdit);
+        var resolveMappings = new ResolveMappingsUseCase();
         var planProperties = new PlanPropertiesUseCase(planChanges);
         var planMappings = new PlanPropertyMappingsUseCase(planSourceEdit);
         var applyEdits = ApplyFileEditsUseCase.Create();
-        var workflow = new PropagateOrchestrator(planProperties, planMappings, applyEdits);
+        var workflow = new PropagateOrchestrator(resolveMappings, planProperties, planMappings, applyEdits);
         return new PropagateCommand(workflow);
     }
 }

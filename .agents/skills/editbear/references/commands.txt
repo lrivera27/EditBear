@@ -568,13 +568,25 @@ paths only. For a class-only edit use edit File.cs --add-dependency IClock --app
 ## propagate
 propagate 'string Title' Item.cs ItemDto.cs --map ToDto.cs FromDto.cs --apply
 propagate Model.cs View.cs --properties 'decimal Price' 'string? Note' --map Show.cs Save.cs --set View.Price 'value * 100m' --apply
+propagate Model View --properties 'decimal Price' 'string? Note' --map-all --preview
+
+With --map-all, give two C# class names instead of paths. Qualify names
+with their namespace if needed. Run in the C# project directory or put
+--root DIR just before the mode. Preview the selected files before apply.
+The command finds methods that return one class and take the other as
+a parameter. A mapping must have one input and a direct object initializer.
+An unsupported matching method blocks the operation. Collection results,
+wrapper types, nested projects and mapping libraries are outside this scan.
+Use --map with paths to work on an explicit set of files.
 
 Use --properties for multiple C# declarations, nullable types and local
 reference types. List the two classes first. Supply both models and all
 mappers from one project. The combined changes are compiler checked before
 writing. Repeat --set Destination.Property 'expression' after the mapping
 paths to transform a value only for that destination. Use value to refer to
-the matching input property. Omit --set to copy unchanged. Unsupported
+the matching input property. Omit --set to copy unchanged. The checked
+form supports target-typed new() and preserves existing input-property
+computations such as amount * 100 or item.Label.Trim(). Unsupported
 expressions, duplicate assignments and unused overrides stop the whole plan.
 
 Add a property to both classes and update direct projections
