@@ -1,0 +1,9 @@
+# Follow-up on overloaded methods and custom features
+
+During the [initial experiment](../protocol.md), the first two invoice runs with the new tool both tried to edit an overloaded method without its parameter types. The first VB session made the same mistake. The search feature also exposed attempts to make a partial change that temporarily broke compilation. These observations motivated a focused follow-up.
+
+The second experiment changes only the installed skill. It shows overload syntax for C# and VB.NET, distinguishes structural operations from application logic, and reminds the agent that adding a parameter with `--add` requires a literal. The initial experiment continues with the original frozen build. Keep these results separate because the three tickets were chosen after seeing early results.
+
+Run 27 new Codex sessions. Use the same runner, checks, model and three-round rotation with `--tasks billing retry exclusions`. These tasks cover the two overloaded methods and the new feature spanning two files. Use direct edits, [7031d96](https://github.com/lrivera27/EditBear/commit/7031d9684c2ce03cf1dadbe3ad402777aee1b79f) as the prior arm, and the revised skill as the candidate. No prompts, task fixtures or checks change. An agent may use a direct patch when the skill is supplied. Count these cases in the assigned workflow and report actual tool use.
+
+Compare summed wall time, total tokens, failed tool operations and verification outcomes. Keep the revised guidance only if it preserves the verified count, reduces failed tool operations, and lowers both total time and total tokens relative to the earlier skill on this set. Report the direct comparison regardless of outcome. These results measure agent decisions with a skill available, including any benefit of choosing a patch.
