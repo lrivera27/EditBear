@@ -85,7 +85,7 @@ def render(items, rounds=5):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--series", choices=("primary", "validation", "confirmation"), default="primary")
+    parser.add_argument("--series", choices=("primary", "validation", "confirmation", "guidance"), default="primary")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     study = Series(args.series)
