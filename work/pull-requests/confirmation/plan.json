@@ -1,0 +1,439 @@
+{
+  "plan": [
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "log2247",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fluent215",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "result275",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless574",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "fv2375",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "guard344",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "stateless657",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "result271",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "noda1928",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "csv2275",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "fv2372",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "endo758",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 1,
+      "arm": "prepared"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 2,
+      "arm": "installed"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 3,
+      "arm": "release"
+    },
+    {
+      "task": "stateless658",
+      "round": 1,
+      "position": 4,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 1,
+      "arm": "installed"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 2,
+      "arm": "release"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 3,
+      "arm": "direct"
+    },
+    {
+      "task": "fluent221",
+      "round": 1,
+      "position": 4,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 1,
+      "arm": "release"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 2,
+      "arm": "direct"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 3,
+      "arm": "prepared"
+    },
+    {
+      "task": "endo760",
+      "round": 1,
+      "position": 4,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 1,
+      "arm": "direct"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 2,
+      "arm": "prepared"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 3,
+      "arm": "installed"
+    },
+    {
+      "task": "noda1930",
+      "round": 1,
+      "position": 4,
+      "arm": "release"
+    }
+  ],
+  "model": "gpt-6.3-astra",
+  "flags": [
+    "exec",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "windows.sandbox=\"unelevated\"",
+    "--ignore-user-config",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "-c",
+    "model_reasoning_effort=\"low\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "--disable",
+    "apps",
+    "--disable",
+    "plugins",
+    "--disable",
+    "hooks",
+    "--disable",
+    "browser_use",
+    "--disable",
+    "multi_agent",
+    "--sandbox",
+    "workspace-write",
+    "--json",
+    "--color",
+    "never",
+    "-c",
+    "skills.bundled.enabled=false",
+    "-c",
+    "skills.config=<disable local skill paths>"
+  ],
+  "builds": {
+    "release": {
+      "EditBear.dll": "07f196a6505f80ac8186f6fb0ae8a53c88c03d317f89b496315421f98bd27349",
+      "SKILL.md": "1f7a7f20759322ccbcfe5405d14c567b5d47a2b20df1f0e35fec3804d1ebcf72"
+    },
+    "installed": {
+      "EditBear.dll": "154ffd10c55860bed8643e4093d1c0b294218dc6c35a9f4cf5061bfc41039a0f",
+      "SKILL.md": "29b3d1e02590ff6459697b34c7c7626aff09c0908f119cc892e8ae59b688b2a1"
+    },
+    "prepared": {
+      "EditBear.dll": "154ffd10c55860bed8643e4093d1c0b294218dc6c35a9f4cf5061bfc41039a0f",
+      "SKILL.md": "29b3d1e02590ff6459697b34c7c7626aff09c0908f119cc892e8ae59b688b2a1"
+    }
+  },
+  "tasks_sha256": "e8bbdfa395c1494b019fd793037b678fe2c73399366bddf5727102b1dd31c3a7",
+  "cli": "codex-cli 0.178.0-alpha.5",
+  "sdk": "10.0.102"
+}

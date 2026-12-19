@@ -1,6 +1,6 @@
 # Reproduce the pull request comparison
 
-The [session protocol](protocol.md) explains the original experiment. The [follow-up protocol](validation/protocol.md) covers the subsequent version and the clarified GuardClauses request. The files below are in the development repository. The portable source ZIP excludes all experiments.
+The [session protocol](protocol.md) explains the original experiment. The [follow-up protocol](validation/protocol.md) covers the second version and the clarified GuardClauses request. The [final protocol](confirmation/protocol.md) covers all 16 requests with the shipping build. The files below are in the development repository. The portable source ZIP excludes all experiments.
 
 ## Check the numbers locally
 
@@ -9,7 +9,7 @@ Run these commands from a full checkout. The audit and tables use the Python sta
 ~~~powershell
 $env:PYTHONUTF8 = '1'
 $scripts = 'eng/codex_trials'
-foreach ($set in 'primary','validation','repeat','clarified') {
+foreach ($set in 'primary','validation','repeat','clarified','confirmation') {
     python -B "$scripts/pr_report.py" --series $set
     if ($LASTEXITCODE -ne 0) { throw "Audit failed for $set" }
     python -B "$scripts/pr_metrics.py" --series $set --check
@@ -17,9 +17,10 @@ foreach ($set in 'primary','validation','repeat','clarified') {
 }
 python -B "$scripts/pr_chart.py" --series primary --check
 python -B "$scripts/pr_chart.py" --series validation --check
+python -B "$scripts/pr_chart.py" --series confirmation --check
 ~~~
 
-Each series has its own directory. The primary series is in this folder. The others are under `validation`, `repeat` and `clarified`.
+Each series has its own directory. The primary series is in this folder. The others are under `validation`, `repeat`, `clarified` and `confirmation`. Each series uses its own session IDs. For the exact build pair see the commands below.
 
 | File | What you can verify |
 |---|---|
@@ -40,7 +41,7 @@ The private event streams contain shell commands, source excerpts and local path
 Use a disposable Windows development environment. The test projects and source are from public repositories and the submissions were written by a model. Review code before building it. Replaying the original setup uses Git, the Codex CLI for its Windows sandbox, the .NET 10 SDK, the selected test runtimes and the .NET Framework developer tools for the net48 targets. The original machine ran .NET SDK 10.0.102, included .NET 8, 9 and 10 runtimes and used the Windows PowerShell 5.1 shell inside Codex. Network access is required to fetch the pinned public commits and warm a separate NuGet cache. No model is called for this step.
 
 ~~~powershell
-$set = 'primary'  # Also run independently with validation, repeat and clarified
+$set = 'primary'  # Also run independently with validation, repeat, clarified and confirmation
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($scratch)
 $store = Join-Path $scratch 'public.git'
@@ -76,10 +77,14 @@ function Build-TrialEditBear([string]$Revision, [string]$Name) {
 }
 $starting = Build-TrialEditBear 47d4fd8 starting
 $first = Build-TrialEditBear 220fdc5 first
-$final = Build-TrialEditBear 7f494f5c2 final
+$second = Build-TrialEditBear 7f494f5c2 second
+$shipping = Build-TrialEditBear 4f34b75ea shipping
 $builds = @('--release', $starting, '--candidate', $first)
 if ($set -ne 'primary') {
-    $builds = @('--release', $first, '--candidate', $final)
+    $builds = @('--release', $first, '--candidate', $second)
+}
+if ($set -eq 'confirmation') {
+    $builds = @('--release', $second, '--candidate', $shipping)
 }
 python -B "$scripts/pr_report.py" --series $set --repo $store @builds
 ~~~
@@ -87,10 +92,16 @@ python -B "$scripts/pr_report.py" --series $set --repo $store @builds
 This verifies the two builds, regenerates the prompts from the issue descriptions and skills, regenerates the prepared excerpts from the parent source, and checks all prompt digests. To check the GuardClauses edit commands in isolation, use the primary store and package cache.
 
 ~~~powershell
-python -B "$scripts/pr_retries.py" --repo $store --packages $packages --first $first --final $final
+python -B "$scripts/pr_retries.py" --repo $store --packages $packages --first $first --final $second
 ~~~
 
 The isolated check expands the original replacement loops without executing a recorded shell command. It checks the byte-identical intermediate result, refusal of an invalid batch, one launch versus ten, and an equivalent grouped preview and apply using `--replace-total`. It reports separate elapsed times and verifies that both paths produce the same intermediate tree. These are editor timings. The rest of the implementation and its tests still require work.
+
+To check the two searches that failed on Noda Time, use the validation or confirmation Git store. The [search script](../../eng/codex_trials/pr_search.py) checks the source hashes, replays both task lookups, verifies the unsupported file warning and compares every returned method name with the source. It checks the complete working tree after each command. To repeat with Windows native builds, pass the corresponding executables for both flags.
+
+~~~powershell
+python -B "$scripts/pr_search.py" --repo $store --prior $second --shipping $shipping
+~~~
 
 ## Collect new sessions
 

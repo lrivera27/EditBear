@@ -4,7 +4,7 @@ import argparse
 import statistics
 from collections import Counter
 
-from pr_report import audit, comparison, metrics, pairs
+from pr_report import audit, comparison, intervals, metrics, pairs
 from pr_sessions import ARMS
 from pr_workspace import SERIES, Series
 
@@ -48,6 +48,54 @@ def component_table(totals):
                         d["failed_calls"], f"{d['returned_chars']:,}", d["used_tool"], d["verified_writes"]])
     return render_table(["Workflow", "To first action", "Outside actions", "Test commands", "Prep",
                          "Actions", "Failed", "Output chars", "Used tool", "Verified files"], entries)
+
+
+def editbear_time(rows):
+    entries = []
+    for arm in ARMS:
+        selected = [row for row in rows if row["arm"] == arm]
+        duration = sum(row["wall_ms"] for row in selected)
+        seconds_in_tool = 0
+        for row in selected:
+            commands = [a for a in row["actions"] if a["kind"].startswith(("editbear", "focus"))]
+            seconds_in_tool += (intervals(commands) + row["prep_ns"]) / 1e9
+        entries.append([arm.title(), sum(r["tool_calls"] for r in selected),
+                        sum(r["verified_writes"] > 0 for r in selected), f"{seconds_in_tool:,.3f}",
+                        f"{seconds_in_tool * 1000 / duration:.1%}"])
+    return render_table(["Workflow", "Tool calls", "Sessions with verified writes", "EditBear seconds", "Share of time"],
+                        entries)
+
+
+def call_differences(rows):
+    entries = []
+    for arm in ("installed", "prepared"):
+        matched = pairs(rows, "direct", arm)
+        groups = {"Fewer": [], "Same": [], "More": []}
+        for a, b in matched:
+            change = b["tool_calls"] - a["tool_calls"]
+            groups["Fewer" if change < 0 else "More" if change > 0 else "Same"].append((a, b))
+        for label, group in groups.items():
+            if not group:
+                continue
+            wall = sum(b["wall_ms"] - a["wall_ms"] for a, b in group)
+            tokens = sum(b["total_tokens"] - a["total_tokens"] for a, b in group)
+            entries.append([arm.title(), label, len(group), f"{wall / 1000:+,.3f}", f"{tokens:+,}"])
+    return render_table(["Workflow", "Tool calls vs direct", "Pairs", "Change in seconds", "Change in tokens"],
+                        entries, left=2)
+
+
+def matched_passes(rows):
+    entries = []
+    for arm in ("installed", "prepared"):
+        matched = pairs(rows, "direct", arm, passing=True)
+        wins = sum(b["wall_ms"] < a["wall_ms"] and b["total_tokens"] < a["total_tokens"] for a, b in matched)
+        entries.append([arm.title(), len(matched), wins,
+                        seconds(sum(a["wall_ms"] for a, _ in matched)),
+                        seconds(sum(b["wall_ms"] for _, b in matched)),
+                        f"{sum(a['total_tokens'] for a, _ in matched):,}",
+                        f"{sum(b['total_tokens'] for _, b in matched):,}"])
+    return render_table(["Workflow", "Pairs", "Won both", "Direct seconds", "Assisted seconds",
+                         "Direct tokens", "Assisted tokens"], entries)
 
 
 def ratio_cells(matched, measure):
@@ -155,6 +203,23 @@ def markdown(series, rows):
         f"{seconds(installed['first_action_ms'])} seconds before first actions and generated "
         f"{installed['output_tokens']:,} output tokens. Of {len(matched)} pairs that passed in both workflows, "
         f"{hundred} met both targets on the individual pair.",
+        "## Successful pairs",
+        "Each row keeps the PR and round only when both direct and the named workflow passed. "
+        "Won both means the assisted session used less time and fewer total tokens. "
+        "Different rows can include different pairs.",
+        matched_passes(rows),
+        "## Editor time and extra calls",
+        "These exploratory diagnostics use the CLI’s `tool_call` events. The command and patch counts above "
+        "come from separate event types. A single tool call can launch several commands. "
+        "EditBear seconds include preparation and the union of whole shell intervals mentioning `EditBear.dll`, "
+        "including other work in those commands. This can overstate time spent inside EditBear. "
+        "The write column counts sessions with at least one reported verification.",
+        editbear_time(rows),
+        "For each assisted workflow, group all matched attempts by how many tool calls Codex made relative "
+        "to direct editing. Positive numbers mean the assisted workflow cost more across the group. "
+        "Complex solutions, long outputs and retries can all increase calls and token counts together. "
+        "This comparison cannot estimate the causal effect of removing a call.",
+        call_differences(rows),
         "## Repeated lookups and refusals",
         "These counts come from command text and output, independent of the final shell exit code. "
         "The host skill columns count references to workstation skill files in recorded commands. "

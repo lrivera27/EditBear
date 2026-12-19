@@ -12,7 +12,7 @@ from verify import WINDOWS_SANDBOX, digest, environment, populate, workspace
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "work/pull-requests"
-SERIES = ("primary", "validation", "repeat", "clarified")
+SERIES = ("primary", "validation", "repeat", "clarified", "confirmation")
 SANDBOX = ["codex", "sandbox", *WINDOWS_SANDBOX, "-c", 'sandbox_mode="workspace-write"', "--"]
 SUMMARY = re.compile(r"Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)")
 

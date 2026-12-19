@@ -5,7 +5,7 @@ from html import escape
 from math import ceil
 
 from pr_report import audit, pairs
-from pr_workspace import PRIMARY, SERIES, Series
+from pr_workspace import PRIMARY, Series
 
 
 def task_name(task, study):
@@ -33,12 +33,14 @@ def series(rows, arm, study=PRIMARY):
 
 
 def render(items, rounds=5):
+    attempts = "one attempt" if rounds == 1 else f"{rounds} attempts"
+    runs = "one run" if rounds == 1 else f"{rounds} runs"
     height = 196 + 52 * len(items)
     scale = max(10, 10 * ceil(max(abs(v) for _, values, _ in items for v in values) / 10))
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="{height}" '
              f'viewBox="0 0 1060 {height}" role="img" aria-labelledby="title desc">',
              '<title id="title">Codex with EditBear installed versus direct editing</title>',
-             f'<desc id="desc">Time and token changes summed over {rounds} attempts per workflow and PR. '
+             f'<desc id="desc">Time and token changes summed over {attempts} per workflow and PR. '
              'Left of zero means less. The final column counts verified solutions before and after.</desc>',
              '<style>text{font-family:Segoe UI,DejaVu Sans,sans-serif;fill:#162d41;font-variant-numeric:tabular-nums}'
              '.sheet{fill:#fff}.axis{fill:#9caab5}.rule{fill:#dce4e8}.total{fill:#eff4f6}.muted{fill:#435969}'
@@ -55,7 +57,7 @@ def render(items, rounds=5):
 
     box(0, 0, 1060, height, "sheet")
     label(26, 42, "Codex with EditBear installed versus direct editing", 28, 650)
-    label(26, 75, f"Change in totals over {rounds} runs per workflow and PR, including unsuccessful attempts.", 18, color="muted")
+    label(26, 75, f"Change in totals over {runs} per workflow and PR, including unsuccessful attempts.", 18, color="muted")
     label(26, 123, "Pull request", weight=600)
     label(964, 112, "Passed", weight=600, anchor="middle")
     label(964, 134, "Direct → EditBear", 15, color="muted", anchor="middle")
@@ -83,7 +85,7 @@ def render(items, rounds=5):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--series", choices=SERIES[:2], default="primary")
+    parser.add_argument("--series", choices=("primary", "validation", "confirmation"), default="primary")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     study = Series(args.series)
