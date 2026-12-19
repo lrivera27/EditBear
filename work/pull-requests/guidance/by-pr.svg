@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="1080" viewBox="0 0 1060 1080" role="img" aria-labelledby="title desc">
+<title id="title">Codex with EditBear installed versus direct editing</title>
+<desc id="desc">Time and token changes summed over one attempt per workflow and PR. Left of zero means less. The final column counts verified solutions before and after.</desc>
+<style>text{font-family:Segoe UI,DejaVu Sans,sans-serif;fill:#162d41;font-variant-numeric:tabular-nums}.sheet{fill:#fff}.axis{fill:#9caab5}.rule{fill:#dce4e8}.total{fill:#eff4f6}.muted{fill:#435969}.less{fill:#08715b}.more{fill:#b33826}@media(prefers-color-scheme:dark){text{fill:#e7edf2}.sheet{fill:#101d29}.axis{fill:#778898}.rule{fill:#304252}.total{fill:#1e3346}.muted{fill:#b0c1ce}.less{fill:#63d7b1}.more{fill:#ff9e84}}</style>
+<rect x="0" y="0" width="1060" height="1080" class="sheet"/>
+<text x="26" y="42" font-size="28" font-weight="650" class="" text-anchor="start">Codex with EditBear installed versus direct editing</text>
+<text x="26" y="75" font-size="18" font-weight="400" class="muted" text-anchor="start">Change in totals over one run per workflow and PR, including unsuccessful attempts.</text>
+<text x="26" y="123" font-size="17" font-weight="600" class="" text-anchor="start">Pull request</text>
+<text x="964" y="112" font-size="17" font-weight="600" class="" text-anchor="middle">Passed</text>
+<text x="964" y="134" font-size="15" font-weight="400" class="muted" text-anchor="middle">Direct → EditBear</text>
+<rect x="12" y="981" width="1036" height="52" class="total"/>
+<text x="376" y="112" font-size="18" font-weight="650" class="" text-anchor="middle">Wall time</text>
+<text x="276" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">−80%</text>
+<text x="376" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">0</text>
+<text x="476" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">+80%</text>
+<rect x="376" y="149" width="1" height="884" class="axis"/>
+<text x="679" y="112" font-size="18" font-weight="650" class="" text-anchor="middle">Total tokens</text>
+<text x="579" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">−80%</text>
+<text x="679" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">0</text>
+<text x="779" y="134" font-size="14" font-weight="400" class="muted" text-anchor="middle">+80%</text>
+<rect x="679" y="149" width="1" height="884" class="axis"/>
+<rect x="24" y="149" width="1012" height="1" class="rule"/>
+<text x="26" y="181" font-size="17" font-weight="450" class="" text-anchor="start">serilog #2247</text>
+<rect x="367.378" y="167" width="8.62173" height="16" class="less"/>
+<text x="569" y="181" font-size="17" font-weight="600" class="less" text-anchor="end">−6.9%</text>
+<rect x="680" y="167" width="9.22319" height="16" class="more"/>
+<text x="872" y="181" font-size="17" font-weight="600" class="more" text-anchor="end">+7.4%</text>
+<text x="964" y="181" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="201" width="1012" height="1" class="rule"/>
+<text x="26" y="233" font-size="17" font-weight="450" class="" text-anchor="start">FluentResults #215</text>
+<rect x="369.778" y="219" width="6.22196" height="16" class="less"/>
+<text x="569" y="233" font-size="17" font-weight="600" class="less" text-anchor="end">−5.0%</text>
+<rect x="663.041" y="219" width="15.9587" height="16" class="less"/>
+<text x="872" y="233" font-size="17" font-weight="600" class="less" text-anchor="end">−12.8%</text>
+<text x="964" y="233" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="253" width="1012" height="1" class="rule"/>
+<text x="26" y="285" font-size="17" font-weight="450" class="" text-anchor="start">Result #275</text>
+<rect x="377" y="271" width="0.673423" height="16" class="more"/>
+<text x="569" y="285" font-size="17" font-weight="600" class="more" text-anchor="end">+0.5%</text>
+<rect x="680" y="271" width="31.8384" height="16" class="more"/>
+<text x="872" y="285" font-size="17" font-weight="600" class="more" text-anchor="end">+25.5%</text>
+<text x="964" y="285" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="305" width="1012" height="1" class="rule"/>
+<text x="26" y="337" font-size="17" font-weight="450" class="" text-anchor="start">stateless #574</text>
+<rect x="372.073" y="323" width="3.92725" height="16" class="less"/>
+<text x="569" y="337" font-size="17" font-weight="600" class="less" text-anchor="end">−3.1%</text>
+<rect x="662.789" y="323" width="16.2115" height="16" class="less"/>
+<text x="872" y="337" font-size="17" font-weight="600" class="less" text-anchor="end">−13.0%</text>
+<text x="964" y="337" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="357" width="1012" height="1" class="rule"/>
+<text x="26" y="389" font-size="17" font-weight="450" class="" text-anchor="start">FluentValidation #2375</text>
+<rect x="370.705" y="375" width="5.29464" height="16" class="less"/>
+<text x="569" y="389" font-size="17" font-weight="600" class="less" text-anchor="end">−4.2%</text>
+<rect x="680" y="375" width="7.87959" height="16" class="more"/>
+<text x="872" y="389" font-size="17" font-weight="600" class="more" text-anchor="end">+6.3%</text>
+<text x="964" y="389" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="409" width="1012" height="1" class="rule"/>
+<text x="26" y="441" font-size="17" font-weight="450" class="" text-anchor="start">GuardClauses #344</text>
+<rect x="377" y="427" width="20.2049" height="16" class="more"/>
+<text x="569" y="441" font-size="17" font-weight="600" class="more" text-anchor="end">+16.2%</text>
+<rect x="680" y="427" width="14.7529" height="16" class="more"/>
+<text x="872" y="441" font-size="17" font-weight="600" class="more" text-anchor="end">+11.8%</text>
+<text x="964" y="441" font-size="17" font-weight="600" class="" text-anchor="middle">0 → 0</text>
+<rect x="24" y="461" width="1012" height="1" class="rule"/>
+<text x="26" y="493" font-size="17" font-weight="450" class="" text-anchor="start">stateless #657</text>
+<rect x="370.994" y="479" width="5.00621" height="16" class="less"/>
+<text x="569" y="493" font-size="17" font-weight="600" class="less" text-anchor="end">−4.0%</text>
+<rect x="666.084" y="479" width="12.9163" height="16" class="less"/>
+<text x="872" y="493" font-size="17" font-weight="600" class="less" text-anchor="end">−10.3%</text>
+<text x="964" y="493" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="513" width="1012" height="1" class="rule"/>
+<text x="26" y="545" font-size="17" font-weight="450" class="" text-anchor="start">Result #271</text>
+<rect x="377" y="531" width="45.0668" height="16" class="more"/>
+<text x="569" y="545" font-size="17" font-weight="600" class="more" text-anchor="end">+36.1%</text>
+<rect x="654.701" y="531" width="24.2988" height="16" class="less"/>
+<text x="872" y="545" font-size="17" font-weight="600" class="less" text-anchor="end">−19.4%</text>
+<text x="964" y="545" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="565" width="1012" height="1" class="rule"/>
+<text x="26" y="597" font-size="17" font-weight="450" class="" text-anchor="start">nodatime #1928</text>
+<rect x="366.994" y="583" width="9.0062" height="16" class="less"/>
+<text x="569" y="597" font-size="17" font-weight="600" class="less" text-anchor="end">−7.2%</text>
+<rect x="680" y="583" width="2.65507" height="16" class="more"/>
+<text x="872" y="597" font-size="17" font-weight="600" class="more" text-anchor="end">+2.1%</text>
+<text x="964" y="597" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="617" width="1012" height="1" class="rule"/>
+<text x="26" y="649" font-size="17" font-weight="450" class="" text-anchor="start">CsvHelper #2275</text>
+<rect x="375.607" y="635" width="0.39275" height="16" class="less"/>
+<text x="569" y="649" font-size="17" font-weight="600" class="less" text-anchor="end">−0.3%</text>
+<rect x="680" y="635" width="0.716619" height="16" class="more"/>
+<text x="872" y="649" font-size="17" font-weight="600" class="more" text-anchor="end">+0.6%</text>
+<text x="964" y="649" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="669" width="1012" height="1" class="rule"/>
+<text x="26" y="701" font-size="17" font-weight="450" class="" text-anchor="start">FluentValidation #2372</text>
+<rect x="370.091" y="687" width="5.90949" height="16" class="less"/>
+<text x="569" y="701" font-size="17" font-weight="600" class="less" text-anchor="end">−4.7%</text>
+<rect x="678.569" y="687" width="0.430731" height="16" class="less"/>
+<text x="872" y="701" font-size="17" font-weight="600" class="less" text-anchor="end">−0.3%</text>
+<text x="964" y="701" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="721" width="1012" height="1" class="rule"/>
+<text x="26" y="753" font-size="17" font-weight="450" class="" text-anchor="start">RulesEngine #758</text>
+<rect x="377" y="739" width="25.1857" height="16" class="more"/>
+<text x="569" y="753" font-size="17" font-weight="600" class="more" text-anchor="end">+20.1%</text>
+<rect x="680" y="739" width="91.2645" height="16" class="more"/>
+<text x="872" y="753" font-size="17" font-weight="600" class="more" text-anchor="end">+73.0%</text>
+<text x="964" y="753" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="773" width="1012" height="1" class="rule"/>
+<text x="26" y="805" font-size="17" font-weight="450" class="" text-anchor="start">stateless #658</text>
+<rect x="377" y="791" width="3.28472" height="16" class="more"/>
+<text x="569" y="805" font-size="17" font-weight="600" class="more" text-anchor="end">+2.6%</text>
+<rect x="656.889" y="791" width="22.1106" height="16" class="less"/>
+<text x="872" y="805" font-size="17" font-weight="600" class="less" text-anchor="end">−17.7%</text>
+<text x="964" y="805" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="825" width="1012" height="1" class="rule"/>
+<text x="26" y="857" font-size="17" font-weight="450" class="" text-anchor="start">FluentResults #221</text>
+<rect x="358.824" y="843" width="17.1764" height="16" class="less"/>
+<text x="569" y="857" font-size="17" font-weight="600" class="less" text-anchor="end">−13.7%</text>
+<rect x="646.459" y="843" width="32.5408" height="16" class="less"/>
+<text x="872" y="857" font-size="17" font-weight="600" class="less" text-anchor="end">−26.0%</text>
+<text x="964" y="857" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="877" width="1012" height="1" class="rule"/>
+<text x="26" y="909" font-size="17" font-weight="450" class="" text-anchor="start">RulesEngine #760</text>
+<rect x="377" y="895" width="0.858437" height="16" class="more"/>
+<text x="569" y="909" font-size="17" font-weight="600" class="more" text-anchor="end">+0.7%</text>
+<rect x="663.066" y="895" width="15.9341" height="16" class="less"/>
+<text x="872" y="909" font-size="17" font-weight="600" class="less" text-anchor="end">−12.7%</text>
+<text x="964" y="909" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="929" width="1012" height="1" class="rule"/>
+<text x="26" y="961" font-size="17" font-weight="450" class="" text-anchor="start">nodatime #1930</text>
+<rect x="377" y="947" width="6.35248" height="16" class="more"/>
+<text x="569" y="961" font-size="17" font-weight="600" class="more" text-anchor="end">+5.1%</text>
+<rect x="680" y="947" width="9.00951" height="16" class="more"/>
+<text x="872" y="961" font-size="17" font-weight="600" class="more" text-anchor="end">+7.2%</text>
+<text x="964" y="961" font-size="17" font-weight="600" class="" text-anchor="middle">1 → 1</text>
+<rect x="24" y="981" width="1012" height="1" class="rule"/>
+<text x="26" y="1013" font-size="17" font-weight="650" class="" text-anchor="start">All requests</text>
+<rect x="377" y="999" width="6.016" height="16" class="more"/>
+<text x="569" y="1013" font-size="17" font-weight="600" class="more" text-anchor="end">+4.8%</text>
+<rect x="680" y="999" width="0.924552" height="16" class="more"/>
+<text x="872" y="1013" font-size="17" font-weight="600" class="more" text-anchor="end">+0.7%</text>
+<text x="964" y="1013" font-size="17" font-weight="600" class="" text-anchor="middle">15 → 15</text>
+<text x="26" y="1063" font-size="16" font-weight="400" class="muted" text-anchor="start">Negative values mean less time or fewer tokens. Each percentage compares sums across runs.</text>
+</svg>

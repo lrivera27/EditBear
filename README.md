@@ -4,19 +4,20 @@ EditBear is an offline CLI for coding agents that edit C# and VB.NET. An agent c
 
 ## How much does EditBear save in Codex?
 
-In [72 actual Codex sessions](work/codex-sessions/README.md) on eight synthetic .NET maintenance tasks, the new EditBear used **20.1% less time and 25.0% fewer tokens** than direct editing. The complete sessions fell well short of 100×. Each workflow ran the same tasks three times, including a build and final reply. Total tokens include cached input.
+We ran [436 fresh Codex sessions on 16 merged PRs](work/pull-requests/README.md) from nine public .NET projects. In the last 64 sessions, **installed EditBear took 4.8% longer and used 0.7% more total tokens** than direct Codex. Both passed 15 of 16 requests. The results do not support a 100× improvement in complete coding sessions.
 
-| Workflow | Time for 24 sessions | Total tokens | Passed including the extra search check |
+| Workflow | Time for 16 sessions | Total tokens | Passed |
 |---|---:|---:|---:|
-| Direct Codex | 588.800 s | 1,413,050 | 24/24 |
-| Previous EditBear | 791.948 s | 2,422,957 | 23/24 |
-| New EditBear | 470.172 s | 1,060,202 | 23/24 |
+| Direct Codex | 798.745 s | 1,640,794 | 15/16 |
+| EditBear with the preceding skill | 867.796 s | 1,750,844 | 15/16 |
+| EditBear with the current skill | 837.187 s | 1,652,930 | 15/16 |
+| Current skill with excerpts prepared | 820.030 s | 1,466,778 | 15/16 |
 
-All submissions passed the planned checks. An [extra directory test](work/codex-sessions/README.md#what-the-checks-caught) caught two search implementations that included a file they should have skipped. Both runs count in the totals.
+The current skill cut [rejected edit commands](work/pull-requests/guidance/refusals.csv) from 13 to two. Codex used EditBear for discovery on all 16 installed runs and for verified writes on two. Preparing `focus --task` excerpts before launch used 10.6% fewer total tokens than direct coding, with 2.7% more time. That token reduction came from cached input. Uncached input and output both increased.
 
-The largest gains came from C# refactors such as [passing a value through callers and updating model mappings](design.md#replacing-repeated-edits). Direct editing did better on some custom logic. The current skill includes revised instructions from a [separate 27-session test](work/codex-sessions/guidance/README.md) on the three weaker tasks. On those tasks the revision still took about 3% more time and tokens than direct editing.
+These totals include failed attempts, tests and the final reply. The [per-PR results](work/pull-requests/guidance/by-pr.svg) vary, and the [uncertainty intervals](work/pull-requests/guidance/measurements.md#matched-comparisons) for both comparisons with direct editing include parity. The [earlier synthetic benchmark](work/codex-sessions/README.md) covered a different mix of tasks.
 
-[Per-task chart](work/codex-sessions/medians.svg) · [Session records](work/codex-sessions/sessions.csv) · [Rebuild the submissions](work/codex-sessions/README.md#inspect-or-reproduce-the-evidence)
+[Inspect the session records](work/pull-requests/guidance/sessions.csv) · [Rebuild the submissions](work/pull-requests/reproduce.md) · [Try focus and grouped edits](design.md#find-a-starting-point-for-a-bug-fix)
 
 ## Change a family of methods
 

@@ -9,19 +9,12 @@ Run these commands from a full checkout. The audit and tables use the Python sta
 ~~~powershell
 $env:PYTHONUTF8 = '1'
 $scripts = 'eng/codex_trials'
-foreach ($set in 'primary','validation','repeat','clarified','confirmation','guidance') {
-    python -B "$scripts/pr_report.py" --series $set
-    if ($LASTEXITCODE -ne 0) { throw "Audit failed for $set" }
-    python -B "$scripts/pr_metrics.py" --series $set --check
-    if ($LASTEXITCODE -ne 0) { throw "Tables differ for $set" }
-}
-python -B "$scripts/pr_chart.py" --series primary --check
-python -B "$scripts/pr_chart.py" --series validation --check
-python -B "$scripts/pr_chart.py" --series confirmation --check
-python -B "$scripts/pr_chart.py" --series guidance --check
-python -B "$scripts/pr_refusals.py" --series confirmation
-python -B "$scripts/pr_refusals.py" --series guidance
+python -B "$scripts/pr_audit.py"
 ~~~
+
+[The audit](../../eng/codex_trials/pr_audit.py) checks each schedule, task digest, submission digest, session table, generated report and chart. It checks for reused session fingerprints, overlapping clocks, changing control results and inconsistent prompt digests across studies. Separate development sessions stay outside the scores.
+
+To review one series in more detail, run `python -B "$scripts/pr_report.py" --series guidance`. Substitute the name of another series to inspect its numbers. The reported timing and token totals are self-consistency checks on recorded CLI data.
 
 Each series has its own directory. The primary series is in this folder. The others are under `validation`, `repeat`, `clarified`, `confirmation` and `guidance`. Each series uses its own session IDs. For the exact build pair see the commands below.
 

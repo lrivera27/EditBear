@@ -1,6 +1,6 @@
 # Repeat runs and the exception requirement
 
-The [protocol](validation/protocol.md) set aside two follow-ups on the original tasks to check possible explanations for the [first study](first-study.md). These results are separate from the [eight additional PRs](README.md). Each session started fresh with the same model settings, a new copy of the source and the same upstream tests as before. We disabled workstation skills for all four workflows. No commands in these runs referenced those skills.
+The [protocol](validation/protocol.md) set aside two follow-ups on the original tasks to check possible explanations for the [first study](first-study.md). These results are separate from the [eight additional PRs](validation/README.md). Each session started fresh with the same model settings, a new copy of the source and the same upstream tests as before. We disabled workstation skills for all four workflows. No commands in these runs referenced those skills.
 
 ## Repeating the same eight requests
 
