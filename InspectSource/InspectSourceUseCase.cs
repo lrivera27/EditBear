@@ -32,6 +32,12 @@ internal class InspectSourceUseCase
                 return OverloadInspection.Inspect(source, method, extension == ".vb");
             }
 
+            if (!comments && around == null && selectors is [string pattern] && !pattern.Contains('(')
+                && (pattern.Contains('*') || pattern.Contains('?')))
+            {
+                return OverloadInspection.Inspect(source, pattern, extension == ".vb");
+            }
+
             if (selectors.Contains("--overloads"))
             {
                 return new SourceEditContent { Error = OverloadInspection.Usage };

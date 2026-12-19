@@ -37,14 +37,20 @@ internal static class SourceFiles
 
     internal static string Read(string path)
     {
+        var source = ReadIfSupported(path);
+        return source ?? throw new IOException($"Unsupported encoding in '{path}'.");
+    }
+
+    internal static string? ReadIfSupported(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
         try
         {
-            var bytes = File.ReadAllBytes(path);
             return FileContent.Decode(bytes);
         }
         catch (System.Text.DecoderFallbackException)
         {
-            throw new IOException($"Unsupported encoding in '{path}'.");
+            return null;
         }
     }
 

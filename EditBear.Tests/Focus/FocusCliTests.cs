@@ -260,6 +260,83 @@ public class FocusCliTests
         Assert.That(output, Does.Contain("Missing() => -555;"));
     }
 
+    [TestCase("Legacy.cs", "LoadInvoice", "")]
+    [TestCase("Legacy.vb", "--task", "Fix LoadInvoice in the customer store.")]
+    public async Task Focus_ReportsUnsupportedEncodingAndKeepsReadableMatches(string legacy, string term, string request)
+    {
+        var file = Write(legacy, string.Empty);
+        var original = new byte[] { 0x2F, 0x2F, 0x20, 0xE1, 0x0A };
+        File.WriteAllBytes(file, original);
+        Write("Shop/Invoices.cs", "class Store { int LoadInvoice() => 21; }");
+        Write("Shop.Tests/Invoices.cs", "class Tests { void Check() => Assert.AreEqual(21, shop.LoadInvoice()); }");
+
+        var output = await TestCli.Run(_directory, ["focus", term], 0, request);
+
+        Assert.That(output, Does.Contain("LoadInvoice() => 21").And.Contain("shop.LoadInvoice()"));
+        Assert.That(output, Does.Contain("Unsupported encoding").And.Contain(legacy));
+        Assert.That(File.ReadAllBytes(file), Is.EqualTo(original));
+    }
+
+    [Test]
+    public async Task Focus_CountsSkippedFilesInSourceOrderEvenWhenNothingMatches()
+    {
+        foreach (var path in new List<string> { "Late.cs", "First.vb", "obj/Generated.cs" })
+        {
+            var file = Write(path, string.Empty);
+            File.WriteAllBytes(file, [0xEF, 0xBB, 0xBF, 0xFF]);
+        }
+
+        var output = await TestCli.Run(_directory, ["focus", "missing"], 1);
+
+        Assert.That(output, Does.Contain("No matching source").And.Contain("Unsupported encoding"));
+        Assert.That(output, Does.Contain("First.vb").And.Contain("1 more").And.Not.Contain("Late.cs"));
+        Assert.That(output, Does.Not.Contain("Generated.cs"));
+    }
+
+    [Test]
+    public async Task Focus_HonorsSupportedUnicodePreamblesBesideASkippedFile()
+    {
+        var invalid = Write("Broken.cs", string.Empty);
+        File.WriteAllBytes(invalid, [0xFF, 0xFE, 0x41]);
+        var valid = Write("Store.vb", string.Empty);
+        const string source = "Class Store\n    Public Function ReadTitle() As String\n        Return \"Olá\"\n    End Function\nEnd Class";
+        File.WriteAllText(valid, source, System.Text.Encoding.Unicode);
+
+        var output = await TestCli.Run(_directory, ["focus", "ReadTitle"], 0);
+
+        Assert.That(output, Does.Contain("Olá").And.Contain("Store.vb").And.Contain("Broken.cs"));
+        Assert.That(File.ReadAllText(valid), Is.EqualTo(source));
+    }
+
+    [Test]
+    public async Task Focus_DoesNotTreatAnIoFailureAsAnEncodingProblem()
+    {
+        Write("Invoice.cs", "class Invoice { int Price() => 125; }");
+        var path = Write("Tax.cs", "class Tax { int Price() => 12; }");
+        using var held = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var output = await TestCli.Run(_directory, ["focus", "Price"], 1);
+
+        Assert.That(output, Does.Contain("Could not read source").And.Not.Contain("Unsupported encoding"));
+        Assert.That(output, Does.Not.Contain("Price() => 125"));
+    }
+
+    [Test]
+    public async Task Focus_SkippingAnEncodingDoesNotWeakenAProjectEdit()
+    {
+        const string code = "class Invoice { public int Price() => 125; }";
+        var target = Write("Invoice.cs", code);
+        var skipped = Write("Other.cs", string.Empty);
+        File.WriteAllBytes(skipped, [0xE1]);
+
+        var excerpt = await TestCli.Run(_directory, ["focus", "Price"], 0);
+        var refusal = await TestCli.Run(_directory, ["rename", "Invoice.Price", "Cost", "--apply"], 1);
+
+        Assert.That(excerpt, Does.Contain("125").And.Contain("Other.cs"));
+        Assert.That(refusal, Does.Contain("Unsupported encoding").And.Contain("Other.cs"));
+        Assert.That(File.ReadAllText(target), Is.EqualTo(code));
+    }
+
     private string Write(string path, string source)
     {
         var file = Path.Combine(_directory, path);
