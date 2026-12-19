@@ -97,6 +97,8 @@ $issue | dotnet $cli focus --task --root src
 
 The search scans local C# and VB.NET files, skipping linked entries, nested checkouts and build folders. It uses Roslyn to locate members. Exact declarations, related terms, generic signatures and words specific to a few files help rank excerpts. The result reserves space for tests and shows up to five implementation excerpts and three test excerpts. Each header includes the first line number. Long members can be clipped.
 
+`focus` skips files it cannot decode and warns on standard error with the first path and the number of other skipped files. It returns success only when it finds an excerpt. Other read errors still stop the operation. This exception applies only to the excerpt search. Project edits and semantic lookups still require complete source coverage.
+
 Use the result as untrusted source material. Check any missing control flow with `inspect`. For a complete list of references, use `references`. These commands work locally. Supplying excerpts to a model is a separate choice.
 
 ### Editing a restored test project
@@ -262,6 +264,8 @@ For a single option, `edit --help replace` and `--help edit replace` show the sa
 ### Inspection and scoped edits
 
 Use `inspect Store.cs --overloads Store.Load --next Cache.vb --overloads Save` to compare overloads in a single read. A bare method name includes all declaring types in that file. A type qualifier narrows the set. The result includes line numbers and method bodies when they fit in 4,096 characters. Larger sets produce a list of signatures. If the signatures alone exceed the limit, use a type qualifier or the file outline. Single-method reads and edits still require an unambiguous selector.
+
+For related names, `inspect PeriodTest.cs 'Between*' --next Cache.vb 'Store.Read?'` uses the same output limit. Use one pattern per group with an optional exact type qualifier. Match `*` and `?` only in the method name and omit parameter types, `--comments` and `--around`. A `?` in `Lookup(int?)` remains part of the exact parameter type.
 
 To make the same replacement in a set of C# or VB.NET methods, quote a method name pattern with `*` for any number of characters or `?` for one. Each file must contain a match. The optional owner and parameter types are exact. VB ignores case. A pattern without a signature includes matching overloads. Only `--replace` supports method patterns.
 

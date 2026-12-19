@@ -110,13 +110,77 @@ public class MethodSelectorTests
 
     [TestCase("Missing")]
     [TestCase("Load(int)")]
-    [TestCase("Lo*")]
+    [TestCase("Lo*(string)")]
     [TestCase(" ")]
     public async Task InspectOverloads_RejectsMissingOrIncompatibleSelectors(string selector)
     {
         var error = await TestCli.Run(_directory, ["inspect", "Stock.cs", "--overloads", selector], 1);
 
         Assert.That(error, Does.Contain("--overloads").And.Not.Contain("25"));
+    }
+
+    [TestCase("Stock.cs", "Stock.Loa?", 4)]
+    [TestCase("Stock.vb", "stock.lo*", 3)]
+    public async Task InspectPattern_AcceptsWildcardsOnlyInTheMethodName(string file, string pattern, int count)
+    {
+        var path = Path.Combine(_directory, file);
+        var before = File.ReadAllBytes(path);
+
+        var result = await TestCli.Run(_directory, ["inspect", file, pattern], 0);
+        var explicitGroup = await TestCli.Run(_directory, ["inspect", file, "--overloads", pattern], 0);
+
+        Assert.That(result, Is.EqualTo(explicitGroup));
+        Assert.That(result.Split("Stock.Load("), Has.Length.EqualTo(count + 1));
+        Assert.That(result, Does.Contain("25").And.Not.Contain("Other.Load"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task InspectPattern_GroupsDifferentNamesWithoutChangingExactSelection()
+    {
+        const string source = "class Travel {\nvoid GoFar() {}\nvoid Stop() {}\n#if OFF\nvoid GoHome() {}\n#endif\nvoid GoBack() {}\n}";
+        File.WriteAllText(Path.Combine(_directory, "Travel.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "Travel.cs", "Go*", "--next", "Stock.vb", "Load()"], 0);
+
+        Assert.That(output, Does.Contain("L2 Travel.GoFar()").And.Contain("L7 Travel.GoBack()").And.Contain("Return 25"));
+        Assert.That(output, Does.Not.Contain("GoHome").And.Not.Contain("Stop()"));
+        Assert.That(output.IndexOf("GoFar", StringComparison.Ordinal), Is.LessThan(output.IndexOf("GoBack", StringComparison.Ordinal)));
+    }
+
+    [Test]
+    public async Task InspectPattern_ListsAllSignaturesWhenTheMethodsWillNotFit()
+    {
+        var body = new string('x', 4100);
+        var source = $"class Store {{ string ReadAll() => \"{body}\"; int ReadPage() => 1; }}";
+        File.WriteAllText(Path.Combine(_directory, "Store.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "Store.cs", "Read*"], 0);
+
+        Assert.That(output, Does.Contain("signatures only").And.Contain("Store.ReadAll()").And.Contain("Store.ReadPage()"));
+        Assert.That(output, Does.Not.Contain(body).And.Not.Contain("=>"));
+    }
+
+    [Test]
+    public async Task InspectPattern_NullableParametersRemainAnExactSignature()
+    {
+        const string source = "class Search { int Read(int? n) => 10; int Read(int n) => 20; }";
+        File.WriteAllText(Path.Combine(_directory, "Search.cs"), source);
+
+        var output = await TestCli.Run(_directory, ["inspect", "Search.cs", "Read(int?)"], 0);
+
+        Assert.That(output.Trim(), Is.EqualTo("int Read(int? n) => 10;"));
+    }
+
+    [TestCase("stock.L*")]
+    [TestCase("Stock.lo*")]
+    [TestCase("Sto*.Load")]
+    [TestCase("Stock.Lo*(int)")]
+    public async Task InspectPattern_RefusesUnmatchedOrMixedSelectors(string selector)
+    {
+        var output = await TestCli.Run(_directory, ["inspect", "Stock.cs", selector], 1);
+
+        Assert.That(output, Does.Not.Contain("25"));
     }
 
     [Test]

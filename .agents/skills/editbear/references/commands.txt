@@ -142,8 +142,10 @@ first line number of the excerpt. Long members may be clipped.
 
 Results are samples, up to five implementation sections and three test
 sections. Test folders and file names are hints. The search skips nested
-checkouts, linked entries and ordinary build directories. For complete
-name lookups use find or references. For a specific body use inspect.
+checkouts, linked entries and ordinary build directories. Unsupported
+encodings are skipped with a warning on stderr. Other read errors stop
+the search. For complete name lookups use find or references. For a
+specific body use inspect.
 
 ## inspect
 inspect Order.cs Legacy.vb
@@ -152,10 +154,13 @@ inspect Item.vb 'Load(Integer)' --around quantity
 inspect ../App/Store.cs 'Read(int)' --comments
 
 inspect Services.cs --overloads Store.Load --next Item.vb --overloads Save
+inspect Client.cs 'Get*' --next Tests.vb 'Store.Read?'
 Use --overloads with a method name or Type.Name to see all active
-declarations in that file. If their bodies and headings exceed 4096
-characters, inspect individual methods using the listed signatures.
-An ordinary method selector still requires one match.
+declarations in that file. A * or ? in the method name selects matching
+names with or without --overloads. Use one pattern per group without
+parameter types, --comments or --around. The type name is exact.
+If bodies and headings exceed 4096 characters, select a method from the
+listed signatures. An ordinary method selector requires one match.
 
 inspect Store.cs --constructor 'Store(int)' --next Store.cs --field Store._id
 In C# select one instance constructor or one field including its initializer.

@@ -13,8 +13,8 @@ internal static class OverloadInspection
     public static SourceEditContent Inspect(string source, string name, bool visualBasic)
     {
         var normalized = visualBasic ? name.ToUpperInvariant() : name;
-        var selector = new MethodSelector(normalized);
-        if (selector.HasSignature || selector.HasPattern || string.IsNullOrWhiteSpace(selector.Method)
+        var selector = new MethodSelector(normalized, expandPattern: true);
+        if (selector.HasSignature || string.IsNullOrWhiteSpace(selector.Method)
             || selector.Owner is "" || name.StartsWith("--", StringComparison.Ordinal))
         {
             return new SourceEditContent { Error = Usage };

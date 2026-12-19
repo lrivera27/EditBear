@@ -29,15 +29,21 @@ internal class FocusCommand(FocusUseCase focus)
                 return 1;
             }
 
-            var matches = focus.Execute(directory, query);
-            if (matches.Count == 0)
+            var result = focus.Execute(directory, query);
+            if (result.FirstSkippedFile is { } skipped)
+            {
+                var others = result.SkippedCount > 1 ? $" and {result.SkippedCount - 1} more" : string.Empty;
+                Console.Error.WriteLine($"Unsupported encoding. Skipped '{skipped}'{others}.");
+            }
+
+            if (result.Matches.Count == 0)
             {
                 Console.Error.WriteLine("No matching source. Try a shorter fragment of an existing name.");
                 return 1;
             }
 
             var shown = new HashSet<string>();
-            foreach (var match in matches)
+            foreach (var match in result.Matches)
             {
                 var context = shown.Add(match.Path) ? match.Context : string.Empty;
                 Console.WriteLine($"{match.Path}:{match.FirstLine}{context}");

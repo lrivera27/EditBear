@@ -5,20 +5,27 @@ namespace EditBear.Focus;
 
 internal class FocusUseCase
 {
-    public List<FocusExcerpt> Execute(DirectoryInfo directory, FocusTerms terms)
+    public FocusResult Execute(DirectoryInfo directory, FocusTerms terms)
     {
+        var result = new FocusResult();
         var perFile = terms.FromDescription ? 12 : 4;
         var implementation = new List<FocusExcerpt>();
         var tests = new List<FocusExcerpt>();
         var sources = SourceFiles.Enumerate(directory, scope: SourceScope.Checkout);
         foreach (var batch in sources.Chunk(Environment.ProcessorCount))
         {
-            var matches = new List<FocusExcerpt>[batch.Length];
+            var matches = new List<FocusExcerpt>?[batch.Length];
             var errors = SourceFiles.AnalyzeInParallel(batch.Length, index =>
             {
                 var file = batch[index];
+                var source = SourceFiles.ReadIfSupported(file.FullName);
+                if (source == null)
+                {
+                    return;
+                }
+
                 var isTest = IsTest(file, directory);
-                var excerpts = FocusSource.Excerpts(file, terms, isTest);
+                var excerpts = FocusSource.Excerpts(file, source, terms, isTest);
                 matches[index] = Best(excerpts, perFile);
             });
 
@@ -29,7 +36,15 @@ internal class FocusUseCase
                     ExceptionDispatchInfo.Throw(error);
                 }
 
-                foreach (var match in matches[index])
+                // An excerpt search can use the other files. Checked edits still require full coverage
+                if (matches[index] is not { } excerpts)
+                {
+                    result.FirstSkippedFile ??= Path.GetRelativePath(Environment.CurrentDirectory, batch[index].FullName);
+                    result.SkippedCount++;
+                    continue;
+                }
+
+                foreach (var match in excerpts)
                 {
                     var candidates = match.IsTest ? tests : implementation;
                     Keep(candidates, match);
@@ -44,9 +59,9 @@ internal class FocusUseCase
         }
 
         // Keep a test example even when the main project has hundreds of call sites
-        var result = Select(implementation, maximumCharacters: 4200, maximumSections: 5);
+        result.Matches = Select(implementation, maximumCharacters: 4200, maximumSections: 5);
         var examples = Select(tests, maximumCharacters: 2200, maximumSections: 3);
-        result.AddRange(examples);
+        result.Matches.AddRange(examples);
         return result;
     }
 

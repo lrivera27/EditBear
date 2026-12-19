@@ -1,3 +1,5 @@
+using System.IO.Enumeration;
+
 namespace EditBear.EditSource;
 
 internal class MethodSelector
@@ -6,12 +8,13 @@ internal class MethodSelector
     public const string MissingName = "Choose a nonblank method name." + OutlineHint;
 
     private readonly string _signature;
+    private readonly bool _expandPattern;
 
     public string Text { get; }
     public string? Owner { get; }
     public string Method { get; }
 
-    public MethodSelector(string selector)
+    public MethodSelector(string selector, bool expandPattern = false)
     {
         Text = selector;
         var opening = selector.IndexOf('(');
@@ -19,12 +22,19 @@ internal class MethodSelector
         var separator = target.LastIndexOf('.');
         Owner = separator < 0 ? null : target[..separator];
         Method = target[(separator + 1)..];
+        _expandPattern = expandPattern && HasPattern;
         _signature = opening < 0 ? string.Empty : Normalize(selector[opening..]);
     }
 
     public bool MatchesName(string owner, string method)
     {
-        return Method == method && (Owner is null || Owner == owner);
+        if (Owner != null && Owner != owner)
+        {
+            return false;
+        }
+
+        // Only a read of a method family opts in. VB selectors and declarations are already normalized
+        return _expandPattern ? FileSystemName.MatchesSimpleExpression(Method, method, ignoreCase: false) : Method == method;
     }
 
     // A pointer or nullable parameter type is part of an exact signature

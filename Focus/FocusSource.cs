@@ -1,4 +1,3 @@
-using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -10,9 +9,8 @@ namespace EditBear.Focus;
 
 internal static class FocusSource
 {
-    public static IEnumerable<FocusExcerpt> Excerpts(FileInfo file, FocusTerms terms, bool isTest)
+    public static IEnumerable<FocusExcerpt> Excerpts(FileInfo file, string source, FocusTerms terms, bool isTest)
     {
-        var source = SourceFiles.Read(file.FullName);
         var found = MatchingTerms(terms.Names, source);
         var hints = MatchingTerms(terms.Hints, source);
         if (found.Count == 0 && hints.Count < 2)
