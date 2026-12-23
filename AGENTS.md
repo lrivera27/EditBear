@@ -83,6 +83,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [TEST-01] Use NUnit for EditBear tests - Keep test discovery and assertions consistent across the repo.
 - [TEST-02] Parameterize cases that exercise the same behavior. Use `[TestCase]` for short inline examples and `[TestCaseSource]` for larger inputs - Cover variations with one test body and give distinct behaviors their own tests.
 - [TEST-03] Compare the same commands on the previous and new builds. Measure batching separately and check the managed CLI as well as the native build - Distinguish implementation gains from fewer launches and measure what the source download delivers.
+- [TEST-04] Give each NUnit fixture its own mutable files and keep cases sharing fixture state sequential - Independent fixtures run concurrently during validation.
 
 ## Deployment
 
@@ -93,6 +94,7 @@ Apply these rules to new and modified C# and VB.NET code. Follow the surrounding
 - [DEPLOY-05] Refuse Windows replacements of encrypted files and files with protected or explicit access rules before staging - A new sibling can inherit broader permissions than the original.
 - [DEPLOY-06] Keep source downloads to production C# files, EditBear.csproj and the skill folder. Test the exported archive with an empty package cache - A clean download must build independently of developer files.
 - [DEPLOY-07] Distribute the source ZIP from main. Skip releases and version tags unless explicitly requested - Keep one current download and preserve Git history.
+- [DEPLOY-08] Use UTF-8 for redirected CLI input, output and errors - Windowless agents can inherit a legacy code page that loses source text and paths.
 
 ## Maintaining these rules
 

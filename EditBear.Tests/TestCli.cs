@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using EditBear.FileEdits;
 using NUnit.Framework;
 
@@ -12,20 +13,19 @@ internal static class TestCli
     public static Process Start(string workingDirectory, List<string> arguments)
     {
         var managed = CliPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
         var start = new ProcessStartInfo(managed ? "dotnet" : CliPath)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = utf8,
+            StandardOutputEncoding = utf8,
+            StandardErrorEncoding = utf8,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-
-        if (arguments is ["--summary", ..])
-        {
-            start.StandardOutputEncoding = System.Text.Encoding.UTF8;
-        }
 
         if (managed)
         {

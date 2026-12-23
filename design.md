@@ -8,6 +8,8 @@ Clone the public repository with `git clone https://github.com/lrivera27/EditBea
 
 The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sources and requires no NuGet packages. Keep the whole output directory together. The developer solution in `eng/EditBear.slnx` also includes NUnit tests. Tests and optional local Native AOT builds have separate prerequisites.
 
+Agents should send and read UTF-8 on all three standard streams. A windowless Windows process can otherwise lose characters in a source excerpt or diagnostic path. EditBear sets the encoding of redirected streams independently. Source files keep their own supported encoding.
+
 The optional Native profile runs [PackReferences](eng/PackReferences.cs) at publish time. It embeds the metadata Roslyn needs for binding and omits the method bodies. This reduced the Windows x64 executable from 36.2 MB to 25.1 MB here. The executable works by itself. To exercise a particular local build in the CLI tests, set `EDITBEAR_TEST_CLI` to its absolute path before running `dotnet test EditBear.Tests/EditBear.Tests.csproj`. Leave it unset to test the managed project build.
 
 Each `.cs` argument starts a new group. When the paths and names are known, request the moves together, check the reported paths, then run the project's usual build. Inspect the affected declarations if a name or scope is uncertain. There is no need to reproduce their bodies in a prompt or patch.

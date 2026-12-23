@@ -1,6 +1,7 @@
 # Only invoke for a trusted, restored project. The SDK process supplies the exit status.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
 $operation = 'test'
 $options = [Collections.Generic.List[object]]::new([object[]]$args)
 if ($options.Count -gt 0 -and $options[0] -ceq '--build-only') {

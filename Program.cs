@@ -22,10 +22,9 @@ using EditBear.Setup;
 
 var arguments = args.ToList();
 var includeSummary = arguments is ["--summary", ..];
+ConsoleStreams.Configure(includeSummary);
 if (includeSummary)
 {
-    // Redirected Windows processes may otherwise encode the bear as two question marks
-    Console.OutputEncoding = System.Text.Encoding.UTF8;
     if (arguments.Count == 1 || arguments is [_, "--help"])
     {
         return new HelpCommand().Run("--summary");
