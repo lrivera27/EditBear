@@ -14,7 +14,9 @@ verified file count and elapsed command time. Groups of three or more
 simple filenames share a directory and extension. For example, "Changed
 .cs files in Models" followed by "Item Order Tax" lists Models/Item.cs,
 Models/Order.cs and Models/Tax.cs. Order{3..6} means Order3 through Order6,
-inclusive. Gaps and padded numbers stay explicit. Use --preview for paths.
+inclusive. "Changed Pricing/Policy.cs in folders" followed by "Api Jobs Web"
+means that exact path under each named folder. Gaps and padded numbers
+stay explicit. Use --preview or --details for individual edit paths.
 Copy or combine successful lines at the end of the final reply. Keep builds
 and tests separate. Previews, verification alone and failures have no line.
 
@@ -223,6 +225,7 @@ edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score
 edit Client.cs --in=8 'Get*' --replace 25 50 --preview
 edit Handler.cs --replace=2 Old New --apply
 edit A.cs B.vb --in=2,3 'Read*' --replace-comment old new --preview
+edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
 
 ### apply preview next
 List files before edits. Absolute paths and ../ paths can span checkouts.
@@ -236,6 +239,15 @@ With no mode, a complete edit previews read-only and exits 1.
 Preflight failures leave every group unapplied. Writes can run in parallel.
 An I/O failure can leave other files written. Check the per-file results
 before retrying. No backups. Avoid concurrent saves. Build and test separately.
+
+### each
+edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
+
+Put a shared relative .cs or .vb path after --each, followed by explicit
+directories. This selects Api/Pricing/Policy.cs, Jobs/Pricing/Policy.cs
+and Web/Pricing/Policy.cs in that order. No directory search or wildcards.
+Each file must exist. Do not use .. in the shared path. Counts follow
+directory order. Use --each at the start of any group after --next too.
 
 ### details
 edit --check-format --details A.cs --replace 1 2 --next B.cs --replace 3 4 --preview
@@ -733,6 +745,9 @@ the interface. For --verify alone repeat the same --constructor choice.
 Even formatting changes fail an exact match. Test the mapping separately.
 
 ## diagnostics
+sh "$eb/test.sh" Tests -c Release
+sh "$eb/test.sh" --build-only App
+sh "$eb/fix.sh" Tests Shop/Delivery.cs --in IsEligible --replace 25 30 --apply
 $log = dotnet test Tests --no-restore --nologo 2>&1
 $log | dotnet $cli diagnostics --test $LASTEXITCODE
 $log = dotnet build --no-restore --nologo 2>&1
@@ -749,14 +764,35 @@ error CSxxxx diagnostic, its member signature and up to three source lines.
 Only exact local paths under the current directory are read. If no such
 diagnostic appears, show the first error and preserve the build status.
 
-Set $eb to the managed Release or installed skill folder. The optional
-Windows publish also includes test.ps1. From a trusted, restored project:
-PowerShell: & "$eb/test.ps1" Tests
-POSIX: sh "$eb/test.sh" Tests
-These scripts run dotnet test --no-restore with your arguments, including
---filter or -c Release. They stream English VSTest output and send the
-actual process status last. They work after direct patches too. Keep the
-build enabled after edits. Use the project's normal command for other runners.
+Set $eb to the managed build or skill folder. The optional Windows publish
+includes both PowerShell scripts. Only run them on trusted restored projects.
+
+& "$eb/test.ps1" Tests -c Release
+sh "$eb/test.sh" Tests --filter 'FullyQualifiedName~PolicyTests'
+
+These run dotnet test --no-restore with your arguments after any kind of
+edit. They stream English VSTest output and send the process status last.
+Keep the build enabled. Use the usual project command for other runners.
+
+& "$eb/test.ps1" --build-only App -c Release
+sh "$eb/test.sh" --build-only App
+
+Use --build-only first to run dotnet build --no-restore without tests.
+Use it for a build that the test project does not cover. It needs a
+successful process, the English success line and zero errors. The report
+keeps one distinct warning and error with counts. For a saved log use
+diagnostics --build EXIT_CODE. Use diagnostics alone for all distinct
+messages or diagnostics --context for source near a compiler error.
+
+& "$eb/fix.ps1" Tests -c Release Shop/Delivery.cs --in IsEligible --replace 25 30 --apply
+sh "$eb/fix.sh" Tests --filter PolicyTests Shop/Delivery.cs --in IsEligible --replace 25 30 --apply
+
+Give fix a test project that builds every changed project, optional -c
+and --filter values, then everything after --summary edit. Use the CLI to
+preview patterns first. Only an explicit --apply can write. A refused
+edit stops before testing. Test failures leave verified writes in place.
+Check the edit summary and test result separately. For --reference or
+other test options, use the CLI and run the test helper on success.
 
 For a captured log, pass the original process exit code to --test. A pipe
 alone loses that status. The report totals the completed assemblies, shows

@@ -8,10 +8,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.ResolveSymbol;
 
-internal static class SourceCompilation
+internal class SourceCompilation
 {
+    // Share only the host metadata within this batch. The compiler API changes the reference set
+    private readonly Dictionary<bool, IReadOnlyList<MetadataReference>> _frameworkReferences = [];
+
     // Inspect source only. Do not run MSBuild, load target assemblies or execute generators
-    public static CompilationLoad Create(string path, SourceScope scope, bool excludeTests = false)
+    public CompilationLoad Create(string path, SourceScope scope, bool excludeTests = false)
     {
         var visualBasicFiles = new List<string>();
         var incomplete = string.Empty;
@@ -92,20 +95,6 @@ internal static class SourceCompilation
         return Compile(trees, usesCompilerApi, visualBasicFiles, incomplete);
     }
 
-    public static IReadOnlyList<T> AnalyzeFiles<T>(this CSharpCompilation compilation, Func<SyntaxTree, T> analyze)
-    {
-        var trees = compilation.SyntaxTrees;
-        if (trees.Length == 1)
-        {
-            return [analyze(trees[0])];
-        }
-
-        // Keep diagnostics and references in source order regardless of completion order
-        var results = new T[trees.Length];
-        Parallel.For(0, trees.Length, index => results[index] = analyze(trees[index]));
-        return results;
-    }
-
     private static bool IsInput(string path)
     {
         return SourceFiles.IsSource(path) || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
@@ -133,12 +122,17 @@ internal static class SourceCompilation
         return name is "Microsoft.CodeAnalysis.dll" or "Microsoft.CodeAnalysis.CSharp.dll" or "Microsoft.CodeAnalysis.VisualBasic.dll";
     }
 
-    private static CompilationLoad Compile(
+    private CompilationLoad Compile(
         List<SyntaxTree> trees,
         bool usesCompilerApi,
         List<string> visualBasicFiles,
         string incomplete)
     {
+        if (_frameworkReferences.TryGetValue(usesCompilerApi, out var cached))
+        {
+            return Compile(trees, cached, visualBasicFiles, incomplete);
+        }
+
         IReadOnlyList<MetadataReference> references;
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string paths && paths.Length > 0)
         {
@@ -169,6 +163,16 @@ internal static class SourceCompilation
             return new CompilationLoad { Error = "Missing offline framework metadata. Rebuild EditBear with the .NET SDK." };
         }
 
+        _frameworkReferences.Add(usesCompilerApi, references);
+        return Compile(trees, references, visualBasicFiles, incomplete);
+    }
+
+    private static CompilationLoad Compile(
+        List<SyntaxTree> trees,
+        IReadOnlyList<MetadataReference> references,
+        List<string> visualBasicFiles,
+        string incomplete)
+    {
         // Top-level statements need an executable target even in a loose source snapshot
         var topLevel = trees.Any(tree => tree.GetCompilationUnitRoot().Members.Any(member => member is GlobalStatementSyntax));
         var output = topLevel ? OutputKind.ConsoleApplication : OutputKind.DynamicallyLinkedLibrary;

@@ -2,19 +2,18 @@ namespace EditBear.BuildDiagnostics;
 
 internal class SummarizeTestsUseCase
 {
-    public int Execute(TextReader input, TextWriter output, int? suppliedExitCode)
+    public int Execute(TextReader input, TextWriter output, ValidationStatus status)
     {
         var runs = new TestRuns();
         var details = new TestDetails();
-        var status = Read(input, runs, details, suppliedExitCode);
-        if (status is not int exitCode)
+        Read(input, runs, details, status);
+        if (status.ExitCode is not int exitCode)
         {
             output.WriteLine("Missing or invalid test exit code. Use the test helper or diagnostics --test EXIT_CODE.");
             return 1;
         }
 
-        // Status 256 would become success on a shell that keeps only the low byte
-        var failureStatus = exitCode is > 0 and <= byte.MaxValue ? exitCode : 1;
+        var failureStatus = status.FailureStatus;
         details.Print(output);
         var error = runs.Error();
         if (error != null)
@@ -36,22 +35,12 @@ internal class SummarizeTestsUseCase
         return runs.Failed > 0 ? failureStatus : 0;
     }
 
-    private static int? Read(TextReader input, TestRuns runs, TestDetails details, int? exitCode)
+    private static void Read(TextReader input, TestRuns runs, TestDetails details, ValidationStatus status)
     {
-        // The helpers send the process status last. Drain the pipe even on a malformed or duplicate ending
-        const string ending = "dotnet test exit code ";
-        var status = (string?)null;
         while (input.ReadLine() is { } line)
         {
-            if (status != null)
+            if (status.Collect(line))
             {
-                status = string.Empty;
-                continue;
-            }
-
-            if (line.StartsWith(ending, StringComparison.Ordinal))
-            {
-                status = line[ending.Length..];
                 continue;
             }
 
@@ -61,12 +50,5 @@ internal class SummarizeTestsUseCase
                 details.Collect(text);
             }
         }
-
-        if (status == null)
-        {
-            return exitCode;
-        }
-
-        return exitCode == null ? TestRuns.ExitCode(status) : null;
     }
 }

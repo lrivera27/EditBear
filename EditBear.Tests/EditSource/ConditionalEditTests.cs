@@ -194,6 +194,27 @@ public class ConditionalEditTests
     }
 
     [Test]
+    public async Task Edit_MultipleFailingConfigurationsReportTheEarliestSymbolSet()
+    {
+        const string caller = """
+            class Client
+            {
+            #if A && !B
+                int First() => new Api().Read(2);
+            #elif B || C || D
+                int Next() => new Api().Read(3);
+            #endif
+            }
+            """;
+        File.WriteAllText(Path.Combine(_root, "Client.cs"), caller);
+
+        var error = await TestCli.Run(_root, ["edit", "Api.cs", "--replace", "Read", "Fetch", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("with A defined").And.Contain("Client.cs(4,").And.Contain("CS1061"));
+        AssertUnchanged();
+    }
+
+    [Test]
     public async Task Edit_AnExistingDiagnosticInOneBranchCannotHideAnotherInADifferentBranch()
     {
         const string first = "#if FEATURE\nclass Client { int Get() => new Api().Read(2); }\n#endif";

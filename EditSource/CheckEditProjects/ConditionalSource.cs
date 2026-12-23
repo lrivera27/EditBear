@@ -63,7 +63,11 @@ internal class ConditionalSource
             if (directive is BranchingDirectiveTriviaSyntax { BranchTaken: true }
                 && change is BranchingDirectiveTriviaSyntax { BranchTaken: true })
             {
-                _uncheckedBranches.Remove(directive.SpanStart);
+                // Several configurations can cover the same branch
+                lock (_uncheckedBranches)
+                {
+                    _uncheckedBranches.Remove(directive.SpanStart);
+                }
             }
         }
 

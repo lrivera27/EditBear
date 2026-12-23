@@ -1,5 +1,5 @@
 #!/bin/sh
-# Only invoke for a trusted, restored project. Preserve a failed test command across the pipe.
+# Only invoke for a trusted, restored project. Preserve the SDK status across the pipe.
 case "$0" in
     */*) cli="${0%/*}/EditBear.dll" ;;
     *)   cli="./EditBear.dll" ;;
@@ -9,8 +9,14 @@ if [ ! -f "$cli" ]; then
     exit 1
 fi
 
+operation=test
+if [ "${1-}" = --build-only ]; then
+    operation=build
+    shift
+fi
+
 {
     status=0
-    dotnet test --no-restore --nologo --tl:off "$@" 2>&1 || status=$?
-    printf '\ndotnet test exit code %s\n' "$status"
-} | dotnet "$cli" diagnostics --test
+    dotnet "$operation" --no-restore --nologo --tl:off "$@" 2>&1 || status=$?
+    printf '\ndotnet %s exit code %s\n' "$operation" "$status"
+} | dotnet "$cli" diagnostics "--$operation"

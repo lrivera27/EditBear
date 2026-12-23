@@ -12,7 +12,8 @@ internal class RestoredProject(
     FileInfo project,
     XElement settings,
     JsonElement assets,
-    RestoredFramework framework)
+    RestoredFramework framework,
+    SourceCompilation sources)
 {
     private readonly Dictionary<string, JsonProperty> _targets = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MetadataReference> _references = [];
@@ -52,7 +53,7 @@ internal class RestoredProject(
 
     private RefactorProject? Compile(List<XElement> imports)
     {
-        var source = DirectReferenceProject.Prepare(project, settings, allowCheckoutRoot: true);
+        var source = DirectReferenceProject.Prepare(project, settings, sources, allowCheckoutRoot: true);
         if (source.Compilation == null || project.DirectoryName is not { } root)
         {
             return null;
@@ -193,7 +194,7 @@ internal class RestoredProject(
             return false;
         }
 
-        var load = DirectReferenceProject.Prepare(file, xml);
+        var load = DirectReferenceProject.Prepare(file, xml, sources);
         if (load.Compilation == null)
         {
             return false;

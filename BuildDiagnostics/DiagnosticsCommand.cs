@@ -11,21 +11,9 @@ internal class DiagnosticsCommand(SummarizeBuildUseCase summarizeBuild, Summariz
 
     public int Run(IReadOnlyList<string> arguments)
     {
-        if (arguments is [_, "--test"] && Console.IsInputRedirected)
+        if (arguments is [_, "--test" or "--build", ..])
         {
-            return summarizeTests.Execute(Console.In, Console.Out, null);
-        }
-
-        if (arguments is [_, "--test", var status] && Console.IsInputRedirected
-            && TestRuns.ExitCode(status) is int exitCode)
-        {
-            return summarizeTests.Execute(Console.In, Console.Out, exitCode);
-        }
-
-        if (arguments is [_, "--test", ..])
-        {
-            Console.Error.WriteLine("Pipe dotnet test output to diagnostics --test EXIT_CODE. Pass the actual test process exit code.");
-            return 1;
+            return ReportProcess(arguments);
         }
 
         if (arguments is not ([_] or [_, "--context"]) || !Console.IsInputRedirected)
@@ -34,6 +22,22 @@ internal class DiagnosticsCommand(SummarizeBuildUseCase summarizeBuild, Summariz
             return 1;
         }
 
-        return summarizeBuild.Execute(Console.In, Console.Out, arguments.Count == 2);
+        return summarizeBuild.Execute(Console.In, Console.Out, arguments.Count == 2, null);
+    }
+
+    private int ReportProcess(IReadOnlyList<string> arguments)
+    {
+        var command = arguments[1][2..];
+        var code = arguments.Count == 3 ? ValidationStatus.Parse(arguments[2]) : null;
+        if (!Console.IsInputRedirected || arguments.Count != 2 && code == null)
+        {
+            Console.Error.WriteLine($"Pipe dotnet {command} output to diagnostics --{command} EXIT_CODE. Pass the actual {command} process exit code.");
+            return 1;
+        }
+
+        var status = new ValidationStatus(command, code);
+        return command == "test"
+            ? summarizeTests.Execute(Console.In, Console.Out, status)
+            : summarizeBuild.Execute(Console.In, Console.Out, false, status);
     }
 }

@@ -32,12 +32,12 @@ internal class RefactorProject
         string path,
         List<string> references,
         SourceScope scope = SourceScope.Checkout,
-        bool replaceFramework = false,
-        bool excludeTests = false)
+        ProjectLoadOptions? options = null)
     {
         try
         {
-            var load = SourceCompilation.Create(path, scope, excludeTests);
+            var sources = options?.Sources ?? new SourceCompilation();
+            var load = sources.Create(path, scope, options?.ExcludeTests == true);
             if (load.Compilation is not { } compilation)
             {
                 return new ProjectLoadResult { Error = load.Error };
@@ -59,7 +59,9 @@ internal class RefactorProject
             }
 
             // Bind a supplied targeting pack in isolation, without any host runtime assemblies
-            compilation = replaceFramework ? compilation.WithReferences(assemblies) : compilation.AddReferences(assemblies);
+            compilation = options?.ReplaceFramework == true
+                ? compilation.WithReferences(assemblies)
+                : compilation.AddReferences(assemblies);
             foreach (var metadata in assemblies)
             {
                 if (compilation.GetAssemblyOrModuleSymbol(metadata) is not IAssemblySymbol)

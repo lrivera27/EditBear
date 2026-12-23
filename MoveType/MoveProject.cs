@@ -23,6 +23,7 @@ internal class MoveProject(FileInfo file, XElement xml, byte[] original, CSharpC
     public static string Load(List<string> paths, List<MoveProject> projects)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sources = new SourceCompilation();
         foreach (var path in paths)
         {
             var file = DirectReferenceProject.LocalProject(path, Environment.CurrentDirectory);
@@ -39,7 +40,7 @@ internal class MoveProject(FileInfo file, XElement xml, byte[] original, CSharpC
                 return $"Choose a simple net10.0 SDK project. Check '{path}'.";
             }
 
-            var load = DirectReferenceProject.Prepare(file, xml);
+            var load = DirectReferenceProject.Prepare(file, xml, sources);
             if (load.Compilation == null)
             {
                 return load.Error;

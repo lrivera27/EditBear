@@ -17,25 +17,29 @@ The skill uses `${CLAUDE_SKILL_DIR}` to find the DLL. [Claude Code 2.1.69](https
 | Task | First command after the DLL path |
 |---|---|
 | Find code and nearby tests | `focus SaveOrder OrderStore` |
+| Edit the same path in three projects | `--summary edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply` |
 | Check the number of bound C# calls | `callers 'Store.Get*(int)' --count` |
 | Rename C# locals, including captured references | `edit Client.cs --in 'Get*' --rename pageSize maxRows --preview` |
 | Update comments across C# and VB.NET | `edit A.cs B.vb --in 'Get*' --replace-comment v25 v26 --preview` |
 | Change C# signatures and bound calls | `change-signature 'Store.Get*(int)' --add 'bool trace' --argument false --preview` |
 
-Review the paths and counts. On apply, prefix the command with `--summary` and use `--in=N` for a method pattern in a file or `--expect N` for a C# API pattern. Build and test separately. Simple patches, custom logic and new tests can still go directly through the editor.
+Review the paths and counts. On apply, prefix the command with `--summary` and use `--in=N` for a method pattern in a file or `--expect N` for a C# API pattern. Check the build and tests separately from write verification. Use the editor directly for simple patches, custom logic and new tests.
 
 ## Quick C# fixes
 
-Choose the shortest safe route through a tested result. A small slowdown can be worthwhile when it saves tokens. For a simple, unambiguous fix, patch directly. If a repeated literal, overload or caller needs care, let EditBear check the edit before writing. You can use the same test report after either route.
+For a simple fix, patch directly and run the relevant tests. When the same value appears in several methods or files, a checked edit can save the agent from repeating long snippets. The [Claude skill](.agents/skills/editbear/SKILL.md) favors fewer tokens through validation even when a quick fix takes about 10% longer.
 
-From a trusted project with restored dependencies, set `$eb` to the built skill directory. In PowerShell, run the tests that cover the change.
+The helpers below run SDK commands in the current directory. Use them only on trusted projects with restored dependencies. Set `$eb` to the built skill folder. In PowerShell, choose the command that covers the work.
 
-~~~powershell
-$eb = "$HOME/.claude/skills/editbear"
-& "$eb/test.ps1" Tests -c Release
-~~~
+| Task | PowerShell command |
+|---|---|
+| Test after an edit made with any tool | `& "$eb/test.ps1" Tests -c Release` |
+| Change just the threshold in one C# method, then test | `& "$eb/fix.ps1" Tests Shop/Delivery.cs --in IsEligible --replace 25 30 --apply` |
+| Build another project outside the test graph | `& "$eb/test.ps1" --build-only App -c Release` |
 
-In a POSIX shell, use `sh "$HOME/.claude/skills/editbear/test.sh" Tests -c Release`. Both helpers run `dotnet test --no-restore` with the build enabled by default. They summarize English VSTest results, preserve failing status and flag empty filters. A failure can include the assertion and source line. Keep using the project's normal commands for other runners and any builds the tests don't cover.
+In a POSIX shell, use `sh "$eb/test.sh"` or `sh "$eb/fix.sh"` with the same arguments. The test helper runs `dotnet test --no-restore` with its normal build. It summarizes English VSTest output and flags failures, incomplete results and empty filters. `--build-only` runs `dotnet build --no-restore` and gives a short diagnostic summary. Use the project's usual commands for other runners.
+
+`fix` runs `--summary edit` with the arguments after the test project and any `-c` or `--filter` options. It requires an explicit `--apply`. A refusal stops before testing. A test failure leaves verified edits on disk. [See the checks and examples](design.md#validation-for-a-quick-c-change).
 
 ## Change a family of methods
 

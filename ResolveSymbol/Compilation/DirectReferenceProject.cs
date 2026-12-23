@@ -39,7 +39,8 @@ internal static class DirectReferenceProject
                 return Failure("The referenced project must be a simple net10.0 SDK project without further references.");
             }
 
-            var linked = Compile(dependency, library);
+            var sources = new SourceCompilation();
+            var linked = Compile(dependency, library, sources);
             if (linked.Compilation == null)
             {
                 return linked;
@@ -47,7 +48,7 @@ internal static class DirectReferenceProject
 
             // Preserve accessibility and overload resolution across the real assembly boundary
             var source = linked.Compilation.ToMetadataReference();
-            return Compile(caller, project, source);
+            return Compile(caller, project, sources, source);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or XmlException or BadImageFormatException)
@@ -156,14 +157,18 @@ internal static class DirectReferenceProject
         return properties.Contains("TargetFramework") ? project : null;
     }
 
-    internal static CompilationLoad Prepare(FileInfo file, XElement project, bool allowCheckoutRoot = false)
+    internal static CompilationLoad Prepare(
+        FileInfo file,
+        XElement project,
+        SourceCompilation sources,
+        bool allowCheckoutRoot = false)
     {
         if (file.Directory is not { } directory || !DefaultSources(directory, file.FullName, allowCheckoutRoot))
         {
             return Failure($"Choose default C# sources without nested projects or links for '{file.Name}'.");
         }
 
-        var load = SourceCompilation.Create(directory.FullName, SourceScope.Project);
+        var load = sources.Create(directory.FullName, SourceScope.Project);
         if (load.Compilation is not { } compilation)
         {
             return load;
@@ -185,9 +190,13 @@ internal static class DirectReferenceProject
         return new CompilationLoad { Compilation = compilation };
     }
 
-    private static CompilationLoad Compile(FileInfo file, XElement project, MetadataReference? reference = null)
+    private static CompilationLoad Compile(
+        FileInfo file,
+        XElement project,
+        SourceCompilation sources,
+        MetadataReference? reference = null)
     {
-        var load = Prepare(file, project);
+        var load = Prepare(file, project, sources);
         if (load.Compilation is not { } compilation)
         {
             return load;

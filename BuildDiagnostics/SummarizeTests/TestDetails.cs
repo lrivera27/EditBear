@@ -1,11 +1,8 @@
-using EditBear.Reporting;
-
 namespace EditBear.BuildDiagnostics;
 
 internal class TestDetails
 {
-    private string? _warning;
-    private int _warnings;
+    private readonly DiagnosticExamples _warnings = new();
     private string? _error;
     private string? _failedTest;
     private bool _firstFailure;
@@ -44,8 +41,7 @@ internal class TestDetails
 
         if (severity == "warning")
         {
-            _warning ??= text;
-            _warnings++;
+            _warnings.Add(text);
             return;
         }
 
@@ -96,16 +92,10 @@ internal class TestDetails
 
     public void Print(TextWriter output)
     {
-        if (_warning != null)
-        {
-            var more = _warnings > 1 ? $" (+{_warnings - 1} more)" : string.Empty;
-            var warning = Shorten(_warning);
-            output.WriteLine(warning + more);
-        }
-
+        _warnings.Print(output);
         if (_error != null)
         {
-            var error = Shorten(_error);
+            var error = DiagnosticExamples.Shorten(_error);
             output.WriteLine(error);
         }
 
@@ -114,25 +104,18 @@ internal class TestDetails
             return;
         }
 
-        var test = Shorten(_failedTest);
+        var test = DiagnosticExamples.Shorten(_failedTest);
         output.WriteLine(test);
         foreach (var line in _message)
         {
-            var message = Shorten(line);
+            var message = DiagnosticExamples.Shorten(line);
             output.WriteLine(message);
         }
 
         if (_location != null)
         {
-            var location = Shorten(_location);
+            var location = DiagnosticExamples.Shorten(_location);
             output.WriteLine(location);
         }
-    }
-
-    private static string Shorten(string text)
-    {
-        const int maximumCharacters = 240;
-        var relative = DiagnosticPath.Relative(text);
-        return relative.Length <= maximumCharacters ? relative : relative[..maximumCharacters] + "...";
     }
 }

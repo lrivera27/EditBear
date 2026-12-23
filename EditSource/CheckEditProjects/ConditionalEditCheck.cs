@@ -9,6 +9,7 @@ internal static class ConditionalEditCheck
 {
     // Bound the work even when every combination activates a different set of callers
     private const int MaximumSymbols = 4;
+    private const int MaximumParallelChecks = 4;
 
     public static string Validate(RefactorProject project, List<EditSourceRequest> requests)
     {
@@ -46,15 +47,10 @@ internal static class ConditionalEditCheck
             sources.Add(new ConditionalSource(tree, planned));
         }
 
-        var configurations = 1 << names.Count;
-        for (var mask = 0; mask < configurations; mask++)
+        var error = CheckConfigurations(project, sources, names);
+        if (error != null)
         {
-            var enabled = names.Where((name, index) => (mask & (1 << index)) != 0).ToList();
-            var error = CheckConfiguration(project, sources, enabled);
-            if (error.Length > 0)
-            {
-                return error;
-            }
+            return error;
         }
 
         if (sources.FirstOrDefault(source => source.HasUncheckedBranches) is { } uncovered)
@@ -99,6 +95,33 @@ internal static class ConditionalEditCheck
             .Select(item => item.GetStructure()).OfType<ConditionalDirectiveTriviaSyntax>()
             .SelectMany(item => item.Condition.DescendantNodesAndSelf()).OfType<IdentifierNameSyntax>()
             .Select(identifier => identifier.Identifier.ValueText);
+    }
+
+    private static string? CheckConfigurations(
+        RefactorProject project,
+        List<ConditionalSource> sources,
+        List<string> names)
+    {
+        // Each alternative needs a compilation. Limit how many can be live at once
+        var configurations = 1 << names.Count;
+        var errors = new string?[configurations];
+        var workers = Math.Min(Environment.ProcessorCount, MaximumParallelChecks);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = workers };
+        Parallel.For(0, configurations, options, (mask, loop) =>
+        {
+            var enabled = names.Where((name, index) => (mask & (1 << index)) != 0).ToList();
+            var error = CheckConfiguration(project, sources, enabled);
+            if (error.Length == 0)
+            {
+                return;
+            }
+
+            // Break still checks every earlier mask, preserving the original diagnostic order
+            errors[mask] = error;
+            loop.Break();
+        });
+
+        return errors.FirstOrDefault(error => error != null);
     }
 
     private static string CheckConfiguration(

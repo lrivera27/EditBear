@@ -156,7 +156,8 @@ internal static class FileEditReport
         var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(baseDirectory, file));
         if (!preview && summary != null && result.ChangedFilePaths.Count >= MinimumGroupSize)
         {
-            paths = GroupPaths(paths);
+            var all = paths.ToList();
+            paths = GroupPaths(all);
         }
 
         foreach (var path in paths)
@@ -185,9 +186,15 @@ internal static class FileEditReport
         return $"Verified {count} written {noun} against the plan.";
     }
 
-    // Print the directory and extension once. Never imply that an unlisted file was changed
-    private static IEnumerable<string> GroupPaths(IEnumerable<string> paths)
+    // Compress only the verified paths. Never imply that an unlisted file was changed
+    private static IEnumerable<string> GroupPaths(List<string> paths)
     {
+        if (SharedSource(paths) is { } shared)
+        {
+            yield return shared;
+            yield break;
+        }
+
         foreach (var directory in paths.GroupBy(path => Path.GetDirectoryName(path)))
         {
             var location = string.IsNullOrEmpty(directory.Key) ? string.Empty : $" in {directory.Key}";
@@ -209,6 +216,39 @@ internal static class FileEditReport
                 yield return $"{group.Key} files{location}{Environment.NewLine}  {string.Join(" ", labels)}";
             }
         }
+    }
+
+    private static string? SharedSource(List<string> paths)
+    {
+        var first = paths[0];
+        if (!SourceFiles.IsSource(first) || paths.Any(path => path.Any(c => char.IsWhiteSpace(c) || c is '{' or '}')))
+        {
+            return null;
+        }
+
+        // Compare complete path components so Store.cs cannot match SuperStore.cs
+        var separator = first.LastIndexOf(Path.DirectorySeparatorChar);
+        var common = string.Empty;
+        while (separator > 0)
+        {
+            var suffix = first[separator..];
+            if (!paths.All(path => path.Length > suffix.Length && path.EndsWith(suffix, StringComparison.Ordinal)))
+            {
+                break;
+            }
+
+            common = suffix;
+            separator = first.LastIndexOf(Path.DirectorySeparatorChar, separator - 1);
+        }
+
+        if (common.Length == 0)
+        {
+            return null;
+        }
+
+        var folders = paths.Select(path => path[..^common.Length]);
+        var labels = folders.GroupBy(SeriesPrefix).Select(FormatSeries);
+        return $"{common[1..]} in folders{Environment.NewLine}  {string.Join(" ", labels)}";
     }
 
     private static string SeriesPrefix(string name)

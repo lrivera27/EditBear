@@ -110,6 +110,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
         var later = names.Count > 1
             ? names.Skip(1).Distinct().ToDictionary(name => name, _ => new SymbolReport())
             : null;
+        var options = new ProjectLoadOptions { ExcludeTests = request.ExcludeTests };
         var load = (ProjectLoadResult?)null;
         var qualified = (List<SymbolLookup>?)null;
         var index = 0;
@@ -133,7 +134,7 @@ internal class FindSymbolCommand(FindSymbolUseCase search, ResolveSymbolUseCase 
             }
 
             // Qualified lookups share one read-only project for this invocation
-            load ??= RefactorProject.Load(request.Path, request.References, excludeTests: request.ExcludeTests);
+            load ??= RefactorProject.Load(request.Path, request.References, options: options);
             if (load.Project is not { } project)
             {
                 Console.Error.WriteLine(load.Error);

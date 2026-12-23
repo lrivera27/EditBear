@@ -1,15 +1,17 @@
 ---
 name: editbear
-description: C#/VB.NET searches and batch edits, C# refactors, .NET test reports.
+description: C#/VB search, batch edits, C# refactors, repeated or noisy .NET checks.
 ---
 
-Favor fewer tokens through validation even if ~10% slower. Patch simple fixes, custom logic and new tests directly.
+Patch simple fixes, custom logic and new tests directly. Favor fewer tokens through tests even if ~10% slower.
 
-Run `dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'` with `focus Name` or
+`dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'` takes `focus Name` or
 `--summary edit A.cs --in 'Read(int)' --replace 25 50 --apply`
 
-`--preview` patterns, deletes, `add-using`, `--map-all`, whole-file `--replace-total`. Check `--in=N`, `--expect N`, `--replace-total=N`. Respect refusals.
+Adjacent scripts for trusted restored VSTest projects (.ps1 in PowerShell)
+`sh test.sh Tests` or `sh test.sh --build-only App`
+`sh fix.sh Tests` plus everything after `edit`
 
-Prefix writes with `--summary`. Check status, paths and counts. For verified writes, end the final reply with one timed 🐻 line.
+--preview patterns, deletes, add-using, --map-all, --replace-total. Check --in=N, --expect N, --replace-total=N. Respect refusals.
 
-Test separately. For restored VSTest use `test.ps1` or `sh test.sh` beside the CLI after either route.
+Prefix writes with --summary. Check status, paths and counts. For verified writes end the final reply with one timed 🐻 line.

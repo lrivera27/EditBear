@@ -33,6 +33,14 @@ if ($LASTEXITCODE -eq 0) {
 }
 ~~~
 
+For a trusted restored test project that builds the edited source, the two steps above can also be written as one command.
+
+~~~powershell
+& "$eb/fix.ps1" Tests -c Release Shop/Delivery.cs --in 'IsEligible(int)' --replace 25 30 --apply
+~~~
+
+In a POSIX shell use `sh "$eb/fix.sh"` with the same arguments. Put the test project first, then optional `-c` and `--filter` values, then the arguments after `--summary edit`. The helper forwards edit arguments individually and requires `--apply`. It never infers an apply from a preview. A failed edit prevents the test command. A failed test keeps the verified writes and exits nonzero. Use the separate commands for `--reference` or additional test switches.
+
 For simple changes, the editor can make the patch and the same final test command can validate it. In a POSIX shell use `sh "$eb/test.sh" Tests -c Release`. Pass the project path and any test arguments as separate arguments. For example, `--filter 'FullyQualifiedName~PolicyTests'` narrows the run. Keep paths relative to the project directory where you would run the tests.
 
 The optional scripts run `dotnet test --no-restore --nologo --tl:off` in the caller's directory. Use them only for trusted projects that have already restored their dependencies. The CLI reads the English VSTest log while the runner works. A final line from the script supplies the real process exit code. Missing, duplicate or contradictory results fail the check. The report matches assembly names and counts, totals passes, failures and skips, and keeps the first warning, first error and a short excerpt from the first failing test. A run with no tests executed or an unmatched filter exits nonzero. The scripts neither cache the log nor open files named in it.
@@ -45,7 +53,19 @@ $code = $LASTEXITCODE
 $log | dotnet "$eb/EditBear.dll" diagnostics --test $code
 ~~~
 
-The managed Release output includes both scripts. The optional Windows native publish includes `test.ps1`. The quick-fix comparison measures each route through execution of the tests.
+For a required build outside the test project's dependency graph, use `& "$eb/test.ps1" --build-only App` or `sh "$eb/test.sh" --build-only App`. This invokes `dotnet build --no-restore` and runs no tests. The report requires a successful exit, the English success message and a zero error total. It shows the first distinct warning and error with counts and makes local diagnostic paths relative. Use `diagnostics --build EXIT_CODE` with an existing build log. The original `diagnostics` and `diagnostics --context` commands remain available for detailed inspection.
+
+The PowerShell helper starts the reporter on the first output line. For builds it requests normal verbosity so the SDK emits that line before compilation. The reporter removes MSBuild's numeric project prefixes before deduplicating diagnostics. The managed Release output includes both PowerShell and sh scripts. The optional Windows native publish includes `test.ps1` and `fix.ps1`.
+
+## A shared path in several projects
+
+~~~powershell
+dotnet "$eb/EditBear.dll" --summary edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
+~~~
+
+`--each` expands the shared source path under each explicitly named folder, preserving argument order for counts and errors. It accepts a relative C# or VB path without parent traversal or wildcards. Use `--next` to mix these groups with ordinary paths. When all verified paths have a common filename, the summary can show that shared suffix and the exact folders. Use `--details` or a preview for separate paths.
+
+The command reads the host framework metadata once for each distinct reference set, distinguishing projects that use compiler APIs. Each project keeps its own sources, package references, compilation and semantic models. No cache survives the command. For edits involving conditional compilation, at most four symbol combinations are checked concurrently. The earliest failing combination determines the error. Every required combination must pass and every edited branch must be reachable before writing.
 
 ## Default write verification
 

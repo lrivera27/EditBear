@@ -78,10 +78,22 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         var index = start;
         while (true)
         {
+            var each = index < modeIndex && arguments[index] == "--each";
+            if (each)
+            {
+                index++;
+            }
+
             var paths = new List<string>();
             while (index < modeIndex && !arguments[index].StartsWith("--", StringComparison.Ordinal))
             {
                 paths.Add(arguments[index++]);
+            }
+
+            if (each && !ExpandDirectories(paths))
+            {
+                Console.Error.WriteLine("Use --each Relative/File.cs Folder1 Folder2 with explicit paths and no patterns.");
+                return null;
             }
 
             if (paths.Count == 0)
@@ -201,6 +213,30 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         }
 
         return groups;
+    }
+
+    private static bool ExpandDirectories(List<string> paths)
+    {
+        if (paths.Count < 2 || paths.Any(path => string.IsNullOrWhiteSpace(path) || path.IndexOfAny(['*', '?']) >= 0))
+        {
+            return false;
+        }
+
+        var source = paths[0];
+        if (!SourceFiles.IsSource(source) || Path.IsPathRooted(source) || source.Contains(':')
+            || source.StartsWith('\\') || source.Split('/', '\\').Contains(".."))
+        {
+            return false;
+        }
+
+        // Leave path resolution, duplicate detection and all project checks on the ordinary edit path
+        paths.RemoveAt(0);
+        for (var index = 0; index < paths.Count; index++)
+        {
+            paths[index] = Path.Join(paths[index], source);
+        }
+
+        return true;
     }
 
     private static int ChangeLength(IReadOnlyList<string> arguments, int index, int end)

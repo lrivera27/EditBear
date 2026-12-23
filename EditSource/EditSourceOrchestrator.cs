@@ -1,5 +1,6 @@
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 
 namespace EditBear.EditSource;
 
@@ -63,6 +64,7 @@ internal class EditSourceOrchestrator(
         bool projectReferences)
     {
         var roots = new EditProjectRoots();
+        var sources = new SourceCompilation();
         try
         {
             var groups = csharp.GroupBy(request => roots.Resolve(request, requireCheck), StringComparer.OrdinalIgnoreCase).ToList();
@@ -79,7 +81,7 @@ internal class EditSourceOrchestrator(
                     continue;
                 }
 
-                var load = loadProject.Execute(group.Key, references, projectReferences);
+                var load = loadProject.Execute(group.Key, references, projectReferences, sources);
                 if (load.Project is not { } project)
                 {
                     return load.Error;

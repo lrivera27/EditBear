@@ -2,45 +2,60 @@ namespace EditBear.BuildDiagnostics;
 
 internal class SummarizeBuildUseCase
 {
-    public int Execute(TextReader input, TextWriter output, bool includeContext)
+    public int Execute(TextReader input, TextWriter output, bool includeContext, ValidationStatus? status)
     {
-        var context = includeContext ? new DiagnosticContext() : null;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var messages = new BuildMessages(includeContext, compact: status != null);
         var succeeded = false;
         var failed = false;
+        var zeroErrors = false;
         while (input.ReadLine() is { } line)
         {
-            var text = line.Trim();
-            succeeded |= text == "Build succeeded.";
-            failed |= text == "Build FAILED.";
-            var severity = BuildDiagnostic.Severity(text);
-            if (severity == null)
+            if (status?.Collect(line) == true)
             {
                 continue;
             }
 
-            if (severity == "error")
+            var trimmed = line.Trim();
+            var text = status == null ? trimmed : BuildDiagnostic.WithoutProjectPrefix(trimmed);
+            succeeded |= text == "Build succeeded.";
+            failed |= text == "Build FAILED.";
+            if (status != null && BuildDiagnostic.ErrorTotal(text) is int total)
             {
-                failed = true;
-                context?.Consider(text);
+                zeroErrors |= total == 0;
+                failed |= total != 0;
             }
 
-            if (context == null && seen.Add(text))
-            {
-                output.WriteLine(text);
-            }
+            messages.Collect(text, output);
         }
 
-        context?.Print(output);
+        if (status != null && status.ExitCode == null)
+        {
+            output.WriteLine("Missing or invalid build exit code. Use diagnostics --build EXIT_CODE.");
+            return 1;
+        }
 
-        // A pipe does not preserve the upstream process exit code
-        if (!succeeded && !failed)
+        messages.Print(output);
+        var failureStatus = status?.FailureStatus ?? 1;
+        if (failed || messages.HasErrors)
+        {
+            output.WriteLine("Build FAILED.");
+            return failureStatus;
+        }
+
+        if (status?.ExitCode is int code && code != 0)
+        {
+            output.WriteLine($"Build command failed (exit {code}). Check the original log.");
+            return failureStatus;
+        }
+
+        // Legacy log inspection accepts a success line. The helper also needs the final error total
+        if (!succeeded || status != null && !zeroErrors)
         {
             output.WriteLine("Unknown build result. Check the original output and exit code.");
             return 1;
         }
 
-        output.WriteLine(failed ? "Build FAILED." : "Build succeeded.");
-        return failed ? 1 : 0;
+        output.WriteLine("Build succeeded.");
+        return 0;
     }
 }

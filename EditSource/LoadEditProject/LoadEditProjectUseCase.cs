@@ -8,14 +8,19 @@ internal class LoadEditProjectUseCase
 {
     private const int MaximumRestoreBytes = 8 * 1024 * 1024;
 
-    public ProjectLoadResult Execute(string root, List<string> references, bool projectReferences)
+    public ProjectLoadResult Execute(
+        string root,
+        List<string> references,
+        bool projectReferences,
+        SourceCompilation sources)
     {
+        var options = new ProjectLoadOptions { Sources = sources };
         if (references.Count > 0)
         {
-            return RefactorProject.Load(root, references, SourceScope.Project);
+            return RefactorProject.Load(root, references, SourceScope.Project, options);
         }
 
-        var project = TryRestore(root, projectReferences);
+        var project = TryRestore(root, projectReferences, sources);
         if (project != null)
         {
             return new ProjectLoadResult { Project = project };
@@ -23,7 +28,7 @@ internal class LoadEditProjectUseCase
 
         if (!projectReferences)
         {
-            return RefactorProject.Load(root, references, SourceScope.Project);
+            return RefactorProject.Load(root, references, SourceScope.Project, options);
         }
 
         var snapshot = new EditProjectReferences();
@@ -33,10 +38,11 @@ internal class LoadEditProjectUseCase
             return new ProjectLoadResult { Error = error };
         }
 
-        return RefactorProject.Load(root, references, SourceScope.Project, snapshot.IncludesFramework);
+        options.ReplaceFramework = snapshot.IncludesFramework;
+        return RefactorProject.Load(root, references, SourceScope.Project, options);
     }
 
-    private static RefactorProject? TryRestore(string root, bool projectReferences)
+    private static RefactorProject? TryRestore(string root, bool projectReferences, SourceCompilation sources)
     {
         try
         {
@@ -80,7 +86,7 @@ internal class LoadEditProjectUseCase
             }
 
             using var document = LocalReference.ReadJson(assets);
-            var restored = new RestoredProject(project, settings, document.RootElement, framework);
+            var restored = new RestoredProject(project, settings, document.RootElement, framework, sources);
             return restored.Load();
         }
         catch (Exception error) when (LocalReference.CannotRead(error))

@@ -1,20 +1,43 @@
-# Only invoke for a trusted, restored project. The test process supplies the exit status.
+# Only invoke for a trusted, restored project. The SDK process supplies the exit status.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$dll = Join-Path $PSScriptRoot 'EditBear.dll'
-$exe = Join-Path $PSScriptRoot 'EditBear.exe'
-if (Test-Path -LiteralPath $dll -PathType Leaf) {
-    $runner = 'dotnet'
-    $report = @($dll, 'diagnostics', '--test')
-} elseif (Test-Path -LiteralPath $exe -PathType Leaf) {
-    $runner = $exe
-    $report = @('diagnostics', '--test')
-} else {
-    throw 'Run test.ps1 beside the built EditBear.dll or EditBear.exe.'
+$operation = 'test'
+$options = [Collections.Generic.List[object]]::new([object[]]$args)
+if ($options.Count -gt 0 -and $options[0] -ceq '--build-only') {
+    $operation = 'build'
+    # The normal logger starts before compilation. Minimal output can arrive only after the build.
+    $options[0] = '-v:n'
 }
 
-& {
-    dotnet test --no-restore --nologo --tl:off @args 2>&1
-    "dotnet test exit code $LASTEXITCODE"
-} @args | & $runner @report
-exit $LASTEXITCODE
+$dll = [IO.Path]::Combine($PSScriptRoot, 'EditBear.dll')
+$exe = [IO.Path]::Combine($PSScriptRoot, 'EditBear.exe')
+if ([IO.File]::Exists($dll)) {
+    $runner = 'dotnet'
+    $report = @($dll, 'diagnostics', "--$operation")
+} elseif ([IO.File]::Exists($exe)) {
+    $runner = $exe
+    $report = @('diagnostics', "--$operation")
+} else {
+    [Console]::Error.WriteLine('Run test.ps1 beside the built EditBear.dll or EditBear.exe.')
+    exit 1
+}
+
+# Start the reporter on the first output line so its startup overlaps the build and tests.
+$stream = { & $runner @report }.GetSteppablePipeline()
+$started = $false
+try {
+    & {
+        dotnet $operation --no-restore --nologo --tl:off @args 2>&1
+        "dotnet $operation exit code $LASTEXITCODE"
+    } @options | ForEach-Object {
+        if (-not $started) {
+            $stream.Begin($true)
+            $started = $true
+        }
+        $stream.Process($_)
+    }
+    $stream.End()
+    exit $LASTEXITCODE
+} finally {
+    $stream.Dispose()
+}

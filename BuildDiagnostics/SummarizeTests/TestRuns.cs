@@ -20,11 +20,6 @@ internal class TestRuns
     public long Failed { get; private set; }
     public long Skipped { get; private set; }
 
-    public static int? ExitCode(string? text)
-    {
-        return int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var code) ? code : null;
-    }
-
     public bool Collect(string text)
     {
         if (text.StartsWith(Start, StringComparison.Ordinal))
