@@ -28,7 +28,7 @@ internal class PlanSourceChangesUseCase
 
     private static string? PlanIndependentFiles(RefactorProject project, List<EditSourceRequest> requests)
     {
-        if (requests.Count < 2 || requests.Any(request => request.Changes.Any(change => change.RequiresCSharpModel)))
+        if (requests.Count < 2)
         {
             return null;
         }
@@ -38,6 +38,11 @@ internal class PlanSourceChangesUseCase
         if (trees.Distinct().Count() != requests.Count)
         {
             return null;
+        }
+
+        if (requests.Any(request => request.Changes.Any(change => change.RequiresCSharpModel)))
+        {
+            return PlanIndependentRenames(project, requests, trees);
         }
 
         var plans = new SourceEditContent[requests.Count];
@@ -63,8 +68,31 @@ internal class PlanSourceChangesUseCase
         return project.Change(changes);
     }
 
+    private static string? PlanIndependentRenames(
+        RefactorProject project,
+        List<EditSourceRequest> requests,
+        List<SyntaxTree> trees)
+    {
+        var methods = new MethodSelection(isVisualBasic: false);
+        var files = new List<LocalRename>();
+        for (var index = 0; index < requests.Count; index++)
+        {
+            var changes = requests[index].Changes;
+            if (changes[0].Operation != EditOperation.Rename || methods.EndOfGroup(changes, 0, changes.Count) != changes.Count)
+            {
+                return null;
+            }
+
+            var file = new LocalRename(trees[index], changes);
+            files.Add(file);
+        }
+
+        return LocalRename.Plan(project, files);
+    }
+
     private static string PlanFile(RefactorProject project, EditSourceRequest request)
     {
+        var methods = new MethodSelection(isVisualBasic: false);
         var index = 0;
         while (index < request.Changes.Count)
         {
@@ -75,17 +103,18 @@ internal class PlanSourceChangesUseCase
             }
 
             var change = request.Changes[index];
-            var end = change.RequiresCSharpModel ? index + 1 : EndOfTextChanges(request.Changes, index);
+            var end = change.RequiresCSharpModel
+                ? methods.EndOfGroup(request.Changes, index, request.Changes.Count)
+                : EndOfTextChanges(request.Changes, index);
             var error = change.Operation switch
             {
-                EditOperation.Rename => LocalRename.Plan(project, tree, change),
+                EditOperation.Rename => PlanRenames(project, tree, request.Changes, index, end),
                 EditOperation.ExtractLines => BlockExtraction.Plan(project, tree, change),
                 _ => ApplyTextChanges(project, tree, request, index, end),
             };
-            if (error.Length > 0 && change.RequiresCSharpModel)
+            if (error.Length > 0 && change.Operation == EditOperation.ExtractLines)
             {
-                var operation = change.Operation == EditOperation.Rename ? "--rename" : "--extract-lines";
-                return $"'{request.SourcePath}': {change.ChangeLabel(index)} {operation} in '{change.Scope}'. {error}";
+                return $"'{request.SourcePath}': {change.ChangeLabel(index)} --extract-lines in '{change.Scope}'. {error}";
             }
 
             if (error.Length > 0)
@@ -97,6 +126,18 @@ internal class PlanSourceChangesUseCase
         }
 
         return string.Empty;
+    }
+
+    private static string PlanRenames(
+        RefactorProject project,
+        SyntaxTree tree,
+        List<SourceChange> changes,
+        int start,
+        int end)
+    {
+        var group = changes[start..end];
+        var file = new LocalRename(tree, group, start);
+        return LocalRename.Plan(project, [file]);
     }
 
     private static int EndOfTextChanges(List<SourceChange> changes, int start)

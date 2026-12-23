@@ -24,14 +24,15 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
         var text = source;
         var newline = FileContent.GetLineBreak(source);
         var literals = new LiteralEdits(newline, isVisualBasic);
-        var methods = new MethodBatch(isVisualBasic, literals);
+        var methods = new MethodSelection(isVisualBasic);
+        var replacements = new MethodBatch(isVisualBasic, literals, methods);
         var index = start;
         while (index < end)
         {
             var change = request.Changes[index];
             var next = methods.EndOfGroup(request.Changes, index, end);
-            var result = change.HasPattern || next > index + 1
-                ? methods.Apply(text, request.Changes, index, next)
+            var result = change.IsLiteral && (change.HasPattern || next > index + 1)
+                ? replacements.Apply(text, request.Changes, index, next)
                 : ApplySingle(text, change, index, literals, newline, isVisualBasic);
             if (result.Error.Length > 0)
             {
@@ -53,9 +54,7 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
         string newline,
         bool isVisualBasic)
     {
-        var literal = change.Operation is EditOperation.Replace or EditOperation.ReplaceComment
-            or EditOperation.Between or EditOperation.Before or EditOperation.After;
-        var result = literal
+        var result = change.IsLiteral
             ? literals.Apply(text, change)
             : ApplyStructuralChange(text, change, newline, isVisualBasic);
         if (result.Error.Length > 0)

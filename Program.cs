@@ -97,8 +97,7 @@ switch (arguments[0])
         var inspect = new InspectSourceUseCase();
         return new InspectMethodCommand(inspect).Run(arguments);
     case "diagnostics":
-        var summarizeBuild = new SummarizeBuildUseCase();
-        return new DiagnosticsCommand(summarizeBuild).Run(arguments);
+        return DiagnosticsCommand.Create().Run(arguments);
     case "add-using":
         return AddUsingCommand.Create().Run(arguments, summary, references);
     case "edit":

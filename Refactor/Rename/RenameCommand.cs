@@ -53,7 +53,7 @@ internal static class RenameCommand
         }
 
         var detail = updates.Count == 0 ? string.Empty : $" ({string.Join(", ", updates)})";
-        if (outcome.Step is RenameRequest { Pattern: not null })
+        if (outcome.Pattern != null)
         {
             var count = WriteSummary.Count(outcome.SelectedMembers, "member");
             return $"renamed {count} from {outcome.Name} to {newName}{detail}";

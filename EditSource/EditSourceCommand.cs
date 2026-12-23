@@ -94,7 +94,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             // A separator is special only in option position. Any literal can be "--next"
             var changes = new List<SourceChange>();
             var selector = (MethodSelector?)null;
-            var expectedMethods = (int?)null;
+            var methodCounts = new List<int>();
             while (index < modeIndex && arguments[index] != "--next")
             {
                 if (changes.Count > 0 && !arguments[index].StartsWith("--", StringComparison.Ordinal))
@@ -105,24 +105,25 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                 }
 
                 var option = arguments[index];
-                if (option == "--in" || option.StartsWith("--in=", StringComparison.Ordinal))
+                var countedScope = option.StartsWith("--in=", StringComparison.Ordinal);
+                var startsScope = option == "--in" || countedScope;
+                if (startsScope && (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1])))
                 {
-                    if (index + 2 >= modeIndex || string.IsNullOrWhiteSpace(arguments[index + 1]))
-                    {
-                        Console.Error.WriteLine("Use --in Method followed by an edit." + MethodSelector.OutlineHint);
-                        return null;
-                    }
+                    Console.Error.WriteLine("Use --in Method followed by an edit." + MethodSelector.OutlineHint);
+                    return null;
+                }
 
+                if (startsScope)
+                {
                     selector = new MethodSelector(arguments[index + 1]);
-                    expectedMethods = option == "--in" ? null : SourceChange.ParseCount(option["--in=".Length..]);
-
-                    if (option != "--in" && (!selector.HasPattern || expectedMethods == null))
-                    {
-                        Console.Error.WriteLine("Use a positive method count and a pattern, e.g. --in=3 'Load*'.");
-                        return null;
-                    }
-
+                    methodCounts = countedScope ? ParseCounts(option["--in=".Length..]) : [];
                     index += 2;
+                }
+
+                if (countedScope && (selector?.HasPattern != true || methodCounts.Count == 0))
+                {
+                    Console.Error.WriteLine("Use a positive method count and a pattern, e.g. --in=3 'Load*' or --in=1,2 for two files.");
+                    return null;
                 }
 
                 var length = ChangeLength(arguments, index, modeIndex);
@@ -145,9 +146,15 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                     return null;
                 }
 
-                if (selector?.HasPattern == true && change.Operation != EditOperation.Replace)
+                if (selector?.HasPattern == true && !change.IsLiteral && change.Operation != EditOperation.Rename)
                 {
-                    Console.Error.WriteLine("Use --replace with a method pattern. Other operations need one exact method.");
+                    Console.Error.WriteLine("Use one exact method for extraction, without a method pattern.");
+                    return null;
+                }
+
+                if (selector?.HasPattern == true && change.Operation != EditOperation.Replace && !preview && methodCounts.Count == 0)
+                {
+                    Console.Error.WriteLine("Preview the method pattern first, then use --in=N with the expected method count.");
                     return null;
                 }
 
@@ -170,7 +177,8 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
                 }
 
                 change.Selector = selector;
-                change.ExpectedMethods = expectedMethods;
+                change.ExpectedMethods = methodCounts.Count == 1 ? methodCounts[0] : null;
+                change.FileMethodCounts = methodCounts.Count > 1 ? methodCounts : [];
                 changes.Add(change);
                 index += length;
             }
@@ -238,6 +246,22 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         };
     }
 
+    private static List<int> ParseCounts(string text)
+    {
+        var counts = new List<int>();
+        foreach (var value in text.Split(','))
+        {
+            if (SourceChange.ParseCount(value) is not int count)
+            {
+                return [];
+            }
+
+            counts.Add(count);
+        }
+
+        return counts;
+    }
+
     private static SourceChange? ParseChange(IReadOnlyList<string> arguments, int index, int length)
     {
         if (length < 2)
@@ -295,21 +319,17 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             return ParseTotal(arguments, index);
         }
 
-        var counts = new List<int>();
         var separator = option.IndexOf('=');
-        if (separator >= 0 && option[..separator] is "--replace" or "--replace-comment")
+        var counted = separator >= 0 && option[..separator] is "--replace" or "--replace-comment";
+        var counts = counted ? ParseCounts(option[(separator + 1)..]) : [];
+        if (counted && counts.Count == 0)
         {
-            foreach (var value in option[(separator + 1)..].Split(','))
-            {
-                if (SourceChange.ParseCount(value) is not int count)
-                {
-                    Console.Error.WriteLine("Use a positive count per file, e.g. --replace=2 or --replace=1,2.");
-                    return null;
-                }
+            Console.Error.WriteLine("Use a positive count per file, e.g. --replace=2 or --replace=1,2.");
+            return null;
+        }
 
-                counts.Add(count);
-            }
-
+        if (counted)
+        {
             option = option[..separator];
         }
 

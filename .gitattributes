@@ -10,3 +10,6 @@
 /Properties export-ignore
 /eng export-ignore
 /work export-ignore
+
+# The skill also runs under a POSIX shell in Windows checkouts.
+/.agents/skills/editbear/test.sh text eol=lf

@@ -222,7 +222,7 @@ As with other writes, I/O failures can leave earlier files changed.
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
 edit Client.cs --in=8 'Get*' --replace 25 50 --preview
 edit Handler.cs --replace=2 Old New --apply
-edit ../App/Store.cs ../Legacy/Store.vb --in Read --replace-comment old new --preview
+edit A.cs B.vb --in=2,3 'Read*' --replace-comment old new --preview
 
 ### apply preview next
 List files before edits. Absolute paths and ../ paths can span checkouts.
@@ -351,11 +351,13 @@ Do not use --replace-total after --in.
 
 ### replace-comment comments
 edit ../App/Store.cs --in 'Read(int)' --replace-comment 'old wording' 'new wording' --preview
+edit Client.cs --in=8 'Get*' --replace-comment v1 v2 --apply
 Only match text inside a single C# or VB comment, including XML docs.
 Omit --in for the whole file. With --in include the method's attached
 comments and documentation. Use =N or =1,2 for exact counts per file.
+For a pattern, preview first and count matches per selected method.
 Keep delimiters intact and escape XML special characters. Matching uses
-active branches. Each change verifies the text outside comments.
+active branches. Each batch verifies the text outside comments.
 
 ### before after
 --before Anchor Text and --after Anchor Text copy the first or last
@@ -370,31 +372,42 @@ unchanged before the newline. Use --replace-comment to change comments.
 ### between
 edit A.cs --in Load --between '/*start*/' '/*end*/' ' Read(); ' --apply
 --between Left Right Text keeps both unique literal anchors and replaces
-everything inside. Include indentation. Use --replace to check old text.
+everything inside. Preserve line breaks after line comments. Include
+indentation. Use --replace to check old text.
 
-### in body rename extract extract-lines
+### in
 --in Method scopes code edits to the body until another --in or --next.
 edit --details Client.cs --in 'Client.Get*(int)' --replace 25 50 --preview
 edit Client.cs --in=8 'Client.Get*(int)' --replace 25 50 --apply
+edit A.cs B.cs --in=2,3 'Read*' --rename size limit --apply
 Quote * (zero or more characters) and ? (one character) in the method
 name. The optional owner and declared parameter types are exact. VB
 ignores case. A pattern selects all matching methods, including overloads.
-Use --replace only. Each file must match at least one method. --in=N
-requires exactly N methods per file. --replace=N requires N code matches
-per method. Preview first. Add --details before the files for names and
-line numbers. Apply resolves the selection again. A failed check prevents
-all writes. For one exact method keep using --in without a count.
+Preview first. Add --details before the files for names and line numbers.
+On apply use --in=N for N methods per file, or --in=2,3 for two in the
+first file and three in the second. Counts follow expanded path order.
+Required for --replace-comment, --before, --after, --between and C# local
+--rename patterns. Each selected method must satisfy the operation.
+--replace=N counts code matches per method. Apply rechecks the selection.
+For one exact method keep using --in without a count.
 
-Use --replace-comment for attached documentation and inline comments.
+### body
 Use --body Get 'return count;' without braces, or only the expression for =>.
 C# body edits preserve #region, #nullable and #pragma warning. Use --in
 with --replace to edit code inside regions. Files with #if are refused.
 VB body edits check syntax. Keep statements on separate lines and avoid
 VB directives. For multiline literal data use --in with --replace.
-For simple calculations use
---in Total --rename sum subtotal or --in Total --extract ComputeTotal.
+### rename
+edit A.cs --in Total --rename sum subtotal --apply
+edit A.cs --in 'Get*(int)' --rename size limit --preview
+edit A.cs --in=8 'Get*(int)' --rename size limit --apply
 For C# locals, --rename follows the selected variable through nested blocks
-and lambda captures. Choose a unique local. Select whole sibling statements
+and lambda captures. Choose one unambiguous local per selected method.
+For VB choose an exact method with a simple numeric calculation.
+
+### extract extract-lines
+For simple calculations use --in Total --extract ComputeTotal.
+For C# select whole sibling statements
 with --in Total --extract-lines 8-14 ComputeTotal (one-based file lines).
 Use a synchronous method with at most one output. Review control flow.
 
@@ -509,6 +522,11 @@ separately. Build and test after applying.
 ## change-calls
 change-calls 'Service.Load(int)' --argument 1 --replace 25 50 --apply  # Class selector covers interface calls too.
 
+change-calls 'Service.Get*(int)' --argument 1 --replace 25 50 --preview
+change-calls 'Service.Get*(int)' --argument 1 --replace 25 50 --expect 8 --apply
+For a method pattern, preview first. Use --expect N to check the number
+of methods before apply. Each method needs at least one matching call.
+
 Change an exact bool, int or string literal by one-based parameter position.
 Named arguments follow the declared parameter. Keep C# quotes in string
 arguments. Include all callers under the current directory or --root.
@@ -519,6 +537,15 @@ in the same pass. The literal match still has to succeed.
 change-signature 'Job.Run(int)' --add 'bool log' --argument false --replace-argument 1 5 10 --rename-method Start --apply
 change-signature Store.Send --group verbose 'SendOptions options' --apply
 change-signature 'Job.Load(string)' --thread token --from CancellationToken.None --preview
+change-signature 'Api.Get*(int)' --add 'bool log' --argument false --expect 8 --preview
+
+For a family of methods, give one exact type and declared parameter types.
+Use * or ? in the method name. Preview first, then supply --expect N
+before --root or --apply. Count methods on the selected type, before
+following contracts and overrides. Each method must pass all checks.
+Use --add, --remove, --rename or --reorder. A literal replacement must
+match at least one call per method. For --rename-method use one * on
+each side as in rename. Keep --group and --thread on one exact method.
 
 To pass an existing value down a C# call chain, choose the concrete method
 with the placeholder. Give its exact spelling as one --from argument.
@@ -706,6 +733,8 @@ the interface. For --verify alone repeat the same --constructor choice.
 Even formatting changes fail an exact match. Test the mapping separately.
 
 ## diagnostics
+$log = dotnet test Tests --no-restore --nologo 2>&1
+$log | dotnet $cli diagnostics --test $LASTEXITCODE
 $log = dotnet build --no-restore --nologo 2>&1
 $buildStatus = $LASTEXITCODE
 $log | dotnet $cli diagnostics
@@ -719,6 +748,21 @@ Use --context from the source root for the first File.cs(line,column):
 error CSxxxx diagnostic, its member signature and up to three source lines.
 Only exact local paths under the current directory are read. If no such
 diagnostic appears, show the first error and preserve the build status.
+
+Set $eb to the managed Release or installed skill folder. The optional
+Windows publish also includes test.ps1. From a trusted, restored project:
+PowerShell: & "$eb/test.ps1" Tests
+POSIX: sh "$eb/test.sh" Tests
+These scripts run dotnet test --no-restore with your arguments, including
+--filter or -c Release. They stream English VSTest output and send the
+actual process status last. They work after direct patches too. Keep the
+build enabled after edits. Use the project's normal command for other runners.
+
+For a captured log, pass the original process exit code to --test. A pipe
+alone loses that status. The report totals the completed assemblies, shows
+skips and keeps a warning and the first failure. A failed process, unmatched
+filter, no executed tests or incomplete log exits nonzero. Check the original
+log for additional failures. The CLI reads text only and starts no tests.
 
 ## extract-types
 extract-types --all Orders.cs Invoices.cs --preview

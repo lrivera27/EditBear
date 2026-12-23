@@ -16,7 +16,8 @@ internal class MethodBody(bool isVisualBasic)
     internal SourceEditContent Edit(
         string source,
         string name,
-        Func<string, int, SyntaxNode, SourceEditContent> edit)
+        Func<string, int, SyntaxNode, SourceEditContent> edit,
+        Func<SyntaxNode, string?>? verify = null)
     {
         var sameScope = ReferenceEquals(source, _verifiedSource) && name == _verifiedName;
         var lookup = sameScope && _verifiedMethod != null ? _verifiedMethod : Find(source, name);
@@ -43,7 +44,7 @@ internal class MethodBody(bool isVisualBasic)
         }
 
         var delta = edited.Length - source.Length;
-        var error = BoundaryError(method, updated, delta);
+        var error = BoundaryError(method, updated, delta) ?? verify?.Invoke(updated);
         if (error != null)
         {
             return new SourceEditContent { Error = error };

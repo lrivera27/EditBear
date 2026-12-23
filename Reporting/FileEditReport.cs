@@ -22,7 +22,12 @@ internal static class FileEditReport
             return 1;
         }
 
-        if ((preview || details) && files.Succeeded)
+        if (preview && !details && !grouped && files.Succeeded && SharedPattern(edit.Requests) is { } pattern)
+        {
+            var count = WriteSummary.Count(pattern.MatchedMethods.Count, "method");
+            Console.WriteLine($"Each file matched {count} for '{pattern.Scope}'.");
+        }
+        else if ((preview || details) && files.Succeeded)
         {
             PrintMatches(edit.Requests, details);
         }
@@ -72,6 +77,18 @@ internal static class FileEditReport
         }
 
         return 0;
+    }
+
+    private static SourceChange? SharedPattern(List<EditSourceRequest> requests)
+    {
+        if (requests.Count < MinimumGroupSize || requests[0].Changes is not [{ HasPattern: true } first])
+        {
+            return null;
+        }
+
+        var count = first.MatchedMethods.Count;
+        return requests.All(request => request.Changes is [var change]
+            && change.Scope == first.Scope && change.MatchedMethods.Count == count) ? first : null;
     }
 
     private static void PrintFileTotals(EditSourceRequest request, TextWriter output)

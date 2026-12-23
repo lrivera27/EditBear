@@ -12,7 +12,13 @@ internal class RefactorOutcome
     public List<EditSourceRequest> Edits { get; set; } = [];
     public string Name { get; set; } = string.Empty;
     public int OtherUses { get; set; }
-    public int SelectedMembers { get; private set; }
+    public int SelectedMembers { get; set; }
+    public string? Pattern => Step switch
+    {
+        RenameRequest { Pattern: not null } rename => rename.Selector,
+        ChangeSignatureRequest { HasPattern: true } signature => signature.Selector,
+        _ => null,
+    };
 
     public RefactorOutcome(IRefactorStep step)
     {
@@ -21,10 +27,7 @@ internal class RefactorOutcome
 
     public void RecordRename(List<SymbolResolution> resolutions)
     {
-        SelectedMembers = resolutions.Count;
-        Name = Step is RenameRequest { Pattern: not null } rename
-            ? rename.Selector
-            : resolutions[0].Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
+        Name = Pattern ?? resolutions[0].Target.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
         Plan.Declarations = resolutions.Sum(item => item.Declarations.Count);
         var contracts = resolutions.SelectMany(item => item.Interfaces).Distinct(StringComparer.Ordinal);
         Plan.InterfaceName = string.Join(", ", contracts);

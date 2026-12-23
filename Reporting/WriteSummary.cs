@@ -88,7 +88,7 @@ internal class WriteSummary
         return change.Operation switch
         {
             EditOperation.Replace when change.Total != null => change.MatchedCount,
-            EditOperation.Replace when change.HasPattern => (long)change.ExpectedMatches * change.MatchedMethods.Count,
+            _ when change.HasPattern => (long)change.ExpectedMatches * change.MatchedMethods.Count,
             EditOperation.Replace or EditOperation.ReplaceComment => change.ExpectedMatches,
             EditOperation.Properties => change.Properties.Count,
             _ => 1,

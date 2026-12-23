@@ -1,3 +1,4 @@
+using EditBear.Reporting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -46,7 +47,12 @@ internal static class CompilerCheck
             return string.Empty;
         }
 
-        var details = string.Join(Environment.NewLine, examples);
+        var messages = examples.Select(error =>
+        {
+            var diagnostic = error.ToString();
+            return DiagnosticPath.Relative(diagnostic);
+        });
+        var details = string.Join(Environment.NewLine, messages);
         var hint = examples.Select(error => ReferenceHint(error, errors)).FirstOrDefault(text => text.Length > 0);
         return $"New C# compiler error. {details} No files written.{hint}";
     }

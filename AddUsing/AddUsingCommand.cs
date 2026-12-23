@@ -13,7 +13,7 @@ internal class AddUsingCommand(AddUsingUseCase addUsing)
         AddUsingResult result;
         if (arguments is [_, "--from-build", "--apply" or "--preview"] && references.Count == 0 && Console.IsInputRedirected)
         {
-            var error = SummarizeBuildUseCase.SingleError(Console.In);
+            var error = BuildDiagnostic.SingleError(Console.In);
             if (error == null)
             {
                 Console.Error.WriteLine("Pipe one distinct CS0246 error from the current C# project.");

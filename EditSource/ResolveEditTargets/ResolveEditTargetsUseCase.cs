@@ -79,6 +79,17 @@ internal class ResolveEditTargetsUseCase
             return $"Supply one replacement count or one per resolved file ({files.Count}).";
         }
 
+        if (group.Changes.Any(change => change.FileMethodCounts.Count > 0 && change.FileMethodCounts.Count != files.Count))
+        {
+            return $"Supply one method count or one per resolved file ({files.Count}).";
+        }
+
+        if (group.Changes.Any(change => change.HasPattern && change.Operation == EditOperation.Rename)
+            && files.Any(file => !file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "A method pattern with --rename requires C# files. Use an exact method for VB.";
+        }
+
         // --next can refine an earlier selection. Never apply a single group twice.
         var groupPaths = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < files.Count; index++)

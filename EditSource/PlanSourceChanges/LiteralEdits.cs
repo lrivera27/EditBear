@@ -21,8 +21,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ReplaceComment(text, change);
         }
 
-        var insert = change.Operation is EditOperation.Before or EditOperation.After;
-        if (insert && ContainsMultilineData(change.Text))
+        if (UnsafeInsertion(change))
         {
             return new SourceEditContent { Error = "Use --replace to preserve multiline literal data." };
         }
@@ -32,7 +31,41 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return ApplyToText(text, change, newline, (first, second) => Positions(text, first, second));
         }
 
-        return _body.Edit(text, change.Scope, (body, offset, method) => ApplyInBody(text, change, method, body, offset));
+        return _body.Edit(text, change.Scope,
+            (body, offset, method) => ApplyInBody(text, change, method, body, offset),
+            updated => VerifyAnchors(updated, change));
+    }
+
+    internal bool UnsafeInsertion(SourceChange change)
+    {
+        return change.Operation is EditOperation.Before or EditOperation.After && ContainsMultilineData(change.Text);
+    }
+
+    internal string? VerifyAnchors(SyntaxNode updated, SourceChange change)
+    {
+        if (change.Operation != EditOperation.Between)
+        {
+            return null;
+        }
+
+        // Losing a line break after // can turn the closing anchor into comment text
+        var left = change.Find.ReplaceLineEndings(newline);
+        var middle = change.Text.ReplaceLineEndings(newline);
+        var right = change.End.ReplaceLineEndings(newline);
+        var pair = string.Concat(left, middle, right);
+        var span = MethodBody.GetSpan(updated);
+        var source = updated.SyntaxTree.GetText();
+        var body = source.ToString(span);
+        var position = FindAnchor(body, pair, 0, Accept);
+        return position >= 0 ? null : "The change would hide a --between anchor. Preserve line breaks and comment boundaries.";
+
+        bool Accept(TextSpan match)
+        {
+            var start = new TextSpan(span.Start + match.Start, left.Length);
+            var end = new TextSpan(span.Start + match.End - right.Length, right.Length);
+            return (IsCommentAnchor(updated, start) || IsCode(updated, start))
+                && (IsCommentAnchor(updated, end) || IsCode(updated, end));
+        }
     }
 
     internal SourceEditContent ApplyInBody(
@@ -448,8 +481,7 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
             return new SourceEditContent { Error = selection.Error };
         }
 
-        string Locate(int first, int second) => Positions(text, first, second);
-        var result = ApplyToText(text, change, newline, Locate, match => SourceComments.Contains(scope, match));
+        var result = ApplyInComments(text, change, scope, text, 0);
         if (result.Error.Length > 0)
         {
             return result;
@@ -457,5 +489,23 @@ internal class LiteralEdits(string newline, bool isVisualBasic)
 
         result.Error = SourceComments.ValidateUpdate(scope, result.RemainingSource);
         return result;
+    }
+
+    internal SourceEditContent ApplyInComments(
+        string source,
+        SourceChange change,
+        SyntaxNode scope,
+        string text,
+        int offset)
+    {
+        string Locate(int first, int second) => Positions(source, offset + first, offset + second);
+
+        bool Accept(TextSpan match)
+        {
+            var location = new TextSpan(offset + match.Start, match.Length);
+            return SourceComments.Contains(scope, location);
+        }
+
+        return ApplyToText(text, change, newline, Locate, Accept);
     }
 }

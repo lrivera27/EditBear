@@ -5,7 +5,7 @@ namespace EditBear.Refactor;
 
 internal static class ChangeSignatureCommand
 {
-    public static ChangeSignatureRequest? Parse(List<string> arguments)
+    public static ChangeSignatureRequest? Parse(List<string> arguments, bool preview)
     {
         if (arguments is ["change-signature", var target, "--group", var first, var declaration]
             && declaration.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var type, var name])
@@ -31,17 +31,39 @@ internal static class ChangeSignatureCommand
             };
         }
 
-        if (arguments.Count < 4 || !new MethodSelector(arguments[1]).HasSignature)
+        if (arguments.Count < 4)
         {
             return null;
         }
 
-        var request = new ChangeSignatureRequest { Selector = arguments[1] };
+        var selector = new MethodSelector(arguments[1]);
+        if (!selector.HasSignature || selector.HasPattern && string.IsNullOrEmpty(selector.Owner))
+        {
+            return null;
+        }
+
+        var request = new ChangeSignatureRequest { Selector = selector.Text, HasPattern = selector.HasPattern };
+        var counted = selector.HasPattern && arguments is [.., "--expect", _];
+        if (counted)
+        {
+            request.ExpectedMembers = SourceChange.ParseCount(arguments[^1]);
+            arguments = arguments[..^2];
+        }
+
+        if (selector.HasPattern && request.ExpectedMembers == null && (!preview || counted))
+        {
+            Console.Error.WriteLine("Preview the method pattern first. Use --expect N before --apply to check the number of methods.");
+            return null;
+        }
+
         while (arguments.Count >= 4)
         {
-            if (request.NewMethodName == null && arguments is [.., "--rename-method", var methodName])
+            var rename = request.Rename == null && arguments is [.., "--rename-method", var methodName]
+                ? RenameCommand.Parse(["rename", selector.Text, methodName])
+                : null;
+            if (rename != null)
             {
-                request.NewMethodName = methodName;
+                request.Rename = rename;
                 arguments = arguments[..^2];
                 continue;
             }
@@ -89,10 +111,13 @@ internal static class ChangeSignatureCommand
         return request;
     }
 
-    public static string Describe(ChangeSignatureRequest request, SignaturePlan plan)
+    public static string Describe(ChangeSignatureRequest request, RefactorOutcome outcome)
     {
+        var plan = outcome.Plan;
         var selector = new MethodSelector(request.Selector);
-        var name = $"{selector.Owner}.{selector.Method}";
+        var name = request.HasPattern
+            ? $"{WriteSummary.Count(outcome.SelectedMembers, "method")} matching '{request.Selector}'"
+            : $"{selector.Owner}.{selector.Method}";
         var calls = WriteSummary.Count(plan.Calls, "call");
         var action = request.Operation switch
         {

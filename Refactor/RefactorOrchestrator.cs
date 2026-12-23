@@ -131,7 +131,7 @@ internal class RefactorOrchestrator(
             ChangeSignatureRequest signature => signature.Selector,
             _ => string.Empty,
         };
-        var expand = step is RenameRequest { Pattern: not null };
+        var expand = outcome.Pattern != null;
         var threading = step is ChangeSignatureRequest { Operation: MethodEdit.ThreadParameter };
         var lookups = resolveSymbol.Execute([selector], project, expand, includeNameOf: !threading);
         var lookup = lookups[0];
@@ -173,10 +173,10 @@ internal class RefactorOrchestrator(
         // A signature change and a rename can share the original symbols, spans and binding check
         var changes = new SourceChanges();
         var names = resolutions.Select(item => item.Target.Name).ToList();
+        outcome.SelectedMembers = resolutions.Count;
         if (step is ChangeSignatureRequest method)
         {
-            var target = resolutions[0];
-            outcome.Plan = changeSignature.Execute(project, target, method, changes);
+            outcome.Plan = changeSignature.Execute(project, resolutions, method, changes);
         }
 
         if (outcome.Plan.Error.Length > 0)
@@ -188,8 +188,7 @@ internal class RefactorOrchestrator(
         var request = step switch
         {
             RenameRequest direct => direct,
-            ChangeSignatureRequest { NewMethodName: { } name } signature =>
-                new RenameRequest { Selector = signature.Selector, NewName = name },
+            ChangeSignatureRequest signature => signature.Rename,
             _ => null,
         };
         var error = request == null ? string.Empty : rename.Execute(resolutions, request, changes, names);

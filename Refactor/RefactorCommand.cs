@@ -117,10 +117,10 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             return;
         }
 
-        if (outcome.Step is RenameRequest { Pattern: not null } rename)
+        if (outcome.Pattern is { } pattern)
         {
             var count = WriteSummary.Count(outcome.SelectedMembers, "member");
-            Console.WriteLine($"Matched {count} for '{rename.Selector}'.");
+            Console.WriteLine($"Matched {count} for '{pattern}'.");
         }
 
         if (plan.ParameterSources.Count > 0)
@@ -131,7 +131,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
 
         var scope = plan.InterfaceName.Length == 0 ? string.Empty : $" Scope includes {plan.InterfaceName} callers.";
         var uses = outcome.OtherUses == 0 ? string.Empty : $", other uses: {outcome.OtherUses}";
-        var onlyReplacements = outcome.Step is ChangeSignatureRequest { Operation: MethodEdit.ReplaceArgument, NewMethodName: null };
+        var onlyReplacements = outcome.Step is ChangeSignatureRequest { Operation: MethodEdit.ReplaceArgument, Rename: null };
         var replacements = plan.Replacements == 0 || onlyReplacements ? string.Empty : $", replaced arguments: {plan.Replacements}";
         Console.WriteLine($"Planned declarations: {plan.Declarations}, call sites: {plan.Calls}{uses}{replacements}.{scope}");
     }
@@ -145,9 +145,9 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             SharedDependencyRequest shared => AddDependencyCommand.Describe(shared, outcome.Plan.Calls),
             AddDependencyRequest dependency => AddDependencyCommand.Describe(dependency, outcome.Plan.Calls),
             RenameRequest rename => RenameCommand.Describe(outcome, rename.NewName),
-            ChangeSignatureRequest { NewMethodName: { } name } method => RenameCommand.Describe(outcome, name)
+            ChangeSignatureRequest { Rename: { } rename } method => RenameCommand.Describe(outcome, rename.NewName)
                 + ChangeSignatureCommand.DescribeWithRename(method, outcome.Plan),
-            ChangeSignatureRequest signature => ChangeSignatureCommand.Describe(signature, outcome.Plan),
+            ChangeSignatureRequest signature => ChangeSignatureCommand.Describe(signature, outcome),
             _ => throw new InvalidOperationException("Unexpected refactoring result."),
         };
     }
@@ -160,7 +160,7 @@ internal class RefactorCommand(RefactorOrchestrator workflow)
             ["extract-interface", ..] => ExtractInterfaceCommand.Parse(arguments),
             ["add-dependency" or "inject", ..] => AddDependencyCommand.Parse(arguments),
             ["rename", ..] => RenameCommand.Parse(arguments),
-            ["change-signature" or "change-calls", ..] => ChangeSignatureCommand.Parse(arguments),
+            ["change-signature" or "change-calls", ..] => ChangeSignatureCommand.Parse(arguments, preview),
             _ => null,
         };
     }

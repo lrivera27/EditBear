@@ -11,6 +11,42 @@ internal class ChangeSignatureUseCase
 {
     public SignaturePlan Execute(
         RefactorProject project,
+        List<SymbolResolution> resolutions,
+        ChangeSignatureRequest request,
+        SourceChanges changes)
+    {
+        if (!request.HasPattern)
+        {
+            return PlanMethod(project, resolutions[0], request, changes);
+        }
+
+        if (request.ExpectedMembers is int expected && resolutions.Count != expected)
+        {
+            return new SignaturePlan { Error = $"Expected {expected} matches for '{request.Selector}' but found {resolutions.Count}." };
+        }
+
+        var contracts = resolutions.SelectMany(item => item.Interfaces).Distinct(StringComparer.Ordinal);
+        var combined = new SignaturePlan { InterfaceName = string.Join(", ", contracts) };
+        foreach (var resolution in resolutions)
+        {
+            // Each selected method has its own parameter order and required literal matches
+            var plan = PlanMethod(project, resolution, request, changes);
+            if (plan.Error.Length > 0)
+            {
+                combined.Error = $"Cannot change '{resolution.Target}'. {plan.Error}";
+                return combined;
+            }
+
+            combined.Declarations += plan.Declarations;
+            combined.Calls += plan.Calls;
+            combined.Replacements += plan.Replacements;
+        }
+
+        return combined;
+    }
+
+    private static SignaturePlan PlanMethod(
+        RefactorProject project,
         SymbolResolution resolution,
         ChangeSignatureRequest request,
         SourceChanges changes)
@@ -27,27 +63,7 @@ internal class ChangeSignatureUseCase
 
         if (request.Operation == MethodEdit.GroupParameters)
         {
-            if (!ValidName(request.Parameter) || !ValidName(request.AddedParameterName))
-            {
-                return new SignaturePlan { Error = "Choose valid class and parameter names." };
-            }
-
-            if (SourceChange.ParseCount(request.GroupStart) is int position)
-            {
-                request.ArgumentIndex = position - 1;
-            }
-            else if (target.Parameters.FirstOrDefault(parameter => parameter.Name == request.GroupStart) is { } first)
-            {
-                request.ArgumentIndex = first.Ordinal;
-            }
-            else
-            {
-                var names = target.Parameters.Select(parameter => parameter.Name);
-                return new SignaturePlan { Error = $"Choose the first grouped parameter by name or one-based position. Parameters in order: {string.Join(", ", names)}." };
-            }
-
-            var grouping = new ParameterObject(resolution, request, changes);
-            return grouping.Plan(project, target);
+            return GroupParameters(project, resolution, target, request, changes);
         }
 
         var plan = new SignaturePlan { InterfaceName = string.Join(", ", resolution.Interfaces) };
@@ -60,14 +76,45 @@ internal class ChangeSignatureUseCase
         if (request.Operation != MethodEdit.ReplaceArgument)
         {
             plan.Error = ChangeDeclarations(resolution, request, changes, plan);
-            if (plan.Error.Length > 0)
-            {
-                return plan;
-            }
+        }
+
+        if (plan.Error.Length > 0)
+        {
+            return plan;
         }
 
         plan.Error = ChangeCalls(resolution, request, changes, plan);
         return plan;
+    }
+
+    private static SignaturePlan GroupParameters(
+        RefactorProject project,
+        SymbolResolution resolution,
+        IMethodSymbol target,
+        ChangeSignatureRequest request,
+        SourceChanges changes)
+    {
+        if (!ValidName(request.Parameter) || !ValidName(request.AddedParameterName))
+        {
+            return new SignaturePlan { Error = "Choose valid class and parameter names." };
+        }
+
+        if (SourceChange.ParseCount(request.GroupStart) is int position)
+        {
+            request.ArgumentIndex = position - 1;
+        }
+        else if (target.Parameters.FirstOrDefault(parameter => parameter.Name == request.GroupStart) is { } first)
+        {
+            request.ArgumentIndex = first.Ordinal;
+        }
+        else
+        {
+            var names = target.Parameters.Select(parameter => parameter.Name);
+            return new SignaturePlan { Error = $"Choose the first grouped parameter by name or one-based position. Parameters in order: {string.Join(", ", names)}." };
+        }
+
+        var grouping = new ParameterObject(resolution, request, changes);
+        return grouping.Plan(project, target);
     }
 
     private static SignaturePlan ThreadParameter(

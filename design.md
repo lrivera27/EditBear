@@ -21,6 +21,32 @@ Each `.cs` argument starts a new group. When the paths and names are known, requ
 
 Multiple sources are planned in parallel. The command locks the affected files and checks all paths before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place.
 
+## Validation for a quick C# change
+
+For a known single occurrence, one exact `--apply` checks the selected body and the C# project before writing. A full project build can still catch errors outside the source model. Use the relevant test command with its build enabled when the test project builds every changed project. Keep any other required builds separate.
+
+~~~powershell
+$eb = "$HOME/.claude/skills/editbear"
+dotnet "$eb/EditBear.dll" --summary edit Shop/Delivery.cs --in 'IsEligible(int)' --replace 25 30 --apply
+if ($LASTEXITCODE -eq 0) {
+    & "$eb/test.ps1" Tests -c Release
+}
+~~~
+
+For simple changes, the editor can make the patch and the same final test command can validate it. In a POSIX shell use `sh "$eb/test.sh" Tests -c Release`. Pass the project path and any test arguments as separate arguments. For example, `--filter 'FullyQualifiedName~PolicyTests'` narrows the run. Keep paths relative to the project directory where you would run the tests.
+
+The optional scripts run `dotnet test --no-restore --nologo --tl:off` in the caller's directory. Use them only for trusted projects that have already restored their dependencies. The CLI reads the English VSTest log while the runner works. A final line from the script supplies the real process exit code. Missing, duplicate or contradictory results fail the check. The report matches assembly names and counts, totals passes, failures and skips, and keeps the first warning, first error and a short excerpt from the first failing test. A run with no tests executed or an unmatched filter exits nonzero. The scripts neither cache the log nor open files named in it.
+
+For a full log or a different runner use the project's normal command. To keep the original log and summarize it in PowerShell, capture both output streams and the exit code.
+
+~~~powershell
+$log = dotnet test Tests --no-restore --nologo 2>&1
+$code = $LASTEXITCODE
+$log | dotnet "$eb/EditBear.dll" diagnostics --test $code
+~~~
+
+The managed Release output includes both scripts. The optional Windows native publish includes `test.ps1`. The quick-fix comparison measures each route through execution of the tests.
+
 ## Default write verification
 
 All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes grouped edits, extractions and class generation. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
@@ -174,6 +200,15 @@ The capture can be empty. The pattern selects ordinary methods, fields and non-i
 
 The planner binds all targets against the current compilation, applies one set of text changes and checks references to every old and new name for changes in binding. It rejects conflicts in the set before writing. Keep using `refactor ... --then ...` for dependent operations. Each step gets the preceding step's in-memory result.
 
+For a shared C# signature or caller change, give the exact type and declared parameter types. Use `*` or `?` only in the method name. In this example the preview should show eight matches on `Sales.Store`. Interface declarations, overrides and calls have their own totals.
+
+~~~powershell
+dotnet $cli change-signature 'Sales.Store.Get*(int)' --add 'bool trace' --argument false --root App --preview
+dotnet $cli --summary change-signature 'Sales.Store.Get*(int)' --add 'bool trace' --argument false --expect 8 --root App --apply
+~~~
+
+Apply requires `--expect N` for `change-signature` and `change-calls` patterns. Each method resolves its own parameter names and positions. Use `--add`, `--remove`, `--rename` or `--reorder`. For example, `change-calls 'Sales.Store.Get*(int)' --argument 1 --replace 25 50 --preview` checks that **each** selected method has at least one matching call. Named arguments follow the declared position. Combine a method rename with a single capture, such as `--rename-method 'Fetch*'`. Grouping parameters and threading an argument through a call graph still need an exact method.
+
 When changing one method, select its original overload once. This command changes first-parameter literals from 25 to 50, adds a required parameter and renames the method. It covers the bound interface, implementations and callers together.
 
 ~~~powershell
@@ -267,7 +302,7 @@ Use `inspect Store.cs --overloads Store.Load --next Cache.vb --overloads Save` t
 
 For related names, `inspect PeriodTest.cs 'Between*' --next Cache.vb 'Store.Read?'` uses the same output limit. Use one pattern per group with an optional exact type qualifier. Match `*` and `?` only in the method name and omit parameter types, `--comments` and `--around`. A `?` in `Lookup(int?)` remains part of the exact parameter type.
 
-To make the same replacement in a set of C# or VB.NET methods, quote a method name pattern with `*` for any number of characters or `?` for one. Each file must contain a match. The optional owner and parameter types are exact. VB ignores case. A pattern without a signature includes matching overloads. Only `--replace` supports method patterns.
+To make the same edit in a set of C# or VB.NET methods, quote a method name pattern with `*` for any number of characters or `?` for one. Each file must contain a match. The optional owner and parameter types are exact. VB ignores case. A pattern without a signature includes matching overloads.
 
 ~~~powershell
 dotnet $cli edit --details Current.cs Legacy.vb --in 'Read*' --replace 25 100 --preview
@@ -276,7 +311,18 @@ dotnet $cli --summary edit Current.cs Legacy.vb --in=8 'Read*' --replace 25 100 
 
 Here `--in=8` checks for exactly eight methods **per file**. Each needs one matching code occurrence. Use `--replace=2` for two matches **per method** or `--replace=1,2` for one per C# method and two per VB method in this example. Preview reports the number of methods. Add `--details` before the files for their names and line numbers. Apply resolves the selection again. The count guard checks the number of matches, so review the selection again if the sources change.
 
-Consecutive `--in` replacements with distinct method names also share the initial parse and the final syntax check. The planner copies the surrounding source once, then verifies each method's terminator and directives. Repeated edits to the same method still run in order. If a group of exact selectors fails, the planner splits it in command order to locate the original error. Independent C# files can be planned in parallel before the combined compiler check. See the reproducible batch comparison.
+For uneven method counts use `--in=2,3 'Read*'` to require two methods in the first file and three in the second. Counts follow expanded path order. Preview keeps every path and can show one shared count when all files have the same selection size. Use `--details` to see every method. Recheck the selection if other writers are active.
+
+For `--replace-comment`, `--before`, `--after`, `--between` and C# local `--rename`, a pattern requires `--in=N` or a list of counts on apply. Each selected method must satisfy the operation. A missing local, duplicate anchor or broken XML comment stops the entire plan. A comment change can include documentation attached to a declaration without a body. Scoped `--between` edits check that both anchors remain visible afterwards. Preserve the line break after a single-line comment.
+
+~~~powershell
+dotnet $cli edit Current.cs Legacy.vb --in 'Read*' --replace-comment v25 v26 --preview
+dotnet $cli --summary edit Current.cs Legacy.vb --in=2,3 'Read*' --replace-comment v25 v26 --apply
+~~~
+
+Consecutive operations of the same kind with distinct method names share a selection pass. Body edits check terminators and directives. Comment edits compare every segment outside comments and check the updated documentation. If a literal batch fails, the planner splits exact selectors in command order to locate the original error. Each later edit to the same method sees the previous version.
+
+C# locals in separate methods have independent scopes. EditBear binds the locals and their references in one compilation, collects the file plans in request order, then checks bindings again after the combined change. The full compiler check still runs before the verified writes. The earlier batch comparison covers `--replace`. The method family comparison covers the newer operations.
 
 With `--in`, a line anchor for `--before` or `--after` can include code and its complete trailing line comment. Prefer a short, unique piece of code. If using `--replace` to append after such a line, keep the original match verbatim before the newline. Use `--replace-comment` to change the comment itself.
 

@@ -5,6 +5,8 @@ namespace EditBear.EditSource;
 internal class SourceChange
 {
     public bool RequiresCSharpModel => Operation is EditOperation.Rename or EditOperation.ExtractLines;
+    public bool IsLiteral => Operation is EditOperation.Replace or EditOperation.ReplaceComment
+        or EditOperation.Between or EditOperation.Before or EditOperation.After;
     public int? DependencyPosition { get; set; }
     public EditOperation Operation { get; set; }
     public int GroupNumber { get; set; }
@@ -12,6 +14,7 @@ internal class SourceChange
     public string Scope => Selector?.Text ?? string.Empty;
     public bool HasPattern => Selector?.HasPattern == true;
     public int? ExpectedMethods { get; set; }
+    public IReadOnlyList<int> FileMethodCounts { get; set; } = [];
     public List<string> MatchedMethods { get; set; } = [];
     public List<string> Properties { get; set; } = [];
     public string Find { get; set; } = string.Empty;
@@ -40,6 +43,11 @@ internal class SourceChange
         if (FileCounts.Count > 0)
         {
             change.ExpectedMatches = FileCounts[index];
+        }
+
+        if (FileMethodCounts.Count > 0)
+        {
+            change.ExpectedMethods = FileMethodCounts[index];
         }
 
         return change;

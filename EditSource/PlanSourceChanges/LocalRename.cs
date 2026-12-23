@@ -1,23 +1,129 @@
+using System.Runtime.ExceptionServices;
+using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.EditSource;
 
-internal static class LocalRename
+internal class LocalRename(SyntaxTree tree, List<SourceChange> group, int start = 0)
 {
-    public static string Plan(RefactorProject project, SyntaxTree tree, SourceChange change)
+    private readonly SourceChanges _edits = new();
+    private readonly List<string> _names = [];
+
+    public static string Plan(RefactorProject project, List<LocalRename> files)
     {
-        var root = tree.GetCompilationUnitRoot();
-        var lookup = CSharpMethod.Find(root, change.Scope);
-        if (lookup.Node is not { } method)
+        // Local scopes in distinct methods cannot share declarations or captures
+        var original = project.Snapshot;
+        var errors = new string[files.Count];
+        var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
-            return lookup.Error;
+            errors[index] = files[index].Collect(original);
+        });
+
+        var edits = new SourceChanges();
+        var names = new List<string>();
+        for (var index = 0; index < files.Count; index++)
+        {
+            if (failures[index] is { } failure)
+            {
+                ExceptionDispatchInfo.Throw(failure);
+            }
+
+            if (errors[index].Length > 0)
+            {
+                return errors[index];
+            }
+
+            var file = files[index];
+            var changes = file._edits.Files.Single();
+            edits.Files.Add(changes.Key, changes.Value);
+            names.AddRange(file._names);
         }
 
-        var original = project.Snapshot;
+        var changeError = project.Change(edits);
+        if (changeError.Length > 0)
+        {
+            return changeError;
+        }
+
+        return BindingCheck.Verify(original, project, edits, names);
+    }
+
+    private string Collect(CompilationSnapshot original)
+    {
+        var methods = new MethodSelection(isVisualBasic: false);
+        var root = tree.GetCompilationUnitRoot();
+        var selected = methods.Select(root, group);
+        var targets = selected.ToLookup(item => item.Value, item => (MethodDeclarationSyntax)item.Key);
         var model = original.GetSemanticModel(tree);
+        for (var index = 0; index < group.Count; index++)
+        {
+            var change = group[index];
+            var matches = targets[change].ToList();
+            var error = PlanMatches(model, root, change, matches, _edits);
+            if (error.Length > 0)
+            {
+                return $"'{tree.FilePath}': {change.ChangeLabel(start + index)} --rename in '{change.Scope}'. {error}";
+            }
+
+            _names.Add(change.Find);
+            _names.Add(change.Text);
+        }
+
+        return string.Empty;
+    }
+
+    private static string PlanMatches(
+        SemanticModel model,
+        CompilationUnitSyntax root,
+        SourceChange change,
+        List<MethodDeclarationSyntax> matches,
+        SourceChanges edits)
+    {
+        if (!change.HasPattern && matches.Count != 1)
+        {
+            // Preserve exact selector diagnostics, including overload suggestions
+            var lookup = CSharpMethod.Find(root, change.Scope);
+            return lookup.Error.Length > 0 ? lookup.Error : "Choose one unambiguous method.";
+        }
+
+        var error = MethodSelection.PatternError(change, matches.Count);
+        if (error != null)
+        {
+            return error;
+        }
+
+        foreach (var target in matches)
+        {
+            var failure = PlanMethod(model, target, change, edits);
+            if (failure.Length > 0)
+            {
+                return change.HasPattern ? $"Method {MethodSelection.Location(target)}. {failure}" : failure;
+            }
+        }
+
+        if (change.HasPattern)
+        {
+            change.MatchedMethods = matches.Select(MethodSelection.Location).ToList();
+        }
+
+        return string.Empty;
+    }
+
+    private static string PlanMethod(
+        SemanticModel model,
+        MethodDeclarationSyntax method,
+        SourceChange change,
+        SourceChanges changes)
+    {
+        if (method.Body == null && method.ExpressionBody == null)
+        {
+            return $"Method '{change.Scope}' has no body.";
+        }
+
         if (model.GetDiagnostics(method.Span).Any(item => item.Severity == DiagnosticSeverity.Error))
         {
             return "Fix the method's compiler errors before renaming a local.";
@@ -37,8 +143,7 @@ internal static class LocalRename
             return $"Choose one unambiguous local named '{change.Find}' in '{change.Scope}'.";
         }
 
-        var changes = new SourceChanges();
-        changes.Add(tree, location.SourceSpan, change.Text);
+        changes.Add(method.SyntaxTree, location.SourceSpan, change.Text);
         foreach (var name in method.DescendantNodes().OfType<IdentifierNameSyntax>())
         {
             if (name.Identifier.ValueText != change.Find)
@@ -67,7 +172,6 @@ internal static class LocalRename
             changes.Replace(name.Identifier, change.Text);
         }
 
-        var error = project.Change(changes);
-        return error.Length > 0 ? error : BindingCheck.Verify(original, project, changes, [change.Find, change.Text]);
+        return string.Empty;
     }
 }
