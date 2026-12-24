@@ -3,6 +3,7 @@ using EditBear.FileEdits;
 using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.EditSource;
 
@@ -10,7 +11,8 @@ internal class MethodBatch(
     bool isVisualBasic,
     LiteralEdits literals,
     MethodSelection methods,
-    EditedTree? file)
+    EditedTree? file,
+    string newline)
 {
     public SourceEditContent Apply(string source, List<SourceChange> changes, int start, int end)
     {
@@ -39,7 +41,12 @@ internal class MethodBatch(
 
     private SourceEditContent ApplyOne(string source, SourceChange change, int index)
     {
-        var result = change.HasPattern ? Replace(source, [change]) : literals.Apply(source, change);
+        var result = change.Operation switch
+        {
+            EditOperation.Body => CSharpMethod.ReplaceBody(source, change.Find, change.Text, newline, file),
+            _ when change.HasPattern => Replace(source, [change]),
+            _ => literals.Apply(source, change),
+        };
         if (result.Error.Length > 0)
         {
             result.Error = $"{change.ChangeLabel(index)} {result.Error}";
@@ -89,10 +96,7 @@ internal class MethodBatch(
 
             // Attached documentation lives in the declaration's leading trivia
             var span = comments ? method.FullSpan : MethodBody.GetSpan(method);
-            var body = source[span.Start..span.End];
-            var result = comments
-                ? literals.ApplyInComments(source, target.Value, method, body, span.Start)
-                : literals.ApplyInBody(source, target.Value, method, body, span.Start);
+            var result = EditRegion(source, target.Value, method, span);
             if (result.Error.Length > 0)
             {
                 return new SourceEditContent { Error = $"Method {MethodSelection.Location(method)} {result.Error}" };
@@ -118,6 +122,19 @@ internal class MethodBatch(
         }
 
         return new SourceEditContent { RemainingSource = updated };
+    }
+
+    private SourceEditContent EditRegion(string source, SourceChange change, SyntaxNode method, TextSpan span)
+    {
+        if (change.Operation == EditOperation.Body && method is MethodDeclarationSyntax csharp)
+        {
+            return CSharpMethod.BodyReplacement(source, csharp, change.Find, change.Text, newline);
+        }
+
+        var body = source[span.Start..span.End];
+        return change.Operation == EditOperation.ReplaceComment
+            ? literals.ApplyInComments(source, change, method, body, span.Start)
+            : literals.ApplyInBody(source, change, method, body, span.Start);
     }
 
     private SyntaxSelection<SyntaxNode> Parse(string source)

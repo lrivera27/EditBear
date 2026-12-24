@@ -414,7 +414,9 @@ Required for --replace-comment, --before, --after, --between and C# local
 For one exact method keep using --in without a count.
 
 ### body
+edit Cart.cs --body Total 'return quantity * price;' --body Count 'items.Count' --apply
 Use --body Get 'return count;' without braces, or only the expression for =>.
+Repeat --body with exact method names. Use declared types for overloads.
 C# body edits preserve #region, #nullable and #pragma warning. Use --in
 with --replace to edit code inside regions. Files with #if are refused.
 VB body edits check syntax. Keep statements on separate lines and avoid

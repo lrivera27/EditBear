@@ -12,7 +12,8 @@ internal class MethodSelection(bool isVisualBasic)
     public int EndOfGroup(List<SourceChange> changes, int start, int end)
     {
         var operation = changes[start].Operation;
-        if (!changes[start].IsLiteral && (isVisualBasic || operation != EditOperation.Rename))
+        var structural = operation is EditOperation.Rename or EditOperation.Body;
+        if (!changes[start].IsLiteral && (isVisualBasic || !structural))
         {
             return start + 1;
         }
@@ -34,9 +35,15 @@ internal class MethodSelection(bool isVisualBasic)
         return next;
     }
 
+    private static MethodSelector? SelectorFor(SourceChange change)
+    {
+        // --body takes its own exact method name, independent of --in
+        return change.Operation == EditOperation.Body ? new MethodSelector(change.Find) : change.Selector;
+    }
+
     private string? ExactName(SourceChange change, EditOperation operation)
     {
-        if (change.Operation != operation || change.Selector is not { HasPattern: false } selector)
+        if (change.Operation != operation || SelectorFor(change) is not { HasPattern: false } selector)
         {
             return null;
         }
@@ -51,7 +58,7 @@ internal class MethodSelection(bool isVisualBasic)
         var requested = new Dictionary<string, SourceChange>(_names);
         foreach (var change in group)
         {
-            if (change.Selector is { HasPattern: false } selector)
+            if (SelectorFor(change) is { HasPattern: false } selector)
             {
                 requested.Add(selector.Method, change);
             }
@@ -63,7 +70,7 @@ internal class MethodSelection(bool isVisualBasic)
         {
             var name = Name(method);
             var change = pattern ?? requested.GetValueOrDefault(name);
-            if (change?.Selector is not { } selector || !Matches(method, name, selector))
+            if (change == null || SelectorFor(change) is not { } selector || !Matches(method, name, selector))
             {
                 continue;
             }

@@ -399,6 +399,14 @@ For a C# method, read the declaration alone and send only the new body. The spel
 
 For a block, supply statements without outer braces. The new content replaces everything between the braces, including comments. For an expression body supply only the expression, such as `'items.Count'`. Use exact edits for multiline string literals or ambiguous signatures. The CLI checks syntax, then uses the existing planner, preview and write verification. Build and run behavior tests separately.
 
+Use one `--body` per exact method. For example, if `Total` has a block and `Count` uses an expression body, the following request changes both.
+
+~~~powershell
+dotnet $cli --summary edit Cart.cs --body Total 'return quantity * price;' --body Count 'items.Count' --apply
+~~~
+
+Consecutive C# body edits with distinct method names can share a parse and a check of the updated file. EditBear checks each snippet in its declaration and preserves the original method boundaries. When a group fails, EditBear checks the requests in command order to identify the first error. An edit that repeats a method sees the previous change. Use declared parameter types for overloads. Body replacements require exact selectors.
+
 Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
 ~~~powershell

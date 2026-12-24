@@ -170,19 +170,43 @@ internal static class CSharpMethod
         return $"({string.Join(", ", types)})";
     }
 
-    internal static SourceEditContent ReplaceBody(string source, string name, string text, string newline)
+    internal static SourceEditContent ReplaceBody(
+        string source,
+        string name,
+        string text,
+        string newline,
+        EditedTree? file = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return new SourceEditContent { Error = "Supply a nonblank method body." };
         }
 
-        var lookup = Find(source, name);
+        var lookup = Find(source, name, file);
         if (lookup.Node is not { } method)
         {
             return new SourceEditContent { Error = lookup.Error };
         }
 
+        var update = BodyReplacement(source, method, name, text, newline);
+        if (update.Error.Length > 0)
+        {
+            return update;
+        }
+
+        var span = MethodBody.GetSpan(method);
+        var prefix = source.AsSpan(0, span.Start);
+        var suffix = source.AsSpan(span.End);
+        return new SourceEditContent { RemainingSource = string.Concat(prefix, update.RemainingSource, suffix) };
+    }
+
+    internal static SourceEditContent BodyReplacement(
+        string source,
+        MethodDeclarationSyntax method,
+        string name,
+        string text,
+        string newline)
+    {
         var snippet = SourceIndentation.RelativeSnippet(text, newline);
         var replacement = snippet.Trim();
         var body = method.Body;
@@ -217,9 +241,7 @@ internal static class CSharpMethod
             return new SourceEditContent { Error = "Use an exact replacement for multiline string literals." };
         }
 
-        var prefix = source.AsSpan(0, start);
-        var suffix = source.AsSpan(end);
-        return new SourceEditContent { RemainingSource = string.Concat(prefix, replacement, suffix) };
+        return new SourceEditContent { RemainingSource = replacement };
     }
 
     private static string FormatStatements(BlockSyntax body, string text, string newline)

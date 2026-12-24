@@ -31,13 +31,15 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
         var newline = FileContent.GetLineBreak(source);
         var literals = new LiteralEdits(newline, isVisualBasic, file);
         var methods = new MethodSelection(isVisualBasic);
-        var replacements = new MethodBatch(isVisualBasic, literals, methods, file);
+        var replacements = new MethodBatch(isVisualBasic, literals, methods, file, newline);
         var index = start;
         while (index < end)
         {
             var change = request.Changes[index];
             var next = methods.EndOfGroup(request.Changes, index, end);
-            var result = change.IsLiteral && (change.HasPattern || next > index + 1)
+            var literalBatch = change.IsLiteral && (change.HasPattern || next > index + 1);
+            var csharpBody = !isVisualBasic && change.Operation == EditOperation.Body;
+            var result = literalBatch || csharpBody
                 ? replacements.Apply(text, request.Changes, index, next)
                 : ApplySingle(text, change, index, literals, newline, isVisualBasic);
             if (result.Error.Length > 0)
@@ -90,7 +92,6 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
 
         return change.Operation switch
         {
-            EditOperation.Body => CSharpMethod.ReplaceBody(text, change.Find, change.Text, newline),
             EditOperation.AddMethod => CSharpMembers.Add(text, change.Text, newline),
             EditOperation.Properties => CSharpMembers.Properties(text, change.Properties, newline),
             EditOperation.AddDependency => CSharpMembers.AddDependency(text, change.Text, newline, change.DependencyPosition),
