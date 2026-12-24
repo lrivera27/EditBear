@@ -12,6 +12,29 @@ internal static class LocalReference
             or ArgumentException or NotSupportedException or FormatException or OverflowException;
     }
 
+    internal static IReadOnlyList<TResult?> ReadInOrder<TEntry, TResult>(
+        IReadOnlyList<TEntry> entries,
+        Func<TEntry, TResult?> read) where TResult : class
+    {
+        // Each package can hold two streams and an archive. Bound concurrent reads and keep manifest order
+        const int maximumReaders = 4;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = maximumReaders };
+        var results = new TResult?[entries.Count];
+        Parallel.For(0, entries.Count, options, index =>
+        {
+            try
+            {
+                results[index] = read(entries[index]);
+            }
+            catch (Exception error) when (CannotRead(error))
+            {
+                results[index] = null;
+            }
+        });
+
+        return results;
+    }
+
     internal static bool HasLinkedAncestor(DirectoryInfo directory)
     {
         for (var folder = directory; folder != null; folder = folder.Parent)

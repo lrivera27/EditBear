@@ -85,37 +85,38 @@ internal class RestoredFramework
             return false;
         }
 
-        var assemblies = list.Elements("File").Where(item => (string?)item.Attribute("Type") == "Managed");
-        foreach (var entry in assemblies)
+        var entries = list.Elements("File").Where(item => (string?)item.Attribute("Type") == "Managed").ToList();
+        var assemblies = LocalReference.ReadInOrder(entries, entry => ReadAssembly(directory, entry));
+        foreach (var assembly in assemblies)
         {
-            if (!AddAssembly(directory, entry))
+            if (assembly == null || !_identities.TryAdd(assembly.FileName, assembly.Identity))
             {
                 return false;
             }
+
+            _references.Add(assembly.Reference);
         }
 
         return InstalledAssembly("System.Runtime.dll")?.Version?.Major == 8;
     }
 
-    private bool AddAssembly(DirectoryInfo directory, XElement entry)
+    private FrameworkAssembly? ReadAssembly(DirectoryInfo directory, XElement entry)
     {
         var file = (string?)entry.Attribute("AssemblyName") + ".dll";
         if ((string?)entry.Attribute("Path") != $"ref/{Name}/{file}" || LocalReference.FileIn(directory, file) is not { } assembly)
         {
-            return false;
+            return null;
         }
 
         var identity = AssemblyName.GetAssemblyName(assembly.FullName);
         var token = identity.GetPublicKeyToken();
         if (identity.Name + ".dll" != file || identity.Version?.ToString() != (string?)entry.Attribute("AssemblyVersion")
-            || token == null || Convert.ToHexStringLower(token) != (string?)entry.Attribute("PublicKeyToken")
-            || !_identities.TryAdd(file, identity))
+            || token == null || Convert.ToHexStringLower(token) != (string?)entry.Attribute("PublicKeyToken"))
         {
-            return false;
+            return null;
         }
 
         var metadata = MetadataReference.CreateFromFile(assembly.FullName);
-        _references.Add(metadata);
-        return true;
+        return new FrameworkAssembly(identity, metadata);
     }
 }

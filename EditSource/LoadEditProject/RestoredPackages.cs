@@ -39,22 +39,7 @@ internal class RestoredPackages(DirectoryInfo cache, JsonElement libraries, Rest
 
     internal List<MetadataReference>? Read(List<JsonProperty> packages)
     {
-        // Each package can hold two streams and an archive. Bound concurrent reads and keep restore order
-        const int maximumReaders = 4;
-        var options = new ParallelOptions { MaxDegreeOfParallelism = maximumReaders };
-        var results = new List<RestoredAssembly>?[packages.Count];
-        Parallel.For(0, packages.Count, options, index =>
-        {
-            try
-            {
-                results[index] = ReadPackage(packages[index]);
-            }
-            catch (Exception error) when (LocalReference.CannotRead(error))
-            {
-                results[index] = null;
-            }
-        });
-
+        var results = LocalReference.ReadInOrder(packages, ReadPackage);
         var references = new List<MetadataReference>();
         var seen = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var result in results)
