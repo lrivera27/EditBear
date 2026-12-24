@@ -191,20 +191,30 @@ public class TestDiagnosticsCliTests
         Assert.That(output.Trim(), Is.EqualTo("No tests ran. 4 skipped."));
     }
 
-    [TestCase(null)]
-    [TestCase("missing")]
-    [TestCase("0.0")]
-    [TestCase("9999999999999")]
-    public async Task MissingOrInvalidStatus_RequiresTheProcessExitCode(string? status)
+    [Test]
+    public async Task MissingStreamedStatus_RejectsAPassingTestLog()
     {
-        var arguments = new List<string> { "diagnostics", "--test" };
-        if (status != null)
-        {
-            arguments.Add(status);
-        }
-
-        var output = await TestCli.Run(_root, arguments, 1, Start + "\n" + Passed);
+        var output = await TestCli.Run(_root, ["diagnostics", "--test"], 1, Start + "\n" + Passed);
         Assert.That(output, Does.Contain("exit code").And.Not.Contain("14 passed."));
+    }
+
+    [TestCase("--test", "missing")]
+    [TestCase("--test", "0.0")]
+    [TestCase("--test", "9999999999999")]
+    [TestCase("--build", "missing")]
+    public async Task InvalidExplicitStatus_IsRejectedBeforeReadingTheLog(string operation, string status)
+    {
+        // Keep stdin open. A bad argument must fail without waiting for a log or racing a pipe write
+        using var process = TestCli.Start(_root, ["diagnostics", operation, status]);
+        using var input = process.StandardInput;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync(timeout.Token);
+
+        Assert.That(process.ExitCode, Is.EqualTo(1));
+        Assert.That(await stdout, Is.Empty);
+        Assert.That(await stderr, Does.Contain(operation).And.Contain("exit code"));
     }
 
     [Test]

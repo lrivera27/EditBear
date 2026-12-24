@@ -10,6 +10,7 @@ internal static class ConditionalEditCheck
     // Bound the work even when every combination activates a different set of callers
     private const int MaximumSymbols = 4;
     private const int MaximumParallelChecks = 4;
+    private const int MinimumBatchSize = 128;
 
     public static string Validate(RefactorProject project, List<EditSourceRequest> requests)
     {
@@ -129,8 +130,8 @@ internal static class ConditionalEditCheck
         List<ConditionalSource> sources,
         List<string> enabled)
     {
-        var before = project.Original;
-        var after = project.Snapshot.Compilation;
+        var originals = new Dictionary<SyntaxTree, SyntaxTree>();
+        var updates = new Dictionary<SyntaxTree, SyntaxTree>();
         foreach (var source in sources)
         {
             var original = Configure(source.Original, enabled);
@@ -146,12 +147,34 @@ internal static class ConditionalEditCheck
                 continue;
             }
 
-            before = before.ReplaceSyntaxTree(source.Original, original);
-            after = after.ReplaceSyntaxTree(source.Updated, updated);
+            originals.Add(source.Original, original);
+            updates.Add(source.Updated, updated);
         }
 
+        var before = ReplaceTrees(project.Original, originals);
+        var after = ReplaceTrees(project.Snapshot.Compilation, updates);
         var error = CompilerCheck.NewErrors(before, after);
         return error.Length == 0 || enabled.Count == 0 ? error : $"Compiler check failed with {string.Join(", ", enabled)} defined. {error}";
+    }
+
+    private static CSharpCompilation ReplaceTrees(
+        CSharpCompilation compilation,
+        Dictionary<SyntaxTree, SyntaxTree> replacements)
+    {
+        // For many conditional files, rebuild the ordered list once instead of copying it for every tree
+        if (replacements.Count >= MinimumBatchSize)
+        {
+            var ordered = compilation.SyntaxTrees.Select(tree => replacements.GetValueOrDefault(tree, tree));
+            var empty = compilation.RemoveAllSyntaxTrees();
+            return empty.AddSyntaxTrees(ordered);
+        }
+
+        foreach (var pair in replacements)
+        {
+            compilation = compilation.ReplaceSyntaxTree(pair.Key, pair.Value);
+        }
+
+        return compilation;
     }
 
     private static SyntaxTree Configure(SyntaxTree tree, List<string> enabled)

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Only invoke for a trusted, restored project. Preserve the SDK status across the pipe.
-case "$0" in
+case "${OS-}:$0" in
+    Windows_NT:*\\test.sh) cli="${0%\\*}/EditBear.dll" ;;
     */*) cli="${0%/*}/EditBear.dll" ;;
     *)   cli="./EditBear.dll" ;;
 esac

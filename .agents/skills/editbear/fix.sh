@@ -1,13 +1,14 @@
 #!/bin/sh
 # Only invoke for a trusted, restored test project that builds the edited source.
-case "$0" in
+case "${OS-}:$0" in
+    Windows_NT:*\\fix.sh) dir="${0%\\*}" ;;
     */*) dir="${0%/*}" ;;
     *)   dir=. ;;
 esac
 
 for last do :; done
 if [ "$#" -lt 3 ] || [ "$last" != --apply ]; then
-    echo 'Use sh fix.sh Tests [-c Release] [--filter Filter] File.cs [--in Method] --replace Old New --apply' >&2
+    echo 'Use sh fix.sh Tests [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply' >&2
     exit 1
 fi
 
@@ -24,7 +25,24 @@ fi
 # Keep the build enabled and forward the rest of the edit verbatim.
 configuration=
 filter=
-while [ "$1" = -c ] || [ "$1" = --filter ]; do
+workers=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -m:*)
+            limit=${1#-m:}
+            case "$limit" in
+                ''|0*|*[!0-9]*|?????*) limit=0 ;;
+            esac
+            if [ -n "$workers" ] || [ "$limit" -lt 1 ] || [ "$limit" -gt 1024 ]; then
+                echo 'Supply one MSBuild worker limit from -m:1 to -m:1024.' >&2
+                exit 1
+            fi
+            workers=$1
+            shift
+            continue ;;
+        -c|--filter) ;;
+        *) break ;;
+    esac
     case "$2" in
         ''|-*) echo "Supply one value for $1." >&2; exit 1 ;;
     esac
@@ -43,6 +61,7 @@ run_editbear_tests() {
     set -- "$target"
     if [ -n "$configuration" ]; then set -- "$@" -c "$configuration"; fi
     if [ -n "$filter" ]; then set -- "$@" --filter "$filter"; fi
+    if [ -n "$workers" ]; then set -- "$@" "$workers"; fi
     sh "$dir/test.sh" "$@"
 }
 

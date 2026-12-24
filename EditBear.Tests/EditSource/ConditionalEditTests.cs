@@ -228,6 +228,34 @@ public class ConditionalEditTests
         AssertUnchanged();
     }
 
+    [TestCase("int Read(int id) => id + 1;", true)]
+    [TestCase("long Read(int id) => id;", false)]
+    public async Task Edit_LargeConditionalProjectChecksExistingErrorsAndUnconditionalCallers(string method, bool valid)
+    {
+        var api = Path.Combine(_root, "Api.cs");
+        var source = $"#if FEATURE\n{Contract}\n#else\nclass Api {{ public int Read(int x) => x; }}\n#endif";
+        var replacement = $"class Api {{ public {method} }}";
+        File.WriteAllText(api, source);
+        File.WriteAllText(Path.Combine(_root, "Existing.cs"), "#if FEATURE\nclass Existing { int Value => Missing; }\n#endif");
+        File.WriteAllText(Path.Combine(_root, "Client.cs"), "class Client { int Get() => new Api().Read(2); }");
+        for (var index = 0; index < 160; index++)
+        {
+            var path = Path.Combine(_root, $"Policy{index}.cs");
+            File.WriteAllText(path, $"#if FEATURE\nclass Policy{index} {{ long Get() => new Api().Read(3); }}\n#endif");
+        }
+
+        var result = await TestCli.Run(_root, ["edit", "Pending.cs", "--replace", "1", "2",
+            "--next", "Api.cs", "--replace", Contract, replacement, "--apply"], valid ? 0 : 1);
+
+        var pending = File.ReadAllText(Path.Combine(_root, "Pending.cs"));
+        Assert.That(File.ReadAllText(api), Is.EqualTo(valid ? source.Replace(Contract, replacement) : source));
+        Assert.That(pending, Is.EqualTo(valid ? Pending.Replace("1", "2") : Pending));
+        if (!valid)
+        {
+            Assert.That(result, Does.Contain("FEATURE").And.Contain("CS0266").And.Contain("Client.cs").And.Not.Contain("Missing"));
+        }
+    }
+
     [Test]
     public async Task Edit_SemanticRenameStillRequiresCompleteCoverage()
     {

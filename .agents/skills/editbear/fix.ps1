@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($args.Count -lt 3 -or $args[-1] -cne '--apply') {
-    [Console]::Error.WriteLine('Use fix.ps1 Tests [-c Release] [--filter Filter] File.cs [--in Method] --replace Old New --apply')
+    [Console]::Error.WriteLine('Use fix.ps1 Tests [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply')
     exit 1
 }
 
@@ -19,8 +19,28 @@ if (!$exists -or $target -match '^[-@]|\.(dll|exe)$' -or ![IO.File]::Exists($tes
 # Keep the build enabled and forward the rest of the edit verbatim.
 $start = 1
 $options = @{}
-while ($args[$start] -cin '-c', '--filter') {
-    $key = $args[$start]
+while ($start -lt $args.Count) {
+    $key = [string]$args[$start]
+    # -File and an unquoted script invocation can split -m:4 at the colon.
+    if ($key -cin '-m', '-m:') {
+        $start++
+        $key = '-m:' + $args[$start]
+    }
+
+    $workers = $key -clike '-m:*'
+    if ($workers -and ($options.ContainsKey('-m') -or $key -cnotmatch '\A-m:[1-9][0-9]{0,3}\z' -or [int]$key.Substring(3) -gt 1024)) {
+        [Console]::Error.WriteLine('Supply one MSBuild worker limit from -m:1 to -m:1024.')
+        exit 1
+    }
+    if ($workers) {
+        $options['-m'] = $key
+        $start++
+        continue
+    }
+    if ($key -cnotin '-c', '--filter') {
+        break
+    }
+
     $value = [string]$args[$start + 1]
     if ($options.ContainsKey($key) -or !$value -or $value.StartsWith('-')) {
         [Console]::Error.WriteLine("Supply one value for $key.")
