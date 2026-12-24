@@ -27,7 +27,7 @@ if (includeSummary)
 {
     if (arguments.Count == 1 || arguments is [_, "--help"])
     {
-        return new HelpCommand().Run("--summary");
+        return new HelpCommand().Run(["--summary"]);
     }
 
     arguments.RemoveAt(0);
@@ -40,9 +40,9 @@ while (arguments is ["--reference", var path, _, ..])
     arguments.RemoveRange(0, 2);
 }
 
-if (arguments is ["edit", "--help", var operation])
+if (arguments is ["edit", "--help", _, ..])
 {
-    return new HelpCommand().Run("edit", operation);
+    return new HelpCommand().Run(["edit", .. arguments[2..]]);
 }
 
 if (arguments is ["help", "--help"] or ["help"] or ["--help"] || arguments.Count == 0)
@@ -52,19 +52,19 @@ if (arguments is ["help", "--help"] or ["help"] or ["--help"] || arguments.Count
 
 if (arguments is ["help", var command])
 {
-    return new HelpCommand().Run(command);
+    return new HelpCommand().Run([command]);
 }
 
 if (arguments is ["--help", _, ..])
 {
-    return new HelpCommand().RunExamples(arguments[1..]);
+    return new HelpCommand().Run(arguments[1..], examplesOnly: true);
 }
 
 // Edit operands and inspect search text can literally be "--help"
 if (arguments is [var topic, .., "--help"] &&
     (arguments.Count == 2 || topic is not ("edit" or "inspect")))
 {
-    return new HelpCommand().Run(topic);
+    return new HelpCommand().Run([topic]);
 }
 
 if (arguments is ["install", ..])

@@ -53,6 +53,40 @@ public class HelpCliTests
         Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
     }
 
+    [TestCase("edit --help in replace --in", "in", "replace")]
+    [TestCase("edit --help --after body before", "before", "body")]
+    [TestCase("edit --help --replace-total=12 --in=8", "replace-total", "in")]
+    [TestCase("--help edit --replace=1,2 in", "replace", "in")]
+    [TestCase("--help edit --rename --replace-comment=2 comments", "rename", "comments")]
+    [TestCase("edit --help property --properties inject", "properties", "add-dependency")]
+    public async Task Help_GroupsEditOptionsOnceInRequestedOrder(string arguments, string first, string second)
+    {
+        var left = await TestCli.Run(_project, ["edit", "--help", first], 0);
+        var right = await TestCli.Run(_project, ["edit", "--help", second], 0);
+
+        var output = await TestCli.Run(_project, arguments.Split(' ').ToList(), 0);
+
+        Assert.That(output, Is.EqualTo(left + right));
+        Assert.That(Directory.GetFileSystemEntries(_project), Is.Empty);
+    }
+
+    [TestCase("unknown")]
+    [TestCase("--body=3")]
+    [TestCase("--apply=8")]
+    public async Task Help_ListsEditTopicsWithoutPrintingPartialDetails(string bad)
+    {
+        const string source = "class Cart { int Total() => 25; }";
+        var path = Path.Combine(_project, "Cart.cs");
+        File.WriteAllText(path, source);
+
+        var output = await TestCli.Run(_project, ["edit", "--help", "body", bad, "replace", "--apply"], 1);
+
+        Assert.That(output, Does.Contain("Unknown edit operation").And.Contain("edit --help").And.Contain("replace-total"));
+        Assert.That(output, Does.Not.Contain("edit Cart.cs").And.Not.Contain("--replace=1,2").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(source));
+        Assert.That(Directory.GetFileSystemEntries(_project), Has.Length.EqualTo(1));
+    }
+
     [Test]
     public async Task Help_MultipleCommandsStillShowCompactExamples()
     {

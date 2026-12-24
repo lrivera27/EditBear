@@ -3,8 +3,10 @@ EditBear for the .NET 10 SDK
 Use the invocation from SKILL.md followed by a command below.
 Use UTF-8 for pipes, including standard input, output and errors.
 Get examples with --help change-calls rename. For details use COMMAND --help
-or edit --help replace. The form --help edit replace also works. If the
-second name is a command such as rename, use edit --help rename for its option.
+or edit --help in replace for just those edit options. Counted forms like
+--in=8 work in help. Each section appears once, in request order. The form
+--help edit replace also works. For an option with a standalone command,
+use edit --help rename or --help edit --rename.
 
 ## --summary
 --summary rename 'Service.Load(int)' Fetch --apply

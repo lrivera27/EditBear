@@ -5,7 +5,7 @@ namespace EditBear.EditSource;
 
 internal class EditSourceCommand(EditSourceOrchestrator workflow)
 {
-    private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See edit --help.";
+    private const string Usage = "Usage: edit File ... [--in Method] --replace Old New [--next ...] --apply|--preview. See --help edit or edit --help OPTION.";
 
     public int Run(IReadOnlyList<string> arguments, WriteSummary? summary, List<string> references)
     {

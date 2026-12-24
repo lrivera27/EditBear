@@ -142,7 +142,7 @@ A generator defect can produce matching bytes and still assign the wrong value.
 
 ## Editing existing C# and VB.NET files
 
-Use `COMMAND --help` for one command and `edit --help replace` for one edit operation. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads.
+Use `COMMAND --help` for one command and `edit --help in replace` for selected edit operations. To locate a declaration, use `definitions GetOrders Services`. Omit the path to search the current directory. Use `find` for all matches, `references` for uses and `callers` for likely invocations. Bare names match across types and overloads.
 
 Consecutive matches of the same kind in the same named member can share a heading. Indented paths belong to that heading. A hit without a path belongs to the preceding file. Each line number represents one match, so `10,10,17` means two on line 10 and one on line 17. The total counts matches. `callers` keeps one row per call with its original snippet when available.
 
@@ -344,7 +344,7 @@ The fixture has no test framework dependency or assertions about application beh
 
 To help trace the result of a call, the report samples up to eight other calls and twelve lines of related code from the original compilation. For nonprivate instance methods returning a project type, it looks for fields and properties of that type passed to a method in an initializer. It includes a receiver field's initializer when available. Static helpers used at multiple sampled calls share a 1,200-character source budget. These examples show how the type is used elsewhere. They do not establish that a particular value reaches those calls. Use the reported paths to inspect any missing details.
 
-For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. If a name is also a command, such as `rename`, `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
+For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. For several options use `edit --help in replace`. Copying a counted option like `--in=8` selects its help section. Help ignores the value. The edit command validates it. Sections appear once in the requested order, so `edit --help before after body` returns two sections. For a local rename use `edit --help rename`. The form `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
 
 ### Inspection and scoped edits
 
