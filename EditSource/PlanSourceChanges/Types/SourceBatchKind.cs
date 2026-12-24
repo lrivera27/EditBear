@@ -4,5 +4,6 @@ internal enum SourceBatchKind
 {
     Text,
     LocalRenames,
+    LocalRenameSequences,
     Ordered,
 }

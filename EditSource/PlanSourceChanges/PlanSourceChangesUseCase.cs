@@ -41,9 +41,11 @@ internal class PlanSourceChangesUseCase
             return SourceBatchKind.Text;
         }
 
-        if (changes[0].Operation == EditOperation.Rename && methods.EndOfGroup(changes, 0, changes.Count) == changes.Count)
+        if (changes.All(change => change.Operation == EditOperation.Rename))
         {
-            return SourceBatchKind.LocalRenames;
+            return methods.EndOfGroup(changes, 0, changes.Count) == changes.Count
+                ? SourceBatchKind.LocalRenames
+                : SourceBatchKind.LocalRenameSequences;
         }
 
         return SourceBatchKind.Ordered;
@@ -96,6 +98,11 @@ internal class PlanSourceChangesUseCase
             return PlanIndependentRenames(project, requests, trees);
         }
 
+        if (kind == SourceBatchKind.LocalRenameSequences)
+        {
+            return PlanRenameSequences(project, requests);
+        }
+
         var edits = trees.Select(tree => new EditedTree(tree)).ToList();
         var errors = new string[requests.Count];
         var failures = SourceFiles.AnalyzeInParallel(requests.Count, index =>
@@ -126,6 +133,64 @@ internal class PlanSourceChangesUseCase
         }
 
         return LocalRename.Plan(project, files);
+    }
+
+    private static string PlanRenameSequences(RefactorProject project, List<EditSourceRequest> requests)
+    {
+        // Each file can advance by one independent group against the current compilation
+        var original = project.Snapshot.Compilation;
+        var methods = new MethodSelection(isVisualBasic: false);
+        var pending = Enumerable.Range(0, requests.Count).ToList();
+        var next = new int[requests.Count];
+        var firstError = string.Empty;
+        while (pending.Count > 0)
+        {
+            var files = new List<LocalRename>(pending.Count);
+            foreach (var index in pending)
+            {
+                var request = requests[index];
+                var tree = project.Find(request.SourcePath);
+                if (tree == null)
+                {
+                    return $"Choose a C# source in the refactoring root. Review '{request.SourcePath}'.";
+                }
+
+                var changes = request.Changes;
+                var start = next[index];
+                var end = methods.EndOfGroup(changes, start, changes.Count);
+                var group = changes[start..end];
+                var file = new LocalRename(tree, group, start);
+                files.Add(file);
+            }
+
+            var error = LocalRename.Plan(project, files);
+            if (error.Length == 0)
+            {
+                for (var position = 0; position < files.Count; position++)
+                {
+                    var index = pending[position];
+                    next[index] = files[position].NextChangeIndex;
+                }
+
+                pending.RemoveAll(index => next[index] == requests[index].Changes.Count);
+                continue;
+            }
+
+            var failed = files.FindIndex(file => file.CollectionError.Length > 0);
+            if (failed < 0)
+            {
+                // A combined syntax or binding error has no request index. Diagnose it in file order
+                var review = new RefactorProject(original, project.Root, project.Incomplete, project.VisualBasicFiles);
+                var diagnostic = PlanInOrder(review, requests);
+                return diagnostic.Length > 0 ? diagnostic : error;
+            }
+
+            // Collection stopped before changing the project. Only earlier files can fail first
+            firstError = error;
+            pending.RemoveRange(failed, pending.Count - failed);
+        }
+
+        return firstError;
     }
 
     private static string PlanFile(RefactorProject project, EditSourceRequest request)

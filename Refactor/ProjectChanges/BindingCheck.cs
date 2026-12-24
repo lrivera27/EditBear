@@ -16,6 +16,7 @@ internal static class BindingCheck
     {
         var identifiers = names.ToHashSet(StringComparer.Ordinal);
         var positions = changes.Files.ToDictionary(file => file.Key, file => new PositionMap(file.Value));
+        project.Snapshot.PrepareDeclarations(changes.Files.Count);
         var errors = original.Compilation.AnalyzeFiles(CheckFile);
         return errors.FirstOrDefault(error => error.Length > 0) ?? string.Empty;
 

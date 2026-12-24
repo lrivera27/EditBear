@@ -13,14 +13,18 @@ internal class LocalRename(SyntaxTree tree, List<SourceChange> group, int start 
     private readonly SourceChanges _edits = new();
     private readonly List<string> _names = [];
 
+    public int NextChangeIndex => start + group.Count;
+    public string CollectionError { get; private set; } = string.Empty;
+
     public static string Plan(RefactorProject project, List<LocalRename> files)
     {
         // Local scopes in distinct methods cannot share declarations or captures
         var original = project.Snapshot;
-        var errors = new string[files.Count];
+        original.PrepareDeclarations(files.Count);
         var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
-            errors[index] = files[index].Collect(original);
+            var file = files[index];
+            file.CollectionError = file.Collect(original);
         });
 
         var edits = new SourceChanges();
@@ -32,12 +36,12 @@ internal class LocalRename(SyntaxTree tree, List<SourceChange> group, int start 
                 ExceptionDispatchInfo.Throw(failure);
             }
 
-            if (errors[index].Length > 0)
+            var file = files[index];
+            if (file.CollectionError.Length > 0)
             {
-                return errors[index];
+                return file.CollectionError;
             }
 
-            var file = files[index];
             var changes = file._edits.Files.Single();
             edits.Files.Add(changes.Key, changes.Value);
             names.AddRange(file._names);

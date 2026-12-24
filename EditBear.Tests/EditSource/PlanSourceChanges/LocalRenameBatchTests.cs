@@ -331,6 +331,135 @@ public class LocalRenameBatchTests
         Assert.That(File.ReadAllText(other), Is.EqualTo(tail.Replace("return 1;", "return 5;")));
     }
 
+    [TestCase("rows", "30", "")]
+    [TestCase("absent", "30", "compiler errors")]
+    [TestCase("rows", "absent", "CS0103")]
+    public async Task ManyFiles_KeepAnUnrelatedErrorAndRejectErrorsInEitherEdit(
+        string initializer,
+        string minimum,
+        string problem)
+    {
+        const int count = 160;
+        File.WriteAllText(Path.Combine(_root, "Shop.csproj"), "<Project />");
+        const string policy = "static class Policy { public const int Minimum = 25; }";
+        var policyPath = Path.Combine(_root, "Policy.cs");
+        File.WriteAllText(policyPath, policy);
+        var clients = new Dictionary<string, string>();
+        for (var index = 1; index <= count; index++)
+        {
+            var value = index == count ? initializer : "rows";
+            var other = index == 1 ? "absent" : "1";
+            var source = $$"""
+                class Client{{index}}
+                {
+                    int Get(int rows) { var size = {{value}}; return size + Policy.Minimum; }
+                    int Other() => {{other}};
+                }
+                """;
+            var name = $"Client{index}.cs";
+            clients.Add(name, source);
+            File.WriteAllText(Path.Combine(_root, name), source);
+        }
+
+        var valid = problem.Length == 0;
+        var result = await TestCli.Run(_root, ["--summary", "edit", .. clients.Keys,
+            "--in", "Get", "--rename", "size", "limit",
+            "--next", "Policy.cs", "--replace", "25", minimum, "--apply"], valid ? 0 : 1);
+
+        if (valid)
+        {
+            Assert.That(result, Does.Contain($"renamed {count} locals").And.Contain($"Verified {count + 1} files"));
+        }
+        else
+        {
+            var failedFile = initializer == "absent" ? $"Client{count}.cs" : "Policy.cs";
+            Assert.That(result, Does.Contain(failedFile).And.Contain(problem).And.Not.Contain("Verified"));
+        }
+
+        foreach (var client in clients)
+        {
+            var expected = valid ? client.Value.Replace("size", "limit") : client.Value;
+            Assert.That(File.ReadAllText(Path.Combine(_root, client.Key)), Is.EqualTo(expected), client.Key);
+        }
+
+        Assert.That(File.ReadAllText(policyPath), Is.EqualTo(valid ? policy.Replace("25", minimum) : policy));
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(Source));
+    }
+
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    public async Task RenameSequences_SwapCapturedLocalsAndFinishFilesAtDifferentSteps(string mode)
+    {
+        const string first = """
+            class Order
+            {
+                int Get(int rows)
+                {
+                    var low = rows;
+                    var high = 2;
+                    System.Func<int> read = () => low - high;
+                    return read();
+                }
+                int Other() { var low = 3; return low; }
+            }
+            """;
+        const string second = "class Rate { int Get(int rows) { var low = rows; return low; } }";
+        var order = Path.Combine(_root, "Order.cs");
+        var rate = Path.Combine(_root, "Rate.cs");
+        File.WriteAllText(order, first);
+        File.WriteAllText(rate, second);
+
+        var result = await TestCli.Run(_root, ["--summary", "edit",
+            "Order.cs", "--in", "Get", "--rename", "low", "temp", "--rename", "high", "low", "--rename", "temp", "high",
+            "--next", "Rate.cs", "--in", "Get", "--rename", "low", "temp", "--rename", "temp", "limit", mode], 0);
+
+        if (mode == "--preview")
+        {
+            Assert.That(result, Does.Contain("Would change Order.cs").And.Contain("Would change Rate.cs").And.Not.Contain("Verified"));
+            Assert.That(File.ReadAllText(order), Is.EqualTo(first));
+            Assert.That(File.ReadAllText(rate), Is.EqualTo(second));
+            return;
+        }
+
+        var swapped = first.Replace("var low = rows", "var high = rows").Replace("var high = 2", "var low = 2")
+            .Replace("low - high", "high - low");
+        Assert.That(result, Does.Contain("renamed 5 locals").And.Contain("Verified 2 files"));
+        Assert.That(File.ReadAllText(order), Is.EqualTo(swapped));
+        Assert.That(File.ReadAllText(rate), Is.EqualTo(second.Replace("low", "limit")));
+    }
+
+    [TestCase("A.cs", "B.cs", "C.cs", 3, "absent")]
+    [TestCase("B.cs", "C.cs", "A.cs", 2, "right")]
+    [TestCase("C.cs", "A.cs", "B.cs", 1, "left")]
+    public async Task RenameSequences_ReportTheEarliestFileEvenWhenItsFailureIsLast(
+        string first,
+        string second,
+        string third,
+        int step,
+        string missing)
+    {
+        var originals = new Dictionary<string, string>
+        {
+            ["A.cs"] = "class A { int Get() { var left = 4; var right = 1; return left - right; } }",
+            ["B.cs"] = "class B { int Get() { var left = 4; return left; } }",
+            ["C.cs"] = "class C { int Get() => 4; }",
+        };
+        foreach (var file in originals)
+        {
+            File.WriteAllText(Path.Combine(_root, file.Key), file.Value);
+        }
+
+        var error = await TestCli.Run(_root, ["--summary", "edit", first, second, third, "--in", "Get",
+            "--rename", "left", "temp", "--rename", "right", "left", "--rename", "absent", "result", "--apply"], 1);
+
+        Assert.That(error, Does.Contain(first).And.Contain($"Change {step} --rename").And.Contain($"'{missing}'")
+            .And.Not.Contain(second).And.Not.Contain(third).And.Not.Contain("Verified"));
+        foreach (var file in originals)
+        {
+            Assert.That(File.ReadAllText(Path.Combine(_root, file.Key)), Is.EqualTo(file.Value));
+        }
+    }
+
     private static string Methods(int count, string local)
     {
         var methods = Enumerable.Range(0, count).Select(index => $$"""

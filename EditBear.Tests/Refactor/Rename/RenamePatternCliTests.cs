@@ -220,6 +220,24 @@ public class RenamePatternCliTests
     }
 
     [Test]
+    public async Task Rename_RejectsChangedBindingInTheFirstOfSeveralCallers()
+    {
+        const string methods = "static class Methods { public static string CustomTrim(this string text) => text + \"!\"; }";
+        const string first = "class A { string Clean(string s) => s.CustomTrim(); }";
+        const string last = "class Z { string Clean(string s) => s.CustomTrim(); }";
+        var declarations = Write("Methods.cs", methods);
+        var z = Write("Z.cs", last);
+        var a = Write("A.cs", first);
+
+        var error = await TestCli.Run(_root, ["--summary", "rename", "Methods.CustomTrim", "Trim", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("change binding").And.Contain("A.cs:1").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(declarations), Is.EqualTo(methods));
+        Assert.That(File.ReadAllText(a), Is.EqualTo(first));
+        Assert.That(File.ReadAllText(z), Is.EqualTo(last));
+    }
+
+    [Test]
     public async Task Pattern_VisitsPartialDeclarationsOncePerMember()
     {
         const string header = "partial class Api { public partial int GetA(); public int GetB() => GetA(); }";
