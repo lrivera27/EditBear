@@ -120,6 +120,55 @@ public class CompactPreviewTests
         Assert.That(error, Does.Contain("CS0103").And.Not.Contain("Would change").And.Not.Contain("Previewed"));
     }
 
+    [TestCase("Job", "Tag")]
+    [TestCase("Tag", "Job")]
+    public async Task CompactPreview_SeparatesIndependentGroupsInRequestOrder(string first, string second)
+    {
+        WriteBothGroups();
+
+        var lines = await Preview([$"{first}*.cs", "--replace", "25", "30",
+            "--next", $"{second}*.cs", "--in", "Read", "--replace", "25", "40"]);
+
+        Assert.That(lines, Is.EqualTo($"Group 1. Would change .cs files\n  {first}{{1..12}}\n"
+            + $"Group 2. Would change .cs files\n  {second}{{1..12}}\nPreviewed 24 files.\n"));
+    }
+
+    [TestCase("Job1.cs --replace 30 40")]
+    [TestCase("Tag1.cs Tag2.cs --replace=1,1 25 40")]
+    [TestCase("Tag*.cs --in R* --replace 25 40")]
+    [TestCase("Tag*.cs --replace-total 25 40")]
+    public async Task CompactPreview_KeepsIndividualPathsWhenAnyGroupNeedsThem(string next)
+    {
+        WriteBothGroups();
+
+        var lines = await Preview(["Job*.cs", "--replace", "25", "30", "--next", .. next.Split(' ')]);
+
+        Assert.That(lines, Does.Not.Contain("Previewed").And.Not.Contain("Group 1."));
+        for (var index = 1; index <= 12; index++)
+        {
+            Assert.That(lines, Does.Contain($"Would change Job{index}.cs\n"));
+        }
+    }
+
+    [Test]
+    public async Task CompactPreview_KeepsShorterIndividualPathsForSmallGroups()
+    {
+        WriteJobs();
+
+        var lines = await Preview(["Job3.cs", "--replace", "25", "30", "--next", "Job2.cs", "Job1.cs", "--replace", "25", "40"]);
+
+        Assert.That(lines, Is.EqualTo("Would change Job3.cs\nWould change Job2.cs\nWould change Job1.cs\n"));
+    }
+
+    private void WriteBothGroups()
+    {
+        for (var index = 1; index <= 12; index++)
+        {
+            File.WriteAllText(Path.Combine(_root, $"Job{index}.cs"), Source);
+            File.WriteAllText(Path.Combine(_root, $"Tag{index}.cs"), Source);
+        }
+    }
+
     private void WriteJobs(string last = "Job3.cs")
     {
         File.WriteAllText(Path.Combine(_root, "Job1.cs"), Source);

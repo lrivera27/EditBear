@@ -259,9 +259,10 @@ edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --preview
 For a large preview, put --compact immediately before the first file or
 --each. Read Client{1..12} as Client1 through Client12 inclusive. A range
 stops at a gap. Client{1..3}Tests means Client1Tests through Client3Tests.
-Padded names stay explicit. Check the paths and count. For --next,
-per-file counts, uneven method counts or --replace-total, paths stay
-separate. Remove --compact before --apply. Patterns expand again.
+Padded names stay explicit. Check the paths and count. Independent --next
+groups can share a listing per group. Repeated paths or method patterns
+across groups, per-file counts, uneven method counts and --replace-total
+keep individual paths. Remove --compact before --apply. Patterns expand again.
 
 ### details
 edit --check-format --details A.cs --replace 1 2 --next B.cs --replace 3 4 --preview

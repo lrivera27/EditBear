@@ -107,7 +107,13 @@ Would change .cs files in Shop
 Previewed 12 files.
 ~~~
 
-Review the names and total. Ranges represent the complete set of names, independent of discovery order. Per-file counts, uneven method matches, `--next` and `--replace-total` keep the ordinary list. Omit `--compact` for separate paths or use `--details` for method names and line numbers.
+Review the names and total. Ranges represent the complete set of names, independent of discovery order. Per-file counts, uneven method matches and `--replace-total` keep the ordinary list. Omit `--compact` for separate paths or use `--details` for method names and line numbers.
+
+For independent `--next` groups, the preview labels each set with the group number if the result takes less space. The order follows the request. A repeated path or a method pattern in any group keeps the entire list in its original form. For example, this changes the threshold and the discount in separate sets of files.
+
+~~~powershell
+dotnet $cli edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --next 'Shop/Policy*.cs' --in Discount --replace 3 5 --preview
+~~~
 
 Remove `--compact` before applying. The CLI rejects it with `--apply` or a missing mode. Apply expands the pattern again, so repeat the preview if the folder changes. The reported file count describes the preview only.
 
@@ -189,7 +195,7 @@ The project must use the standard SDK and a single literal `net10.0` or `net8.0`
 
 When several callers depend on the same library, each still has to verify its own restore record, resolve its own references and pass its own compiler check. EditBear enumerates and rereads the library sources for each caller. It can reuse a parsed file with the same path, text and parser options. To reuse a successful library compilation, the absolute project path, assembly name, compiler options, ordered source files and framework references must all match.
 
-If the batch also changes that library, the compiler checks the edited library once for each distinct original compilation. Every caller sees the planned changes, in either request order. A stale call in an untouched file can still stop all writes. Reuse ends when the command exits.
+If the batch also changes that library, the compiler checks the edited library once for each distinct original compilation. When at least 128 library files change, EditBear updates the entire list of syntax trees in source order in one step. A replacement can share its parsed syntax when the full path and parse options match. Every caller sees the planned changes, in either request order. A stale call in an untouched file can still stop all writes. Reuse ends when the command exits.
 
 Ordinary edits compare new compiler errors with the original project. When the restore cannot be verified, ordinary edits retain the existing source-only checks. Use `--reference` to select trusted assemblies yourself. For one project, `edit --project-references` requires an error-free result. It uses the verified restore when no snapshot exists. An existing `obj/EditBear.references.json` must pass the snapshot checks. See `edit --help project-references` for supported layouts and the separate snapshot commands. Always build and run the project's tests after editing.
 

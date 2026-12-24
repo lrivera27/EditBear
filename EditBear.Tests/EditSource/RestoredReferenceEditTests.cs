@@ -425,6 +425,71 @@ public class RestoredReferenceEditTests
         AssertUnchanged();
     }
 
+    [TestCase("", "")]
+    [TestCase("Pending.cs", "CS0117")]
+    [TestCase("Invoice.cs", "CS0117")]
+    [TestCase("Rule128.cs", "CS0103")]
+    public async Task Batch_ChecksTheEntireRevisedLibraryAndItsCallers(string brokenFile, string diagnostic)
+    {
+        var rules = Directory.CreateDirectory(Path.Combine(_root, "Contracts", "Rules"));
+        try
+        {
+            var originals = new Dictionary<string, string>();
+            for (var index = 1; index <= 128; index++)
+            {
+                var path = $"Contracts/Rules/Rule{index}.cs";
+                var source = $"public static class Rule{index} {{ public static int Value() => {index}; }}";
+                originals.Add(path, source);
+                File.WriteAllText(Path.Combine(_root, path), source);
+            }
+
+            // Each project also contains a file outside the edit
+            var pendingPath = Path.Combine(_specs, "Pending.cs");
+            var pending = brokenFile == "Pending.cs" ? Pending.Replace("= 1", "= Rule128.Value()") : Pending;
+            var invoice = brokenFile == "Invoice.cs" ? Contract.Replace("Post(int count) { }", "Post(int count) { Rule128.Value(); }") : Contract;
+            File.WriteAllText(pendingPath, pending);
+            File.WriteAllText(_contract, invoice);
+
+            const string call = "Post(Rule1.Score() + Rule128.Score())";
+            var edits = new List<string>
+            {
+                "--summary", "edit", "Specs/Specs.cs", "--replace", "Post()", call,
+                "--next",
+            };
+            edits.AddRange(originals.Keys);
+            edits.AddRange(["--replace", "int Value(", "int Score("]);
+            if (brokenFile == "Rule128.cs")
+            {
+                edits.AddRange(["--next", "Contracts/Rules/Rule128.cs", "--replace", "=> 128", "=> missing"]);
+            }
+
+            var success = brokenFile.Length == 0;
+            var output = await TestCli.Run(_root, [.. edits, "--apply"], success ? 0 : 1);
+            if (success)
+            {
+                Assert.That(output, Does.Contain("Verified 129 files"));
+            }
+            else
+            {
+                Assert.That(output, Does.Contain(brokenFile).And.Contain(diagnostic).And.Not.Contain("Verified"));
+            }
+
+            var specs = success ? Broken.Replace("Post()", call) : Broken;
+            Assert.That(File.ReadAllText(Path.Combine(_specs, "Specs.cs")), Is.EqualTo(specs));
+            Assert.That(File.ReadAllText(pendingPath), Is.EqualTo(pending));
+            Assert.That(File.ReadAllText(_contract), Is.EqualTo(invoice));
+            foreach (var pair in originals)
+            {
+                var expected = success ? pair.Value.Replace("int Value(", "int Score(") : pair.Value;
+                Assert.That(File.ReadAllText(Path.Combine(_root, pair.Key)), Is.EqualTo(expected), pair.Key);
+            }
+        }
+        finally
+        {
+            rules.Delete(recursive: true);
+        }
+    }
+
     [TestCase(false, false)]
     [TestCase(false, true)]
     [TestCase(true, false)]

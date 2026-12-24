@@ -1,6 +1,7 @@
 using EditBear.FileEdits;
 using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.EditSource;
 
@@ -12,7 +13,7 @@ internal class CheckEditProjectsUseCase
         bool requireClean)
     {
         var edited = EditedSources(projects);
-        var updates = new Dictionary<Compilation, Compilation>(ReferenceEqualityComparer.Instance);
+        var updates = new Dictionary<CSharpCompilation, CSharpCompilation>(ReferenceEqualityComparer.Instance);
         foreach (var pair in projects)
         {
             var project = pair.Key;
@@ -66,7 +67,7 @@ internal class CheckEditProjectsUseCase
     private static string Validate(
         RefactorProject project,
         Dictionary<string, SyntaxTree> edited,
-        Dictionary<Compilation, Compilation> updates,
+        Dictionary<CSharpCompilation, CSharpCompilation> updates,
         bool requireClean)
     {
         var compilation = project.Snapshot.Compilation;
@@ -78,15 +79,20 @@ internal class CheckEditProjectsUseCase
         // Rebind direct project references only after all groups have planned their edits
         foreach (var reference in compilation.References.OfType<CompilationReference>())
         {
-            if (updates.TryGetValue(reference.Compilation, out var validated))
+            if (reference.Compilation is not CSharpCompilation original)
+            {
+                return "Cannot check a non-C# project reference. No files written.";
+            }
+
+            if (updates.TryGetValue(original, out var validated))
             {
                 var shared = validated.ToMetadataReference();
                 compilation = compilation.ReplaceReference(reference, shared);
                 continue;
             }
 
-            var sibling = UpdatedSource(reference.Compilation, edited);
-            if (sibling == reference.Compilation)
+            var sibling = UpdatedSource(original, edited);
+            if (sibling == original)
             {
                 continue;
             }
@@ -98,7 +104,7 @@ internal class CheckEditProjectsUseCase
                 return $"New C# compiler error. {failure} No files written.";
             }
 
-            updates.Add(reference.Compilation, sibling);
+            updates.Add(original, sibling);
             var updated = sibling.ToMetadataReference();
             compilation = compilation.ReplaceReference(reference, updated);
         }
@@ -106,9 +112,9 @@ internal class CheckEditProjectsUseCase
         return project.Validate(compilation, requireClean);
     }
 
-    private static Compilation UpdatedSource(Compilation original, Dictionary<string, SyntaxTree> edited)
+    private static CSharpCompilation UpdatedSource(CSharpCompilation original, Dictionary<string, SyntaxTree> edited)
     {
-        var updated = original;
+        var replacements = new Dictionary<SyntaxTree, SyntaxTree>();
         foreach (var tree in original.SyntaxTrees)
         {
             if (!edited.TryGetValue(tree.FilePath, out var replacement))
@@ -116,12 +122,19 @@ internal class CheckEditProjectsUseCase
                 continue;
             }
 
+            // Reuse syntax only when the referenced project would parse the same text in the same context
+            if (tree.FilePath == replacement.FilePath && tree.Options.Equals(replacement.Options))
+            {
+                replacements.Add(tree, replacement);
+                continue;
+            }
+
             var text = replacement.GetText();
             var next = tree.WithChangedText(text);
-            updated = updated.ReplaceSyntaxTree(tree, next);
+            replacements.Add(tree, next);
         }
 
-        return updated;
+        return CompilationTrees.Replace(original, replacements);
     }
 
     private static string CollectPlans(

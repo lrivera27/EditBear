@@ -28,6 +28,12 @@ internal static class FileEditReport
             return 1;
         }
 
+        if (grouped && preview && files.Succeeded && style == EditReportStyle.Compact
+            && TryPrintGroups(edit.Requests, files.ChangedFilePaths, directory))
+        {
+            return 0;
+        }
+
         var simplePreview = preview && !details && !grouped && files.Succeeded;
         var pattern = simplePreview ? SharedPattern(edit.Requests) : null;
         if (pattern != null)
@@ -103,9 +109,58 @@ internal static class FileEditReport
             return false;
         }
 
-        return requests[0].Changes.All(change => change.Total == null
-            && change.FileCounts.Count == 0 && change.FileMethodCounts.Count == 0
-            && (!change.HasPattern || pattern != null));
+        return requests[0].Changes.All(change => !NeedsFileOrder(change) && (!change.HasPattern || pattern != null));
+    }
+
+    private static bool NeedsFileOrder(SourceChange change)
+    {
+        return change.Total != null || change.FileCounts.Count > 0 || change.FileMethodCounts.Count > 0;
+    }
+
+    private static bool TryPrintGroups(
+        List<EditSourceRequest> requests,
+        List<string> files,
+        string directory)
+    {
+        if (files.Count < MinimumGroupSize || !requests.Select(request => request.SourcePath).SequenceEqual(files, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        // Keep pattern counts, repeated paths and positional selections beside the individual files
+        foreach (var request in requests)
+        {
+            if (request.Changes.Count == 0 || request.Changes.Any(change => change.HasPattern
+                || NeedsFileOrder(change) || change.GroupNumber != request.Changes[0].GroupNumber))
+            {
+                return false;
+            }
+        }
+
+        var lines = new List<string>();
+        var ordinaryLength = 0L;
+        foreach (var group in requests.GroupBy(request => request.Changes[0].GroupNumber))
+        {
+            var paths = group.Select(request => Path.GetRelativePath(directory, request.SourcePath)).ToList();
+            ordinaryLength += paths.Sum(path => (long)path.Length + "Would change ".Length + Environment.NewLine.Length);
+            var labels = paths.Count >= MinimumGroupSize ? GroupPaths(paths) : paths;
+            lines.AddRange(labels.Select(label => $"Group {group.Key}. Would change {label}"));
+        }
+
+        var count = WriteSummary.Count(files.Count, "file");
+        lines.Add($"Previewed {count}.");
+        var length = lines.Sum(line => (long)line.Length + Environment.NewLine.Length);
+        if (length >= ordinaryLength)
+        {
+            return false;
+        }
+
+        foreach (var line in lines)
+        {
+            Console.WriteLine(line);
+        }
+
+        return true;
     }
 
     private static SourceChange? SharedPattern(List<EditSourceRequest> requests)
