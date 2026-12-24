@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using EditBear.EditSource;
 using NUnit.Framework;
 
 namespace EditBear.Tests.EditSource;
@@ -7,6 +8,12 @@ namespace EditBear.Tests.EditSource;
 [TestFixture]
 public class RestoredReferenceEditTests
 {
+    private const string CallerProject = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+          <ItemGroup><ProjectReference Include="../Contracts/Contracts.csproj" /></ItemGroup>
+        </Project>
+        """;
     private const string Project = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
@@ -416,6 +423,146 @@ public class RestoredReferenceEditTests
 
         Assert.That(error, Does.Not.Contain("Verified").And.Not.Contain("CS0246"));
         AssertUnchanged();
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public async Task Batch_ChecksEveryCallerOfTheEditedContract(bool contractFirst, bool staleCall)
+    {
+        var billing = Directory.CreateDirectory(Path.Combine(_root, "Billing"));
+        try
+        {
+            var project = Path.Combine(billing.FullName, "Billing.csproj");
+            var source = Path.Combine(billing.FullName, "Payment.cs");
+            var other = Path.Combine(billing.FullName, "Retry.cs");
+            const string payment = "class Payment { void Pay() => new Invoice().Post(2); }";
+            const string retry = "class Retry { void Run() => new Invoice().Post(3); }";
+            File.WriteAllText(project, CallerProject);
+            File.WriteAllText(source, payment);
+            if (staleCall)
+            {
+                File.WriteAllText(other, retry);
+            }
+
+            await Restore(project);
+            var contract = new List<string> { "Contracts/Invoice.cs", "--replace", "void Post(", "void Charge(" };
+            var callers = new List<string>
+            {
+                "Specs/Specs.cs", "--replace", "Post()", "Charge(1)", "--next",
+                "Billing/Payment.cs", "--replace", "Post(2)", "Charge(2)",
+            };
+            var first = contractFirst ? contract : callers;
+            var second = contractFirst ? callers : contract;
+            var result = await TestCli.Run(_root, ["--summary", "edit", .. first, "--next", .. second, "--apply"], staleCall ? 1 : 0);
+            if (staleCall)
+            {
+                Assert.That(result, Does.Contain("CS1061").And.Contain("Retry.cs").And.Not.Contain("Verified"));
+                Assert.That(File.ReadAllText(other), Is.EqualTo(retry));
+                Assert.That(File.ReadAllText(source), Is.EqualTo(payment));
+                Assert.That(File.ReadAllText(_contract), Is.EqualTo(Contract));
+                AssertUnchanged();
+                return;
+            }
+
+            Assert.That(result, Does.Contain("Verified 3 files"));
+            Assert.That(File.ReadAllText(source), Is.EqualTo(payment.Replace("Post", "Charge")));
+            Assert.That(File.ReadAllText(_contract), Is.EqualTo(Contract.Replace("Post", "Charge")));
+            Assert.That(File.ReadAllText(Path.Combine(_specs, "Specs.cs")), Is.EqualTo(Broken.Replace("Post()", "Charge(1)")));
+        }
+        finally
+        {
+            billing.Delete(recursive: true);
+        }
+    }
+
+    [TestCase("Send", true)]
+    [TestCase("Charge", false)]
+    public async Task Batch_KeepsContractsWithTheSameAssemblyNameSeparate(string method, bool valid)
+    {
+        var archive = Directory.CreateDirectory(Path.Combine(_root, "Archive"));
+        try
+        {
+            var library = archive.CreateSubdirectory("Contracts");
+            var client = archive.CreateSubdirectory("Client");
+            var project = Path.Combine(client.FullName, "Client.csproj");
+            var source = Path.Combine(client.FullName, "History.cs");
+            const string history = "class History { void Save() => new Invoice().Post(3); }";
+            const string oldContract = "public class Invoice { public void Post(int n) { } public void Send(int n) { } }";
+            File.WriteAllText(Path.Combine(library.FullName, "Contracts.csproj"),
+                """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+            File.WriteAllText(Path.Combine(library.FullName, "Invoice.cs"), oldContract);
+            File.WriteAllText(project, CallerProject);
+            File.WriteAllText(source, history);
+            await Restore(project);
+
+            var result = await TestCli.Run(_root,
+                ["--summary", "edit", "Specs/Specs.cs", "--replace", "Post()", "Charge(1)",
+                    "--next", "Contracts/Invoice.cs", "--replace", "void Post(", "void Charge(",
+                    "--next", "Archive/Client/History.cs", "--replace", "Post(3)", $"{method}(3)", "--apply"], valid ? 0 : 1);
+
+            Assert.That(File.ReadAllText(Path.Combine(library.FullName, "Invoice.cs")), Is.EqualTo(oldContract));
+            if (!valid)
+            {
+                Assert.That(result, Does.Contain("CS1061").And.Contain("History.cs").And.Not.Contain("Verified"));
+                Assert.That(File.ReadAllText(source), Is.EqualTo(history));
+                Assert.That(File.ReadAllText(_contract), Is.EqualTo(Contract));
+                AssertUnchanged();
+                return;
+            }
+
+            Assert.That(result, Does.Contain("Verified 3 files"));
+            Assert.That(File.ReadAllText(source), Is.EqualTo(history.Replace("Post", "Send")));
+            Assert.That(File.ReadAllText(_contract), Is.EqualTo(Contract.Replace("Post", "Charge")));
+        }
+        finally
+        {
+            archive.Delete(recursive: true);
+        }
+    }
+
+    [TestCase("content")]
+    [TestCase("inventory")]
+    [TestCase("project")]
+    public void Batch_RechecksALibraryWhenItsCompilerInputsChange(string changed)
+    {
+        var project = Path.Combine(_root, "Contracts", "Contracts.csproj");
+        var settings = File.ReadAllText(project);
+        var extra = Path.Combine(_root, "Contracts", "Extra.cs");
+        var sources = new EditProjectSources();
+        var load = new LoadEditProjectUseCase();
+        var original = load.Execute(_specs, [], true, sources);
+        Assert.That(original.Project, Is.Not.Null, original.Error);
+
+        try
+        {
+            switch (changed)
+            {
+                case "content":
+                    File.WriteAllText(_contract, Contract.Replace("int Id", "Bad Id"));
+                    break;
+                case "inventory":
+                    File.WriteAllText(extra, "class Invalid : MissingType { }");
+                    break;
+                case "project":
+                    File.WriteAllText(project, settings.Replace("</PropertyGroup>", "<OutputType>Exe</OutputType></PropertyGroup>"));
+                    break;
+            }
+
+            var invalid = load.Execute(_specs, [], true, sources);
+            Assert.That(invalid.Project, Is.Null);
+            Assert.That(invalid.Error, Does.Contain("No verified restore"));
+        }
+        finally
+        {
+            File.WriteAllText(project, settings);
+            File.WriteAllText(_contract, Contract);
+            File.Delete(extra);
+        }
+
+        var repaired = load.Execute(_specs, [], true, sources);
+        Assert.That(repaired.Project, Is.Not.Null, repaired.Error);
     }
 
     private Task<string> Run(bool strict, bool fromProject, string method, string mode, int exitCode)

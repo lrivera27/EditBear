@@ -86,8 +86,7 @@ internal class LoadEditProjectUseCase
             }
 
             using var document = LocalReference.ReadJson(assets);
-            var compiler = framework.CreateSources(sources.Host);
-            var restored = new RestoredProject(project, settings, document.RootElement, framework, compiler);
+            var restored = new RestoredProject(project, settings, document.RootElement, framework, sources);
             return restored.Load();
         }
         catch (Exception error) when (LocalReference.CannotRead(error))

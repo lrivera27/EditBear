@@ -225,13 +225,18 @@ internal static class FileEditReport
     // Compress only the exact paths from the plan or verified writes
     private static IEnumerable<string> GroupPaths(List<string> paths)
     {
-        if (SharedSource(paths) is { } shared)
+        var directories = paths.GroupBy(path => Path.GetDirectoryName(path)).ToList();
+        if (directories.Count == paths.Count)
         {
-            yield return shared;
+            foreach (var path in GroupFolders(paths))
+            {
+                yield return path;
+            }
+
             yield break;
         }
 
-        foreach (var directory in paths.GroupBy(path => Path.GetDirectoryName(path)))
+        foreach (var directory in directories)
         {
             var location = string.IsNullOrEmpty(directory.Key) ? string.Empty : $" in {directory.Key}";
             foreach (var group in directory.GroupBy(path => Path.GetExtension(path)))
@@ -250,6 +255,34 @@ internal static class FileEditReport
 
                 var labels = names.GroupBy(SeriesPrefix).Select(FormatSeries);
                 yield return $"{group.Key} files{location}{Environment.NewLine}  {string.Join(" ", labels)}";
+            }
+        }
+    }
+
+    private static IEnumerable<string> GroupFolders(List<string> paths)
+    {
+        // Keep an --each run together when another group changes a different file
+        var start = 0;
+        while (start < paths.Count)
+        {
+            var name = Path.GetFileName(paths[start]);
+            var end = start + 1;
+            while (end < paths.Count && Path.GetFileName(paths[end]) == name)
+            {
+                end++;
+            }
+
+            var group = paths[start..end];
+            start = end;
+            if (group.Count >= MinimumGroupSize && SharedSource(group) is { } shared)
+            {
+                yield return shared;
+                continue;
+            }
+
+            foreach (var path in group)
+            {
+                yield return path;
             }
         }
     }

@@ -60,6 +60,27 @@ public class SharedPathEditTests
         Assert.That(result.Replace('\\', '/'), Does.Contain(expected).And.Not.Contain("Store3").And.Not.Contain("{"));
     }
 
+    [TestCase("Store3", "Store{1..3}")]
+    [TestCase("Store4", "Store1 Store2 Store4")]
+    public async Task Summary_KeepsSharedPathsTogetherBesideAnIndependentFile(string last, string expected)
+    {
+        var separate = Path.Combine(_root, "Rules.cs");
+        File.WriteAllText(separate, "class Rules { int Limit = 25; }");
+
+        var result = await TestCli.Run(_root, ["--summary", "edit", "--each", Shared, "Store1", "Store2", last,
+            "--in", "Read", "--replace", "25", "30", "--next", "Rules.cs", "--replace", "25", "30", "--apply"], 0);
+
+        var lines = result.Replace('\\', '/').ReplaceLineEndings("\n");
+        Assert.That(lines, Does.StartWith($"Changed Pricing/Policy.cs in folders\n  {expected}\nChanged Rules.cs\n")
+            .And.Contain("Verified 4 files"));
+        Assert.That(File.ReadAllText(separate), Is.EqualTo("class Rules { int Limit = 30; }"));
+        var updated = Source.Replace("Read() => 25", "Read() => 30");
+        Assert.That(Read("Store1"), Is.EqualTo(updated));
+        Assert.That(Read("Store2"), Is.EqualTo(updated));
+        Assert.That(Read(last), Is.EqualTo(updated));
+        Assert.That(Read(last == "Store3" ? "Store4" : "Store3"), Is.EqualTo(Source));
+    }
+
     [Test]
     public async Task Edit_MixesSharedAndOrdinaryPathsWithOneCheckAndWritePerFile()
     {

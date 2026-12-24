@@ -14,7 +14,11 @@ internal class SourceCompilation(IReadOnlyList<MetadataReference>? targetingPack
     private readonly Dictionary<bool, IReadOnlyList<MetadataReference>> _frameworkReferences = [];
 
     // Inspect source only. Do not run MSBuild, load target assemblies or execute generators
-    public CompilationLoad Create(string path, SourceScope scope, bool excludeTests = false)
+    public CompilationLoad Create(
+        string path,
+        SourceScope scope,
+        bool excludeTests = false,
+        CSharpCompilation? previous = null)
     {
         var visualBasicFiles = new List<string>();
         var incomplete = string.Empty;
@@ -25,6 +29,8 @@ internal class SourceCompilation(IReadOnlyList<MetadataReference>? targetingPack
         var files = directory.Exists
             ? SourceFiles.Enumerate(directory, IsInput, scope, excludeTests).ToList()
             : [new FileInfo(path)];
+        var known = previous?.SyntaxTrees.Where(tree => tree.FilePath.Length > 0)
+            .ToDictionary(tree => tree.FilePath, StringComparer.Ordinal);
         var parsed = new SyntaxTree[files.Count];
         var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
@@ -32,7 +38,8 @@ internal class SourceCompilation(IReadOnlyList<MetadataReference>? targetingPack
             if (file.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase))
             {
                 var source = SourceFiles.Read(file.FullName);
-                parsed[index] = CSharpSyntaxTree.ParseText(source, path: file.FullName);
+                var existing = known?.GetValueOrDefault(file.FullName);
+                parsed[index] = Parse(file.FullName, source, existing);
             }
         });
 
@@ -96,6 +103,18 @@ internal class SourceCompilation(IReadOnlyList<MetadataReference>? targetingPack
         return targetingPack == null
             ? Compile(trees, usesCompilerApi, visualBasicFiles, incomplete)
             : Compile(trees, targetingPack, visualBasicFiles, incomplete);
+    }
+
+    private static SyntaxTree Parse(string path, string source, SyntaxTree? existing)
+    {
+        // Re-read every file, including common dependencies. Keep only identical syntax
+        if (existing != null && existing.Options.Equals(CSharpParseOptions.Default)
+            && existing.GetText().ToString() == source)
+        {
+            return existing;
+        }
+
+        return CSharpSyntaxTree.ParseText(source, path: path);
     }
 
     private static bool IsInput(string path)

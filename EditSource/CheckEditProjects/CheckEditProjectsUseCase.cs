@@ -12,6 +12,7 @@ internal class CheckEditProjectsUseCase
         bool requireClean)
     {
         var edited = EditedSources(projects);
+        var updates = new Dictionary<Compilation, Compilation>(ReferenceEqualityComparer.Instance);
         foreach (var pair in projects)
         {
             var project = pair.Key;
@@ -23,7 +24,7 @@ internal class CheckEditProjectsUseCase
 
             var error = project.Incomplete.Length > 0 && !requireClean
                 ? ConditionalEditCheck.Validate(project, pair.Value)
-                : Validate(project, edited, requireClean);
+                : Validate(project, edited, updates, requireClean);
             if (error.Length > 0)
             {
                 return error;
@@ -62,7 +63,11 @@ internal class CheckEditProjectsUseCase
         return sources;
     }
 
-    private static string Validate(RefactorProject project, Dictionary<string, SyntaxTree> edited, bool requireClean)
+    private static string Validate(
+        RefactorProject project,
+        Dictionary<string, SyntaxTree> edited,
+        Dictionary<Compilation, Compilation> updates,
+        bool requireClean)
     {
         var compilation = project.Snapshot.Compilation;
         if (edited.Count == 0)
@@ -73,6 +78,13 @@ internal class CheckEditProjectsUseCase
         // Rebind direct project references only after all groups have planned their edits
         foreach (var reference in compilation.References.OfType<CompilationReference>())
         {
+            if (updates.TryGetValue(reference.Compilation, out var validated))
+            {
+                var shared = validated.ToMetadataReference();
+                compilation = compilation.ReplaceReference(reference, shared);
+                continue;
+            }
+
             var sibling = UpdatedSource(reference.Compilation, edited);
             if (sibling == reference.Compilation)
             {
@@ -86,6 +98,7 @@ internal class CheckEditProjectsUseCase
                 return $"New C# compiler error. {failure} No files written.";
             }
 
+            updates.Add(reference.Compilation, sibling);
             var updated = sibling.ToMetadataReference();
             compilation = compilation.ReplaceReference(reference, updated);
         }

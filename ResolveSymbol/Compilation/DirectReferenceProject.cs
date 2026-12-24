@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.Linq;
 using EditBear.FileEdits;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.ResolveSymbol;
 
@@ -161,14 +162,15 @@ internal static class DirectReferenceProject
         FileInfo file,
         XElement project,
         SourceCompilation sources,
-        bool allowCheckoutRoot = false)
+        bool allowCheckoutRoot = false,
+        CSharpCompilation? previous = null)
     {
         if (file.Directory is not { } directory || !DefaultSources(directory, file.FullName, allowCheckoutRoot))
         {
             return Failure($"Choose default C# sources without nested projects or links for '{file.Name}'.");
         }
 
-        var load = sources.Create(directory.FullName, SourceScope.Project);
+        var load = sources.Create(directory.FullName, SourceScope.Project, previous: previous);
         if (load.Compilation is not { } compilation)
         {
             return load;
