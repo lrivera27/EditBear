@@ -39,6 +39,15 @@ internal class EditSourceOrchestrator(
             return EditSourceResult.Failure("--check needs at least one C# source.");
         }
 
+        // Claim every target before opening any of them. The writer rechecks identities and destinations
+        using var locks = new SourceEditLocks();
+        var paths = requests.Select(request => request.SourcePath);
+        var busy = locks.ProtectPlanning(paths);
+        if (busy.Length > 0)
+        {
+            return EditSourceResult.Failure(busy);
+        }
+
         var plans = new Dictionary<string, PlannedSourceEdit>(StringComparer.OrdinalIgnoreCase);
         var error = PlanProjects(csharp, requireCheck, references, plans, projectReferences);
         if (error.Length > 0)

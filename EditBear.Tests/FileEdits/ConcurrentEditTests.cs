@@ -49,6 +49,42 @@ public class ConcurrentEditTests
         }
     }
 
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    [Platform("Win")]
+    public void Edit_RejectsOverlappingTargetsBeforeOpeningAnySource(string mode)
+    {
+        var root = Directory.CreateTempSubdirectory("editbear-planning-");
+        try
+        {
+            var first = Path.Combine(root.FullName, "First.cs");
+            var shared = Path.Combine(root.FullName, "Shared.cs");
+            const string original = "class Pending {}";
+            File.WriteAllText(first, original);
+            File.WriteAllText(shared, original);
+
+            // A reader of First.cs would block a Windows rename. The other target is already claimed
+            using var locks = new SourceEditLocks();
+            var busy = new PlannedSourceEdit { SourcePath = shared };
+            Assert.That(locks.Acquire([busy]), Is.Empty);
+            using (File.Open(first, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                // Keep mutex ownership on this thread until the competing command exits
+                var run = TestCli.Run(root.FullName, ["edit", "First.cs", "Shared.cs", "--replace", "Pending", "Next", mode], 1);
+                var message = run.GetAwaiter().GetResult();
+                Assert.That(message, Does.Contain("Another edit").And.Contain("Shared.cs").And.Not.Contain("First.cs"));
+            }
+
+            Assert.That(File.ReadAllText(first), Is.EqualTo(original));
+            Assert.That(File.ReadAllText(shared), Is.EqualTo(original));
+            Assert.That(root.GetFiles(), Has.Length.EqualTo(2));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ThreeProcessesInOneFolder_CommitOnlyNonConflictingGroups(bool overlap)

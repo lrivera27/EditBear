@@ -10,6 +10,29 @@ internal sealed class SourceEditLocks : IDisposable
     public string Acquire(IReadOnlyList<PlannedSourceEdit> plans)
     {
         var files = plans.SelectMany(plan => plan.Destinations.Prepend(plan.SourcePath));
+        return AcquirePaths(files);
+    }
+
+    public string ProtectPlanning(IEnumerable<string> targets)
+    {
+        // On Windows, an open planning read can block a competing rename even with delete sharing
+        if (!OperatingSystem.IsWindows())
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            return AcquirePaths(targets);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return $"Could not lock the affected files. {error.Message}";
+        }
+    }
+
+    private string AcquirePaths(IEnumerable<string> files)
+    {
         var identity = new FilePathIdentity(rejectUnmappedDevicePaths: false);
         foreach (var path in files.Select(identity.GetFilePath).Distinct(StringComparer.Ordinal))
         {
@@ -18,7 +41,7 @@ internal sealed class SourceEditLocks : IDisposable
             if (!TryEnter(gate))
             {
                 gate.Dispose();
-                return $"Another edit is writing to '{path}'. Retry from the latest version.";
+                return $"Another edit is using '{path}'. Retry from the latest version.";
             }
 
             _gates.Add(gate);
