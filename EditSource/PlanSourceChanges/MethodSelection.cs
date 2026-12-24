@@ -18,17 +18,29 @@ internal class MethodSelection(bool isVisualBasic)
             return start + 1;
         }
 
-        if (start + 1 >= end || ExactName(changes[start], operation) is not { } first
-            || ExactName(changes[start + 1], operation) == null)
+        if (start + 1 >= end || ExactSelector(changes[start], operation) is not { } first
+            || ExactSelector(changes[start + 1], operation) is not { } second || first == second)
         {
             return start + 1;
         }
 
-        // A second change to the same method must see the first change
-        var names = new HashSet<string>(_names) { first };
+        // For a shared method name, group only selectors that use the same parts of the declaration.
+        // A less specific selector can overlap an earlier change and must see the new text
+        var selectors = new Dictionary<string, MethodSelector>(_names) { [first.Method] = first };
+        var keys = new HashSet<string>(_names) { first.ExactKey };
         var next = start + 1;
-        while (next < end && ExactName(changes[next], operation) is { } name && names.Add(name))
+        while (next < end && ExactSelector(changes[next], operation) is { } selector)
         {
+            if (!selectors.TryAdd(selector.Method, selector) && !selector.UsesSameParts(selectors[selector.Method]))
+            {
+                break;
+            }
+
+            if (!keys.Add(selector.ExactKey))
+            {
+                break;
+            }
+
             next++;
         }
 
@@ -41,7 +53,7 @@ internal class MethodSelection(bool isVisualBasic)
         return change.Operation == EditOperation.Body ? new MethodSelector(change.Find) : change.Selector;
     }
 
-    private string? ExactName(SourceChange change, EditOperation operation)
+    private MethodSelector? ExactSelector(SourceChange change, EditOperation operation)
     {
         if (change.Operation != operation || SelectorFor(change) is not { HasPattern: false } selector)
         {
@@ -49,18 +61,20 @@ internal class MethodSelection(bool isVisualBasic)
         }
 
         // VB constructors have their own selection rules
-        return isVisualBasic && _names.Equals(selector.Method, "New") ? null : selector.Method;
+        return isVisualBasic && _names.Equals(selector.Method, "New") ? null : selector;
     }
 
     public OrderedDictionary<SyntaxNode, SourceChange> Select(SyntaxNode root, List<SourceChange> group)
     {
         var pattern = group[0].HasPattern ? group[0] : null;
+        var selectors = new Dictionary<string, MethodSelector>(_names);
         var requested = new Dictionary<string, SourceChange>(_names);
         foreach (var change in group)
         {
             if (SelectorFor(change) is { HasPattern: false } selector)
             {
-                requested.Add(selector.Method, change);
+                selectors.TryAdd(selector.Method, selector);
+                requested.Add(selector.ExactKey, change);
             }
         }
 
@@ -69,13 +83,23 @@ internal class MethodSelection(bool isVisualBasic)
         foreach (var method in Declarations(root, comments))
         {
             var name = Name(method);
-            var change = pattern ?? requested.GetValueOrDefault(name);
-            if (change == null || SelectorFor(change) is not { } selector || !Matches(method, name, selector))
+            if (pattern?.Selector is { } wildcard && MatchesPattern(method, name, wildcard))
+            {
+                targets.Add(method, pattern);
+                continue;
+            }
+
+            if (!selectors.TryGetValue(name, out var selector) || Owner(method) is not { } owner)
             {
                 continue;
             }
 
-            targets.Add(method, change);
+            var signature = selector.HasSignature ? Signature(method) : string.Empty;
+            var key = selector.DeclarationKey(owner, signature);
+            if (requested.TryGetValue(key, out var change))
+            {
+                targets.Add(method, change);
+            }
         }
 
         return targets;
@@ -129,17 +153,33 @@ internal class MethodSelection(bool isVisualBasic)
         return $"{name}:{line}";
     }
 
-    private bool Matches(SyntaxNode method, string name, MethodSelector selector)
+    private static string? Owner(SyntaxNode method)
     {
-        var owner = method.Parent is TypeDeclarationSyntax type
+        return method.Parent is TypeDeclarationSyntax type
             ? type.Identifier.ValueText
             : (method.Parent as VB.TypeBlockSyntax)?.BlockStatement.Identifier.ValueText;
+    }
+
+    private static string Signature(SyntaxNode method)
+    {
+        if (method is MethodDeclarationSyntax csharp)
+        {
+            return CSharpMethod.Signature(csharp);
+        }
+
+        var declaration = VisualBasicDeclaration(method);
+        return VisualBasicMethod.Signature(declaration);
+    }
+
+    private bool MatchesPattern(SyntaxNode method, string name, MethodSelector selector)
+    {
+        var owner = Owner(method);
         if (owner == null || selector.Owner != null && !_names.Equals(owner, selector.Owner))
         {
             return false;
         }
 
-        if (selector.HasPattern && !FileSystemName.MatchesSimpleExpression(selector.Method, name, ignoreCase: isVisualBasic))
+        if (!FileSystemName.MatchesSimpleExpression(selector.Method, name, ignoreCase: isVisualBasic))
         {
             return false;
         }
@@ -149,13 +189,7 @@ internal class MethodSelection(bool isVisualBasic)
             return true;
         }
 
-        if (method is MethodDeclarationSyntax csharp)
-        {
-            return CSharpMethod.MatchesSignature(selector, csharp);
-        }
-
-        var declaration = VisualBasicDeclaration(method);
-        var signature = VisualBasicMethod.Signature(declaration);
-        return selector.MatchesSignature(signature, ignoreCase: true);
+        var signature = Signature(method);
+        return selector.MatchesSignature(signature, ignoreCase: isVisualBasic);
     }
 }

@@ -42,6 +42,26 @@ internal class MethodSelector
 
     public bool HasSignature => _signature.Length > 0;
 
+    internal string ExactKey => Key(Owner, _signature);
+
+    internal bool UsesSameParts(MethodSelector other)
+    {
+        return (Owner == null) == (other.Owner == null) && HasSignature == other.HasSignature;
+    }
+
+    internal string DeclarationKey(string owner, string signature)
+    {
+        var selectedOwner = Owner == null ? null : owner;
+        var parameters = HasSignature ? Normalize(signature) : string.Empty;
+        return Key(selectedOwner, parameters);
+    }
+
+    private string Key(string? owner, string signature)
+    {
+        var name = owner == null ? Method : owner + "." + Method;
+        return signature.Length == 0 ? name : name + signature;
+    }
+
     public bool MatchesSignature(string signature, bool ignoreCase = false)
     {
         var comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

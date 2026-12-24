@@ -405,7 +405,9 @@ Use one `--body` per exact method. For example, if `Total` has a block and `Coun
 dotnet $cli --summary edit Cart.cs --body Total 'return quantity * price;' --body Count 'items.Count' --apply
 ~~~
 
-Consecutive C# body edits with distinct method names can share a parse and a check of the updated file. EditBear checks each snippet in its declaration and preserves the original method boundaries. When a group fails, EditBear checks the requests in command order to identify the first error. An edit that repeats a method sees the previous change. Use declared parameter types for overloads. Body replacements require exact selectors.
+Consecutive C# body edits for distinct targets can share a parse and a check of the updated file. EditBear checks each snippet in its declaration and preserves the original method boundaries. When a group fails, EditBear checks the requests in command order to identify the first error. An edit that repeats a method sees the previous change. Use declared parameter types for overloads. Body replacements require exact selectors.
+
+For methods that share a name, include the same parts of each selector. For example, `--in 'Read(int)' --rename size limit --in 'Read(string)' --rename count length` can use one C# compilation for both lookups. The same applies to different owners such as `Current.Read` and `Archive.Read`. Repeated targets and selectors that might identify the same declaration are processed sequentially. The compiler still checks the final bindings before writing.
 
 Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
