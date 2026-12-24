@@ -3,6 +3,7 @@ using EditBear.FileEdits;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.Refactor;
 
@@ -95,8 +96,7 @@ internal class RefactorProject
         var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
         {
             var file = files[index];
-            var text = file.Key.GetText().WithChanges(file.Value);
-            replacements[index] = file.Key.WithChangedText(text);
+            replacements[index] = ChangeTree(file.Key, file.Value);
         });
 
         var updated = Snapshot.Compilation;
@@ -120,6 +120,25 @@ internal class RefactorProject
 
         Snapshot = new CompilationSnapshot(updated);
         return string.Empty;
+    }
+
+    private static SyntaxTree ChangeTree(SyntaxTree tree, List<TextChange> changes)
+    {
+        var original = tree.GetText();
+        var updated = original.WithChanges(changes);
+
+        // Keep incremental parsing for sparse changes. Dense edits leave many short text segments
+        const int minimumChanges = 512;
+        const int maximumCharactersPerChange = 256;
+        if (changes.Count < minimumChanges || original.Length > (long)changes.Count * maximumCharactersPerChange)
+        {
+            return tree.WithChangedText(updated);
+        }
+
+        var content = updated.ToString();
+        var text = SourceText.From(content, updated.Encoding, updated.ChecksumAlgorithm);
+        var options = (CSharpParseOptions)tree.Options;
+        return CSharpSyntaxTree.ParseText(text, options, tree.FilePath);
     }
 
     public string Generate(string owner, string path, string source)

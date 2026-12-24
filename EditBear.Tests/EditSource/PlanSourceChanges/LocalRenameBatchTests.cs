@@ -184,4 +184,49 @@ public class LocalRenameBatchTests
         Assert.That(output, Does.Contain("C#"));
         Assert.That(File.ReadAllText(file), Is.EqualTo(source));
     }
+
+    [TestCase("\n", false)]
+    [TestCase("\r\n", true)]
+    public async Task LargeRename_PreservesQualifiedFieldsCapturesAndEncoding(string newline, bool unicode)
+    {
+        const int count = 320;
+        var encoding = unicode ? System.Text.Encoding.Unicode : new System.Text.UTF8Encoding(false);
+        var source = Methods(count, "size").ReplaceLineEndings(newline);
+        var expected = Methods(count, "limit").ReplaceLineEndings(newline);
+        File.WriteAllText(_file, source, encoding);
+
+        var result = await TestCli.Run(_root, ["--summary", "edit", "Store.cs", $"--in={count}", "Get*",
+            "--rename", "size", "limit", "--apply"], 0);
+
+        Assert.That(result, Does.Contain($"renamed {count} locals. Verified 1 file"));
+        Assert.That(File.ReadAllBytes(_file), Is.EqualTo(encoding.GetPreamble().Concat(encoding.GetBytes(expected))));
+    }
+
+    [Test]
+    public async Task LargeRename_ExposesNewNamesToTheNextEditAndRejectsItsCompilerError()
+    {
+        const int count = 320;
+        var source = Methods(count, "size");
+        File.WriteAllText(_file, source);
+
+        var result = await TestCli.Run(_root, ["--summary", "refactor", "edit", "Store.cs", $"--in={count}", "Get*",
+            "--rename", "size", "limit", "--then", "edit", "Store.cs", "--in", "Get319",
+            "--replace", "=> limit;", "=> missing;", "--apply"], 1);
+
+        Assert.That(result, Does.Contain("Store.cs").And.Contain("CS0103").And.Contain("missing").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(source));
+    }
+
+    private static string Methods(int count, string local)
+    {
+        var methods = Enumerable.Range(0, count).Select(index => $$"""
+                int Get{{index}}(int n)
+                {
+                    var {{local}} = n + this.size;
+                    System.Func<int> read = () => {{local}};
+                    return read() + {{index}};
+                }
+            """);
+        return "class Store\n{\n    private int size = 3; // café\n" + string.Join("\n", methods) + "\n}\n";
+    }
 }
