@@ -41,7 +41,7 @@ For a trusted restored test project that builds the edited source, the two steps
 & "$eb/fix.ps1" Tests -c Release Shop/Delivery.cs --in 'IsEligible(int)' --replace 25 30 --apply
 ~~~
 
-In a POSIX shell use `sh "$eb/fix.sh"` with the same arguments. Put the test project first, then optional `-c` and `--filter` values, then the arguments after `--summary edit`. The helper forwards edit arguments individually and requires `--apply`. It never infers an apply from a preview. A failed edit prevents the test command. A failed test keeps the verified writes and exits nonzero. Use the separate commands for `--reference` or additional test switches.
+In a POSIX shell use `sh "$eb/fix.sh"` with the same arguments. Put the test project first, then optional `-c`, `--filter` and `-m:N` arguments, then the arguments after `--summary edit`. The helper forwards edit arguments individually and requires `--apply`. It never infers an apply from a preview. A failed edit prevents the test command. A failed test keeps the verified writes and exits nonzero. Use the separate commands for `--reference` or additional test switches.
 
 For simple changes, the editor can make the patch and the same final test command can validate it. In a POSIX shell use `sh "$eb/test.sh" Tests -c Release`. Pass the project path and any test arguments as separate arguments. For example, `--filter 'FullyQualifiedName~PolicyTests'` narrows the run. Keep paths relative to the project directory where you would run the tests.
 
@@ -57,7 +57,9 @@ $log | dotnet "$eb/EditBear.dll" diagnostics --test $code
 
 For a required build outside the test project's dependency graph, use `& "$eb/test.ps1" --build-only App` or `sh "$eb/test.sh" --build-only App`. This invokes `dotnet build --no-restore` and runs no tests. The report requires a successful exit, the English success message and a zero error total. It shows the first distinct warning and error with counts and makes local diagnostic paths relative. Use `diagnostics --build EXIT_CODE` with an existing build log. The original `diagnostics` and `diagnostics --context` commands remain available for detailed inspection.
 
-The PowerShell helper starts the reporter on the first output line. For builds it requests normal verbosity so the SDK emits that line before compilation. The reporter removes MSBuild's numeric project prefixes before deduplicating diagnostics. The managed Release output includes both PowerShell and sh scripts. The optional Windows native publish includes `test.ps1` and `fix.ps1`.
+The PowerShell helper starts the reporter on the first output line. For builds it requests normal verbosity so the SDK emits that line before compilation. It sends the first 128 lines immediately and forwards longer logs in groups of up to 128 lines, including the final SDK status. The reporter removes MSBuild's numeric project prefixes before deduplicating diagnostics. The managed Release output includes both PowerShell and sh scripts. The optional Windows native publish includes `test.ps1` and `fix.ps1`.
+
+When many small projects build together, measure a lower MSBuild worker limit on that machine. For example, `& "$eb/test.ps1" Tests -m:4` uses up to four build workers. The same switch works after the test project in `fix`. It preserves compilation and test selection. Omit it to use the SDK default. `fix` checks for one valid limit in the SDK range of 1 to 1024 before editing.
 
 ## A shared path in several projects
 
@@ -67,13 +69,15 @@ dotnet "$eb/EditBear.dll" --summary edit --each Pricing/Policy.cs Api Jobs Web -
 
 `--each` expands the shared source path under each explicitly named folder, preserving argument order for counts and errors. It accepts a relative C# or VB path without parent traversal or wildcards. Use `--next` to mix these groups with ordinary paths. When all verified paths have a common filename, the summary can show that shared suffix and the exact folders. Use `--details` or a preview for separate paths.
 
-The command reads the host framework metadata once for each distinct reference set, distinguishing projects that use compiler APIs. Each project keeps its own sources, package references, compilation and semantic models. No cache survives the command. For edits involving conditional compilation, at most four symbol combinations are checked concurrently. The earliest failing combination determines the error. Every required combination must pass and every edited branch must be reachable before writing.
+The command reads the host framework metadata once for each distinct reference set, distinguishing projects that use compiler APIs. Each project keeps its own sources, package references, compilation and semantic models. No cache survives the command. For edits involving conditional compilation, at most four symbol combinations are checked concurrently. With 128 or more conditional files, each configuration replaces its syntax trees together in project order. Smaller sets use individual replacements. The earliest failing combination determines the error. Every required combination must pass and every edited branch must be reachable before writing.
 
 ## Default write verification
 
 All commands that write files reread each final path and compare its bytes with the plan, including any encoding preamble. This includes grouped edits, extractions and class generation. Preview only validates the plan. A successful apply lists the changed paths and the number of verified writes. An existing identical extraction output can be reused without a write and is excluded from that count.
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
+
+On Windows even a short read can block the final rename. The `edit` command claims its explicit targets before planning, including during a preview. An overlapping request can stop with a busy path before reading any source. The writer still checks each source and destination under its write lock. External tools and unrelated project scans can still cause I/O failures. Use separate worktrees when possible.
 
 When the files, scope and change are clear, skip the preliminary inspection and preview. In one shell call, apply the edit with `--summary` and run the build only if the edit succeeds. Review the paths, verified count and build result. Use targeted tests for behavior.
 
