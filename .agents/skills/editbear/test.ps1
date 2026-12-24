@@ -31,7 +31,87 @@ if ([IO.File]::Exists($dll)) {
     exit 1
 }
 
-# Start the reporter on the first output line so its startup overlaps the build and tests.
+# PowerShell 7 can forward complete lines in blocks without creating an object for every SDK message.
+# Keep shell resolution for functions, aliases, wrappers and older PowerShell versions
+$command = $null
+if ($operation -eq 'build' -and $PSVersionTable.PSVersion.Major -ge 7) {
+    $command = $ExecutionContext.SessionState.InvokeCommand.GetCommand('dotnet', [Management.Automation.CommandTypes]::All)
+}
+
+if ($command -is [Management.Automation.ApplicationInfo] -and (!$IsWindows -or $command.Path.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase))) {
+    function New-EditBearBuildProcessInfo($name, $arguments) {
+        $info = [Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = $name
+        $info.WorkingDirectory = $PWD.ProviderPath
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.StandardOutputEncoding = $OutputEncoding
+        foreach ($arg in $arguments) {
+            $info.ArgumentList.Add($arg)
+        }
+        return $info
+    }
+
+    $sdkArgs = @('build', '--no-restore', '--nologo', '--tl:off') + $options.ToArray()
+    $sdk = New-EditBearBuildProcessInfo $command.Path $sdkArgs
+    $sdk.RedirectStandardError = $true
+    $sdk.StandardErrorEncoding = $OutputEncoding
+    $process = [Diagnostics.Process]::Start($sdk)
+    $reporter = $null
+    try {
+        if ($runner -eq 'dotnet') { $runner = $command.Path }
+        $sink = New-EditBearBuildProcessInfo $runner $report
+        $sink.RedirectStandardInput = $true
+        $sink.StandardInputEncoding = $OutputEncoding
+        $reporter = [Diagnostics.Process]::Start($sink)
+        $response = $reporter.StandardOutput.ReadToEndAsync()
+        $inputStream = $reporter.StandardInput
+        $inputStream.AutoFlush = $false
+
+        # Drain both channels without interleaving fragments of two different messages
+        $width = 8192
+        $channels = [Collections.Generic.List[object]]::new()
+        $pending = [Collections.Generic.List[Threading.Tasks.Task]]::new()
+        foreach ($reader in $process.StandardOutput, $process.StandardError) {
+            $buffer = [char[]]::new($width)
+            $channels.Add(@{ Stream = $reader; Buffer = $buffer; Tail = [Text.StringBuilder]::new() })
+            $pending.Add($reader.ReadBlockAsync($buffer, 0, $width))
+        }
+        while ($pending.Count -gt 0) {
+            $index = [Threading.Tasks.Task]::WaitAny($pending.ToArray())
+            $length = $pending[$index].GetAwaiter().GetResult()
+            $channel = $channels[$index]
+            if ($length -eq 0) {
+                $inputStream.WriteLine($channel.Tail.ToString())
+                $pending.RemoveAt($index)
+                $channels.RemoveAt($index)
+                continue
+            }
+
+            $buffer = $channel.Buffer
+            $end = [Array]::LastIndexOf($buffer, [char]10, $length - 1, $length) + 1
+            if ($end -gt 0) {
+                $inputStream.Write($channel.Tail.ToString())
+                $null = $channel.Tail.Clear()
+                $inputStream.Write($buffer, 0, $end)
+            }
+            $null = $channel.Tail.Append($buffer, $end, $length - $end)
+            $pending[$index] = $channel.Stream.ReadBlockAsync($buffer, 0, $width)
+        }
+        $process.WaitForExit()
+        $inputStream.WriteLine("dotnet $operation exit code $($process.ExitCode)")
+        $inputStream.Close()
+        $reporter.WaitForExit()
+        $response.GetAwaiter().GetResult().TrimEnd() -split '\r?\n'
+        exit $reporter.ExitCode
+    } finally {
+        if ($null -ne $reporter) { $reporter.Dispose() }
+        $process.Dispose()
+    }
+}
+
+# Start the reporter on the first output line for tests and shell-managed builds.
 $stream = { & $runner @report }.GetSteppablePipeline()
 $batchSize = 128
 $lines = 0

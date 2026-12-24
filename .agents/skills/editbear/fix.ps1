@@ -1,23 +1,25 @@
-# Only invoke for a trusted, restored test project that builds the edited source.
+# Only invoke for a trusted, restored project that builds the edited source.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($args.Count -lt 3 -or $args[-1] -cne '--apply') {
-    [Console]::Error.WriteLine('Use fix.ps1 Tests [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply')
+    [Console]::Error.WriteLine('Use fix.ps1 [--build-only] Project [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply')
     exit 1
 }
 
-$target = [string]$args[0]
+$buildOnly = $args[0] -ceq '--build-only'
+$targetIndex = [int]$buildOnly
+$target = [string]$args[$targetIndex]
 $test = [IO.Path]::Combine($PSScriptRoot, 'test.ps1')
 # Resolve relative to the shell even when Set-Location left the process directory unchanged.
 $path = [IO.Path]::Combine($PWD.ProviderPath, $target)
 $exists = [IO.Directory]::Exists($path) -or [IO.File]::Exists($path)
-if (!$exists -or $target -match '^[-@]|\.(dll|exe)$' -or ![IO.File]::Exists($test)) {
-    [Console]::Error.WriteLine('Supply an existing test project and keep test.ps1 beside fix.ps1.')
+if (!$target -or !$exists -or $target -match '^[-@]|\.(dll|exe)$' -or ![IO.File]::Exists($test)) {
+    [Console]::Error.WriteLine('Supply an existing test project or build target and keep test.ps1 beside fix.ps1.')
     exit 1
 }
 
 # Keep the build enabled and forward the rest of the edit verbatim.
-$start = 1
+$start = $targetIndex + 1
 $options = @{}
 while ($start -lt $args.Count) {
     $key = [string]$args[$start]
@@ -37,6 +39,10 @@ while ($start -lt $args.Count) {
         $start++
         continue
     }
+    if ($buildOnly -and $key -ceq '--filter') {
+        [Console]::Error.WriteLine('Use --filter only with tests.')
+        exit 1
+    }
     if ($key -cnotin '-c', '--filter') {
         break
     }
@@ -50,7 +56,7 @@ while ($start -lt $args.Count) {
     $start += 2
 }
 
-$tests = $args[0..($start - 1)]
+$checks = $args[0..($start - 1)]
 $edit = $args[$start..($args.Count - 1)]
 $dll = [IO.Path]::Combine($PSScriptRoot, 'EditBear.dll')
 $exe = [IO.Path]::Combine($PSScriptRoot, 'EditBear.exe')
@@ -64,6 +70,6 @@ if ([IO.File]::Exists($dll)) {
 }
 
 if ($LASTEXITCODE -eq 0) {
-    & $test @tests
+    & $test @checks
 }
 exit $LASTEXITCODE

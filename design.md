@@ -57,7 +57,15 @@ $log | dotnet "$eb/EditBear.dll" diagnostics --test $code
 
 For a required build outside the test project's dependency graph, use `& "$eb/test.ps1" --build-only App` or `sh "$eb/test.sh" --build-only App`. This invokes `dotnet build --no-restore` and runs no tests. The report requires a successful exit, the English success message and a zero error total. It shows the first distinct warning and error with counts and makes local diagnostic paths relative. Use `diagnostics --build EXIT_CODE` with an existing build log. The original `diagnostics` and `diagnostics --context` commands remain available for detailed inspection.
 
-The PowerShell helper starts the reporter on the first output line. For builds it requests normal verbosity so the SDK emits that line before compilation. It sends the first 128 lines immediately and forwards longer logs in groups of up to 128 lines, including the final SDK status. The reporter removes MSBuild's numeric project prefixes before deduplicating diagnostics. The managed Release output includes both PowerShell and sh scripts. The optional Windows native publish includes `test.ps1` and `fix.ps1`.
+When a checked edit needs a separate build, put `--build-only` before the target in `fix`. The following command edits a known target in a trusted, restored application and builds it only on success. The normal `fix Tests` form remains the shorter choice when tests already build the edited project.
+
+~~~powershell
+& "$eb/fix.ps1" --build-only App -c Release App/Store.cs --in Read --replace 25 30 --apply
+~~~
+
+The same arguments work with `sh "$eb/fix.sh"`. A build-only request accepts `-c` and `-m:N` and rejects `--filter` before editing. Check the verified write and build report separately. A build failure returns a nonzero exit code and keeps the verified edit on disk. Run relevant tests as well.
+
+PowerShell requests normal build output so diagnostics in normal-importance messages remain visible. For builds with a directly resolved SDK executable, PowerShell 7 starts the SDK and reporter together. It reads both output streams in 8,192-character blocks, keeps incomplete lines on their own streams and sends the actual exit code last. Tests, older PowerShell and shell functions keep the line-based pipeline. It starts the reporter on the first line, then groups long logs into batches of up to 128 lines. The reporter removes MSBuild's numeric project prefixes before deduplicating diagnostics. The managed Release output includes both PowerShell and sh scripts. The optional Windows native publish includes `test.ps1` and `fix.ps1`.
 
 When many small projects build together, measure a lower MSBuild worker limit on that machine. For example, `& "$eb/test.ps1" Tests -m:4` uses up to four build workers. The same switch works after the test project in `fix`. It preserves compilation and test selection. Omit it to use the SDK default. `fix` checks for one valid limit in the SDK range of 1 to 1024 before editing.
 

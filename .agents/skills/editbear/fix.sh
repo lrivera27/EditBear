@@ -1,24 +1,30 @@
 #!/bin/sh
-# Only invoke for a trusted, restored test project that builds the edited source.
+# Only invoke for a trusted, restored project that builds the edited source.
 case "${OS-}:$0" in
     Windows_NT:*\\fix.sh) dir="${0%\\*}" ;;
     */*) dir="${0%/*}" ;;
     *)   dir=. ;;
 esac
 
+build_only=
+if [ "${1-}" = --build-only ]; then
+    build_only=1
+    shift
+fi
+
 for last do :; done
 if [ "$#" -lt 3 ] || [ "$last" != --apply ]; then
-    echo 'Use sh fix.sh Tests [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply' >&2
+    echo 'Use sh fix.sh [--build-only] Project [-c Release] [--filter Filter] [-m:4] File.cs [--in Method] --replace Old New --apply' >&2
     exit 1
 fi
 
 target=$1
 shift
 case "$target" in
-    [-@]*|*.[dD][lL][lL]|*.[eE][xX][eE]) echo 'Pass the test project path first.' >&2; exit 1 ;;
+    [-@]*|*.[dD][lL][lL]|*.[eE][xX][eE]) echo 'Pass the test project or build target first.' >&2; exit 1 ;;
 esac
 if [ ! -e "$target" ] || [ ! -f "$dir/test.sh" ] || [ ! -f "$dir/EditBear.dll" ]; then
-    echo 'Supply an existing test project and keep fix.sh beside test.sh and EditBear.dll.' >&2
+    echo 'Supply an existing test project or build target and keep fix.sh beside test.sh and EditBear.dll.' >&2
     exit 1
 fi
 
@@ -40,7 +46,13 @@ while [ "$#" -gt 0 ]; do
             workers=$1
             shift
             continue ;;
-        -c|--filter) ;;
+        --filter)
+            if [ -n "$build_only" ]; then
+                echo 'Use --filter only with tests.' >&2
+                exit 1
+            fi
+            ;;
+        -c) ;;
         *) break ;;
     esac
     case "$2" in
@@ -57,12 +69,13 @@ while [ "$#" -gt 0 ]; do
     shift 2
 done
 
-run_editbear_tests() {
+run_editbear_checks() {
     set -- "$target"
     if [ -n "$configuration" ]; then set -- "$@" -c "$configuration"; fi
     if [ -n "$filter" ]; then set -- "$@" --filter "$filter"; fi
     if [ -n "$workers" ]; then set -- "$@" "$workers"; fi
+    if [ -n "$build_only" ]; then set -- --build-only "$@"; fi
     sh "$dir/test.sh" "$@"
 }
 
-dotnet "$dir/EditBear.dll" --summary edit "$@" && run_editbear_tests
+dotnet "$dir/EditBear.dll" --summary edit "$@" && run_editbear_checks

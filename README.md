@@ -37,10 +37,11 @@ The helpers below run SDK commands in the current directory. Use them only on tr
 | Test after an edit made with any tool | `& "$eb/test.ps1" Tests -c Release` |
 | Change just the threshold in one C# method, then test | `& "$eb/fix.ps1" Tests Shop/Delivery.cs --in IsEligible --replace 25 30 --apply` |
 | Build another project outside the test graph | `& "$eb/test.ps1" --build-only App -c Release` |
+| Apply a checked change and build the app on success | `& "$eb/fix.ps1" --build-only App -c Release App/Store.cs --in Read --replace 25 30 --apply` |
 
 In a POSIX shell, use `sh "$eb/test.sh"` or `sh "$eb/fix.sh"` with the same arguments. The test helper runs `dotnet test --no-restore` with its normal build. It summarizes English VSTest output and flags failures, incomplete results and empty filters. `--build-only` runs `dotnet build --no-restore` and gives a short diagnostic summary. Use the project's usual commands for other runners.
 
-`fix` runs `--summary edit` with the arguments after the test project and any `-c`, `--filter` or `-m:N` options. It requires an explicit `--apply`. A refusal stops before testing. A test failure leaves verified edits on disk. [See the checks and examples](design.md#validation-for-a-quick-c-change).
+`fix` runs `--summary edit` with the arguments after the test project and any `-c`, `--filter` or `-m:N` options. It requires an explicit `--apply`. For a separate build, replace the test project with `--build-only App` and omit `--filter`. A refusal stops before validation. A failed build or test leaves verified edits on disk. [See the checks and examples](design.md#validation-for-a-quick-c-change).
 
 ## Change a family of methods
 

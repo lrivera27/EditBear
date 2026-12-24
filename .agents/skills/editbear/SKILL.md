@@ -9,9 +9,10 @@ Patch simple fixes, custom logic and new tests directly. Cut tokens through vali
 `focus Name`, `edit --help in replace`, `--summary edit A.cs B.cs --replace Old New --apply`
 
 Adjacent scripts for trusted restored VSTest (.ps1 in PowerShell)
-After patches `sh test.sh Tests` or `--build-only App`
-`sh fix.sh Tests` + batch/retry edits
+After patches `sh test.sh Tests`
+Batch/retry `sh fix.sh Tests ...`
+Or replace Tests with `--build-only App`
 
 --preview patterns, deletes, add-using, --map-all, --replace-total. --compact groups previews. Check --in=N, --expect N, --replace-total=N. Respect refusals.
 
-Write with --summary. Check status, paths, counts. For verified writes end the final reply with one timed 🐻 line.
+Use --summary. Check status, paths, counts. For verified writes end the final reply with one timed 🐻 line.

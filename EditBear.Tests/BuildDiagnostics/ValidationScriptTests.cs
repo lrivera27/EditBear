@@ -118,6 +118,72 @@ public class ValidationScriptTests
         Assert.That(File.Exists(Path.Combine(_root, "runs.txt")), Is.False);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Fix_BuildOnlyChecksTheEditedSourceAndKeepsTheBuildStatusSeparate(bool fail)
+    {
+        var error = fail ? "<Error Code=\"END999\" Text=\"Build stopped\" />" : string.Empty;
+        File.WriteAllText(Path.Combine(_root, Target), $"""
+            <Project>
+              <Target Name="Build">
+                <ReadLinesFromFile File="{FileName}">
+                  <Output TaskParameter="Lines" ItemName="Source" />
+                </ReadLinesFromFile>
+                <WriteLinesToFile File="built.txt" Lines="$(Configuration)|$(MSBuildNodeCount);@(Source)" />
+                <Warning Code="CHECK001" Text="First diagnostic" />
+                {error}
+              </Target>
+              <Target Name="VSTest">
+                <Error Text="Unexpected test run" />
+              </Target>
+            </Project>
+            """);
+
+        var result = await Run("fix", ["--build-only", Target, "-c", "Release", "-m:2",
+            FileName, "--in", "Read", "--replace", "25", "30", "--apply"], fail ? 1 : 0);
+
+        Assert.That(result, Does.Contain("Verified 1 file").And.Contain("CHECK001").And.Not.Contain("passed."));
+        Assert.That(File.ReadAllText(Path.Combine(_root, FileName)), Is.EqualTo(Source.Replace("25", "30")));
+        var built = File.ReadAllText(Path.Combine(_root, "built.txt"));
+        Assert.That(built, Does.StartWith("Release|2").And.Contain("=> 30"));
+        if (fail)
+        {
+            Assert.That(result.TrimEnd(), Does.Contain("END999").And.EndWith("Build FAILED."));
+            return;
+        }
+
+        Assert.That(result.TrimEnd(), Does.EndWith("Build succeeded."));
+    }
+
+    [TestCase("CS0103", "Missing", "--apply")]
+    [TestCase("--apply", "30", "--preview")]
+    public async Task Fix_BuildOnlyStopsOnEditFailure(string error, string value, string mode)
+    {
+        var output = await Run("fix", ["--build-only", Target, FileName, "--replace", "25", value, mode], 1);
+
+        Assert.That(output, Does.Contain(error).And.Not.Contain("CHECK001").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(Path.Combine(_root, FileName)), Is.EqualTo(Source));
+    }
+
+    [TestCase("--filter", "Suite", "only with tests")]
+    [TestCase("-m:3", "-m:1", "MSBuild worker limit")]
+    [TestCase("-c", "--filter", "Supply one value")]
+    public async Task Fix_BuildOnlyRejectsIncompatibleOptionsBeforeEditing(string option, string value, string message)
+    {
+        var result = await Run("fix", ["--build-only", Target, option, value, FileName, "--replace", "25", "30", "--apply"], 1);
+
+        Assert.That(result, Does.Contain(message).And.Not.Contain("CHECK001").And.Not.Contain("Verified"));
+        Assert.That(File.ReadAllText(Path.Combine(_root, FileName)), Is.EqualTo(Source));
+    }
+
+    [Test]
+    public async Task BuildOnly_RefusesASuccessfulExitWithoutABuildSummary()
+    {
+        var result = await Run("test", ["--build-only", Target, "-noconsolelogger"], 1);
+
+        Assert.That(result, Does.Contain("Unknown build result").And.Not.Contain("Build succeeded."));
+    }
+
     [Test]
     public async Task BuildOnly_ReportsUniqueWarningsWithoutInvokingTests()
     {

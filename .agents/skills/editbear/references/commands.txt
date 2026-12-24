@@ -807,6 +807,7 @@ messages or diagnostics --context for source near a compiler error.
 & "$eb/fix.ps1" Tests -c Release Shop/Delivery.cs --in IsEligible --replace 25 30 --apply
 sh "$eb/fix.sh" Tests --filter PolicyTests Shop/Delivery.cs --in IsEligible --replace 25 30 --apply
 sh "$eb/fix.sh" Tests -m:4 --each Delivery.cs Api Jobs Web --in IsEligible --replace 25 30 --apply
+& "$eb/fix.ps1" --build-only App -c Release App/Store.cs --in Read --replace 25 30 --apply
 
 Give fix a test project that builds every changed project, optional -c,
 --filter and -m:N arguments, then everything after --summary edit. Use the CLI to
@@ -814,6 +815,11 @@ preview patterns first. Only an explicit --apply can write. A refused
 edit stops before testing. Test failures leave verified writes in place.
 Check the edit summary and test result separately. For --reference or
 other test options, use the CLI and run the test helper on success.
+
+For a required build alone, replace the test project with --build-only
+and a project or directory. Keep -c or -m:N before the edit paths.
+This form rejects --filter. It builds only after a successful edit.
+A failed build leaves verified writes on disk. Run relevant tests too.
 
 The optional -m:N limits MSBuild workers to a count from 1 to 1024.
 Measure it on many small projects. Leave it out for the SDK default.
