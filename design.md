@@ -425,6 +425,12 @@ For methods that share a name, include the same parts of each selector. For exam
 
 Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
+In one C# project, keep independent local renames together. Consecutive files with only these renames share a compilation and a binding check even when the command also edits other files. A text change can affect how a later method binds, so the next group sees the updated project. Repeated edits of the same local stay in order.
+
+~~~powershell
+dotnet $cli --summary edit Api.cs Jobs.cs --in Load --rename pageSize maxRows --next Policy.cs --replace 25 30 --apply
+~~~
+
 ~~~powershell
 .\EditBear.exe edit Limits.cs Limits.vb --replace 'Math.Min(value, 25)' 'Math.Min(value, 80)' --preview
 .\EditBear.exe edit 'Current/Limit?.cs' 'Legacy/Limit?.vb' --between 'Math.Min(' ', OriginalCap)' 'Math.Max(value, 3)' --apply

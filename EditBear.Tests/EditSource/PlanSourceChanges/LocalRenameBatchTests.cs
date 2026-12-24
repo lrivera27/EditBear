@@ -217,6 +217,120 @@ public class LocalRenameBatchTests
         Assert.That(File.ReadAllText(_file), Is.EqualTo(source));
     }
 
+    [TestCase("--preview", true)]
+    [TestCase("--apply", true)]
+    [TestCase("--preview", false)]
+    [TestCase("--apply", false)]
+    public async Task MixedFiles_RenamesSeeEarlierDeclarationChangesInOrder(string mode, bool repairFirst)
+    {
+        File.WriteAllText(Path.Combine(_root, "Store.csproj"), "<Project />");
+        var rules = Path.Combine(_root, "Rules.cs");
+        const string contract = "class Rules { public static int Prev() => 1; }";
+        const string added = "=> 1; public static int Next() => 2;";
+        File.WriteAllText(rules, contract);
+        var original = new Dictionary<string, string>();
+        foreach (var name in new List<string> { "OldA", "OldB", "NewA", "NewB" })
+        {
+            var method = name.StartsWith("Old", StringComparison.Ordinal) ? "Prev" : "Next";
+            var code = $"class {name} {{ int Load() {{ var size = Rules.{method}(); return size; }} }}";
+            var path = Path.Combine(_root, name + ".cs");
+            original.Add(path, code);
+            File.WriteAllText(path, code);
+        }
+
+        var repair = new List<string> { "Rules.cs", "--replace", "=> 1;", added };
+        var rename = new List<string> { "NewA.cs", "NewB.cs", "--in", "Load", "--rename", "size", "limit" };
+        var second = repairFirst ? repair : rename;
+        var third = repairFirst ? rename : repair;
+        var output = await TestCli.Run(_root, ["--summary", "edit",
+            "OldA.cs", "OldB.cs", "--in", "Load", "--rename", "size", "limit",
+            "--next", .. second, "--next", .. third, mode], repairFirst ? 0 : 1);
+
+        var written = repairFirst && mode == "--apply";
+        if (!repairFirst)
+        {
+            Assert.That(output, Does.Contain("NewA.cs").And.Contain("compiler errors").And.Not.Contain("Verified"));
+        }
+
+        if (written)
+        {
+            Assert.That(output, Does.Contain("renamed 4 locals and made 1 replacement. Verified 5 files"));
+        }
+
+        Assert.That(File.ReadAllText(rules), Is.EqualTo(written ? contract.Replace("=> 1;", added) : contract));
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(Source));
+        foreach (var pair in original)
+        {
+            var expected = written ? pair.Value.Replace("size", "limit") : pair.Value;
+            Assert.That(File.ReadAllText(pair.Key), Is.EqualTo(expected), pair.Key);
+        }
+    }
+
+    [Test]
+    public async Task MixedFiles_RepeatedLocalRenamesStillSeeTheUpdatedTree()
+    {
+        File.WriteAllText(Path.Combine(_root, "Store.csproj"), "<Project />");
+        var cache = Path.Combine(_root, "Cache.cs");
+        var row = Path.Combine(_root, "Row.cs");
+        const string source = "class Cache { int Get() { int size = 4; return size; } }";
+        var other = source.Replace("Cache", "Row");
+        File.WriteAllText(cache, source);
+        File.WriteAllText(row, other);
+
+        var output = await TestCli.Run(_root, ["--summary", "edit",
+            "Cache.cs", "Row.cs", "--in", "Get", "--rename", "size", "limit",
+            "--next", "Store.cs", "--in", "Store.Put", "--rename", "size", "first",
+            "--rename", "first", "second", "--replace", "return second;", "return second + 1;", "--apply"], 0);
+
+        var expected = Source.Replace("int Put(int n) { var size = n; return size; }", "int Put(int n) { var second = n; return second + 1; }");
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(expected));
+        Assert.That(File.ReadAllText(cache), Is.EqualTo(source.Replace("size", "limit")));
+        Assert.That(File.ReadAllText(row), Is.EqualTo(other.Replace("size", "limit")));
+        Assert.That(output, Does.Contain("Verified 3 files"));
+    }
+
+    [TestCase("return 2;", "return 3;", "")]
+    [TestCase("return 2;", "return absent;", "CS0103")]
+    [TestCase("return 3;", "return 4;", "Steps.cs")]
+    public async Task MixedFiles_KeepDependentEditsAndStopBeforeAnyWriteOnFailure(string find, string replacement, string problem)
+    {
+        File.WriteAllText(Path.Combine(_root, "Store.csproj"), "<Project />");
+        var cache = Path.Combine(_root, "Cache.cs");
+        var steps = Path.Combine(_root, "Steps.cs");
+        var other = Path.Combine(_root, "Other.cs");
+        const string local = "class Cache { int GetA() { int size = 4; return size; } }";
+        const string step = "class Steps { int Run() { return 2; } }";
+        const string tail = "class Tail { int Run() { return 1; } }";
+        File.WriteAllText(cache, local);
+        File.WriteAllText(steps, step);
+        File.WriteAllText(other, tail);
+
+        var success = problem.Length == 0;
+        var output = await TestCli.Run(_root, ["--summary", "edit",
+            "Store.cs", "--in", "Store.GetA(int)", "--rename", "size", "limit",
+            "--next", "Cache.cs", "--in", "GetA", "--rename", "size", "limit",
+            "--next", "Steps.cs", "--replace", find, replacement,
+            "--next", "Other.cs", "--replace", "return 1;", "return 5;",
+            "--next", "Steps.cs", "--replace", "int Run()", "int Execute()", "--apply"], success ? 0 : 1);
+
+        if (!success)
+        {
+            Assert.That(output, Does.Contain(problem).And.Not.Contain("Verified"));
+            Assert.That(File.ReadAllText(_file), Is.EqualTo(Source));
+            Assert.That(File.ReadAllText(cache), Is.EqualTo(local));
+            Assert.That(File.ReadAllText(steps), Is.EqualTo(step));
+            Assert.That(File.ReadAllText(other), Is.EqualTo(tail));
+            return;
+        }
+
+        Assert.That(output, Does.Contain("Verified 4 files"));
+        var onlyFirst = Expected.Replace("int GetB(int n) { var limit = n; return limit; }", "int GetB(int n) { var size = n; return size; }");
+        Assert.That(File.ReadAllText(_file), Is.EqualTo(onlyFirst));
+        Assert.That(File.ReadAllText(cache), Is.EqualTo(local.Replace("size", "limit")));
+        Assert.That(File.ReadAllText(steps), Is.EqualTo(step.Replace(find, replacement).Replace("Run", "Execute")));
+        Assert.That(File.ReadAllText(other), Is.EqualTo(tail.Replace("return 1;", "return 5;")));
+    }
+
     private static string Methods(int count, string local)
     {
         var methods = Enumerable.Range(0, count).Select(index => $$"""

@@ -8,12 +8,60 @@ internal class PlanSourceChangesUseCase
 {
     public string Execute(RefactorProject project, List<EditSourceRequest> requests)
     {
-        var combined = PlanIndependentFiles(project, requests);
-        if (combined != null)
+        if (requests.Count < 2)
         {
-            return combined;
+            return PlanInOrder(project, requests);
         }
 
+        // A text edit can change the meaning of a later rename. Only combine consecutive files
+        var methods = new MethodSelection(isVisualBasic: false);
+        var kinds = requests.Select(request => BatchKind(request, methods)).ToList();
+        var start = 0;
+        while (start < requests.Count)
+        {
+            var end = EndOfBatch(kinds, start);
+            var files = start == 0 && end == requests.Count ? requests : requests[start..end];
+            var error = PlanIndependentFiles(project, files, kinds[start]) ?? PlanInOrder(project, files);
+            if (error.Length > 0)
+            {
+                return error;
+            }
+
+            start = end;
+        }
+
+        return string.Empty;
+    }
+
+    private static SourceBatchKind BatchKind(EditSourceRequest request, MethodSelection methods)
+    {
+        var changes = request.Changes;
+        if (changes.All(change => !change.RequiresCSharpModel))
+        {
+            return SourceBatchKind.Text;
+        }
+
+        if (changes[0].Operation == EditOperation.Rename && methods.EndOfGroup(changes, 0, changes.Count) == changes.Count)
+        {
+            return SourceBatchKind.LocalRenames;
+        }
+
+        return SourceBatchKind.Ordered;
+    }
+
+    private static int EndOfBatch(List<SourceBatchKind> kinds, int start)
+    {
+        var end = start + 1;
+        while (end < kinds.Count && kinds[end] == kinds[start])
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    private static string PlanInOrder(RefactorProject project, List<EditSourceRequest> requests)
+    {
         foreach (var request in requests)
         {
             var error = PlanFile(project, request);
@@ -26,9 +74,12 @@ internal class PlanSourceChangesUseCase
         return string.Empty;
     }
 
-    private static string? PlanIndependentFiles(RefactorProject project, List<EditSourceRequest> requests)
+    private static string? PlanIndependentFiles(
+        RefactorProject project,
+        List<EditSourceRequest> requests,
+        SourceBatchKind kind)
     {
-        if (requests.Count < 2)
+        if (kind == SourceBatchKind.Ordered || requests.Count < 2)
         {
             return null;
         }
@@ -40,7 +91,7 @@ internal class PlanSourceChangesUseCase
             return null;
         }
 
-        if (requests.Any(request => request.Changes.Any(change => change.RequiresCSharpModel)))
+        if (kind == SourceBatchKind.LocalRenames)
         {
             return PlanIndependentRenames(project, requests, trees);
         }
@@ -62,22 +113,15 @@ internal class PlanSourceChangesUseCase
         return project.ApplyTrees(edits);
     }
 
-    private static string? PlanIndependentRenames(
+    private static string PlanIndependentRenames(
         RefactorProject project,
         List<EditSourceRequest> requests,
         List<SyntaxTree> trees)
     {
-        var methods = new MethodSelection(isVisualBasic: false);
         var files = new List<LocalRename>();
         for (var index = 0; index < requests.Count; index++)
         {
-            var changes = requests[index].Changes;
-            if (changes[0].Operation != EditOperation.Rename || methods.EndOfGroup(changes, 0, changes.Count) != changes.Count)
-            {
-                return null;
-            }
-
-            var file = new LocalRename(trees[index], changes);
+            var file = new LocalRename(trees[index], requests[index].Changes);
             files.Add(file);
         }
 
