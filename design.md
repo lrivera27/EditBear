@@ -87,7 +87,7 @@ If context is missing, group independent lookups and command help in one shell c
 
 Prefix a write with `--summary`, for example `.\EditBear.exe --summary rename 'Store.Load(int)' Fetch --apply`. The CLI keeps the path list and ends a successful write with a short line an agent can post. One example is “🐻 EditBear renamed Store.Load(int) to Fetch (2 calls). Verified 2 files in 254 ms.”
 
-In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires every number. Gaps and zero padding stay explicit. Ordinary previews and the default output keep individual paths.
+In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires at least three consecutive numbers. A gap ends the range, so `Order{1..3}Tests Order{5..7}Tests` excludes `Order4Tests`. The final sequence of digits can have text on either side. Names with zero padding stay explicit. Ordinary previews and the default output keep individual paths.
 
 Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
 

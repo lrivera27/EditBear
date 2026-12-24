@@ -18,8 +18,9 @@ simple filenames share a directory and extension. For example, "Changed
 .cs files in Models" followed by "Item Order Tax" lists Models/Item.cs,
 Models/Order.cs and Models/Tax.cs. Order{3..6} means Order3 through Order6,
 inclusive. "Changed Pricing/Policy.cs in folders" followed by "Api Jobs Web"
-means that exact path under each named folder. Gaps and padded numbers
-stay explicit. Use --preview or --details for individual edit paths.
+means that exact path under each named folder. A gap ends a range. For
+example, Api{1..3}Tests Api5Tests excludes Api4Tests. Padded numbers stay
+explicit. Use --preview or --details for individual edit paths.
 Copy or combine successful lines at the end of the final reply. Keep builds
 and tests separate. Previews, verification alone and failures have no line.
 
@@ -256,8 +257,9 @@ directory order. Use --each at the start of any group after --next too.
 edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --preview
 
 For a large preview, put --compact immediately before the first file or
---each. Read Client{1..12} as Client1 through Client12 inclusive. Gaps
-and padded numbers stay explicit. Check the paths and count. For --next,
+--each. Read Client{1..12} as Client1 through Client12 inclusive. A range
+stops at a gap. Client{1..3}Tests means Client1Tests through Client3Tests.
+Padded names stay explicit. Check the paths and count. For --next,
 per-file counts, uneven method counts or --replace-total, paths stay
 separate. Remove --compact before --apply. Patterns expand again.
 

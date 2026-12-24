@@ -228,14 +228,30 @@ internal static class FileEditReport
         var directories = paths.GroupBy(path => Path.GetDirectoryName(path)).ToList();
         if (directories.Count == paths.Count)
         {
-            foreach (var path in GroupFolders(paths))
-            {
-                yield return path;
-            }
-
-            yield break;
+            return GroupFolders(paths);
         }
 
+        var byDirectory = GroupByExtension(directories);
+        if (directories.Count < MinimumGroupSize)
+        {
+            return byDirectory;
+        }
+
+        // Several --each groups can share the same folders. Compare only complete, shorter lists
+        var shared = GroupFolders(paths).Take(directories.Count).ToList();
+        if (shared.Count >= directories.Count)
+        {
+            return byDirectory;
+        }
+
+        var ordinary = byDirectory.ToList();
+        var sharedLength = shared.Sum(path => (long)path.Length);
+        var ordinaryLength = ordinary.Sum(path => (long)path.Length);
+        return sharedLength < ordinaryLength ? shared : ordinary;
+    }
+
+    private static IEnumerable<string> GroupByExtension(List<IGrouping<string?, string>> directories)
+    {
         foreach (var directory in directories)
         {
             var location = string.IsNullOrEmpty(directory.Key) ? string.Empty : $" in {directory.Key}";
@@ -253,8 +269,8 @@ internal static class FileEditReport
                     continue;
                 }
 
-                var labels = names.GroupBy(SeriesPrefix).Select(FormatSeries);
-                yield return $"{group.Key} files{location}{Environment.NewLine}  {string.Join(" ", labels)}";
+                var labels = NumberedPaths.Format(names);
+                yield return $"{group.Key} files{location}{Environment.NewLine}  {labels}";
             }
         }
     }
@@ -315,43 +331,8 @@ internal static class FileEditReport
             return null;
         }
 
-        var folders = paths.Select(path => path[..^common.Length]);
-        var labels = folders.GroupBy(SeriesPrefix).Select(FormatSeries);
-        return $"{common[1..]} in folders{Environment.NewLine}  {string.Join(" ", labels)}";
-    }
-
-    private static string SeriesPrefix(string name)
-    {
-        var end = name.Length;
-        while (end > 0 && char.IsAsciiDigit(name[end - 1]))
-        {
-            end--;
-        }
-
-        return name[..end];
-    }
-
-    private static string FormatSeries(IGrouping<string, string> files)
-    {
-        var prefix = files.Key;
-        if (prefix.Length == 0 || files.Count() < MinimumGroupSize)
-        {
-            return string.Join(" ", files);
-        }
-
-        // Only compress an exact, unpadded sequence. Discovery order can put Item10 before Item2
-        var numbers = new HashSet<int>();
-        foreach (var name in files)
-        {
-            var digits = name.AsSpan(prefix.Length);
-            if (digits.Length > 1 && digits[0] == '0' || !int.TryParse(digits, out var number) || !numbers.Add(number))
-            {
-                return string.Join(" ", files);
-            }
-        }
-
-        var first = numbers.Min();
-        var last = numbers.Max();
-        return last - first == numbers.Count - 1 ? $"{prefix}{{{first}..{last}}}" : string.Join(" ", files);
+        var folders = paths.Select(path => path[..^common.Length]).ToList();
+        var labels = NumberedPaths.Format(folders);
+        return $"{common[1..]} in folders{Environment.NewLine}  {labels}";
     }
 }
