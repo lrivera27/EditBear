@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.ResolveSymbol;
 
-internal class SourceCompilation
+internal class SourceCompilation(IReadOnlyList<MetadataReference>? targetingPack = null)
 {
     // Share only the host metadata within this batch. The compiler API changes the reference set
     private readonly Dictionary<bool, IReadOnlyList<MetadataReference>> _frameworkReferences = [];
@@ -92,7 +92,10 @@ internal class SourceCompilation
             trees.Add(globalUsings);
         }
 
-        return Compile(trees, usesCompilerApi, visualBasicFiles, incomplete);
+        // A verified targeting pack supplies the complete framework for these sources
+        return targetingPack == null
+            ? Compile(trees, usesCompilerApi, visualBasicFiles, incomplete)
+            : Compile(trees, targetingPack, visualBasicFiles, incomplete);
     }
 
     private static bool IsInput(string path)

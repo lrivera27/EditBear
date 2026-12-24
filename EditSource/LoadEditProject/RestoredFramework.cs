@@ -3,7 +3,6 @@ using System.Xml;
 using System.Xml.Linq;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.EditSource;
 
@@ -21,15 +20,8 @@ internal class RestoredFramework
     public string Name { get; }
     internal bool UsesTargetingPack => _references.Count > 0;
 
-    public static RestoredFramework? Open(XElement settings)
+    public static RestoredFramework? Open(string name)
     {
-        var targets = settings.Elements("PropertyGroup").Elements("TargetFramework").ToList();
-        if (targets is not [var target])
-        {
-            return null;
-        }
-
-        var name = target.Value.Trim();
         if (name == "net10.0")
         {
             return new RestoredFramework(name);
@@ -44,9 +36,9 @@ internal class RestoredFramework
         return framework.ReadPack(pack) ? framework : null;
     }
 
-    internal CSharpCompilation Bind(CSharpCompilation source)
+    internal SourceCompilation CreateSources(SourceCompilation host)
     {
-        return Name == "net10.0" ? source : source.WithReferences(_references);
+        return UsesTargetingPack ? new SourceCompilation(_references) : host;
     }
 
     internal AssemblyName? InstalledAssembly(string file)

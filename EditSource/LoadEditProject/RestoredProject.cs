@@ -59,8 +59,7 @@ internal class RestoredProject(
             return null;
         }
 
-        var target = framework.Bind(source.Compilation);
-        var compilation = target.AddReferences(_references);
+        var compilation = source.Compilation.AddReferences(_references);
         if (_references.Any(reference => compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol))
         {
             return null;
@@ -195,12 +194,11 @@ internal class RestoredProject(
         }
 
         var load = DirectReferenceProject.Prepare(file, xml, sources);
-        if (load.Compilation == null)
+        if (load.Compilation is not { } compilation)
         {
             return false;
         }
 
-        var compilation = framework.Bind(load.Compilation);
         if (compilation.GetDiagnostics().Any(item => item.Severity == DiagnosticSeverity.Error))
         {
             return false;

@@ -213,6 +213,67 @@ public class RestoredReferenceEditTests
         Assert.That(File.ReadAllText(source), Does.Contain("void Works()"));
     }
 
+    [TestCase("System.Threading.Lock", "CS0234")]
+    [TestCase("NUnit.Framework.TestAttribute", "CS0246")]
+    public async Task Batch_KeepsEachFrameworkAndTheProjectPackagesSeparate(string type, string diagnostic)
+    {
+        RequireNet8Pack();
+        var folder = Directory.CreateTempSubdirectory("editbear-mixed-");
+        try
+        {
+            const string source = "public class Api { }";
+            var files = new List<string>();
+            var projects = new List<string>();
+            var names = new List<string> { "Specs", "Modern", "Library" };
+            foreach (var name in names)
+            {
+                var directory = folder.CreateSubdirectory(name);
+                var target = name == "Modern" ? "net10.0" : "net8.0";
+                var package = name == "Library"
+                    ? string.Empty
+                    : """<ItemGroup><PackageReference Include="NUnit" Version="4.3.2" /></ItemGroup>""";
+                var project = $"""
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup><TargetFramework>{target}</TargetFramework></PropertyGroup>
+                      {package}
+                    </Project>
+                    """;
+                File.WriteAllText(Path.Combine(directory.FullName, $"{name}.csproj"), project);
+                var path = Path.Combine(directory.FullName, "Api.cs");
+                File.WriteAllText(path, source);
+                files.Add(path);
+                projects.Add($"""<Project Path="{name}/{name}.csproj" />""");
+            }
+
+            var solution = Path.Combine(folder.FullName, "Mixed.slnx");
+            File.WriteAllText(solution, $"<Solution>{string.Join("", projects)}</Solution>");
+            await Restore(solution);
+            var args = new List<string>
+            {
+                "--summary", "edit", "Specs/Api.cs", "--add-method", "[NUnit.Framework.Test] public void Check() { }",
+                "--next", "Modern/Api.cs", "--add-method", "public System.Threading.Lock Gate() => new();",
+                "--next", "Library/Api.cs", "--add-method", $"public {type} Use() => new();", "--apply",
+            };
+
+            var refused = await TestCli.Run(folder.FullName, args, 1);
+
+            Assert.That(refused, Does.Contain(diagnostic).And.Contain("Library").And.Not.Contain("Verified"));
+            Assert.That(files.Select(File.ReadAllText), Is.All.EqualTo(source));
+
+            args[^2] = "public int Use() => 1;";
+            var result = await TestCli.Run(folder.FullName, args, 0);
+
+            Assert.That(result, Does.Contain("Verified 3 files"));
+            Assert.That(File.ReadAllText(files[0]), Does.Contain("[NUnit.Framework.Test]"));
+            Assert.That(File.ReadAllText(files[1]), Does.Contain("System.Threading.Lock"));
+            Assert.That(File.ReadAllText(files[2]), Does.Contain("int Use()"));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     private static void RequireNet8Pack()
     {
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();

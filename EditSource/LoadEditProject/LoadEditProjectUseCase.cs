@@ -12,9 +12,9 @@ internal class LoadEditProjectUseCase
         string root,
         List<string> references,
         bool projectReferences,
-        SourceCompilation sources)
+        EditProjectSources sources)
     {
-        var options = new ProjectLoadOptions { Sources = sources };
+        var options = new ProjectLoadOptions { Sources = sources.Host };
         if (references.Count > 0)
         {
             return RefactorProject.Load(root, references, SourceScope.Project, options);
@@ -42,7 +42,7 @@ internal class LoadEditProjectUseCase
         return RefactorProject.Load(root, references, SourceScope.Project, options);
     }
 
-    private static RefactorProject? TryRestore(string root, bool projectReferences, SourceCompilation sources)
+    private static RefactorProject? TryRestore(string root, bool projectReferences, EditProjectSources sources)
     {
         try
         {
@@ -79,14 +79,15 @@ internal class LoadEditProjectUseCase
                 return null;
             }
 
-            var framework = RestoredFramework.Open(settings);
+            var framework = sources.ResolveFramework(settings);
             if (framework == null || !framework.UsesTargetingPack && !settings.Elements("ItemGroup").Any())
             {
                 return null;
             }
 
             using var document = LocalReference.ReadJson(assets);
-            var restored = new RestoredProject(project, settings, document.RootElement, framework, sources);
+            var compiler = framework.CreateSources(sources.Host);
+            var restored = new RestoredProject(project, settings, document.RootElement, framework, compiler);
             return restored.Load();
         }
         catch (Exception error) when (LocalReference.CannotRead(error))
