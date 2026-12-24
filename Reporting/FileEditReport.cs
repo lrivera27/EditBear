@@ -7,9 +7,15 @@ internal static class FileEditReport
 {
     private const int MinimumGroupSize = 3;
 
-    public static int PrintEdits(EditSourceResult edit, bool preview, string? summary, bool grouped, bool details)
+    public static int PrintEdits(
+        EditSourceResult edit,
+        bool preview,
+        string? summary,
+        bool grouped,
+        EditReportStyle style)
     {
         var files = edit.Files;
+        var details = style == EditReportStyle.Details;
         var directory = Environment.CurrentDirectory;
         if (!files.Succeeded && files.FailedSourceWrites.Count == 0 && files.ChangedFilePaths.Count == 0)
         {
@@ -22,7 +28,9 @@ internal static class FileEditReport
             return 1;
         }
 
-        if (preview && !details && !grouped && files.Succeeded && SharedPattern(edit.Requests) is { } pattern)
+        var simplePreview = preview && !details && !grouped && files.Succeeded;
+        var pattern = simplePreview ? SharedPattern(edit.Requests) : null;
+        if (pattern != null)
         {
             var count = WriteSummary.Count(pattern.MatchedMethods.Count, "method");
             Console.WriteLine($"Each file matched {count} for '{pattern.Scope}'.");
@@ -30,6 +38,14 @@ internal static class FileEditReport
         else if ((preview || details) && files.Succeeded)
         {
             PrintMatches(edit.Requests, details);
+        }
+
+        if (simplePreview && style == EditReportStyle.Compact && CanGroupPreview(edit.Requests, pattern))
+        {
+            PrintPaths(files.ChangedFilePaths, directory, "Would change", group: true);
+            var count = WriteSummary.Count(files.ChangedFilePaths.Count, "file");
+            Console.WriteLine($"Previewed {count}.");
+            return 0;
         }
 
         if (!details && files.Succeeded)
@@ -77,6 +93,19 @@ internal static class FileEditReport
         }
 
         return 0;
+    }
+
+    private static bool CanGroupPreview(List<EditSourceRequest> requests, SourceChange? pattern)
+    {
+        // A group has the same operations on every file. Keep the original order for positional counts
+        if (requests.Count < MinimumGroupSize)
+        {
+            return false;
+        }
+
+        return requests[0].Changes.All(change => change.Total == null
+            && change.FileCounts.Count == 0 && change.FileMethodCounts.Count == 0
+            && (!change.HasPattern || pattern != null));
     }
 
     private static SourceChange? SharedPattern(List<EditSourceRequest> requests)
@@ -153,17 +182,9 @@ internal static class FileEditReport
         {
             label = preview ? "Would delete" : "Deleted";
         }
-        var paths = result.ChangedFilePaths.Select(file => Path.GetRelativePath(baseDirectory, file));
-        if (!preview && summary != null && result.ChangedFilePaths.Count >= MinimumGroupSize)
-        {
-            var all = paths.ToList();
-            paths = GroupPaths(all);
-        }
 
-        foreach (var path in paths)
-        {
-            Console.WriteLine($"{label} {path}");
-        }
+        var group = !preview && summary != null && result.ChangedFilePaths.Count >= MinimumGroupSize;
+        PrintPaths(result.ChangedFilePaths, baseDirectory, label, group);
 
         if (!result.Succeeded)
         {
@@ -186,7 +207,22 @@ internal static class FileEditReport
         return $"Verified {count} written {noun} against the plan.";
     }
 
-    // Compress only the verified paths. Never imply that an unlisted file was changed
+    private static void PrintPaths(List<string> files, string baseDirectory, string label, bool group)
+    {
+        var paths = files.Select(file => Path.GetRelativePath(baseDirectory, file));
+        if (group)
+        {
+            var all = paths.ToList();
+            paths = GroupPaths(all);
+        }
+
+        foreach (var path in paths)
+        {
+            Console.WriteLine($"{label} {path}");
+        }
+    }
+
+    // Compress only the exact paths from the plan or verified writes
     private static IEnumerable<string> GroupPaths(List<string> paths)
     {
         if (SharedSource(paths) is { } shared)

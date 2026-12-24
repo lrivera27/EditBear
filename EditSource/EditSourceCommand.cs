@@ -24,9 +24,26 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
             start++;
         }
 
-        var details = start < arguments.Count && arguments[start] == "--details";
+        var option = start < arguments.Count ? arguments[start] : string.Empty;
+        var style = option switch
+        {
+            "--details" => EditReportStyle.Details,
+            "--compact" => EditReportStyle.Compact,
+            _ => EditReportStyle.Standard,
+        };
+        if (style == EditReportStyle.Compact && arguments[^1] != "--preview")
+        {
+            Console.Error.WriteLine("Use --compact only with --preview. Remove --compact before --apply.");
+            return 1;
+        }
+
+        if (style != EditReportStyle.Standard)
+        {
+            start++;
+        }
+
         var preview = arguments[^1] != "--apply";
-        var groups = Parse(arguments, details ? start + 1 : start, preview);
+        var groups = Parse(arguments, start, preview);
         if (groups == null)
         {
             return 1;
@@ -40,7 +57,7 @@ internal class EditSourceCommand(EditSourceOrchestrator workflow)
         }
 
         var report = summary?.FormatEdits(result.Files, result.Requests);
-        var status = FileEditReport.PrintEdits(result, preview, report, groups.Count > 1, details);
+        var status = FileEditReport.PrintEdits(result, preview, report, groups.Count > 1, style);
         if (!hasMode)
         {
             Console.Error.WriteLine("No mode. Preview only. End with --apply to write or --preview to check.");

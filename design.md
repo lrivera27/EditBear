@@ -87,9 +87,29 @@ If context is missing, group independent lookups and command help in one shell c
 
 Prefix a write with `--summary`, for example `.\EditBear.exe --summary rename 'Store.Load(int)' Fetch --apply`. The CLI keeps the path list and ends a successful write with a short line an agent can post. One example is “🐻 EditBear renamed Store.Load(int) to Fetch (2 calls). Verified 2 files in 254 ms.”
 
-In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires every number. Gaps and zero padding stay explicit. Previews and the default output keep individual paths.
+In a successful summary, three or more simple filenames can share a directory and extension. Under `Changed .cs files in Models`, the list `Item Order{3..5}` means `Models/Item.cs` and `Models/Order3.cs` through `Models/Order5.cs`. A range requires every number. Gaps and zero padding stay explicit. Ordinary previews and the default output keep individual paths.
 
 Timing starts inside the CLI before dispatch and includes planning, writing and verification. It excludes process startup, builds and tests. The counts use the resolved changes and verified paths, with no additional source reads or history files. For several commands, combine their results once at the end of the reply. Report verified writes if a file was written more than once. A preview, read-only verification, failure or setup with nothing to write has no 🐻 line.
+
+### Compact previews
+
+For many files, add `--compact` before the first path or `--each`. It only changes how a successful `edit` preview prints its paths. For example, to check the same threshold in every client, run the following from the project root.
+
+~~~powershell
+dotnet $cli edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --preview
+~~~
+
+If the folder contains the twelve matching files `Client1.cs` through `Client12.cs`, the result is
+
+~~~text
+Would change .cs files in Shop
+  Client{1..12}
+Previewed 12 files.
+~~~
+
+Review the names and total. Ranges represent the complete set of names, independent of discovery order. Per-file counts, uneven method matches, `--next` and `--replace-total` keep the ordinary list. Omit `--compact` for separate paths or use `--details` for method names and line numbers.
+
+Remove `--compact` before applying. The CLI rejects it with `--apply` or a missing mode. Apply expands the pattern again, so repeat the preview if the folder changes. The reported file count describes the preview only.
 
 ## Implementing a C# property interface
 
