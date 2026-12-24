@@ -1,11 +1,16 @@
 using System.Text;
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.EditSource;
 
-internal class MethodBatch(bool isVisualBasic, LiteralEdits literals, MethodSelection methods)
+internal class MethodBatch(
+    bool isVisualBasic,
+    LiteralEdits literals,
+    MethodSelection methods,
+    EditedTree? file)
 {
     public SourceEditContent Apply(string source, List<SourceChange> changes, int start, int end)
     {
@@ -122,7 +127,7 @@ internal class MethodBatch(bool isVisualBasic, LiteralEdits literals, MethodSele
             return VisualBasicMethod.Parse(source);
         }
 
-        var parsed = CSharpMethod.ParseForEdit(source);
+        var parsed = CSharpMethod.ParseForEdit(source, file);
         return new SyntaxSelection<SyntaxNode> { Node = parsed.Node, Error = parsed.Error };
     }
 

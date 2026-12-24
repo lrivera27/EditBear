@@ -45,27 +45,21 @@ internal class PlanSourceChangesUseCase
             return PlanIndependentRenames(project, requests, trees);
         }
 
-        var plans = new SourceEditContent[requests.Count];
+        var edits = trees.Select(tree => new EditedTree(tree)).ToList();
+        var errors = new string[requests.Count];
         var failures = SourceFiles.AnalyzeInParallel(requests.Count, index =>
         {
-            var source = trees[index].GetText().ToString();
             var request = requests[index];
-            plans[index] = SourceTextEdits.PlanText(source, request, 0, request.Changes.Count);
+            errors[index] = PlanText(edits[index], request, 0, request.Changes.Count);
         });
 
         // An earlier file may have a syntax error before a later one fails to match
-        if (failures.Any(failure => failure != null) || plans.Any(plan => plan.Error.Length > 0))
+        if (failures.Any(failure => failure != null) || errors.Any(error => error.Length > 0))
         {
             return null;
         }
 
-        var changes = new SourceChanges();
-        for (var index = 0; index < requests.Count; index++)
-        {
-            changes.Replace(trees[index], plans[index].RemainingSource);
-        }
-
-        return project.Change(changes);
+        return project.ApplyTrees(edits);
     }
 
     private static string? PlanIndependentRenames(
@@ -154,15 +148,26 @@ internal class PlanSourceChangesUseCase
         int start,
         int end)
     {
-        var source = tree.GetText().ToString();
-        var result = SourceTextEdits.PlanText(source, request, start, end);
-        if (result.Error.Length > 0)
+        var edit = new EditedTree(tree);
+        var error = PlanText(edit, request, start, end);
+        if (error.Length > 0)
         {
-            return $"'{request.SourcePath}': {result.Error}";
+            return $"'{request.SourcePath}': {error}";
         }
 
-        var changes = new SourceChanges();
-        changes.Replace(tree, result.RemainingSource);
-        return project.Change(changes);
+        return project.ApplyTrees([edit]);
+    }
+
+    private static string PlanText(EditedTree edit, EditSourceRequest request, int start, int end)
+    {
+        var source = edit.Text;
+        var result = SourceTextEdits.PlanText(source, request, start, end, edit);
+        if (result.Error.Length > 0)
+        {
+            return result.Error;
+        }
+
+        edit.Parse(result.RemainingSource);
+        return string.Empty;
     }
 }

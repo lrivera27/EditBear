@@ -1,5 +1,6 @@
 using System.Text;
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -8,11 +9,11 @@ using VB = Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.EditSource;
 
-internal class LiteralEdits(string newline, bool isVisualBasic)
+internal class LiteralEdits(string newline, bool isVisualBasic, EditedTree? file)
 {
     private const string ReplacementHint = "Extend the search with nearby text and keep it unchanged in the replacement.";
 
-    private readonly MethodBody _body = new(isVisualBasic);
+    private readonly MethodBody _body = new(isVisualBasic, file);
 
     public SourceEditContent Apply(string text, SourceChange change)
     {

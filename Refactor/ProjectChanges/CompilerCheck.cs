@@ -1,4 +1,5 @@
 using EditBear.Reporting;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,14 +17,16 @@ internal static class CompilerCheck
         }
 
         // Loose source trees may already have missing package references. Count each diagnostic once
+        var before = new CompilationSnapshot(original);
+        var after = new CompilationSnapshot(updated);
         var existing = original.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
-            .GroupBy(item => Key(original, item)).ToDictionary(group => group.Key, group => group.Count());
+            .GroupBy(item => Key(before, item)).ToDictionary(group => group.Key, group => group.Count());
         // Show a few independent fixes in one reply, without flooding the agent with repeated diagnostics
         const int maximumExamples = 3;
         var examples = new List<Diagnostic>();
         foreach (var error in errors)
         {
-            var key = Key(updated, error);
+            var key = Key(after, error);
             if (existing.TryGetValue(key, out var remaining) && remaining > 0)
             {
                 existing[key] = remaining - 1;
@@ -81,7 +84,7 @@ internal static class CompilerCheck
         return node.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null;
     }
 
-    private static string Key(CSharpCompilation compilation, Diagnostic diagnostic)
+    private static string Key(CompilationSnapshot snapshot, Diagnostic diagnostic)
     {
         // Match the declaration across line shifts without hiding an error in another overload
         var location = diagnostic.Location;
@@ -98,7 +101,7 @@ internal static class CompilerCheck
 
             if (declaration != null)
             {
-                var model = compilation.GetSemanticModel(tree);
+                var model = snapshot.GetSemanticModel(tree);
                 var symbol = model.GetDeclaredSymbol(declaration);
                 owner = symbol?.ToDisplayString() ?? string.Empty;
             }

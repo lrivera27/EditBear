@@ -1,4 +1,5 @@
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -6,7 +7,7 @@ using Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.EditSource;
 
-internal class MethodBody(bool isVisualBasic)
+internal class MethodBody(bool isVisualBasic, EditedTree? file = null)
 {
     // Reuse only the last verified declaration for this exact source and selector
     private string? _verifiedSource;
@@ -84,7 +85,7 @@ internal class MethodBody(bool isVisualBasic)
             return VisualBasicMethod.Find(source, name);
         }
 
-        var method = CSharpMethod.Find(source, name);
+        var method = CSharpMethod.Find(source, name, file);
         return new SyntaxSelection<SyntaxNode> { Node = method.Node, Error = method.Error };
     }
 

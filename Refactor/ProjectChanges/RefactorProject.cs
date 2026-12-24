@@ -3,7 +3,6 @@ using EditBear.FileEdits;
 using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 
 namespace EditBear.Refactor;
 
@@ -90,55 +89,45 @@ internal class RefactorProject
 
     public string Change(SourceChanges changes)
     {
-        // Prepare independent trees together, then update the compilation in the original edit order
-        var files = changes.Files.ToList();
-        var replacements = new SyntaxTree[files.Count];
-        var failures = SourceFiles.AnalyzeInParallel(files.Count, index =>
+        // Prepare independent trees together, then check them in the original edit order
+        var edits = changes.Files.Keys.Select(tree => new EditedTree(tree)).ToList();
+        var failures = SourceFiles.AnalyzeInParallel(edits.Count, index =>
         {
-            var file = files[index];
-            replacements[index] = ChangeTree(file.Key, file.Value);
+            var edit = edits[index];
+            edit.Apply(changes.Files[edit.Original]);
         });
 
-        var updated = Snapshot.Compilation;
-        for (var index = 0; index < files.Count; index++)
+        return ApplyTrees(edits, failures);
+    }
+
+    public string ApplyTrees(IReadOnlyList<EditedTree> edits, Exception?[]? failures = null)
+    {
+        var replacements = new Dictionary<SyntaxTree, SyntaxTree>(edits.Count);
+        for (var index = 0; index < edits.Count; index++)
         {
-            if (failures[index] is { } failure)
+            if (failures?[index] is { } failure)
             {
                 return $"Cannot complete refactoring. {failure.Message}";
             }
 
-            var tree = files[index].Key;
-            var next = replacements[index];
+            var edit = edits[index];
+            var next = edit.Updated;
             if (next.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error) is { } error)
             {
                 return $"Invalid C# edit. {error}";
             }
 
-            updated = updated.ReplaceSyntaxTree(tree, next);
-            _trees[tree.FilePath] = next;
+            replacements.Add(edit.Original, next);
+        }
+
+        var updated = CompilationTrees.Replace(Snapshot.Compilation, replacements);
+        foreach (var pair in replacements)
+        {
+            _trees[pair.Key.FilePath] = pair.Value;
         }
 
         Snapshot = new CompilationSnapshot(updated);
         return string.Empty;
-    }
-
-    private static SyntaxTree ChangeTree(SyntaxTree tree, List<TextChange> changes)
-    {
-        var original = tree.GetText();
-        var updated = original.WithChanges(changes);
-
-        // Keep incremental parsing for sparse changes. Dense edits leave many short text segments
-        const int minimumChanges = 512;
-        const int maximumCharactersPerChange = 256;
-        if (changes.Count < minimumChanges || original.Length > (long)changes.Count * maximumCharactersPerChange)
-        {
-            return tree.WithChangedText(updated);
-        }
-
-        var content = updated.ToString();
-        var text = SourceText.From(content, updated.Encoding, updated.ChecksumAlgorithm);
-        var options = (CSharpParseOptions)tree.Options;
-        return CSharpSyntaxTree.ParseText(text, options, tree.FilePath);
     }
 
     public string Generate(string owner, string path, string source)

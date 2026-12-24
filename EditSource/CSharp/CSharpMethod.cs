@@ -1,4 +1,5 @@
 using EditBear.FileEdits;
+using EditBear.Refactor;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -26,9 +27,13 @@ internal static class CSharpMethod
         return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name;
     }
 
-    internal static SyntaxSelection<CompilationUnitSyntax> Parse(string source, bool allowDirectives = false)
+    internal static SyntaxSelection<CompilationUnitSyntax> Parse(
+        string source,
+        bool allowDirectives = false,
+        EditedTree? file = null)
     {
-        var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
+        var tree = file?.Parse(source) ?? CSharpSyntaxTree.ParseText(source);
+        var root = tree.GetCompilationUnitRoot();
         var syntaxError = root.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         if (syntaxError is not null)
         {
@@ -44,14 +49,17 @@ internal static class CSharpMethod
         return new SyntaxSelection<CompilationUnitSyntax> { Node = root };
     }
 
-    internal static SyntaxSelection<MethodDeclarationSyntax> Find(string source, string name)
+    internal static SyntaxSelection<MethodDeclarationSyntax> Find(
+        string source,
+        string name,
+        EditedTree? file = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = MethodSelector.MissingName };
         }
 
-        var parsed = ParseForEdit(source);
+        var parsed = ParseForEdit(source, file);
         if (parsed.Node is not { } root)
         {
             return new SyntaxSelection<MethodDeclarationSyntax> { Error = parsed.Error };
@@ -60,9 +68,9 @@ internal static class CSharpMethod
         return Find(root, name);
     }
 
-    internal static SyntaxSelection<CompilationUnitSyntax> ParseForEdit(string source)
+    internal static SyntaxSelection<CompilationUnitSyntax> ParseForEdit(string source, EditedTree? file)
     {
-        var parsed = Parse(source, allowDirectives: true);
+        var parsed = Parse(source, allowDirectives: true, file);
         if (parsed.Node is not { ContainsDirectives: true } root || !root.DescendantTrivia().Any(UnsupportedDirective))
         {
             return parsed;

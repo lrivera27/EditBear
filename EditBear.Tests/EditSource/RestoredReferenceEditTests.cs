@@ -62,7 +62,8 @@ public class RestoredReferenceEditTests
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            ArgumentList = { "restore", project, "--source", feed.FullName, "-p:NuGetAudit=false" },
+            // Keep reusable MSBuild workers from holding the redirected streams open after restore
+            ArgumentList = { "restore", project, "-m:1", "--source", feed.FullName, "-p:NuGetAudit=false" },
         };
         using var process = Process.Start(start) ?? throw new InvalidOperationException();
         var output = process.StandardOutput.ReadToEndAsync();

@@ -1,4 +1,5 @@
 using EditBear.FileEdits;
+using EditBear.Refactor;
 
 namespace EditBear.EditSource;
 
@@ -18,14 +19,19 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
         });
     }
 
-    internal static SourceEditContent PlanText(string source, EditSourceRequest request, int start, int end)
+    internal static SourceEditContent PlanText(
+        string source,
+        EditSourceRequest request,
+        int start,
+        int end,
+        EditedTree? file = null)
     {
         var isVisualBasic = request.SourcePath.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
         var text = source;
         var newline = FileContent.GetLineBreak(source);
-        var literals = new LiteralEdits(newline, isVisualBasic);
+        var literals = new LiteralEdits(newline, isVisualBasic, file);
         var methods = new MethodSelection(isVisualBasic);
-        var replacements = new MethodBatch(isVisualBasic, literals, methods);
+        var replacements = new MethodBatch(isVisualBasic, literals, methods, file);
         var index = start;
         while (index < end)
         {
