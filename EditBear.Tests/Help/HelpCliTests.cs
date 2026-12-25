@@ -112,6 +112,34 @@ public class HelpCliTests
     }
 
     [Test]
+    public async Task Help_RenameExampleChangesBothLocalsInEachFile()
+    {
+        var help = await TestCli.Run(_project, ["edit", "--help", "rename"], 0);
+        var example = help.Split(Environment.NewLine).First();
+        Assert.That(example, Does.StartWith("--summary edit A.cs B.cs --in Get "));
+
+        const string body = "int Get(int n) { var size = n; var ok = size > 0; return ok ? size : 0; }";
+        const string other = "int Other() { var size = 2; return size; }";
+        var types = new List<string> { "A", "B" };
+        foreach (var type in types)
+        {
+            var path = Path.Combine(_project, type + ".cs");
+            File.WriteAllText(path, $"class {type} {{ {body} {other} }}");
+        }
+
+        var arguments = example.Split(' ').ToList();
+        var result = await TestCli.Run(_project, arguments, 0);
+
+        Assert.That(result, Does.Contain("renamed 4 locals").And.Contain("Verified 2 files"));
+        var updated = body.Replace("size", "limit").Replace("ok", "valid");
+        foreach (var type in types)
+        {
+            var path = Path.Combine(_project, type + ".cs");
+            Assert.That(File.ReadAllText(path), Is.EqualTo($"class {type} {{ {updated} {other} }}"));
+        }
+    }
+
+    [Test]
     public async Task Help_RejectsUnknownEditOperations()
     {
         var output = await TestCli.Run(_project, ["edit", "--help", "unknown"], 1);

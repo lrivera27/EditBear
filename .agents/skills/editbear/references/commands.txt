@@ -430,12 +430,11 @@ with --replace to edit code inside regions. Files with #if are refused.
 VB body edits check syntax. Keep statements on separate lines and avoid
 VB directives. For multiline literal data use --in with --replace.
 ### rename
-edit A.cs --in Total --rename sum subtotal --apply
+--summary edit A.cs B.cs --in Get --rename size limit --rename ok valid --apply
 edit A.cs --in 'Get*(int)' --rename size limit --preview
-edit A.cs --in=8 'Get*(int)' --rename size limit --apply
-For C# locals, --rename follows the selected variable through nested blocks
-and lambda captures. Choose one unambiguous local per selected method.
-For VB choose an exact method with a simple numeric calculation.
+--summary edit A.cs --in=8 'Get*(int)' --rename size limit --apply
+C# follows captures. Select one unambiguous local per method per step.
+VB needs an exact method and simple arithmetic.
 
 ### extract extract-lines
 For simple calculations use --in Total --extract ComputeTotal.
