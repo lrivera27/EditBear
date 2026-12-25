@@ -358,7 +358,7 @@ The fixture has no test framework dependency or assertions about application beh
 
 To help trace the result of a call, the report samples up to eight other calls and twelve lines of related code from the original compilation. For nonprivate instance methods returning a project type, it looks for fields and properties of that type passed to a method in an initializer. It includes a receiver field's initializer when available. Static helpers used at multiple sampled calls share a 1,200-character source budget. These examples show how the type is used elsewhere. They do not establish that a particular value reaches those calls. Use the reported paths to inspect any missing details.
 
-For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. For several options use `edit --help in replace`. Copying a counted option like `--in=8` selects its help section. Help ignores the value. The edit command validates it. Sections appear once in the requested order, so `edit --help before after body` returns two sections. For a local rename use `edit --help rename`. The form `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new diagnostics together to help fix related errors in one pass.
+For a single option, `edit --help replace` and `--help edit replace` show the same focused reference. For several options use `edit --help in replace`. Copying a counted option like `--in=8` selects its help section. Help ignores the value. The edit command validates it. Sections appear once in the requested order, so `edit --help before after body` returns two sections. For a local rename use `edit --help rename`. The form `--help edit rename` shows examples of both commands. Compiler checks show up to three distinct new errors. Project diagnostics come first, then errors follow source file and position order. When several files have the same error, the example stays consistent across parallel runs.
 
 ### Inspection and scoped edits
 
@@ -431,7 +431,15 @@ In a C# project, repeat `--rename` after one `--in` to change more than one loca
 dotnet $cli --summary edit A.cs B.cs --in Get --rename low temp --rename high low --rename temp high --apply
 ~~~
 
-EditBear can check the next independent group of local renames in each file together. A text change can affect how a later method binds, so the planner keeps such changes in their original position. If two files have errors, the first file in the request takes priority even if its problem occurs at a later step. No files are written on a planning failure.
+For a rename and a value change in the same C# method, give both files and one selector. In a trusted, restored VSTest project, this changes the bound `pageSize` local and the one literal `25` in each `Get`, then runs the Release tests.
+
+~~~powershell
+& "$eb/fix.ps1" Tests -c Release A.cs B.cs --in Get --rename pageSize maxRows --replace 25 30 --apply
+~~~
+
+Within each file, the planner follows command order. A later replacement can refer to a newly renamed local, and a later rename can bind a local introduced by a replacement. Across independent files, the [planner](EditSource/PlanSourceChanges/MethodEditSequence.cs) can check a group of local renames together. It can also group `--in` edits using `--replace`, `--before`, `--after` or `--between` when declarations stay equivalent. A repeated path or a file-wide change can affect a later step, so those requests keep their original order.
+
+If two files have errors, the first file in the request takes priority even if its problem occurs at a later step. No files are written on a planning failure.
 
 ~~~powershell
 dotnet $cli --summary edit Api.cs Jobs.cs --in Load --rename pageSize maxRows --next Policy.cs --replace 25 30 --apply
