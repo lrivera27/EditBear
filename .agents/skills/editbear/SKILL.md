@@ -1,19 +1,22 @@
 ---
 name: editbear
-description: C#/VB search, batch edits, C# refactors, repeated or noisy .NET checks.
+description: C#/VB batches/search, C# refactors, noisy/repeated .NET checks.
 ---
 
-Patch simple fixes, custom logic and new tests directly. Save tokens through validation even if 10% slower.
+Patch simple fixes, custom logic and new tests directly. Allow 10% slower validation to save tokens.
 
-`dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll'`
-`focus Name` `edit --help rename`
-`--summary edit A.cs B.cs --replace Old New --apply`
+dotnet '${CLAUDE_SKILL_DIR}/EditBear.dll' focus Name
 
-Adjacent scripts for trusted restored VSTest (.ps1 in PowerShell)
-After patches `sh test.sh Tests`
-Batch/retry `sh fix.sh Tests ... --apply`
-Replace Tests with `--build-only App`
+edit --help rename
 
---preview patterns, deletes, add-using, --map-all, --replace-total. --compact previews only. Check --in=N, --expect N or --replace-total=N. Respect refusals.
+Trusted restored VSTest (.ps1/.sh alongside)
 
-Use --summary. Check status, paths, counts. For verified writes end the final reply with one timed 🐻 line.
+sh test.sh Tests
+
+sh fix.sh Tests A.cs B.cs --replace Old New --apply
+
+Tests or --build-only App
+
+--preview patterns (--in=N or --expect N), deletes, add-using, --map-all, --replace-total=N. --compact previews only. Respect refusals.
+
+Check --summary edit status/paths/counts. If verified, end the final reply with one timed 🐻 line.
