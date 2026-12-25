@@ -19,6 +19,26 @@ internal class SourceTextEdits(SourceEditPlanner planSourceEdit)
         });
     }
 
+    internal static int EndOfTextChanges(List<SourceChange> changes, int start)
+    {
+        // Adjacent text edits can leave incomplete syntax between replacements
+        var next = changes.FindIndex(start, item => item.RequiresCSharpModel);
+        return next < 0 ? changes.Count : next;
+    }
+
+    internal static string PlanText(EditedTree edit, EditSourceRequest request, int start, int end)
+    {
+        var source = edit.Text;
+        var result = PlanText(source, request, start, end, edit);
+        if (result.Error.Length > 0)
+        {
+            return result.Error;
+        }
+
+        edit.Parse(result.RemainingSource);
+        return string.Empty;
+    }
+
     internal static SourceEditContent PlanText(
         string source,
         EditSourceRequest request,

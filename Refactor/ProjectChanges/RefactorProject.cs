@@ -130,6 +130,23 @@ internal class RefactorProject
         return string.Empty;
     }
 
+    internal bool TryAcceptEdits(RefactorProject staged)
+    {
+        // Only adopt replacements checked against this exact compilation. Generated paths belong to their creator
+        if (staged.Original != Snapshot.Compilation || staged._generated.Count > 0 || staged._trees.Count != _trees.Count)
+        {
+            return false;
+        }
+
+        foreach (var pair in staged._trees)
+        {
+            _trees[pair.Key] = pair.Value;
+        }
+
+        Snapshot = staged.Snapshot;
+        return true;
+    }
+
     public string Generate(string owner, string path, string source)
     {
         if (_trees.ContainsKey(path) || Path.Exists(path) || _generated.ContainsKey(owner) || _generated.ContainsValue(owner))
