@@ -1,4 +1,4 @@
-namespace EditBear.Find;
+namespace EditBear.Discovery;
 
 public class ReadSourceFileUseCase
 {

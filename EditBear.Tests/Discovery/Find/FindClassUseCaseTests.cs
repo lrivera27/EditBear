@@ -1,7 +1,7 @@
-using EditBear.Find;
+using EditBear.Discovery;
 using NUnit.Framework;
 
-namespace EditBear.Tests.Find;
+namespace EditBear.Tests.Discovery.Find;
 
 public class FindClassUseCaseTests
 {

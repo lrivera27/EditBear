@@ -6,7 +6,14 @@ namespace EditBear.Tests.Help;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class HelpCommandTests
 {
-    private const string Overview = "Usage: EditBear <command>\n  find <name> <file.cs>    Locate class declarations.\n  help, --help    Show this overview.\n";
+    private const string SutPath = "EditBear.dll";
+
+    private const string Overview = "Usage: EditBear <command>\n"
+        + "  find <name> <file.cs>    Locate class declarations.\n"
+        + "  map [directory]    List projects and declared references.\n"
+        + "  focus <terms> [--root directory]    Show relevant source and test excerpts.\n"
+        + "  focus --task [--root directory]    Read a task from stdin.\n"
+        + "  help, --help    Show this overview.\n";
 
     private readonly Process process = new();
 
@@ -40,8 +47,7 @@ public class HelpCommandTests
         string expectedError)
     {
         // Arrange
-        const string sutPath = "EditBear.dll";
-        process.StartInfo.Arguments = $"{sutPath} {arguments}";
+        process.StartInfo.Arguments = $"{SutPath} {arguments}";
 
         // Act
         process.Start();

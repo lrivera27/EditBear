@@ -7,7 +7,7 @@
 ## C#
 
 - [04] Allman, mandatory braces. Blank lines between guards/stages. Short signatures inline, wrap one parameter per line.
-- [05] Use var. Name decisions, transformations and units. Name domain constants (commands, flags, exit codes) near their use. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
+- [05] Use var. Name decisions, transformations and units. Declare constants as PascalCase class members so domain values are easy to find. No local constants. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
 - [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
 - [07] Errors as values. Check immediately. Prefer nullable Error. Success requires all checks/items.
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
@@ -17,16 +17,16 @@
 
 ## Vertical slices
 
-- [12] Start with one Processor. Prefer the simplest structure that hides meaningful complexity. Keep decisions that change together private. Separate pure calculations from I/O for independent testing.
+- [12] Group related CLI operations under one capability Command to limit root folders. Give each independent application operation a UseCase. Call single UseCases directly. Extract an Orchestrator for a distinct multi-operation workflow. Prefer the simplest structure that hides meaningful complexity. Keep decisions that change together private. Separate pure calculations from I/O for independent testing.
 
 ### Architectural decision table
 
 | Situation | Use |
 |---|---|
 | Implementation detail | Private method |
-| Shared stateless logic | Pure static helper |
+| Shared stateless logic | Pure helper |
 | Pure behavior natural to an existing type | Extension method |
-| Independent business operation | UseCase |
+| Independent application operation | UseCase |
 | Grouping related UseCases simplifies coordination | Orchestrator |
 | Workflow entry point | Processor or CLI Command |
 | Data transport | DTO |
@@ -36,8 +36,8 @@
 - [13] Sole public method per role: Processor.Process (CLI Command.Run), Orchestrator.Orchestrate, UseCase.Execute.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
-- [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Share from the narrowest owning slice.
-- [17] Keep helpers beside callers. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
+- [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Keep operation-specific types beside their UseCase. Keep workflow requests and results beside their orchestrator. Give reusable operations their own folder at the nearest common feature root. Reserve its Shared/ for supporting types shared by siblings so operations stay visible.
+- [17] Give supporting classes a role from the table. Keep helpers beside callers. Use private instance methods and fields. No `private static` declarations. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
 
 ## Editing guarantees
@@ -51,7 +51,7 @@
 
 ## Tests and distribution
 
-- [25] Isolate NUnit and test tooling in EditBear.Tests/. No benchmarks in repo. One behavior per test method. Always label test stages with // Arrange, // Act and // Assert. Separate stages with blank lines. One Act per test. No ifs, switches, ternaries, loops or computed expectations. Name the system under test sut (sutPath for CLI paths). Prefer [TestCase] for input variations and [TestCaseSource] for larger data. Mirror feature folders. Split fixtures by behavior or setup to keep files focused. Isolate fixture files and serialize shared state. Use [SetUp] for common preparation and [TearDown] for fixture cleanup. Keep case data in Arrange and prefer `using` for local resources.
+- [25] Isolate NUnit and test tooling in EditBear.Tests/. No benchmarks in repo. One behavior per test method. Always label test stages with // Arrange, // Act and // Assert. Separate stages with blank lines. One Act per test. No ifs, switches, ternaries, loops or computed expectations. Name the system under test `sut` (`SutPath` for CLI path constants). Prefer [TestCase] for input variations and [TestCaseSource] for larger data. Mirror feature folders. Split fixtures by behavior or setup to keep files focused. Isolate fixture files and serialize shared state. Use [SetUp] for common preparation and [TearDown] for fixture cleanup. Keep case data in Arrange and prefer `using` for local resources.
 - [26] Measure identical commands externally across builds, batching separately. Only synthetic inputs online.
 - [27] Build and run offline with installed SDK. No installs, downloads, admin rights or accounts. Verify source ZIP with empty package cache.
 - [28] Ship only production .cs, EditBear.csproj and skill from main. Exclude personal data, build paths and symbols. No tags or releases unless requested.

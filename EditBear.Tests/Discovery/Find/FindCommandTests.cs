@@ -1,7 +1,7 @@
-using EditBear.Find;
+using EditBear.Discovery;
 using NUnit.Framework;
 
-namespace EditBear.Tests.Find;
+namespace EditBear.Tests.Discovery.Find;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class FindCommandTests
@@ -71,10 +71,9 @@ public class FindCommandTests
         Assert.That(error.ToString(), Is.Empty);
     }
 
-    private FindCommand CreateCommand()
+    private DiscoveryCommand CreateCommand()
     {
-        var readSourceFile = new ReadSourceFileUseCase();
-        var findClass = new FindClassUseCase();
-        return new FindCommand(readSourceFile, findClass, output, error);
+        var factory = new DiscoveryCommandFactory();
+        return factory.Create(null, output, error);
     }
 }

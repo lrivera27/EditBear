@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace EditBear.Find;
+namespace EditBear.Discovery;
 
 public class FindClassUseCase
 {
