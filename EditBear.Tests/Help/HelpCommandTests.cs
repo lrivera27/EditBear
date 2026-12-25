@@ -6,7 +6,7 @@ namespace EditBear.Tests.Help;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class HelpCommandTests
 {
-    private const string Overview = "Usage: EditBear <command>\n  help, --help    Show this overview.\n";
+    private const string Overview = "Usage: EditBear <command>\n  find <name> <file.cs>    Locate class declarations.\n  help, --help    Show this overview.\n";
 
     private readonly Process process = new();
 

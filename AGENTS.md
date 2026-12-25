@@ -17,12 +17,27 @@
 
 ## Vertical slices
 
-- [12] Start with one Processor. Extract one UseCase per distinct operation. Add Orchestrators only when grouping related UseCases simplifies coordination.
+- [12] Start with one Processor. Prefer the simplest structure that hides meaningful complexity. Keep decisions that change together private. Separate pure calculations from I/O for independent testing.
+
+### Architectural decision table
+
+| Situation | Use |
+|---|---|
+| Implementation detail | Private method |
+| Shared stateless logic | Pure static helper |
+| Pure behavior natural to an existing type | Extension method |
+| Independent business operation | UseCase |
+| Grouping related UseCases simplifies coordination | Orchestrator |
+| Workflow entry point | Processor or CLI Command |
+| Data transport | DTO |
+| Complex, configurable object construction | Builder |
+| Predetermined creation that hides setup | Factory |
+
 - [13] Sole public method per role: Processor.Process (CLI Command.Run), Orchestrator.Orchestrate, UseCase.Execute.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Share from the narrowest owning slice.
-- [17] Start with private methods. Extract cohesive helpers beside callers. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
+- [17] Keep helpers beside callers. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
 
 ## Editing guarantees

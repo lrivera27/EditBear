@@ -1,9 +1,10 @@
 using System.Text;
+using EditBear.Find;
 using EditBear.Help;
 
+const string findCommandName = "find";
 const string helpCommandName = "help";
 const string helpFlag = "--help";
-const int success = 0;
 const int invalidCommand = 1;
 
 var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -18,17 +19,23 @@ if (Console.IsOutputRedirected || Console.IsErrorRedirected)
 }
 
 var arguments = args.ToList();
-var missingCommand = arguments.Count == 0;
-var requestedHelp = arguments is [helpCommandName]
+var showOverview = arguments is []
+    or [helpCommandName]
     or [helpFlag]
     or [helpCommandName, helpFlag];
 
-if (missingCommand || requestedHelp)
+if (showOverview)
 {
-    var output = missingCommand ? Console.Error : Console.Out;
-    var helpCommand = new HelpCommand(output);
-    helpCommand.Run();
-    return missingCommand ? invalidCommand : success;
+    var helpCommand = new HelpCommand(Console.Out, Console.Error);
+    return helpCommand.Run(arguments);
+}
+
+if (arguments[0] == findCommandName)
+{
+    var readSourceFile = new ReadSourceFileUseCase();
+    var findClass = new FindClassUseCase();
+    var findCommand = new FindCommand(readSourceFile, findClass, Console.Out, Console.Error);
+    return findCommand.Run(arguments);
 }
 
 Console.Error.WriteLine($"Unknown command '{arguments[0]}'. Use {helpFlag} to list commands.");
