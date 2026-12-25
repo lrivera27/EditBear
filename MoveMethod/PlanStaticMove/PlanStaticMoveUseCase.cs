@@ -2,6 +2,7 @@ using System.Xml;
 using System.Xml.Linq;
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -45,7 +46,7 @@ internal class PlanStaticMoveUseCase
             }
 
             var original = project.Snapshot;
-            var error = original.Compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+            var error = CompilerDiagnostics.Errors(original.Compilation).FirstOrDefault();
             if (error != null)
             {
                 return Failure($"Fix the project before moving a method. {error}");

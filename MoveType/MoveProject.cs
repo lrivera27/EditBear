@@ -118,8 +118,7 @@ internal class MoveProject(FileInfo file, XElement xml, byte[] original, CSharpC
             var previous = project.Compilation.References.OfType<CompilationReference>();
             var current = project._closure.Select(item => item.Compilation.ToMetadataReference());
             project.Compilation = project.Compilation.RemoveReferences(previous).AddReferences(current);
-            var error = project.Compilation.GetDiagnostics().FirstOrDefault(item =>
-                item.Severity == DiagnosticSeverity.Error || item.Id is "CS0436" or "CS1685");
+            var error = CompilerDiagnostics.Errors(project.Compilation, includeReferenceConflicts: true).FirstOrDefault();
             if (error != null)
             {
                 return $"Cannot verify '{project.PathName}'. {error}";

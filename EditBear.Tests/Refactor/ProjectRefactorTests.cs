@@ -177,6 +177,47 @@ public class ProjectRefactorTests
         Assert.That(Read("Item.cs"), Is.EqualTo(source));
     }
 
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    public async Task ProjectCheck_ReportsThreeDistinctErrorsInSourceOrder(string mode)
+    {
+        const int count = 24;
+        var files = new Dictionary<string, string>();
+        for (var index = count - 1; index >= 0; index--)
+        {
+            var path = $"Item{index:D2}.cs";
+            var source = $"class Item{index} {{ int Read() => 25; int Other() => Missing; }}";
+            Write(path, source);
+            files.Add(path, source);
+        }
+
+        var error = await TestCli.Run(_directory, ["--summary", "edit", "--check", .. files.Keys,
+            "--in", "Read", "--replace", "25", "Missing + Zebra + Apple + Extra", mode], 1);
+
+        Assert.That(error, Does.Contain("No files written").And.Not.Contain("Verified").And.Not.Contain("Extra"));
+        var messages = error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(messages, Has.Length.EqualTo(3));
+        Assert.That(messages[0], Does.Contain("Item00.cs(").And.Contain("Missing"));
+        Assert.That(messages[1], Does.Contain("Item00.cs(").And.Contain("Zebra"));
+        Assert.That(messages[2], Does.Contain("Item00.cs(").And.Contain("Apple"));
+        foreach (var file in files)
+        {
+            Assert.That(Read(file.Key), Is.EqualTo(file.Value));
+        }
+    }
+
+    [Test]
+    public async Task ProjectCheck_RejectsAnExtraOccurrenceInTheSameDeclaration()
+    {
+        const string source = "class Item { int Read() => Missing + 25; }";
+        Write("Item.cs", source);
+
+        var error = await TestCli.Run(_directory, ["edit", "--check", "Item.cs", "--replace", "25", "Missing", "--apply"], 1);
+
+        Assert.That(error, Does.Contain("CS0103").And.Contain("Missing").And.Contain("No files written"));
+        Assert.That(Read("Item.cs"), Is.EqualTo(source));
+    }
+
     [Test]
     public async Task ExplicitCheck_AllowsLineShiftsBeforeAnExistingError()
     {

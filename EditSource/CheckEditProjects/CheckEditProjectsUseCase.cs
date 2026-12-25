@@ -1,5 +1,6 @@
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -98,7 +99,7 @@ internal class CheckEditProjectsUseCase
             }
 
             // A reference exposes declarations. Also check its changed bodies against its own framework
-            var failure = sibling.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+            var failure = CompilerDiagnostics.Errors(sibling).FirstOrDefault();
             if (failure != null)
             {
                 return $"New C# compiler error. {failure} No files written.";

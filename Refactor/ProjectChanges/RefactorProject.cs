@@ -162,7 +162,7 @@ internal class RefactorProject
             return CompilerCheck.NewErrors(Original, updated);
         }
 
-        var failure = updated.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+        var failure = CompilerDiagnostics.Errors(updated).FirstOrDefault();
         return failure == null ? string.Empty : $"Cannot verify the edited C# project. {failure} No files written.";
     }
 

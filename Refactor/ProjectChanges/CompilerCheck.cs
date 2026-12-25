@@ -10,7 +10,7 @@ internal static class CompilerCheck
 {
     public static string NewErrors(CSharpCompilation original, CSharpCompilation updated)
     {
-        var errors = updated.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error).ToList();
+        var errors = CompilerDiagnostics.Errors(updated);
         if (errors.Count == 0)
         {
             return string.Empty;
@@ -21,24 +21,20 @@ internal static class CompilerCheck
         var after = new CompilationSnapshot(updated);
         var existing = original.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
             .GroupBy(item => Key(before, item)).ToDictionary(group => group.Key, group => group.Count());
+
         // Show a few independent fixes in one reply, without flooding the agent with repeated diagnostics
         const int maximumExamples = 3;
-        var examples = new List<Diagnostic>();
+        var examples = new OrderedDictionary<string, Diagnostic>(StringComparer.Ordinal);
         foreach (var error in errors)
         {
-            var key = Key(after, error);
-            if (existing.TryGetValue(key, out var remaining) && remaining > 0)
-            {
-                existing[key] = remaining - 1;
-                continue;
-            }
-
-            if (examples.Any(item => item.Id == error.Id && item.GetMessage() == error.GetMessage()))
+            // Resolve the declaration only when an existing error could account for a new example
+            var detail = $"{error.Id}\0{error.GetMessage()}";
+            if (examples.ContainsKey(detail) || existing.Count > 0 && AlreadyPresent(existing, after, error))
             {
                 continue;
             }
 
-            examples.Add(error);
+            examples.Add(detail, error);
             if (examples.Count == maximumExamples)
             {
                 break;
@@ -50,13 +46,13 @@ internal static class CompilerCheck
             return string.Empty;
         }
 
-        var messages = examples.Select(error =>
+        var messages = examples.Values.Select(error =>
         {
             var diagnostic = error.ToString();
             return DiagnosticPath.Relative(diagnostic);
         });
         var details = string.Join(Environment.NewLine, messages);
-        var hint = examples.Select(error => ReferenceHint(error, errors)).FirstOrDefault(text => text.Length > 0);
+        var hint = examples.Values.Select(error => ReferenceHint(error, errors)).FirstOrDefault(text => text.Length > 0);
         return $"New C# compiler error. {details} No files written.{hint}";
     }
 
@@ -84,29 +80,50 @@ internal static class CompilerCheck
         return node.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null;
     }
 
+    private static bool AlreadyPresent(
+        Dictionary<string, int> existing,
+        CompilationSnapshot snapshot,
+        Diagnostic error)
+    {
+        var key = Key(snapshot, error);
+        if (!existing.TryGetValue(key, out var remaining) || remaining == 0)
+        {
+            return false;
+        }
+
+        existing[key] = remaining - 1;
+        return true;
+    }
+
     private static string Key(CompilationSnapshot snapshot, Diagnostic diagnostic)
     {
         // Match the declaration across line shifts without hiding an error in another overload
-        var location = diagnostic.Location;
-        var owner = string.Empty;
-        if (location.SourceTree is { } tree)
-        {
-            var node = tree.GetRoot().FindNode(location.SourceSpan);
-            var declaration = node.AncestorsAndSelf().FirstOrDefault(item => item is MemberDeclarationSyntax
-                or LocalFunctionStatementSyntax or VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax });
-            if (declaration is BaseFieldDeclarationSyntax field)
-            {
-                declaration = field.Declaration.Variables.FirstOrDefault();
-            }
+        var owner = Owner(snapshot, diagnostic.Location);
+        return $"{diagnostic.Location.SourceTree?.FilePath}\0{owner}\0{diagnostic.Id}\0{diagnostic.GetMessage()}";
+    }
 
-            if (declaration != null)
-            {
-                var model = snapshot.GetSemanticModel(tree);
-                var symbol = model.GetDeclaredSymbol(declaration);
-                owner = symbol?.ToDisplayString() ?? string.Empty;
-            }
+    private static string Owner(CompilationSnapshot snapshot, Location location)
+    {
+        if (location.SourceTree is not { } tree)
+        {
+            return string.Empty;
         }
 
-        return $"{location.SourceTree?.FilePath}\0{owner}\0{diagnostic.Id}\0{diagnostic.GetMessage()}";
+        var node = tree.GetRoot().FindNode(location.SourceSpan);
+        var declaration = node.AncestorsAndSelf().FirstOrDefault(item => item is MemberDeclarationSyntax
+            or LocalFunctionStatementSyntax or VariableDeclaratorSyntax { Parent.Parent: BaseFieldDeclarationSyntax });
+        if (declaration is BaseFieldDeclarationSyntax field)
+        {
+            declaration = field.Declaration.Variables.FirstOrDefault();
+        }
+
+        if (declaration == null)
+        {
+            return string.Empty;
+        }
+
+        var model = snapshot.GetSemanticModel(tree);
+        var symbol = model.GetDeclaredSymbol(declaration);
+        return symbol?.ToDisplayString() ?? string.Empty;
     }
 }

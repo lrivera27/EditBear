@@ -1,6 +1,7 @@
 using EditBear.EditSource;
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -80,7 +81,7 @@ internal class ImplementMethodUseCase(ApplyFileEditsUseCase apply)
         }
 
         // The concrete class must satisfy the contract after inserting the caller's statements
-        var failure = project.Snapshot.Compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error);
+        var failure = CompilerDiagnostics.Errors(project.Snapshot.Compilation).FirstOrDefault();
         if (failure != null)
         {
             return new FileEditResult { Error = $"Cannot verify the implementation. {failure}" };

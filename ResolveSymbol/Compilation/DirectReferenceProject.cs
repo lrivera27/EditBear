@@ -209,8 +209,7 @@ internal static class DirectReferenceProject
             compilation = compilation.AddReferences(reference);
         }
 
-        var error = compilation.GetDiagnostics().FirstOrDefault(item => item.Severity == DiagnosticSeverity.Error
-            || item.Id is "CS0436" or "CS1685");
+        var error = CompilerDiagnostics.Errors(compilation, includeReferenceConflicts: true).FirstOrDefault();
         if (error != null)
         {
             return Failure($"Cannot verify '{file.Name}'. {error}");

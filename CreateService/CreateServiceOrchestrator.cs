@@ -363,7 +363,7 @@ internal class CreateServiceOrchestrator(
             final = final.AddSyntaxTrees(added);
         }
 
-        var error = final.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        var error = CompilerDiagnostics.Errors(final).FirstOrDefault();
         if (error != null)
         {
             return new SourceEditContent { Error = $"Cannot compile proposed service. {error}" };

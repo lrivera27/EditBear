@@ -2,6 +2,7 @@ using System.Xml;
 using EditBear.EditSource;
 using EditBear.FileEdits;
 using EditBear.Refactor;
+using EditBear.ResolveSymbol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -162,7 +163,7 @@ internal class AddUsingUseCase(ApplyFileEditsUseCase apply)
         var root = tree.GetCompilationUnitRoot();
         var targets = new List<SimpleNameSyntax>();
         IEnumerable<Diagnostic> errors = selected == null
-            ? compilation.GetDiagnostics().Where(item => item.Severity == DiagnosticSeverity.Error)
+            ? CompilerDiagnostics.Errors(compilation)
             : [selected];
         foreach (var error in errors)
         {
