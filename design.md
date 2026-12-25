@@ -425,7 +425,13 @@ For methods that share a name, include the same parts of each selector. For exam
 
 Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
-In one C# project, keep independent local renames together. Consecutive files with only these renames share a compilation and a binding check even when the command also edits other files. A text change can affect how a later method binds, so the next group sees the updated project. Repeated edits of the same local stay in order.
+In a C# project, repeat `--rename` after one `--in` to change more than one local in a method. Each step sees the names from earlier steps. To swap `low` and `high`, use an unused temporary name in between. Each file is written once.
+
+~~~powershell
+dotnet $cli --summary edit A.cs B.cs --in Get --rename low temp --rename high low --rename temp high --apply
+~~~
+
+EditBear can check the next independent group of local renames in each file together. A text change can affect how a later method binds, so the planner keeps such changes in their original position. If two files have errors, the first file in the request takes priority even if its problem occurs at a later step. No files are written on a planning failure.
 
 ~~~powershell
 dotnet $cli --summary edit Api.cs Jobs.cs --in Load --rename pageSize maxRows --next Policy.cs --replace 25 30 --apply
