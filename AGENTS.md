@@ -1,0 +1,49 @@
+# EditBear
+
+- [01] Only production and test .cs, EditBear.csproj, EditBear.Tests/EditBear.Tests.csproj, SKILL.md, README.md and AGENTS.md. Further exceptions require maintainer approval.
+- [02] Windows first, portable APIs only. CLI uses only .NET 10 and SDK Roslyn. Agents must compile from source before use.
+- [03] Preserve safety and correctness. Always save tokens. At most 10% slower than direct editing.
+
+## C#
+
+- [04] Allman, mandatory braces. Blank lines between guards/stages. Short signatures inline, wrap one parameter per line.
+- [05] Use var. Name decisions, transformations and units. No magic numbers or strings. Assign calls before passing results except simple formatting.
+- [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
+- [07] Errors as values. Check immediately. Prefer nullable Error. Success requires all checks/items.
+- [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
+- [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
+- [10] One abstraction level per method. Extract cohesive private steps. Preserve comments. Comment why or label stages, no trailing periods.
+- [11] Keep LINQ fluent. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
+
+## Vertical slices
+
+- [12] Start with one Processor. Extract one UseCase per distinct operation. Add Orchestrators only when grouping related UseCases simplifies coordination.
+- [13] Sole public method per role: Processor.Process (CLI Command.Run), Orchestrator.Orchestrate, UseCase.Execute.
+- [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
+- [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
+- [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Share from the narrowest owning slice.
+- [17] Start with private methods. Extract cohesive helpers beside callers. Inject concrete dependencies via constructors. Wire at dispatch or private Command.Create. Name orchestrator variables and parameters after their type in camelCase.
+- [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
+
+## Editing guarantees
+
+- [19] UTF-8 redirected streams. CLI requests only. Group files with --next and dependent refactors with --then.
+- [20] Share planning across standalone, grouped and project edits. Resolve each step against current in-memory sources. Scope semantic models to one compilation. Collect parallel results in source order.
+- [21] Check intermediate syntax only as needed. Validate combined replacements and reject new compiler errors in final refactor plans before writing. Previews never write.
+- [22] Refuse encrypted files, protected or explicit permissions and uncertain protection before staging. Stage beside target, recheck original bytes, atomically replace once without backups. Verify planned bytes on disk.
+- [23] Time and summarize verified results through one path. Report builds and tests separately.
+- [24] Honor requested declaration options. Default omissions only. Generate initializers only on request. Never impose repository style or overwrite target instructions.
+
+## Tests and distribution
+
+- [25] Isolate NUnit and test tooling in EditBear.Tests/. No benchmarks in repo. One behavior per test. Parameterize with TestCase or TestCaseSource for larger data. Isolate fixture files and serialize shared state.
+- [26] Measure identical commands externally across builds, batching separately. Only synthetic inputs online.
+- [27] Build and run offline with installed SDK. No installs, downloads, admin rights or accounts. Verify source ZIP with empty package cache.
+- [28] Ship only production .cs, EditBear.csproj and skill from main. Exclude personal data, build paths and symbols. No tags or releases unless requested.
+
+## Contributor workflow
+
+- [29] Separate agent worktrees or disjoint files with stable scan scope. Record settled conventions here as numbered rules with reasons.
+- [30] Once supported, use EditBear when shorter. Prefer ordinary tools for simple edits, custom logic and new tests. Batch discovery, help and wildcard previews. Check each find/references/callers result. Resolve overloads by declared types.
+- [31] Preview wildcards. For explicit targets use --summary with --apply then build on success in one shell call. Reference the matching local nunit.framework.dll for NUnit edits. Check paths, verified count and build. Run relevant tests.
+- [32] Report failures and gaps before fallback. Respect refusals. Fix recurring gaps with focused regression tests when in scope. End verified writes with one combined 🐻 EditBear line giving changes, count and measured time.
