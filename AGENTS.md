@@ -7,7 +7,7 @@
 ## C#
 
 - [04] Allman, mandatory braces. Blank lines between guards/stages. Short signatures inline, wrap one parameter per line.
-- [05] Use var. Name decisions, transformations and units. No magic numbers or strings. Assign calls before passing results except simple formatting.
+- [05] Use var. Name decisions, transformations and units. Name domain constants (commands, flags, exit codes) near their use. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
 - [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
 - [07] Errors as values. Check immediately. Prefer nullable Error. Success requires all checks/items.
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
@@ -22,7 +22,7 @@
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Share from the narrowest owning slice.
-- [17] Start with private methods. Extract cohesive helpers beside callers. Inject concrete dependencies via constructors. Wire at dispatch or private Command.Create. Name orchestrator variables and parameters after their type in camelCase.
+- [17] Start with private methods. Extract cohesive helpers beside callers. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
 
 ## Editing guarantees
@@ -36,7 +36,7 @@
 
 ## Tests and distribution
 
-- [25] Isolate NUnit and test tooling in EditBear.Tests/. No benchmarks in repo. One behavior per test. Parameterize with TestCase or TestCaseSource for larger data. Isolate fixture files and serialize shared state.
+- [25] Isolate NUnit and test tooling in EditBear.Tests/. No benchmarks in repo. One behavior per test method. Always label test stages with // Arrange, // Act and // Assert. Separate stages with blank lines. One Act per test. No ifs, switches, ternaries, loops or computed expectations. Name the system under test sut (sutPath for CLI paths). Prefer [TestCase] for input variations and [TestCaseSource] for larger data. Mirror feature folders. Split fixtures by behavior or setup to keep files focused. Isolate fixture files and serialize shared state. Use [SetUp] for common preparation and [TearDown] for fixture cleanup. Keep case data in Arrange and prefer `using` for local resources.
 - [26] Measure identical commands externally across builds, batching separately. Only synthetic inputs online.
 - [27] Build and run offline with installed SDK. No installs, downloads, admin rights or accounts. Verify source ZIP with empty package cache.
 - [28] Ship only production .cs, EditBear.csproj and skill from main. Exclude personal data, build paths and symbols. No tags or releases unless requested.
