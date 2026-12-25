@@ -66,7 +66,18 @@ public class AspNetReferenceEditTests
     {
         File.WriteAllText(_project, Project);
         File.WriteAllText(_source, Source);
-        File.WriteAllText(_snapshot, _evaluated);
+        WriteSnapshot(_evaluated);
+    }
+
+    private void WriteSnapshot(string json)
+    {
+        File.WriteAllText(_snapshot, json);
+
+        // Keep the simulated capture at least as new as its inputs if the VM clock steps back
+        var output = Path.Combine(_root, "bin", "Debug", "net10.0", "Demo.dll");
+        var files = new List<string> { _project, output, _snapshot };
+        var captured = files.Max(File.GetLastWriteTimeUtc);
+        File.SetLastWriteTimeUtc(_snapshot, captured);
     }
 
     private Task<string> Apply(int exitCode)
@@ -117,7 +128,7 @@ public class AspNetReferenceEditTests
                 break;
         }
 
-        File.WriteAllText(_snapshot, snapshot.ToJsonString());
+        WriteSnapshot(snapshot.ToJsonString());
         var result = await Apply(1);
         Assert.That(result, Does.Contain(Framework).And.Not.Contain("Refresh").And.Not.Contain("Verified"));
         Assert.That(File.ReadAllText(_source), Is.EqualTo(Source));
