@@ -60,7 +60,7 @@ public class SourceEncodingTests
     }
 
     [Test]
-    public void FindLocatesADeclarationDespiteMalformedBytesInAComment()
+    public void FindReportsIncompleteSearchForMalformedSource()
     {
         // Arrange
         var sut = factory.Create(null, output, error);
@@ -71,8 +71,8 @@ public class SourceEncodingTests
         var status = sut.Run(["find", "Store", path]);
 
         // Assert
-        Assert.That(status, Is.Zero);
-        Assert.That(output.ToString(), Does.Contain("Broken.cs:1 class Store"));
-        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.Contain("Unsupported encoding").And.Contain("Broken.cs"));
     }
 }

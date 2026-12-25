@@ -1,13 +1,26 @@
+using EditBear.Discovery.Inspect;
+using EditBear.Discovery.Symbols;
+
 namespace EditBear.Discovery;
 
 public class DiscoveryCommand(
-    FindOrchestrator findOrchestrator,
+    InspectOrchestrator inspectOrchestrator,
+    ParseDefinitionsArgumentsUseCase parseDefinitionsArguments,
+    DefinitionsOrchestrator definitionsOrchestrator,
+    ReportDefinitionsUseCase reportDefinitions,
+    ParseLookupUseCase parseLookup,
+    SymbolsOrchestrator symbolsOrchestrator,
+    List<string> references,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
     TextReader? input,
     TextWriter output,
     TextWriter error)
 {
+    internal const string DefinitionsName = "definitions";
+    internal const string DefinitionName = "definition";
+    internal const string ReferencesName = "references";
+    internal const string CallersName = "callers";
     internal const string FindName = "find";
     internal const string FocusName = "focus";
     internal const string MapName = "map";
@@ -21,27 +34,61 @@ public class DiscoveryCommand(
     {
         return arguments switch
         {
-            [FindName, ..] => Find(arguments),
+            ["inspect", ..] => Inspect(arguments),
+            [DefinitionsName, ..] => Definitions(arguments),
+            [FindName or ReferencesName or CallersName or DefinitionName, ..] => Lookup(arguments),
             [FocusName, ..] => Focus(arguments),
             [MapName, ..] => Map(arguments),
-            _ => ReportError("Expected find, focus or map.")
+            _ => ReportError("Expected definitions, find, focus or map.")
         };
     }
 
-    private int Find(List<string> arguments)
+    private int Inspect(List<string> arguments)
     {
-        if (arguments is not [_, var name, var path] || string.IsNullOrWhiteSpace(name))
+        var result = inspectOrchestrator.Orchestrate(arguments);
+        if (result.Text.Length > 0)
         {
-            return ReportError("Usage: EditBear find <name> <file.cs>");
+            output.WriteLine(result.Text);
         }
 
-        var result = findOrchestrator.Orchestrate(name, path);
+        return result.Error == null ? Success : ReportError(result.Error);
+    }
+
+    private int Definitions(List<string> arguments)
+    {
+        var parsed = parseDefinitionsArguments.Execute(arguments);
+        if (parsed.Request == null)
+        {
+            return ReportError(parsed.Error ?? ParseDefinitionsArgumentsUseCase.Usage);
+        }
+
+        var request = parsed.Request;
+        var result = definitionsOrchestrator.Orchestrate(request);
+        // Report partial matches before the first read failure, without printing incomplete totals
+        reportDefinitions.Execute(request, result);
+        if (result.Error != null)
+        {
+            return ReportError($"Search incomplete. {result.Error}");
+        }
+
+        return Success;
+    }
+
+    private int Lookup(List<string> arguments)
+    {
+        var request = parseLookup.Execute(arguments, references);
+        if (request.Error != null)
+        {
+            return ReportError(request.Error);
+        }
+
+        var result = symbolsOrchestrator.Orchestrate(request, references);
+        output.Write(result.Text);
         if (result.Error != null)
         {
             return ReportError(result.Error);
         }
 
-        ReportMatches(path, name, result.Lines);
         return Success;
     }
 
@@ -152,15 +199,5 @@ public class DiscoveryCommand(
     {
         error.WriteLine(message);
         return Failure;
-    }
-
-    private void ReportMatches(string path, string name, List<int> lines)
-    {
-        foreach (var line in lines)
-        {
-            output.WriteLine($"{path}:{line} class {name}");
-        }
-
-        output.WriteLine($"{name} declarations: {lines.Count}");
     }
 }

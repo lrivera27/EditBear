@@ -19,7 +19,8 @@ public class DiscoverFilesUseCaseTests
     public void RespectsCheckoutBoundariesInFileOrder(SourceScope scope, params string[] expected)
     {
         // Arrange
-        var sut = new DiscoverFilesUseCase();
+        var testFileNames = new TestFileNames();
+        var sut = new DiscoverFilesUseCase(testFileNames);
         var app = root.CreateSubdirectory("App");
         var nested = app.CreateSubdirectory("Nested");
         var build = root.CreateSubdirectory("obj");
@@ -41,7 +42,8 @@ public class DiscoverFilesUseCaseTests
     public void ReadsTheDirectoryOnlyWhenEnumerated()
     {
         // Arrange
-        var sut = new DiscoverFilesUseCase();
+        var testFileNames = new TestFileNames();
+        var sut = new DiscoverFilesUseCase(testFileNames);
         var files = sut.Execute(root, SourceScope.Checkout);
         File.WriteAllText(Path.Combine(root.FullName, "Added.cs"), string.Empty);
 

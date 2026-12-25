@@ -8,7 +8,7 @@ using VisualBasic = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.Discovery;
 
-public class FocusSource
+public class FocusSource(TestFileNames testFileNames)
 {
     private const int MinimumHints = 2;
     private const int MaximumContextCharacters = 240;
@@ -112,14 +112,14 @@ public class FocusSource
 
     private bool IsTest(FileInfo file, DirectoryInfo root)
     {
-        if (IsTestFile(file))
+        if (testFileNames.IsTestFile(file))
         {
             return true;
         }
 
         for (var folder = file.Directory; folder != null; folder = folder.Parent)
         {
-            if (IsTestDirectory(folder.Name))
+            if (testFileNames.IsTestDirectory(folder.Name))
             {
                 return true;
             }
@@ -131,19 +131,6 @@ public class FocusSource
         }
 
         return false;
-    }
-
-    private bool IsTestDirectory(string name)
-    {
-        var suffix = name[(name.LastIndexOf('.') + 1)..];
-        return suffix.ToLowerInvariant() is "test" or "tests" or "unittest" or "unittests";
-    }
-
-    private bool IsTestFile(FileInfo file)
-    {
-        var name = Path.GetFileNameWithoutExtension(file.Name);
-        return IsTestDirectory(name) || name.EndsWith("Tests", StringComparison.Ordinal)
-            || name.EndsWith("Test", StringComparison.Ordinal);
     }
 
     private string TestContext(SyntaxNode root, SyntaxNode? member)

@@ -18,7 +18,8 @@ public class ProjectMapTests
     public void ListsDeclaredReferencesWithoutEvaluatingImportsOrConditions()
     {
         // Arrange
-        var discoverFiles = new DiscoverFilesUseCase();
+        var testFileNames = new TestFileNames();
+        var discoverFiles = new DiscoverFilesUseCase(testFileNames);
         var inspectProjects = new InspectProjectsUseCase();
         var sut = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
         var build = root.CreateSubdirectory("obj");

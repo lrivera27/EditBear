@@ -1,12 +1,20 @@
 using System.Text;
+using EditBear.Setup;
+using EditBear.Diagnostics;
+using EditBear.Editing;
+using EditBear.Movement;
 using EditBear.Discovery;
 using EditBear.Help;
+using EditBear.Generation;
+using EditBear.Refactoring;
+using EditBear.Writing;
 
 namespace EditBear;
 
 internal class Program
 {
-    private const int InvalidCommand = 1;
+    private const string SummaryFlag = "--summary";
+    private const string ReferenceFlag = "--reference";
 
     public static int Main(string[] args)
     {
@@ -22,10 +30,22 @@ internal class Program
         }
 
         var arguments = args.ToList();
-        var requestedHelp = arguments is []
-            or [HelpCommand.Name or HelpCommand.Flag]
-            or [HelpCommand.Name or DiscoveryCommand.MapName or DiscoveryCommand.FocusName, HelpCommand.Flag]
-            or [HelpCommand.Name or HelpCommand.Flag, DiscoveryCommand.MapName or DiscoveryCommand.FocusName];
+        var summary = arguments is [SummaryFlag, ..];
+        if (summary)
+        {
+            arguments.RemoveAt(0);
+        }
+
+        var references = new List<string>();
+        while (arguments is [ReferenceFlag, var path, _, ..])
+        {
+            references.Add(path);
+            arguments.RemoveRange(0, 2);
+        }
+
+        var requestedHelp = arguments is [] or ["help" or "--help" or "install", ..]
+            || arguments is [_, "--help", ..]
+            || arguments[0] is not ("inspect" or "edit") && arguments.Contains("--help");
 
         if (requestedHelp)
         {
@@ -33,15 +53,55 @@ internal class Program
             return helpCommand.Run(arguments);
         }
 
-        if (arguments[0] is DiscoveryCommand.FindName or DiscoveryCommand.FocusName or DiscoveryCommand.MapName)
+        if (arguments[0] == "setup")
+        {
+            var setup = new SetupUseCase(new SourceWriter());
+            var command = new SetupCommand(setup, new ChangeReport(), Console.Out, Console.Error);
+            return command.Run(arguments, summary);
+        }
+
+        if (arguments[0] == "diagnostics")
+        {
+            var build = new ReportBuildUseCase();
+            var tests = new ReportTestsUseCase();
+            var diagnostics = new DiagnosticsCommand(Console.In, Console.Out, Console.Error, build, tests);
+            return diagnostics.Run(arguments);
+        }
+
+        if (arguments[0] == "edit")
+        {
+            var factory = new EditingFactory();
+            var editing = factory.Create(Console.Out, Console.Error, references, summary);
+            return editing.Run(arguments);
+        }
+
+        if (arguments[0] is "move-type" or "move-method" or "move-tests" or "move-file" or "delete-files")
+        {
+            var factory = new MovementFactory();
+            var movement = factory.Create(summary, references, Console.Out, Console.Error);
+            return movement.Run(arguments);
+        }
+
+        if (arguments[0] is "inspect" or DiscoveryCommand.CallersName or DiscoveryCommand.ReferencesName or DiscoveryCommand.DefinitionName
+            or DiscoveryCommand.DefinitionsName or DiscoveryCommand.FindName or DiscoveryCommand.FocusName or DiscoveryCommand.MapName)
         {
             var input = Console.IsInputRedirected ? Console.In : null;
             var factory = new DiscoveryCommandFactory();
-            var discoveryCommand = factory.Create(input, Console.Out, Console.Error);
+            var discoveryCommand = factory.Create(input, Console.Out, Console.Error, references);
             return discoveryCommand.Run(arguments);
         }
 
-        Console.Error.WriteLine($"Unknown command '{arguments[0]}'. Use {HelpCommand.Flag} to list commands.");
-        return InvalidCommand;
+        if (arguments[0] is "rename" or "add-using" or "refactor" or "change-signature" or "change-calls"
+            or "propagate" or "add-dependency" or "inject" or "extract-interface")
+        {
+            var writer = new SourceWriter();
+            var factory = new RefactoringFactory();
+            var refactoring = factory.Create(Console.In, Console.Out, Console.Error, references, summary, writer);
+            return refactoring.Run(arguments);
+        }
+
+        var generationFactory = new GenerationFactory();
+        var generation = generationFactory.Create(summary, references, Console.Out, Console.Error);
+        return generation.Run(arguments);
     }
 }

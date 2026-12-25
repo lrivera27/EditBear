@@ -1,7 +1,7 @@
 # EditBear
 
 - [01] Only production and test .cs, EditBear.csproj, EditBear.Tests/EditBear.Tests.csproj, SKILL.md, README.md and AGENTS.md. Further exceptions require maintainer approval.
-- [02] Windows first, portable APIs only. CLI uses only .NET 10 and SDK Roslyn. Agents must compile from source before use.
+- [02] Windows first. Keep APIs portable except for .NET permission checks that protect files during replacement. CLI uses only .NET 10 and SDK Roslyn. Agents must compile from source before use.
 - [03] Preserve safety and correctness. Always save tokens. At most 10% slower than direct editing.
 
 ## C#

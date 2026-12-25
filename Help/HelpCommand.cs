@@ -1,74 +1,110 @@
-using EditBear.Discovery;
-
 namespace EditBear.Help;
 
 public class HelpCommand(TextWriter output, TextWriter error)
 {
-    internal const string Name = "help";
-    internal const string Flag = "--help";
-    private const int Success = 0;
-    private const int MissingCommand = 1;
+    private readonly CommandHelp commands = new();
+    private readonly EditHelp edits = new();
 
     public int Run(List<string> arguments)
     {
         if (arguments.Count == 0)
         {
-            WriteOverview(error);
-            return MissingCommand;
+            return Fail(CommandHelp.Overview);
         }
 
-        switch (arguments)
+        var first = arguments[0];
+        if (first == "install" && !arguments.Contains("--help"))
         {
-            case [DiscoveryCommand.MapName, Flag] or [Name or Flag, DiscoveryCommand.MapName]:
-                WriteMapHelp(examplesOnly: arguments[0] == Flag);
-                break;
-            case [DiscoveryCommand.FocusName, Flag] or [Name or Flag, DiscoveryCommand.FocusName]:
-                WriteFocusHelp(examplesOnly: arguments[0] == Flag);
-                break;
-            default:
-                WriteOverview(output);
-                break;
+            return Fail("Use install --help for build and installation instructions.");
         }
 
-        return Success;
+        if (arguments is ["help" or "--help"] or ["help", "--help"])
+        {
+            output.WriteLine(CommandHelp.Overview.ReplaceLineEndings());
+            return 0;
+        }
+
+        if (arguments is ["edit", "--help", _, ..])
+        {
+            return ShowEdits(arguments[2..]);
+        }
+
+        if (first is "help" or "--help" && arguments[1] != "--help")
+        {
+            return ShowLeadingHelp(arguments[1..], first == "help");
+        }
+
+        return ShowCommands([first], details: true);
     }
 
-    private void WriteFocusHelp(bool examplesOnly)
+    private int ShowLeadingHelp(List<string> topics, bool details)
     {
-        output.WriteLine("focus SaveOrder OrderStore 'price <'");
-        output.WriteLine("focus GetTotal --root src");
-        output.WriteLine("Get-Content -Raw issue.txt | dotnet $cli focus --task");
-        if (examplesOnly)
+        if (topics is ["edit", var second, ..] && commands.Find(second) == null)
         {
-            return;
+            return ShowEdits(topics[1..]);
         }
 
-        output.WriteLine();
-        output.WriteLine("Find C# and VB implementation and test excerpts using 1 to 8 short literals.");
-        output.WriteLine("Use --root to limit the search or pipe up to 8192 characters to --task.");
-        output.WriteLine("Results are ranked samples. Unsupported encodings are skipped with a warning.");
+        return ShowCommands(topics, details);
     }
 
-    private void WriteMapHelp(bool examplesOnly)
+    private int ShowCommands(List<string> names, bool details)
     {
-        output.WriteLine("map [directory]");
-        if (examplesOnly)
+        var sections = new List<string>();
+        foreach (var name in names.Distinct())
         {
-            return;
+            var topic = commands.Find(name);
+            if (topic == null)
+            {
+                return Fail($"Unknown command '{name}'. Use --help.");
+            }
+
+            sections.Add(topic.Examples);
+            if (!details)
+            {
+                continue;
+            }
+
+            if (name == "edit")
+            {
+                sections.Add(EditHelp.Topics);
+                continue;
+            }
+
+            if (topic.Details.Length > 0)
+            {
+                sections.Add(topic.Details);
+            }
         }
 
-        output.WriteLine();
-        output.WriteLine("List .csproj and .vbproj files and declared project and package references.");
-        output.WriteLine("Imports and conditions are not evaluated. Build folders and nested checkouts are skipped.");
+        var separator = details ? Environment.NewLine + Environment.NewLine : Environment.NewLine;
+        var text = string.Join(separator, sections).ReplaceLineEndings();
+        output.WriteLine(text);
+        return 0;
     }
 
-    private void WriteOverview(TextWriter writer)
+    private int ShowEdits(List<string> options)
     {
-        writer.WriteLine("Usage: EditBear <command>");
-        writer.WriteLine("  find <name> <file.cs>    Locate class declarations.");
-        writer.WriteLine("  map [directory]    List projects and declared references.");
-        writer.WriteLine("  focus <terms> [--root directory]    Show relevant source and test excerpts.");
-        writer.WriteLine("  focus --task [--root directory]    Read a task from stdin.");
-        writer.WriteLine("  help, --help    Show this overview.");
+        var sections = new List<string>();
+        foreach (var option in options)
+        {
+            var section = edits.Resolve(option);
+            if (section == null)
+            {
+                return Fail($"Unknown edit operation '{option}'. {EditHelp.Topics}");
+            }
+
+            sections.Add(section);
+        }
+
+        var text = string.Join(Environment.NewLine, sections.Distinct()).ReplaceLineEndings();
+        output.WriteLine(text);
+        return 0;
+    }
+
+    private int Fail(string message)
+    {
+        var text = message.ReplaceLineEndings();
+        error.WriteLine(text);
+        return 1;
     }
 }
