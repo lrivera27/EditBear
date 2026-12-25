@@ -6,6 +6,8 @@ namespace EditBear.Tests.Help;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class HelpCommandTests
 {
+    private const string Overview = "Usage: EditBear <command>\n  help, --help    Show this overview.\n";
+
     private readonly Process process = new();
 
     [SetUp]
@@ -27,16 +29,19 @@ public class HelpCommandTests
         process.Dispose();
     }
 
-    [TestCase("--help")]
-    [TestCase("help")]
-    [TestCase("help --help")]
-    public async Task HelpRequestPrintsOverviewAndExitsSuccessfully(string arguments)
+    [TestCase("--help", 0, Overview, "")]
+    [TestCase("help", 0, Overview, "")]
+    [TestCase("help --help", 0, Overview, "")]
+    [TestCase("", 1, "", Overview)]
+    public async Task OverviewUsesExpectedExitCodeAndStreams(
+        string arguments,
+        int expectedExitCode,
+        string expectedOutput,
+        string expectedError)
     {
         // Arrange
         const string sutPath = "EditBear.dll";
         process.StartInfo.Arguments = $"{sutPath} {arguments}";
-        var expectedOverview = "Usage: EditBear <command>" + Environment.NewLine
-            + "  help, --help    Show this overview." + Environment.NewLine;
 
         // Act
         process.Start();
@@ -47,8 +52,8 @@ public class HelpCommandTests
         var stderr = await readError;
 
         // Assert
-        Assert.That(stderr, Is.Empty);
-        Assert.That(process.ExitCode, Is.Zero);
-        Assert.That(stdout, Is.EqualTo(expectedOverview));
+        Assert.That(stderr.ReplaceLineEndings("\n"), Is.EqualTo(expectedError));
+        Assert.That(process.ExitCode, Is.EqualTo(expectedExitCode));
+        Assert.That(stdout.ReplaceLineEndings("\n"), Is.EqualTo(expectedOutput));
     }
 }
