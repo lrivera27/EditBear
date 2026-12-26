@@ -131,16 +131,22 @@ public class MovementFiles(SourceWriter writer)
         var staged = false;
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var stream = permissions.CreateStage(temporary))
             {
                 staged = true;
                 stream.Write(source.Value);
             }
 
+            permissions.Preserve(source.Key, temporary);
             var error = Verify(source);
             if (error != null)
             {
                 return error;
+            }
+
+            if (!permissions.Matches(source.Key, temporary))
+            {
+                return $"Permissions changed since staging: '{source.Key}'.";
             }
 
             File.Move(temporary, destination);
