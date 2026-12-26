@@ -1,9 +1,10 @@
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
 namespace EditBear.Generation;
 
-internal class ExtractionSelection
+public class ExtractionSelection
 {
-    public List<BaseTypeDeclarationSyntax> Declarations { get; set; } = [];
-    public string? Error { get; set; }
+    public required string Path { get; set; }
+    public required string Text { get; set; }
+    public required string Header { get; set; }
+    public bool Enums { get; set; }
+    public List<ExtractionTarget> Targets { get; set; } = [];
 }

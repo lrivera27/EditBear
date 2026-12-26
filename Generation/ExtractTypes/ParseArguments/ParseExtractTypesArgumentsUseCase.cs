@@ -1,81 +1,62 @@
 namespace EditBear.Generation;
 
-public class ParseExtractTypesArgumentsUseCase
+public class ParseExtractTypesArgumentsUseCase : IUseCase<ExtractTypesArguments, List<ExtractionSource>>
 {
-    internal const string MissingSources = "Supply one or more .cs sources.";
     private const string AllFlag = "--all";
 
-    public Result<ExtractTypesRequest> Execute(List<string> args, bool enums)
+    public Result<List<ExtractionSource>> Execute(ExtractTypesArguments request)
     {
-        // Skip the optional --all flag and require a source argument
-        var extractAll = RequestsAllTypes(args, enums);
+        // Only type extraction accepts --all before the first source
+        var args = request.Arguments;
+        var extractAll = !request.Enums && args.FirstOrDefault() == AllFlag;
         var firstSource = extractAll ? 1 : 0;
 
         if (firstSource >= args.Count)
-        {
-            return new Result<ExtractTypesRequest>.Failure(MissingSources);
-        }
+            return new Result<List<ExtractionSource>>.Failure("Supply one or more .cs sources.");
 
-        // Build the request from source groups and stop at the first error
-        var request = new ExtractTypesRequest { Enums = enums };
-        var error = ParseSourceGroups(args, firstSource, extractAll, request);
-
-        return Result<ExtractTypesRequest>.FromValidation(request, error);
+        // Require every named group to be complete before opening any files
+        return ParseSourceGroups(args, firstSource, extractAll, request.Enums);
     }
 
-    private bool RequestsAllTypes(List<string> args, bool enums)
-    {
-        return !enums && args.FirstOrDefault() == AllFlag;
-    }
-
-    private string? ParseSourceGroups(
+    private Result<List<ExtractionSource>> ParseSourceGroups(
         List<string> args,
         int firstSource,
         bool extractAll,
-        ExtractTypesRequest request)
+        bool enums)
     {
-        ExtractionSource? current = null;
-
-        for (var index = firstSource; index < args.Count; index++)
-        {
-            var argument = args[index];
-            var isSource = argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
-
-            if (!isSource && current?.Names is { } names)
-            {
-                names.Add(argument);
-
-                continue;
-            }
-
-            if (!isSource)
-            {
-                return "Expected a .cs source.";
-            }
-
-            var error = ValidateSourceNames(current, request.Enums);
-
-            if (error != null)
-            {
-                return error;
-            }
-
-            current = new ExtractionSource { Path = argument, Names = extractAll ? null : [] };
-            request.Sources.Add(current);
-        }
-
-        return ValidateSourceNames(current, request.Enums);
-    }
-
-    private string? ValidateSourceNames(ExtractionSource? source, bool enums)
-    {
-        if (source?.Names is not [])
-        {
-            return null;
-        }
-
+        var sources = new List<ExtractionSource>();
         var noun = enums ? "enum" : "type";
+        var index = firstSource;
 
-        return $"Supply at least one {noun} per source.";
+        while (index < args.Count)
+        {
+            var path = args[index];
+
+            if (!IsSource(path))
+                return new Result<List<ExtractionSource>>.Failure("Expected a .cs source.");
+
+            index++;
+            var firstName = index;
+
+            if (!extractAll)
+                index = FindNextSource(args, firstName);
+
+            if (!extractAll && firstName == index)
+                return new Result<List<ExtractionSource>>.Failure($"Supply at least one {noun} per source.");
+
+            var names = extractAll ? null : args[firstName..index];
+            sources.Add(new ExtractionSource { Path = path, Names = names, Enums = enums });
+        }
+
+        return new Result<List<ExtractionSource>>.Success(sources);
     }
+
+    private int FindNextSource(List<string> args, int firstName)
+    {
+        var nextSource = args.FindIndex(firstName, IsSource);
+
+        return nextSource < 0 ? args.Count : nextSource;
+    }
+
+    private bool IsSource(string argument) => argument.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 }

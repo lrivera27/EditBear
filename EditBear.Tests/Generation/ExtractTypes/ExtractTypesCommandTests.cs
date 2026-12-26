@@ -8,7 +8,7 @@ public class ExtractTypesCommandTests
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-extract-");
     private readonly StringWriter output = new();
-    private readonly StringWriter error = new();
+    private readonly StringWriter error = new() { NewLine = "\n" };
     private readonly GenerationFactory factory = new();
 
     [TearDown]
@@ -19,9 +19,9 @@ public class ExtractTypesCommandTests
         root.Delete(recursive: true);
     }
 
-    [TestCase("--all", "Supply one or more .cs sources.")]
-    [TestCase("A.cs", "Supply at least one type per source.")]
-    [TestCase("A.vb", "Expected a .cs source.")]
+    [TestCase("--all", "Supply one or more .cs sources.\n")]
+    [TestCase("A.cs", "Supply at least one type per source.\n")]
+    [TestCase("A.vb", "Expected a .cs source.\n")]
     public void RejectsInvalidArgumentsBeforeReadingFiles(string argument, string message)
     {
         // Arrange
@@ -33,7 +33,7 @@ public class ExtractTypesCommandTests
         // Assert
         Assert.That(status, Is.EqualTo(1));
         Assert.That(output.ToString(), Is.Empty);
-        Assert.That(error.ToString(), Is.EqualTo($"{message}{Environment.NewLine}"));
+        Assert.That(error.ToString(), Is.EqualTo(message));
     }
 
     [TestCase("--preview")]
@@ -58,7 +58,7 @@ public class ExtractTypesCommandTests
         // Assert
         Assert.That(status, Is.EqualTo(1));
         Assert.That(output.ToString(), Is.Empty);
-        Assert.That(error.ToString(), Is.EqualTo($"Cannot split a source containing file-local types.{Environment.NewLine}"));
+        Assert.That(error.ToString(), Is.EqualTo("Cannot split a source containing file-local types.\n"));
         Assert.That(File.ReadAllText(first), Is.EqualTo("namespace Example; class Other {}"));
         Assert.That(File.ReadAllText(source), Is.EqualTo(original));
         Assert.That(Directory.GetFileSystemEntries(root.FullName), Is.EquivalentTo(new[] { first, source }));
@@ -102,6 +102,120 @@ public class ExtractTypesCommandTests
         Assert.That(output.ToString(), Does.Contain("Would change").And.Contain("B.cs"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(original));
         Assert.That(Directory.GetFileSystemEntries(root.FullName), Is.EqualTo(new[] { path }));
+    }
+
+    [Test]
+    public void AnEarlierDestinationConflictWinsOverAnUnreadableSource()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var first = Path.Combine(root.FullName, "First.cs");
+        var destination = Path.Combine(root.FullName, "B.cs");
+        var missing = Path.Combine(root.FullName, "Missing.cs");
+        File.WriteAllText(first, "namespace Example;\nclass B {}\n");
+        File.WriteAllText(destination, "namespace Other;\nclass B {}\n");
+
+        // Act
+        var status = sut.Run(["extract-types", first, "B", missing, "C", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.Contain(destination).And.EndWith("conflicts with the requested extraction.\n"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo("namespace Example;\nclass B {}\n"));
+        Assert.That(File.ReadAllText(destination), Is.EqualTo("namespace Other;\nclass B {}\n"));
+    }
+
+    [Test]
+    public void AllKeepsEachMatchingTypeAndOmitsGlobalUsingsAndAssemblyAttributesFromDestinations()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var first = Path.Combine(root.FullName, "First.cs");
+        var second = Path.Combine(root.FullName, "Second.cs");
+        File.WriteAllText(first, "global using System;\nusing Example;\n[assembly: Marker]\nnamespace App;\nclass First {}\nrecord B();\n");
+        File.WriteAllText(second, "namespace App;\nclass C {}\nrecord Second();\nenum E {}\n");
+
+        // Act
+        var status = sut.Run(["extract-types", "--all", first, second, "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("global using System;\nusing Example;\n[assembly: Marker]\nnamespace App;\nclass First {}\n"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("namespace App;\nrecord Second();\nenum E {}\n"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "B.cs")), Is.EqualTo("using Example;\nnamespace App;\nrecord B();\n"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "C.cs")), Is.EqualTo("namespace App;\nclass C {}\n"));
+    }
+
+    [Test]
+    public void NamedExtractionReusesIdenticalDestinationsAndRemovesDeclarationsInSourceOrder()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var source = Path.Combine(root.FullName, "First.cs");
+        var reused = Path.Combine(root.FullName, "B.cs");
+        File.WriteAllText(source, "namespace App;\nclass B {}\nclass First {}\nrecord C();\n");
+        File.WriteAllText(reused, "namespace App;\nclass B {}\n");
+
+        // Act
+        var status = sut.Run(["extract-types", source, "C", "B", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(output.ToString(), Does.Contain("Verified 2 written files").And.Not.Contain("B.cs"));
+        Assert.That(File.ReadAllText(source), Is.EqualTo("namespace App;\nclass First {}\n"));
+        Assert.That(File.ReadAllText(reused), Is.EqualTo("namespace App;\nclass B {}\n"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "C.cs")), Is.EqualTo("namespace App;\nrecord C();\n"));
+    }
+
+    [Test]
+    public void TwoSourcesCannotReuseTheSameExistingDestination()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var first = Path.Combine(root.FullName, "First.cs");
+        var second = Path.Combine(root.FullName, "Second.cs");
+        var destination = Path.Combine(root.FullName, "B.cs");
+        var original = "namespace App;\nclass B {}\n";
+        File.WriteAllText(first, original);
+        File.WriteAllText(second, original);
+        File.WriteAllText(destination, original);
+
+        // Act
+        var status = sut.Run(["extract-types", first, "B", second, "B", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.Contain(destination).And.EndWith("conflicts with the requested extraction.\n"));
+        Assert.That(File.ReadAllText(first), Is.EqualTo(original));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(original));
+        Assert.That(File.ReadAllText(destination), Is.EqualTo(original));
+    }
+
+    [Test]
+    public void EnumGroupsPreserveSourceBlankLinesAndUseEachFilesNewline()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var first = Path.Combine(root.FullName, "First.cs");
+        var second = Path.Combine(root.FullName, "Second.cs");
+        File.WriteAllText(first, "namespace App;\r\nclass First {}\r\n\r\n/// One\r\nenum A {}\r\n");
+        File.WriteAllText(second, "namespace App;\nenum B {}\nclass Second {}\n");
+
+        // Act
+        var status = sut.Run(["extract-enums", first, "A", second, "B", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("namespace App;\r\nclass First {}\r\n\r\n"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("namespace App;\nclass Second {}\n"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Types", "A.cs")),
+            Is.EqualTo("namespace App;\r\n\r\n/// One\r\nenum A {}\r\n"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Types", "B.cs")), Is.EqualTo("namespace App;\n\nenum B {}\n"));
     }
 
     [Test]
