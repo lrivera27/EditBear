@@ -12,7 +12,6 @@ public class DiscoveryCommand(
     NameLookupOrchestrator nameLookupOrchestrator,
     SemanticLookupOrchestrator semanticLookupOrchestrator,
     DefinitionOrchestrator definitionOrchestrator,
-    List<string> references,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
     TextReader? input,
@@ -60,12 +59,11 @@ public class DiscoveryCommand(
     {
         var parsed = parseDefinitionsArguments.Execute(arguments);
 
-        if (parsed is Result<DefinitionsRequest>.Failure failure)
+        if (parsed is not Result<DefinitionsRequest>.Success { Value: var request })
         {
-            return ReportError(failure.Error);
+            return ReportFailure(parsed);
         }
 
-        var request = ((Result<DefinitionsRequest>.Success)parsed).Value;
         var result = definitionsOrchestrator.Orchestrate(request);
         // Report partial matches before the first read failure, without printing incomplete totals
         reportDefinitions.Execute(request, result);
@@ -79,10 +77,11 @@ public class DiscoveryCommand(
 
     private int Lookup(List<string> arguments)
     {
-        var request = parseLookup.Execute(arguments, references);
-        if (request.Error != null)
+        var parsed = parseLookup.Execute(arguments);
+
+        if (parsed is not Result<LookupRequest>.Success { Value: var request })
         {
-            return ReportError(request.Error);
+            return ReportFailure(parsed);
         }
 
         var outcome = request switch
@@ -92,14 +91,11 @@ public class DiscoveryCommand(
             _ => nameLookupOrchestrator.Orchestrate(request)
         };
 
-        if (outcome is Result<LookupResult>.Failure failure)
+        if (outcome is not Result<LookupResult>.Success { Value: var result })
         {
-            output.Write(failure.PartialOutput);
-
-            return ReportError(failure.Error);
+            return ReportFailure(outcome);
         }
 
-        var result = ((Result<LookupResult>.Success)outcome).Value;
         output.Write(result.Text);
 
         return Success;
@@ -206,6 +202,18 @@ public class DiscoveryCommand(
         }
 
         return Success;
+    }
+
+    private int ReportFailure<T>(Result<T> outcome) where T : notnull
+    {
+        if (outcome is not Result<T>.Failure failure)
+        {
+            throw new System.Diagnostics.UnreachableException();
+        }
+
+        output.Write(failure.PartialOutput);
+
+        return ReportError(failure.Error);
     }
 
     private int ReportError(string message)

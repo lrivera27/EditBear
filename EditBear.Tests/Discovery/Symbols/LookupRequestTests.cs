@@ -15,13 +15,14 @@ public class LookupRequestTests
         SourceScope expectedScope)
     {
         // Arrange
-        var sut = new ParseLookupUseCase();
+        var sut = new ParseLookupUseCase([]);
 
         // Act
-        var request = sut.Execute([verb, selector, "src"], []);
+        var result = sut.Execute([verb, selector, "src"]);
 
         // Assert
-        Assert.That(request.Error, Is.Null);
+        Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
+        var request = ((Result<LookupRequest>.Success)result).Value;
         Assert.That(request.ScanRoot.FullName, Is.EqualTo(Path.GetFullPath("src")));
         Assert.That(request.ScanScope, Is.EqualTo(expectedScope));
     }
@@ -30,13 +31,14 @@ public class LookupRequestTests
     public void DefinitionScansTheCurrentCheckoutAndKeepsTheTargetFile()
     {
         // Arrange
-        var sut = new ParseLookupUseCase();
+        var sut = new ParseLookupUseCase([]);
 
         // Act
-        var request = sut.Execute(["definition", "Store.cs", "1", "7"], []);
+        var result = sut.Execute(["definition", "Store.cs", "1", "7"]);
 
         // Assert
-        Assert.That(request.Error, Is.Null);
+        Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
+        var request = ((Result<LookupRequest>.Success)result).Value;
         Assert.That(request.Path, Is.EqualTo("Store.cs"));
         Assert.That(request.ScanRoot.FullName, Is.EqualTo(Environment.CurrentDirectory));
         Assert.That(request.ScanScope, Is.EqualTo(SourceScope.Checkout));

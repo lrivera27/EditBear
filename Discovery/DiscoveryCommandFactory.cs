@@ -11,14 +11,21 @@ public class DiscoveryCommandFactory
         var discoverFiles = new DiscoverFilesUseCase(testFileNames);
         var parseFocusQuery = new ParseFocusQueryUseCase();
         var decoder = new SourceDecoder();
-        var parseLookup = new ParseLookupUseCase();
-        var readScope = new ReadScopeUseCase(decoder);
+
         references ??= [];
+        var parseLookup = new ParseLookupUseCase(references);
+        var sourceFiles = new LookupSourceFiles();
+        var readScope = new ReadScopeUseCase(decoder, sourceFiles);
         var compileScope = new CompileScopeUseCase(references);
-        var definition = new DefinitionUseCase();
-        var search = new SearchUseCase();
+        var binding = new SymbolBinding();
+        var definition = new DefinitionUseCase(binding);
+        var formatter = new LookupFormatter();
+        var classifier = new NameClassifier(binding);
+        var search = new SearchUseCase(binding, classifier, formatter);
         var traversal = new FileTraversal(testFileNames);
-        var lookupFiles = new DiscoverLookupFilesUseCase(traversal);
+        var settings = new ProjectSettings();
+        var projects = new ProjectDiscovery(sourceFiles, settings);
+        var lookupFiles = new DiscoverLookupFilesUseCase(traversal, sourceFiles, settings, projects);
         var nameLookupOrchestrator = new NameLookupOrchestrator(lookupFiles, readScope, search);
         var semanticLookupOrchestrator = new SemanticLookupOrchestrator(lookupFiles, readScope, compileScope, search);
         var definitionOrchestrator = new DefinitionOrchestrator(lookupFiles, readScope, compileScope, definition);
@@ -47,7 +54,6 @@ public class DiscoveryCommandFactory
             nameLookupOrchestrator,
             semanticLookupOrchestrator,
             definitionOrchestrator,
-            references,
             focusOrchestrator,
             projectMapOrchestrator,
             input,

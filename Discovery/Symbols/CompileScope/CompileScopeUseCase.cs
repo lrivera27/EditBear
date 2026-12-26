@@ -17,34 +17,12 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
 
     public Result<CompileScopeResult> Execute(ReadScopeResult scope)
     {
-        var framework = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
-            .Split(Path.PathSeparator)
-            .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll");
         var metadata = new List<MetadataReference>();
-        foreach (var file in framework.Concat(references).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                var reference = MetadataReference.CreateFromFile(file);
-                metadata.Add(reference);
-            }
-            catch (Exception exception) when (exception is ArgumentException or BadImageFormatException or IOException or UnauthorizedAccessException)
-            {
-                return new Result<CompileScopeResult>.Failure($"Cannot read --reference {file}: {exception.Message}");
-            }
-        }
+        var referenceError = LoadReferences(metadata) ?? AddLibrary(scope, metadata);
 
-        if (scope.Library.Count > 0)
+        if (referenceError != null)
         {
-            var library = Build("Library", scope.Library, metadata, scope.LibraryUsings);
-            var failure = Validate(library);
-            if (failure != null)
-            {
-                return new Result<CompileScopeResult>.Failure(failure);
-            }
-
-            var reference = library.ToMetadataReference();
-            metadata.Add(reference);
+            return new Result<CompileScopeResult>.Failure(referenceError);
         }
 
         var compilation = Build("Caller", scope.Sources, metadata, scope.ImplicitUsings);
@@ -67,6 +45,49 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         return new Result<CompileScopeResult>.Success(result);
     }
 
+    private string? LoadReferences(List<MetadataReference> metadata)
+    {
+        var framework = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
+            .Split(Path.PathSeparator)
+            .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll");
+
+        foreach (var file in framework.Concat(references).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var reference = MetadataReference.CreateFromFile(file);
+                metadata.Add(reference);
+            }
+            catch (Exception exception) when (exception is ArgumentException or BadImageFormatException or IOException or UnauthorizedAccessException)
+            {
+                return $"Cannot read --reference {file}: {exception.Message}";
+            }
+        }
+
+        return null;
+    }
+
+    private string? AddLibrary(ReadScopeResult scope, List<MetadataReference> metadata)
+    {
+        if (scope.Library.Count == 0)
+        {
+            return null;
+        }
+
+        var library = Build("Library", scope.Library, metadata, scope.LibraryUsings);
+        var failure = Validate(library);
+
+        if (failure != null)
+        {
+            return failure;
+        }
+
+        var reference = library.ToMetadataReference();
+        metadata.Add(reference);
+
+        return null;
+    }
+
     private CSharpCompilation Build(
         string name,
         List<SyntaxTree> sources,
@@ -74,6 +95,7 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         bool implicitUsings)
     {
         var files = sources.OfType<CSharpSyntaxTree>().Cast<SyntaxTree>().ToList();
+
         if (implicitUsings)
         {
             var imports = CSharpSyntaxTree.ParseText(Imports);
@@ -81,12 +103,14 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         }
 
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+
         return CSharpCompilation.Create(name, files, metadata, options);
     }
 
     private string? Validate(CSharpCompilation compilation)
     {
         var diagnostic = compilation.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS0436");
+
         return diagnostic?.ToString();
     }
 }

@@ -10,7 +10,6 @@ public class LookupRequest
     public bool CountOnly { get; set; }
     public bool ExcludeTests { get; set; }
     public List<string> Selectors { get; set; } = [];
-    public string? Error { get; set; }
 
     public bool IsDefinition => Verb == "definition";
     public bool RequiresBinding => IsDefinition || Selectors.Any(name => name.Contains('.'));

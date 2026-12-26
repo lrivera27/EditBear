@@ -1,51 +1,68 @@
+using System.Xml;
+using System.Xml.Linq;
+
 namespace EditBear.Discovery.Symbols;
 
-public class DiscoverLookupFilesUseCase(FileTraversal traversal)
-    : IUseCase<LookupRequest, DiscoverLookupFilesResult>
+public class DiscoverLookupFilesUseCase(
+    FileTraversal traversal,
+    LookupSourceFiles sourceFiles,
+    ProjectSettings settings,
+    ProjectDiscovery projects) : IUseCase<LookupRequest, DiscoverLookupFilesResult>
 {
     public Result<DiscoverLookupFilesResult> Execute(LookupRequest request)
     {
         var files = new DiscoverLookupFilesResult { Request = request };
 
-        // Explicit projects have their own bounded discovery and link checks
-        if (request.Project != null)
+        try
         {
-            return new Result<DiscoverLookupFilesResult>.Success(files);
-        }
+            var error = request.Project == null
+                ? DiscoverSources(files)
+                : projects.Collect(files, request.Project);
 
+            return error == null
+                ? new Result<DiscoverLookupFilesResult>.Success(files)
+                : new Result<DiscoverLookupFilesResult>.Failure(error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or ArgumentException)
+        {
+            return new Result<DiscoverLookupFilesResult>.Failure(exception.Message);
+        }
+    }
+
+    private string? DiscoverSources(DiscoverLookupFilesResult files)
+    {
+        var request = files.Request;
         var root = request.ScanPath;
 
-        if (File.Exists(root) && IsSource(root))
+        if (File.Exists(root) && sourceFiles.IsSource(root))
         {
             files.Paths.Add(root);
 
-            return new Result<DiscoverLookupFilesResult>.Success(files);
+            return null;
         }
 
         if (!Directory.Exists(root))
         {
-            return new Result<DiscoverLookupFilesResult>.Failure(
-                $"Choose an existing directory or .cs or .vb file. Received '{root}'.");
+            return $"Choose an existing directory or .cs or .vb file. Received '{root}'.";
         }
 
-        try
-        {
-            var entries = traversal.Enumerate(request.ScanRoot, request.ScanScope, request.ExcludeTests);
-            var paths = entries.Select(file => file.FullName);
-            files.Paths.AddRange(paths);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return new Result<DiscoverLookupFilesResult>.Failure(exception.Message);
-        }
+        var entries = traversal.Enumerate(request.ScanRoot, request.ScanScope, request.ExcludeTests);
+        var paths = entries.Select(file => file.FullName);
+        files.Paths.AddRange(paths);
+        files.ImplicitUsings = request.RequiresBinding && files.Paths.Any(UsesImplicitUsings);
 
-        return new Result<DiscoverLookupFilesResult>.Success(files);
+        return null;
     }
 
-    private bool IsSource(string path)
+    private bool UsesImplicitUsings(string path)
     {
-        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (!path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
 
-        return extension is ".cs" or ".vb";
+        var root = XElement.Load(path);
+
+        return settings.UsesImplicitUsings(root);
     }
 }

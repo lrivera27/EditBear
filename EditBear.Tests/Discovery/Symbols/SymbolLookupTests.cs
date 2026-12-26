@@ -91,17 +91,7 @@ public class SymbolLookupTests
         // Arrange
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { }");
         File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class App { Store item; }");
-        var cli = Path.Combine(AppContext.BaseDirectory, "EditBear.dll");
-        using var sut = new Process();
-        sut.StartInfo = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = root.FullName,
-            ArgumentList = { cli, "definition", "App.cs", "1", "13" },
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
+        using var sut = DefinitionProcess("App.cs");
 
         // Act
         sut.Start();
@@ -113,5 +103,123 @@ public class SymbolLookupTests
         Assert.That(await stderr, Is.Empty);
         Assert.That(sut.ExitCode, Is.Zero);
         Assert.That((await stdout).Trim(), Is.EqualTo("Definition Store.cs:1:7  Store"));
+    }
+
+    [Test]
+    public async Task DefinitionFindsTheTypeInTheDirectProjectReference()
+    {
+        // Arrange
+        var app = root.CreateSubdirectory("App");
+        var library = root.CreateSubdirectory("Library");
+        File.WriteAllText(Path.Combine(app.FullName, "App.cs"), "class App { Store item; }");
+        File.WriteAllText(Path.Combine(library.FullName, "Store.cs"), "public class Store { }");
+        File.WriteAllText(Path.Combine(app.FullName, "App.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(library.FullName, "Library.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+            </Project>
+            """);
+        using var sut = DefinitionProcess("App/App.cs");
+        sut.StartInfo.ArgumentList.Add("--project");
+        sut.StartInfo.ArgumentList.Add("App/App.csproj");
+
+        // Act
+        sut.Start();
+        var stdout = sut.StandardOutput.ReadToEndAsync();
+        var stderr = sut.StandardError.ReadToEndAsync();
+        await sut.WaitForExitAsync();
+
+        // Assert
+        Assert.That(await stderr, Is.Empty);
+        Assert.That(sut.ExitCode, Is.Zero);
+        Assert.That((await stdout).Trim(), Is.EqualTo($"Definition Library{Path.DirectorySeparatorChar}Store.cs:1:14  Store"));
+    }
+
+    [Test]
+    public void ConsecutiveDefinitionsAreGroupedBySourceFile()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error);
+        var first = Path.Combine(root.FullName, "A.cs");
+        var second = Path.Combine(root.FullName, "B.cs");
+        File.WriteAllText(first, "partial class Store { }\npartial class Store { }");
+        File.WriteAllText(second, "partial class Store { }");
+        var firstPath = Path.GetRelativePath(Environment.CurrentDirectory, first);
+        var secondPath = Path.GetRelativePath(Environment.CurrentDirectory, second);
+        var expected = $"Definition\n {firstPath}:1,2\n {secondPath}:1\nStore name candidates: 3\n";
+
+        // Act
+        var status = sut.Run(["find", "Store", root.FullName]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void RepeatedSelectorsKeepTheirPositionInTheOutput()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error);
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { }");
+
+        // Act
+        var status = sut.Run(["find", "Store", root.FullName, "--next", "Missing", "--next", "Store", "--count"]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+            "Store name candidates: 1\nMissing name candidates: 0\nStore name candidates: 1\n"));
+    }
+
+    [TestCase("<TargetFramework>net9.0</TargetFramework>", "Expected plain net10.0")]
+    [TestCase("<TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion>", "Expected plain net10.0")]
+    [TestCase("<TargetFramework>net10.0</TargetFramework>", "Expected one unconditional ProjectReference.")]
+    public async Task DefinitionRejectsUnsupportedProjectSettingsBeforeCompilation(
+        string properties,
+        string expectedError)
+    {
+        // Arrange
+        File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class App { Store item; }");
+        var project = $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>{properties}</PropertyGroup></Project>";
+        File.WriteAllText(Path.Combine(root.FullName, "App.csproj"), project);
+        using var sut = DefinitionProcess("App.cs");
+        sut.StartInfo.ArgumentList.Add("--project");
+        sut.StartInfo.ArgumentList.Add("App.csproj");
+
+        // Act
+        sut.Start();
+        var stdout = sut.StandardOutput.ReadToEndAsync();
+        var stderr = sut.StandardError.ReadToEndAsync();
+        await sut.WaitForExitAsync();
+
+        // Assert
+        Assert.That(sut.ExitCode, Is.EqualTo(1));
+        Assert.That(await stdout, Is.Empty);
+        Assert.That(await stderr, Does.StartWith(expectedError));
+    }
+
+    private Process DefinitionProcess(string file)
+    {
+        var cli = Path.Combine(AppContext.BaseDirectory, "EditBear.dll");
+        var process = new Process();
+        process.StartInfo = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = root.FullName,
+            ArgumentList = { cli, "definition", file, "1", "13" },
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        return process;
     }
 }
