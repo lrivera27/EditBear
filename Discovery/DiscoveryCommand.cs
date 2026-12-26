@@ -160,6 +160,8 @@ public class DiscoveryCommand(
         }
 
         var directory = new DirectoryInfo(root);
+
+        // Map projects to their declared dependencies
         var result = projectMapOrchestrator.Orchestrate(directory);
 
         if (result.Error != null)
@@ -186,6 +188,7 @@ public class DiscoveryCommand(
             return ReportError(FocusUsage);
         }
 
+        // Find source excerpts that match the terms or task description
         var result = focusOrchestrator.Orchestrate(request);
 
         if (result == null)
