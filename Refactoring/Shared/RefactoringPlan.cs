@@ -1,3 +1,4 @@
+using EditBear.Editing;
 using EditBear.Writing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -126,7 +127,24 @@ public class RefactoringPlan
         return start + changes.Where(c => c.Span.End <= start).Sum(c => (c.NewText?.Length ?? 0) - c.Span.Length);
     }
 
-    public string? AcceptEdits()
+    public string? ResolveEditScope(EditingRequest edit)
+    {
+        var paths = Files.Select(file => file.Path).ToHashSet(SourcePaths.Comparer);
+
+        foreach (var group in edit.Groups)
+        {
+            group.Paths = group.Paths.Select(path => Path.GetFullPath(path, Root)).ToList();
+
+            if (!group.Paths.All(paths.Contains))
+            {
+                return "An edit must stay within the current source scope.";
+            }
+        }
+
+        return null;
+    }
+
+    public string? AcceptEdits(EditingRequest edit)
     {
         _types = null;
         _models.Clear();
@@ -153,6 +171,10 @@ public class RefactoringPlan
             var updated = tree.WithChangedText(text);
             Compilation = Compilation.ReplaceSyntaxTree(tree, updated);
         }
+
+        var summary = new EditSummary();
+        Summary.Add(summary.Describe(edit));
+        Messages.AddRange(edit.Messages);
 
         return null;
     }

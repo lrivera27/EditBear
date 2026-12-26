@@ -35,17 +35,18 @@ public class RefactoringOrchestrator(
 
             plan.Edits.Clear();
             var checks = new List<BindingCheck>();
-            var failure = Step(plan, step, checks);
-            if (failure is Result<RefactoringPlan>.Failure)
+            var stepResult = Step(plan, step, checks);
+
+            if (stepResult is Result<RefactoringPlan>.Failure)
             {
-                return failure;
+                return stepResult;
             }
 
             plan.Advance();
-            var bindingError = bindings.Execute(plan, checks);
-            if (bindingError is Result<RefactoringPlan>.Failure)
+            var bindingResult = bindings.Execute(plan, checks);
+            if (bindingResult is Result<RefactoringPlan>.Failure)
             {
-                return bindingError;
+                return bindingResult;
             }
 
             steps = split < 0 ? [] : steps[(split + 1)..];
@@ -64,14 +65,11 @@ public class RefactoringOrchestrator(
             return new Result<RefactoringPlan>.Failure(edit.Error);
         }
 
-        var paths = plan.Files.Select(file => file.Path).ToHashSet(SourcePaths.Comparer);
-        foreach (var group in edit.Groups)
+        var invalid = plan.ResolveEditScope(edit);
+
+        if (invalid != null)
         {
-            group.Paths = group.Paths.Select(path => Path.GetFullPath(path, plan.Root)).ToList();
-            if (!group.Paths.All(paths.Contains))
-            {
-                return new Result<RefactoringPlan>.Failure("An edit must stay within the current source scope.");
-            }
+            return new Result<RefactoringPlan>.Failure(invalid);
         }
 
         var planned = planEditing.Execute(edit, plan.Files);
@@ -81,11 +79,7 @@ public class RefactoringOrchestrator(
             return new Result<RefactoringPlan>.Failure(failure.Error);
         }
 
-        var summary = new EditSummary();
-        var action = summary.Describe(edit);
-        plan.Summary.Add(action);
-        plan.Messages.AddRange(edit.Messages);
-        return Result<RefactoringPlan>.FromValidation(plan, plan.AcceptEdits());
+        return Result<RefactoringPlan>.FromValidation(plan, plan.AcceptEdits(edit));
     }
 
     private Result<RefactoringPlan> Step(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)

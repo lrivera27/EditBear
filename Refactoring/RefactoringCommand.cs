@@ -103,11 +103,8 @@ public class RefactoringCommand(
             return;
         }
 
-        if (includeSummary)
-        {
-            var action = string.Join(", ", plan.Summary);
-            var summary = report.Summary(action, changes.Count, duration);
-            output.WriteLine(summary);
-        }
+        var action = string.Join(", then ", plan.Summary);
+        var summary = report.Summary(action, changes.Count, duration);
+        output.WriteLine(summary);
     }
 }
