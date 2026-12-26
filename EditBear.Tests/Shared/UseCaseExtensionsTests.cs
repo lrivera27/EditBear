@@ -16,23 +16,26 @@ public class UseCaseExtensionsTests
 
         // Assert
         Assert.That(sut.Calls, Is.EqualTo(1));
-        Assert.That(result, Has.Property("Value").EqualTo(4));
+        Assert.That(result, Has
+            .Property("Value")
+            .EqualTo(4));
     }
 
-    [TestCase(null)]
-    [TestCase("Previous matches")]
-    public void FailureSkipsTheUseCaseAndPreservesTheErrorAndPartialOutput(string? partialOutput)
+    [Test]
+    public void FailureSkipsTheUseCaseAndPropagatesOnlyTheErrorAcrossTypes()
     {
         // Arrange
         var sut = new CountCharactersUseCase();
-        var name = new Result<string>.Failure("Missing name.", partialOutput);
+        var name = new Result<string>.Failure("Missing name.", "Previous matches");
 
         // Act
         var result = sut.Execute(name);
 
         // Assert
         Assert.That(sut.Calls, Is.Zero);
-        Assert.That(result, Has.Property("Error").EqualTo("Missing name."));
-        Assert.That(result, Has.Property("PartialOutput").EqualTo(partialOutput));
+        Assert.That(result, Has
+            .Property("Error")
+            .EqualTo("Missing name."));
+        Assert.That(result, Has.Property("HasPartialResult").False);
     }
 }

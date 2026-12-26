@@ -9,7 +9,7 @@ public class DiscoveryCommand(
     InspectSourcesUseCase inspectSources,
     ParseDefinitionsArgumentsUseCase parseDefinitionsArguments,
     DefinitionsOrchestrator definitionsOrchestrator,
-    ReportDefinitionsUseCase reportDefinitions,
+    DefinitionLocationFormatter definitionLocations,
     ParseLookupUseCase parseLookup,
     LookupOrchestrator lookupOrchestrator,
     ParseDefinitionUseCase parseDefinition,
@@ -65,15 +65,14 @@ public class DiscoveryCommand(
 
         if (result is Result<InspectionResult>.Failure failure)
         {
-            WriteInspection(failure.PartialOutput);
+            WriteInspection(failure.PartialResult);
 
             return ReportError(failure.Error);
         }
 
         if (result is Result<InspectionResult>.Success success)
         {
-            var text = string.Join(Environment.NewLine, success.Value.Lines);
-            WriteInspection(text);
+            WriteInspection(success.Value);
 
             return Success;
         }
@@ -81,8 +80,15 @@ public class DiscoveryCommand(
         throw new UnreachableException();
     }
 
-    private void WriteInspection(string? text)
+    private void WriteInspection(InspectionResult? report)
     {
+        if (report == null)
+        {
+            return;
+        }
+
+        var text = string.Join(Environment.NewLine, report.Lines);
+
         if (!string.IsNullOrEmpty(text))
         {
             output.WriteLine(text);
@@ -97,15 +103,47 @@ public class DiscoveryCommand(
         // Scan the requested files for declarations
         var scan = definitionsOrchestrator.Orchestrate(parsed);
 
-        // Print counts only after a complete scan
-        var reported = reportDefinitions.Execute(scan);
+        return ReportDefinitions(scan);
+    }
 
-        if (reported is not Result<Unit>.Success)
+    private int ReportDefinitions(Result<DefinitionsResult> scan)
+    {
+        if (scan is Result<DefinitionsResult>.Failure { PartialResult: { } partial } failure)
         {
-            return ReportFailure(reported);
+            // An incomplete scan can only show earlier locations for the first selector
+            WriteDefinitionLocations(partial, partial.Query.Names[0]);
+
+            return ReportError($"Search incomplete. {failure.Error}");
+        }
+
+        if (scan is not Result<DefinitionsResult>.Success { Value: var result })
+        {
+            return ReportFailure(scan);
+        }
+
+        // Only a completed scan has reliable totals
+        foreach (var name in result.Query.Names)
+        {
+            WriteDefinitionLocations(result, name);
+            output.WriteLine($"{name} name candidates: {result.Matches[name].Count}");
         }
 
         return Success;
+    }
+
+    private void WriteDefinitionLocations(DefinitionsResult result, string name)
+    {
+        if (result.Query.CountOnly)
+        {
+            return;
+        }
+
+        var lines = definitionLocations.FormatLocations(result.Matches[name].Locations);
+
+        foreach (var line in lines)
+        {
+            output.WriteLine(line);
+        }
     }
 
     private int Lookup(List<string> arguments)
@@ -139,12 +177,14 @@ public class DiscoveryCommand(
             return Success;
         }
 
-        if (matches is Result<LookupResult>.Failure failure)
+        if (matches is Result<LookupResult>.Failure { PartialResult: { } partial } failure)
         {
-            return ReportFailure(failure);
+            output.Write(partial.Text);
+
+            return ReportError(failure.Error);
         }
 
-        throw new UnreachableException();
+        return ReportFailure(matches);
     }
 
     private int Map(List<string> arguments)
@@ -262,11 +302,6 @@ public class DiscoveryCommand(
         if (outcome is not Result<T>.Failure failure)
         {
             throw new UnreachableException();
-        }
-
-        if (failure.PartialOutput != null)
-        {
-            output.Write(failure.PartialOutput);
         }
 
         return ReportError(failure.Error);

@@ -15,7 +15,7 @@ public class ScanDefinitionsUseCaseTests
     }
 
     [Test]
-    public void FailedBatchPreservesOnlyTheFirstSelectorsLocations()
+    public void FailedBatchPreservesStructuredMatchesForEverySelector()
     {
         // Arrange
         var sut = CreateUseCase();
@@ -29,21 +29,22 @@ public class ScanDefinitionsUseCaseTests
             Files = [source, missing]
         };
         var relative = Path.GetRelativePath(Environment.CurrentDirectory, source.FullName);
-        var expected = $"Definition {relative}:1{Environment.NewLine}";
 
         // Act
         var result = sut.Execute(input);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DefinitionsResult>.Failure>());
-        Assert.That(result, Has
-            .Property("PartialOutput")
-            .EqualTo(expected));
+        var partial = GetPartialResult(result);
+        Assert.That(partial.Query, Is.SameAs(query));
+        Assert.That(partial.Matches["Store"].Locations[0].Path, Is.EqualTo(relative));
+        Assert.That(partial.Matches["Load"].Locations[0].Line, Is.EqualTo(1));
+        Assert.That(partial.Matches["Load"].Count, Is.EqualTo(1));
     }
 
     [TestCase(true)]
     [TestCase(false)]
-    public void FailureBeforeAnyMatchDoesNotProduceOutput(bool countOnly)
+    public void FailedFirstReadPreservesTheQueryAndReportsNoMatches(bool countOnly)
     {
         // Arrange
         var sut = CreateUseCase();
@@ -60,17 +61,28 @@ public class ScanDefinitionsUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DefinitionsResult>.Failure>());
-        Assert.That(result, Has.Property("PartialOutput").Null);
+        var partial = GetPartialResult(result);
+        Assert.That(partial.Query, Is.SameAs(query));
+        Assert.That(partial.Matches["Store"].Locations, Is.Empty);
         Assert.That(result, Has
             .Property("Error")
-            .StartsWith("Search incomplete."));
+            .Contains("Missing.cs"));
     }
 
     private ScanDefinitionsUseCase CreateUseCase()
     {
         var decoder = new SourceDecoder();
-        var formatter = new DefinitionLocationFormatter();
 
-        return new ScanDefinitionsUseCase(decoder, formatter);
+        return new ScanDefinitionsUseCase(decoder);
+    }
+
+    private DefinitionsResult GetPartialResult(Result<DefinitionsResult> result)
+    {
+        if (result is Result<DefinitionsResult>.Failure { PartialResult: { } partial })
+        {
+            return partial;
+        }
+
+        throw new AssertionException("Expected an incomplete definition scan.");
     }
 }

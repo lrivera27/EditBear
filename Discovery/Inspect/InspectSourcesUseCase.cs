@@ -35,7 +35,7 @@ public class InspectSourcesUseCase : IUseCase<List<InspectionRequest>, Inspectio
             {
                 var error = $"{request.Path}: {failure.Error}";
 
-                return IncompleteReport(error, report, failure.PartialOutput);
+                return IncompleteReport(error, report, failure.PartialResult);
             }
 
             if (file is Result<InspectionResult>.Success success)
@@ -156,7 +156,7 @@ public class InspectSourcesUseCase : IUseCase<List<InspectionRequest>, Inspectio
 
             if (section is Result<InspectionResult>.Failure failure)
             {
-                return IncompleteReport(failure.Error, report, failure.PartialOutput);
+                return IncompleteReport(failure.Error, report, failure.PartialResult);
             }
 
             if (section is Result<InspectionResult>.Success success)
@@ -295,16 +295,23 @@ public class InspectSourcesUseCase : IUseCase<List<InspectionRequest>, Inspectio
         return $"L{lineNumber} {member.Signature}";
     }
 
-    private Result<InspectionResult> IncompleteReport(string error, InspectionResult report, string? partialOutput)
+    private Result<InspectionResult> IncompleteReport(
+        string error,
+        InspectionResult report,
+        InspectionResult? partial)
     {
-        if (report.Lines.Count == 0)
+        if (partial == null && report.Lines.Count == 0)
         {
-            return new Result<InspectionResult>.Failure(error, partialOutput);
+            return new Result<InspectionResult>.Failure(error);
         }
 
-        var lines = partialOutput == null ? report.Lines : report.Lines.Append(partialOutput);
-        var text = string.Join(Environment.NewLine, lines);
+        if (partial == null)
+        {
+            return new Result<InspectionResult>.Failure(error, report);
+        }
 
-        return new Result<InspectionResult>.Failure(error, text);
+        var combined = new InspectionResult { Lines = [.. report.Lines, .. partial.Lines] };
+
+        return new Result<InspectionResult>.Failure(error, combined);
     }
 }

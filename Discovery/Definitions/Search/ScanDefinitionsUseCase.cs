@@ -8,7 +8,7 @@ using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.Discovery;
 
-public class ScanDefinitionsUseCase(SourceDecoder decoder, DefinitionLocationFormatter formatter)
+public class ScanDefinitionsUseCase(SourceDecoder decoder)
     : IUseCase<DiscoverFilesResult<PrepareDefinitionsResult>, DefinitionsResult>
 {
     private const int MaxWorkers = 8;
@@ -24,16 +24,12 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder, DefinitionLocationFor
 
         // Combine matches in source order up to the first failure
         var scan = CombineScans(names, scans);
+        var result = new DefinitionsResult { Query = query.Request, Matches = scan.Matches };
 
         if (scan.Error != null)
         {
-            // Preserve only earlier locations for the first selector, without a total
-            var partial = PartialOutput(query.Request, scan);
-
-            return new Result<DefinitionsResult>.Failure($"Search incomplete. {scan.Error}", partial);
+            return new Result<DefinitionsResult>.Failure(scan.Error, result);
         }
-
-        var result = new DefinitionsResult { Query = query.Request, Matches = scan.Matches };
 
         return new Result<DefinitionsResult>.Success(result);
     }
@@ -102,25 +98,6 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder, DefinitionLocationFor
         }
 
         return result;
-    }
-
-    private string? PartialOutput(DefinitionsRequest request, DefinitionScan scan)
-    {
-        if (request.CountOnly || request.Names.Count == 0)
-        {
-            return null;
-        }
-
-        var locations = scan.Matches[request.Names[0]].Locations;
-
-        if (locations.Count == 0)
-        {
-            return null;
-        }
-
-        var lines = formatter.FormatLocations(locations);
-
-        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 
     private DefinitionScan ScanFile(

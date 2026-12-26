@@ -103,10 +103,15 @@ public class LookupOrchestratorTests
             .Property("Error")
             .Contains("B.cs"));
         Assert.That(result, Has
-            .Property("PartialOutput")
+            .Property("PartialResult")
+            .Property("Text")
             .Contains(file + ":1"));
-        Assert.That(result, Has.Property("PartialOutput").Not.Contains("name candidates"));
-        Assert.That(result, Has.Property("PartialOutput").Not.Contains("C.cs"));
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Text").Not.Contains("name candidates"));
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Text").Not.Contains("C.cs"));
     }
 
     [TestCase("find", "Load", "Load name candidates: 3")]
@@ -225,9 +230,12 @@ public class LookupOrchestratorTests
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
         Assert.That(result, Has
-            .Property("PartialOutput")
+            .Property("PartialResult")
+            .Property("Text")
             .Contains("A.cs:1"));
-        Assert.That(result, Has.Property("PartialOutput").Not.Contains("A.cs:2"));
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Text").Not.Contains("A.cs:2"));
     }
 
     [Test]
@@ -270,7 +278,9 @@ public class LookupOrchestratorTests
         Assert.That(result, Has
             .Property("Error")
             .Contains("B.cs"));
-        Assert.That(result, Has.Property("PartialOutput").Empty);
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Text").Empty);
     }
 
     [TestCase("references")]
@@ -327,7 +337,7 @@ public class LookupOrchestratorTests
         Assert.That(result, Has
             .Property("Error")
             .StartsWith(expectedError));
-        Assert.That(result, Has.Property("PartialOutput").Null);
+        Assert.That(result, Has.Property("PartialResult").Null);
     }
 
     [Test]

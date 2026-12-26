@@ -6,18 +6,36 @@ public abstract partial class Result<T>
     {
         public string Error { get; }
 
-        public string? PartialOutput { get; }
+        public T? PartialResult { get; }
+        public bool HasPartialResult { get; }
 
-        public Failure(string error, string? partialOutput = null)
+        public Failure(string error)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(error);
             Error = error;
-            PartialOutput = partialOutput;
+        }
+
+        public Failure(string error, T partialResult) : this(error)
+        {
+            ArgumentNullException.ThrowIfNull(partialResult);
+            PartialResult = partialResult;
+            HasPartialResult = true;
         }
 
         public override Result<TNext> Bind<TNext>(IUseCase<T, TNext> next)
         {
-            return new Result<TNext>.Failure(Error, PartialOutput);
+            return Propagate<TNext>();
+        }
+
+        internal Result<TNext>.Failure Propagate<TNext>() where TNext : notnull
+        {
+            // Partial data belongs to the operation that produced it
+            if (this is Result<TNext>.Failure sameType)
+            {
+                return sameType;
+            }
+
+            return new Result<TNext>.Failure(Error);
         }
     }
 }

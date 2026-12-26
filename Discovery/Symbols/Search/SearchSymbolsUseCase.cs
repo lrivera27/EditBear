@@ -12,13 +12,12 @@ public class SearchSymbolsUseCase(
     {
         // Search each selector once and preserve the requested order
         var report = SearchSelectors(scope);
+        var result = new LookupResult { Text = report.Text };
 
         if (report.Error != null)
         {
-            return new Result<LookupResult>.Failure(report.Error, report.Text);
+            return new Result<LookupResult>.Failure(report.Error, result);
         }
-
-        var result = new LookupResult { Text = report.Text };
 
         return new Result<LookupResult>.Success(result);
     }

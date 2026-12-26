@@ -54,11 +54,10 @@ public class DiscoveryCommandFactory
 
         var parseDefinitionsArguments = new ParseDefinitionsArgumentsUseCase();
         var prepareDefinitions = new PrepareDefinitionsUseCase();
-        var locations = new DefinitionLocationFormatter();
-        var scanDefinitions = new ScanDefinitionsUseCase(decoder, locations);
+        var scanDefinitions = new ScanDefinitionsUseCase(decoder);
         var definitionFiles = new DiscoverFilesUseCase<PrepareDefinitionsResult>(testFileNames);
         var definitionsOrchestrator = new DefinitionsOrchestrator(prepareDefinitions, definitionFiles, scanDefinitions);
-        var reportDefinitions = new ReportDefinitionsUseCase(output, locations);
+        var definitionLocations = new DefinitionLocationFormatter();
 
         var parseInspection = new ParseInspectionUseCase();
         var inspectSources = new InspectSourcesUseCase();
@@ -68,7 +67,7 @@ public class DiscoveryCommandFactory
             inspectSources,
             parseDefinitionsArguments,
             definitionsOrchestrator,
-            reportDefinitions,
+            definitionLocations,
             parseLookup,
             lookupOrchestrator,
             parseDefinition,

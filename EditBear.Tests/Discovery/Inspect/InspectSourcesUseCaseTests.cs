@@ -37,7 +37,7 @@ public class InspectSourcesUseCaseTests
     }
 
     [Test]
-    public void FirstFailureHasNoPartialOutput()
+    public void FirstFailureHasNoPartialResult()
     {
         // Arrange
         var sut = new InspectSourcesUseCase();
@@ -50,7 +50,7 @@ public class InspectSourcesUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<InspectionResult>.Failure>());
-        Assert.That(result, Has.Property("PartialOutput").Null);
+        Assert.That(result, Has.Property("PartialResult").Null);
         Assert.That(result, Has
             .Property("Error")
             .Contains("No exact match for --around."));

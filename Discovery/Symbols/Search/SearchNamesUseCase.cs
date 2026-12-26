@@ -28,7 +28,8 @@ public class SearchNamesUseCase(NameSearch names)
     private Result<LookupResult> ReportIncompleteSearch(ReadScopeResult scope, string failure)
     {
         var request = scope.Request;
-        var partial = request.CountOnly ? string.Empty : names.Search(scope, request.Selectors[0]);
+        var text = request.CountOnly ? string.Empty : names.Search(scope, request.Selectors[0]);
+        var partial = new LookupResult { Text = text };
 
         return new Result<LookupResult>.Failure($"Search incomplete. {failure}", partial);
     }

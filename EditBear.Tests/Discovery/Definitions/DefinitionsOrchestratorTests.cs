@@ -15,8 +15,7 @@ public class DefinitionsOrchestratorTests
         var testFiles = new TestFileNames();
         var discover = new DiscoverFilesUseCase<PrepareDefinitionsResult>(testFiles);
         var decoder = new SourceDecoder();
-        var formatter = new DefinitionLocationFormatter();
-        var scan = new ScanDefinitionsUseCase(decoder, formatter);
+        var scan = new ScanDefinitionsUseCase(decoder);
         var sut = new DefinitionsOrchestrator(prepare, discover, scan);
         var request = new DefinitionsRequest { Names = names.ToList(), Path = string.Empty };
 
