@@ -1,7 +1,7 @@
 namespace EditBear.Discovery.Symbols;
 
 public class LookupOrchestrator(
-    DiscoverFilesUseCase<LookupRequest> discoverFiles,
+    DiscoverFilesUseCase discoverFiles,
     PrepareLookupUseCase prepareLookup,
     ReadScopeUseCase readScope,
     SearchNamesUseCase searchNames,
@@ -11,10 +11,10 @@ public class LookupOrchestrator(
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {
         // Select the named file or walk the requested search root
-        var files = discoverFiles.Execute(request);
+        var files = discoverFiles.Execute(request.FileSearch);
 
         // Select the source files and resolve implicit imports
-        var sources = prepareLookup.Execute(files);
+        var sources = prepareLookup.Execute(files, request);
 
         // Parse the files into syntax trees in path order
         var scope = readScope.Execute(sources);

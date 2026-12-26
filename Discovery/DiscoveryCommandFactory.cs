@@ -8,7 +8,7 @@ public class DiscoveryCommandFactory
     public DiscoveryCommand Create(TextReader? input, TextWriter output, TextWriter error, List<string>? references = null)
     {
         var testFileNames = new TestFileNames();
-        var discoverFiles = new DiscoverFilesUseCase<LookupRequest>(testFileNames);
+        var discoverFiles = new DiscoverFilesUseCase(testFileNames);
         var parseFocusQuery = new ParseFocusQueryUseCase();
         var decoder = new SourceDecoder();
 
@@ -45,18 +45,15 @@ public class DiscoveryCommandFactory
 
         var focusSource = new FocusSource(testFileNames);
         var focus = new FocusUseCase(decoder, focusSource);
-        var focusFiles = new DiscoverFilesUseCase<ParseFocusQueryResult>(testFileNames);
-        var focusOrchestrator = new FocusOrchestrator(parseFocusQuery, focusFiles, focus);
+        var focusOrchestrator = new FocusOrchestrator(parseFocusQuery, discoverFiles, focus);
 
         var inspectProjects = new InspectProjectsUseCase();
-        var workspaceFiles = new DiscoverFilesUseCase<DiscoverFilesRequest>(testFileNames);
-        var projectMapOrchestrator = new ProjectMapOrchestrator(workspaceFiles, inspectProjects);
+        var projectMapOrchestrator = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
 
         var parseDefinitionsArguments = new ParseDefinitionsArgumentsUseCase();
         var prepareDefinitions = new PrepareDefinitionsUseCase();
         var scanDefinitions = new ScanDefinitionsUseCase(decoder);
-        var definitionFiles = new DiscoverFilesUseCase<PrepareDefinitionsResult>(testFileNames);
-        var definitionsOrchestrator = new DefinitionsOrchestrator(prepareDefinitions, definitionFiles, scanDefinitions);
+        var definitionsOrchestrator = new DefinitionsOrchestrator(prepareDefinitions, discoverFiles, scanDefinitions);
         var definitionLocations = new DefinitionLocationFormatter();
 
         var parseInspection = new ParseInspectionUseCase();

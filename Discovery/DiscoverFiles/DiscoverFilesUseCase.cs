@@ -1,7 +1,7 @@
 namespace EditBear.Discovery;
 
-public class DiscoverFilesUseCase<TRequest>(TestFileNames testFileNames)
-    : IUseCase<TRequest, DiscoverFilesResult<TRequest>> where TRequest : IFileSearch
+public class DiscoverFilesUseCase(TestFileNames testFileNames)
+    : IUseCase<DiscoverFilesRequest, DiscoverFilesResult>
 {
     private const string CheckoutMarker = ".git";
     private readonly HashSet<string> ignoredDirectories = new(StringComparer.OrdinalIgnoreCase)
@@ -9,32 +9,32 @@ public class DiscoverFilesUseCase<TRequest>(TestFileNames testFileNames)
         ".vs", ".claude", "bin", "obj", "node_modules",
     };
 
-    public Result<DiscoverFilesResult<TRequest>> Execute(TRequest request)
+    public Result<DiscoverFilesResult> Execute(DiscoverFilesRequest request)
     {
-        var path = request.ScanPath;
+        var path = request.Path;
 
         // An explicitly named source file takes precedence over directory filters
         if (path.HasSourceFileExtension() && File.Exists(path))
         {
             var file = new FileInfo(path);
-            var selection = new DiscoverFilesResult<TRequest> { Request = request, Files = [file] };
+            var selection = new DiscoverFilesResult { Files = [file] };
 
-            return new Result<DiscoverFilesResult<TRequest>>.Success(selection);
+            return new Result<DiscoverFilesResult>.Success(selection);
         }
 
         // Reject invalid paths before handing a file sequence to the caller
         if (!Directory.Exists(path))
         {
-            return new Result<DiscoverFilesResult<TRequest>>.Failure(
+            return new Result<DiscoverFilesResult>.Failure(
                 $"Choose an existing directory or .cs or .vb file. Received '{path}'.");
         }
 
         // Read directory entries only as the caller requests files
         var directory = new DirectoryInfo(path);
-        var files = EnumerateFiles(directory, request.ScanScope, request.ExcludeTests);
-        var result = new DiscoverFilesResult<TRequest> { Request = request, Files = files };
+        var files = EnumerateFiles(directory, request.Scope, request.ExcludeTests);
+        var result = new DiscoverFilesResult { Files = files };
 
-        return new Result<DiscoverFilesResult<TRequest>>.Success(result);
+        return new Result<DiscoverFilesResult>.Success(result);
     }
 
     private IEnumerable<FileInfo> EnumerateFiles(DirectoryInfo directory, SourceScope scope, bool excludeTests)

@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace EditBear.Discovery;
 
-public class InspectProjectsUseCase : IUseCase<DiscoverFilesResult<DiscoverFilesRequest>, ProjectMapResult>
+public class InspectProjectsUseCase : IUseCase<InspectProjectsRequest, ProjectMapResult>
 {
     private const string CSharpProjectExtension = ".csproj";
     private const string VisualBasicProjectExtension = ".vbproj";
@@ -10,7 +10,7 @@ public class InspectProjectsUseCase : IUseCase<DiscoverFilesResult<DiscoverFiles
     private const string ProjectReferenceElement = "ProjectReference";
     private const string PackageReferenceElement = "PackageReference";
 
-    public Result<ProjectMapResult> Execute(DiscoverFilesResult<DiscoverFilesRequest> input)
+    public Result<ProjectMapResult> Execute(InspectProjectsRequest input)
     {
         try
         {
@@ -18,9 +18,8 @@ public class InspectProjectsUseCase : IUseCase<DiscoverFilesResult<DiscoverFiles
             var projects = input.Files.Where(IsProject);
 
             // Describe each project by its relative path and declared references
-            var root = new DirectoryInfo(input.Request.ScanPath);
             var descriptions = projects
-                .Select(file => DescribeProject(root, file))
+                .Select(file => DescribeProject(input.Root, file))
                 .ToList();
 
             var result = new ProjectMapResult { Projects = descriptions };

@@ -1,7 +1,6 @@
 namespace EditBear.Discovery;
 
-public class DefinitionsResult
+public class ScanDefinitionsResult
 {
-    public required DefinitionsRequest Query { get; set; }
     public required Dictionary<string, DefinitionMatches> Matches { get; set; }
 }

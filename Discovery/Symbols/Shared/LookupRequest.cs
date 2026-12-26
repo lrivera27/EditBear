@@ -1,6 +1,6 @@
 namespace EditBear.Discovery.Symbols;
 
-public class LookupRequest : IFileSearch
+public class LookupRequest
 {
     public string Verb { get; set; } = string.Empty;
     public string Path { get; set; } = ".";
@@ -14,7 +14,10 @@ public class LookupRequest : IFileSearch
     public bool IsDefinition => Verb == "definition";
     public bool RequiresBinding => IsDefinition || Selectors.Any(name => name.Contains('.'));
     public bool IsNameLookup => !RequiresBinding && Project == null;
-    public string ScanPath => IsDefinition ? "." : Path;
-    public DirectoryInfo ScanRoot => new(ScanPath);
-    public SourceScope ScanScope => RequiresBinding ? SourceScope.Checkout : SourceScope.Workspace;
+    public DiscoverFilesRequest FileSearch => new()
+    {
+        Path = IsDefinition ? "." : Path,
+        Scope = RequiresBinding ? SourceScope.Checkout : SourceScope.Workspace,
+        ExcludeTests = ExcludeTests
+    };
 }

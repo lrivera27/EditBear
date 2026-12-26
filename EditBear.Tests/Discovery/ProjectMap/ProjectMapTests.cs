@@ -19,10 +19,10 @@ public class ProjectMapTests
     {
         // Arrange
         var testFileNames = new TestFileNames();
-        var discoverFiles = new DiscoverFilesUseCase<DiscoverFilesRequest>(testFileNames);
+        var discoverFiles = new DiscoverFilesUseCase(testFileNames);
         var inspectProjects = new InspectProjectsUseCase();
         var sut = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
-        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = SourceScope.Workspace };
+        var request = new DiscoverFilesRequest { Path = root.FullName, Scope = SourceScope.Workspace };
         var build = root.CreateSubdirectory("obj");
         File.WriteAllText(Path.Combine(build.FullName, "Ignore.csproj"), "invalid");
         File.WriteAllText(Path.Combine(root.FullName, "Legacy.vbproj"), "<Project/>");

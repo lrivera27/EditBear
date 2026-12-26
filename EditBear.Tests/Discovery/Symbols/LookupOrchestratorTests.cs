@@ -359,7 +359,7 @@ public class LookupOrchestratorTests
     {
         references ??= [];
         var testFiles = new TestFileNames();
-        var discoverFiles = new DiscoverFilesUseCase<LookupRequest>(testFiles);
+        var discoverFiles = new DiscoverFilesUseCase(testFiles);
         var settings = new ProjectSettings();
         var projects = new ProjectDiscovery(settings);
         var prepareLookup = new PrepareLookupUseCase(settings, projects);

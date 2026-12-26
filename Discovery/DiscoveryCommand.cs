@@ -100,45 +100,51 @@ public class DiscoveryCommand(
         // Parse the declaration names and search options
         var parsed = parseDefinitionsArguments.Execute(arguments);
 
-        // Scan the requested files for declarations
-        var scan = definitionsOrchestrator.Orchestrate(parsed);
+        if (parsed is not Result<DefinitionsRequest>.Success { Value: var request })
+        {
+            return ReportFailure(parsed);
+        }
 
-        return ReportDefinitions(scan);
+        // Scan once and keep the original selector order for reporting
+        var scan = definitionsOrchestrator.Orchestrate(request);
+
+        return ReportDefinitions(request, scan);
     }
 
-    private int ReportDefinitions(Result<DefinitionsResult> scan)
+    private int ReportDefinitions(DefinitionsRequest request, Result<ScanDefinitionsResult> scan)
     {
-        if (scan is Result<DefinitionsResult>.Failure { PartialResult: { } partial } failure)
+        if (scan is Result<ScanDefinitionsResult>.Failure { PartialResult: { } partial } failure)
         {
             // An incomplete scan can only show earlier locations for the first selector
-            WriteDefinitionLocations(partial, partial.Query.Names[0]);
+            WriteDefinitionLocations(partial.Matches[request.Names[0]], request.CountOnly);
 
             return ReportError($"Search incomplete. {failure.Error}");
         }
 
-        if (scan is not Result<DefinitionsResult>.Success { Value: var result })
+        if (scan is not Result<ScanDefinitionsResult>.Success { Value: var result })
         {
             return ReportFailure(scan);
         }
 
         // Only a completed scan has reliable totals
-        foreach (var name in result.Query.Names)
+        foreach (var name in request.Names)
         {
-            WriteDefinitionLocations(result, name);
-            output.WriteLine($"{name} name candidates: {result.Matches[name].Count}");
+            var matches = result.Matches[name];
+            WriteDefinitionLocations(matches, request.CountOnly);
+            output.WriteLine($"{name} name candidates: {matches.Count}");
         }
 
         return Success;
     }
 
-    private void WriteDefinitionLocations(DefinitionsResult result, string name)
+    private void WriteDefinitionLocations(DefinitionMatches matches, bool countOnly)
     {
-        if (result.Query.CountOnly)
+        if (countOnly)
         {
             return;
         }
 
-        var lines = definitionLocations.FormatLocations(result.Matches[name].Locations);
+        var lines = definitionLocations.FormatLocations(matches.Locations);
 
         foreach (var line in lines)
         {
@@ -196,7 +202,7 @@ public class DiscoveryCommand(
             return ReportError("Usage: map [directory]");
         }
 
-        var request = new DiscoverFilesRequest { ScanPath = root, ScanScope = SourceScope.Workspace };
+        var request = new DiscoverFilesRequest { Path = root, Scope = SourceScope.Workspace };
 
         // Map projects to their declared dependencies
         var map = projectMapOrchestrator.Orchestrate(request);

@@ -21,7 +21,7 @@ public class PrepareLookupUseCaseTests
         // Arrange
         var sut = CreateUseCase();
         var request = new LookupRequest { Verb = "find", Selectors = ["Load"], Project = "Missing.csproj" };
-        var input = new DiscoverFilesResult<LookupRequest> { Request = request, Files = [] };
+        var input = new PrepareLookupRequest { Request = request, Files = [] };
 
         // Act
         var result = sut.Execute(input);
@@ -42,7 +42,7 @@ public class PrepareLookupUseCaseTests
         var project = new FileInfo(Path.Combine(root.FullName, "Store.csproj"));
         File.WriteAllText(project.FullName, "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>");
         var request = new LookupRequest { Verb = "callers", Selectors = ["Store.Load"] };
-        var input = new DiscoverFilesResult<LookupRequest> { Request = request, Files = [source, project] };
+        var input = new PrepareLookupRequest { Request = request, Files = [source, project] };
 
         // Act
         var result = sut.Execute(input);
@@ -63,7 +63,7 @@ public class PrepareLookupUseCaseTests
         // Arrange
         var sut = CreateUseCase();
         var request = new LookupRequest { Verb = "find", Selectors = ["Store"] };
-        var input = new DiscoverFilesResult<LookupRequest> { Request = request, Files = [] };
+        var input = new PrepareLookupRequest { Request = request, Files = [] };
 
         // Act
         var result = sut.Execute(input);
@@ -84,7 +84,7 @@ public class PrepareLookupUseCaseTests
         var visualBasic = new FileInfo(Path.Combine(root.FullName, "App.vb"));
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.csproj"));
         var request = new LookupRequest { Verb = "find", Selectors = ["Store"] };
-        var input = new DiscoverFilesResult<LookupRequest> { Request = request, Files = [csharp, visualBasic, missing] };
+        var input = new PrepareLookupRequest { Request = request, Files = [csharp, visualBasic, missing] };
 
         // Act
         var result = sut.Execute(input);

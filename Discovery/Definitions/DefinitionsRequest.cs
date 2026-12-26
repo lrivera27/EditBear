@@ -6,4 +6,11 @@ public class DefinitionsRequest
     public string Path { get; set; } = ".";
     public bool ExcludeTests { get; set; }
     public bool CountOnly { get; set; }
+
+    public DiscoverFilesRequest FileSearch => new()
+    {
+        Path = Path,
+        Scope = SourceScope.Workspace,
+        ExcludeTests = ExcludeTests
+    };
 }

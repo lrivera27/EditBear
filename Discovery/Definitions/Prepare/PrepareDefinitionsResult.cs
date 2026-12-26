@@ -1,10 +1,7 @@
 namespace EditBear.Discovery;
 
-public class PrepareDefinitionsResult : IFileSearch
+public class PrepareDefinitionsResult
 {
-    public required DefinitionsRequest Request { get; set; }
-    public required List<string> DistinctNames { get; set; }
-    public string ScanPath => Request.Path;
-    public SourceScope ScanScope => SourceScope.Workspace;
-    public bool ExcludeTests => Request.ExcludeTests;
+    public required List<string> Names { get; set; }
+    public bool CountOnly { get; set; }
 }

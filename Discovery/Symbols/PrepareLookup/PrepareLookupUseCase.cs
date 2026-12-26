@@ -3,9 +3,9 @@ using System.Xml;
 namespace EditBear.Discovery.Symbols;
 
 public class PrepareLookupUseCase(ProjectSettings settings, ProjectDiscovery projects)
-    : IUseCase<DiscoverFilesResult<LookupRequest>, PrepareLookupResult>
+    : IUseCase<PrepareLookupRequest, PrepareLookupResult>
 {
-    public Result<PrepareLookupResult> Execute(DiscoverFilesResult<LookupRequest> input)
+    public Result<PrepareLookupResult> Execute(PrepareLookupRequest input)
     {
         var request = input.Request;
 

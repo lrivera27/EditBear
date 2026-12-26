@@ -20,7 +20,7 @@ public class DiscoverFilesUseCaseTests
     {
         // Arrange
         var sut = CreateUseCase();
-        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = scope };
+        var request = new DiscoverFilesRequest { Path = root.FullName, Scope = scope };
         var app = root.CreateSubdirectory("App");
         var nested = app.CreateSubdirectory("Nested");
         var build = root.CreateSubdirectory("obj");
@@ -40,20 +40,16 @@ public class DiscoverFilesUseCaseTests
     }
 
     [Test]
-    public void PreservesTheOriginalRequestEvenWhenTheDirectoryIsEmpty()
+    public void ReturnsAnEmptySequenceForAnEmptyDirectory()
     {
         // Arrange
         var sut = CreateUseCase();
-        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = SourceScope.Workspace };
+        var request = new DiscoverFilesRequest { Path = root.FullName, Scope = SourceScope.Workspace };
 
         // Act
         var result = sut.Execute(request);
 
         // Assert
-        Assert.That(result, Has
-            .Property("Value")
-            .Property("Request")
-            .SameAs(request));
         Assert.That(result, Has
             .Property("Value")
             .Property("Files").Empty);
@@ -64,7 +60,7 @@ public class DiscoverFilesUseCaseTests
     {
         // Arrange
         var sut = CreateUseCase();
-        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = SourceScope.Checkout };
+        var request = new DiscoverFilesRequest { Path = root.FullName, Scope = SourceScope.Checkout };
         var result = sut.Execute(request);
         File.WriteAllText(Path.Combine(root.FullName, "Added.cs"), string.Empty);
 
@@ -84,7 +80,7 @@ public class DiscoverFilesUseCaseTests
         var path = Path.Combine(root.FullName, name);
         File.WriteAllText(path, string.Empty);
         File.WriteAllText(Path.Combine(root.FullName, "Sibling.cs"), string.Empty);
-        var request = new DiscoverFilesRequest { ScanPath = path, ScanScope = SourceScope.Workspace, ExcludeTests = true };
+        var request = new DiscoverFilesRequest { Path = path, Scope = SourceScope.Workspace, ExcludeTests = true };
 
         // Act
         var result = sut.Execute(request);
@@ -101,13 +97,13 @@ public class DiscoverFilesUseCaseTests
         var sut = CreateUseCase();
         var path = Path.Combine(root.FullName, "Readme.txt");
         File.WriteAllText(path, "Store");
-        var request = new DiscoverFilesRequest { ScanPath = path, ScanScope = SourceScope.Workspace };
+        var request = new DiscoverFilesRequest { Path = path, Scope = SourceScope.Workspace };
 
         // Act
         var result = sut.Execute(request);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<DiscoverFilesResult<DiscoverFilesRequest>>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<DiscoverFilesResult>.Failure>());
         Assert.That(result, Has
             .Property("Error")
             .Contains(path));
@@ -119,28 +115,28 @@ public class DiscoverFilesUseCaseTests
         // Arrange
         var sut = CreateUseCase();
         var path = Path.Combine(root.FullName, "Missing.cs");
-        var request = new DiscoverFilesRequest { ScanPath = path, ScanScope = SourceScope.Workspace };
+        var request = new DiscoverFilesRequest { Path = path, Scope = SourceScope.Workspace };
 
         // Act
         var result = sut.Execute(request);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<DiscoverFilesResult<DiscoverFilesRequest>>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<DiscoverFilesResult>.Failure>());
         Assert.That(result, Has
             .Property("Error")
             .Contains(path));
     }
 
-    private DiscoverFilesUseCase<DiscoverFilesRequest> CreateUseCase()
+    private DiscoverFilesUseCase CreateUseCase()
     {
         var testFileNames = new TestFileNames();
 
-        return new DiscoverFilesUseCase<DiscoverFilesRequest>(testFileNames);
+        return new DiscoverFilesUseCase(testFileNames);
     }
 
-    private IEnumerable<FileInfo> SelectedFiles(Result<DiscoverFilesResult<DiscoverFilesRequest>> result)
+    private IEnumerable<FileInfo> SelectedFiles(Result<DiscoverFilesResult> result)
     {
-        if (result is Result<DiscoverFilesResult<DiscoverFilesRequest>>.Success success)
+        if (result is Result<DiscoverFilesResult>.Success success)
         {
             return success.Value.Files;
         }

@@ -1,8 +1,8 @@
 namespace EditBear.Discovery;
 
-public class DiscoverFilesRequest : IFileSearch
+public class DiscoverFilesRequest
 {
-    public required string ScanPath { get; set; }
-    public required SourceScope ScanScope { get; set; }
+    public required string Path { get; set; }
+    public required SourceScope Scope { get; set; }
     public bool ExcludeTests { get; set; }
 }

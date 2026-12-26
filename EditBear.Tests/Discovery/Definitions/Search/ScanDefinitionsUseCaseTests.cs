@@ -15,6 +15,25 @@ public class ScanDefinitionsUseCaseTests
     }
 
     [Test]
+    public void DirectScanCountsEachSpellingOnceWithoutChangingTheInput()
+    {
+        // Arrange
+        var sut = CreateUseCase();
+        var file = new FileInfo(Path.Combine(root.FullName, "Store.cs"));
+        File.WriteAllText(file.FullName, "class Store { void Load() {} }");
+        var request = new ScanDefinitionsRequest { Files = [file], Names = ["Load", "load", "Load"] };
+
+        // Act
+        var result = sut.Execute(request);
+
+        // Assert
+        var scan = GetCompletedScan(result);
+        Assert.That(scan.Matches["Load"].Count, Is.EqualTo(1));
+        Assert.That(scan.Matches["load"].Count, Is.Zero);
+        Assert.That(request.Names, Is.EqualTo(new List<string> { "Load", "load", "Load" }));
+    }
+
+    [Test]
     public void FailedBatchPreservesStructuredMatchesForEverySelector()
     {
         // Arrange
@@ -22,10 +41,9 @@ public class ScanDefinitionsUseCaseTests
         var source = new FileInfo(Path.Combine(root.FullName, "A.cs"));
         File.WriteAllText(source.FullName, "class Store { void Load() {} }");
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.cs"));
-        var query = new DefinitionsRequest { Names = ["Store", "Load"] };
-        var input = new DiscoverFilesResult<PrepareDefinitionsResult>
+        var input = new ScanDefinitionsRequest
         {
-            Request = new PrepareDefinitionsResult { Request = query, DistinctNames = ["Store", "Load"] },
+            Names = ["Store", "Load"],
             Files = [source, missing]
         };
         var relative = Path.GetRelativePath(Environment.CurrentDirectory, source.FullName);
@@ -34,9 +52,8 @@ public class ScanDefinitionsUseCaseTests
         var result = sut.Execute(input);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<DefinitionsResult>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<ScanDefinitionsResult>.Failure>());
         var partial = GetPartialResult(result);
-        Assert.That(partial.Query, Is.SameAs(query));
         Assert.That(partial.Matches["Store"].Locations[0].Path, Is.EqualTo(relative));
         Assert.That(partial.Matches["Load"].Locations[0].Line, Is.EqualTo(1));
         Assert.That(partial.Matches["Load"].Count, Is.EqualTo(1));
@@ -44,15 +61,15 @@ public class ScanDefinitionsUseCaseTests
 
     [TestCase(true)]
     [TestCase(false)]
-    public void FailedFirstReadPreservesTheQueryAndReportsNoMatches(bool countOnly)
+    public void FailedFirstReadReportsNoMatches(bool countOnly)
     {
         // Arrange
         var sut = CreateUseCase();
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.cs"));
-        var query = new DefinitionsRequest { Names = ["Store"], CountOnly = countOnly };
-        var input = new DiscoverFilesResult<PrepareDefinitionsResult>
+        var input = new ScanDefinitionsRequest
         {
-            Request = new PrepareDefinitionsResult { Request = query, DistinctNames = ["Store"] },
+            Names = ["Store"],
+            CountOnly = countOnly,
             Files = [missing]
         };
 
@@ -60,9 +77,8 @@ public class ScanDefinitionsUseCaseTests
         var result = sut.Execute(input);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<DefinitionsResult>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<ScanDefinitionsResult>.Failure>());
         var partial = GetPartialResult(result);
-        Assert.That(partial.Query, Is.SameAs(query));
         Assert.That(partial.Matches["Store"].Locations, Is.Empty);
         Assert.That(result, Has
             .Property("Error")
@@ -76,9 +92,19 @@ public class ScanDefinitionsUseCaseTests
         return new ScanDefinitionsUseCase(decoder);
     }
 
-    private DefinitionsResult GetPartialResult(Result<DefinitionsResult> result)
+    private ScanDefinitionsResult GetCompletedScan(Result<ScanDefinitionsResult> result)
     {
-        if (result is Result<DefinitionsResult>.Failure { PartialResult: { } partial })
+        if (result is Result<ScanDefinitionsResult>.Success success)
+        {
+            return success.Value;
+        }
+
+        throw new AssertionException("Expected a completed definition scan.");
+    }
+
+    private ScanDefinitionsResult GetPartialResult(Result<ScanDefinitionsResult> result)
+    {
+        if (result is Result<ScanDefinitionsResult>.Failure { PartialResult: { } partial })
         {
             return partial;
         }

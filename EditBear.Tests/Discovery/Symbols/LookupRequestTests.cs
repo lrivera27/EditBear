@@ -23,8 +23,8 @@ public class LookupRequestTests
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
         var request = ((Result<LookupRequest>.Success)result).Value;
-        Assert.That(request.ScanRoot.FullName, Is.EqualTo(Path.GetFullPath("src")));
-        Assert.That(request.ScanScope, Is.EqualTo(expectedScope));
+        Assert.That(request.FileSearch.Path, Is.EqualTo("src"));
+        Assert.That(request.FileSearch.Scope, Is.EqualTo(expectedScope));
     }
 
     [Test]
@@ -40,8 +40,8 @@ public class LookupRequestTests
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
         var request = ((Result<LookupRequest>.Success)result).Value;
         Assert.That(request.Path, Is.EqualTo("Store.cs"));
-        Assert.That(request.ScanRoot.FullName, Is.EqualTo(Environment.CurrentDirectory));
-        Assert.That(request.ScanScope, Is.EqualTo(SourceScope.Checkout));
+        Assert.That(request.FileSearch.Path, Is.EqualTo("."));
+        Assert.That(request.FileSearch.Scope, Is.EqualTo(SourceScope.Checkout));
         Assert.That(request.RequiresBinding, Is.True);
     }
 }

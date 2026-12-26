@@ -1,7 +1,7 @@
 namespace EditBear.Discovery.Symbols;
 
 public class DefinitionOrchestrator(
-    DiscoverFilesUseCase<LookupRequest> discoverFiles,
+    DiscoverFilesUseCase discoverFiles,
     PrepareLookupUseCase prepareLookup,
     ReadScopeUseCase readScope,
     CompileScopeUseCase compileScope,
@@ -10,10 +10,10 @@ public class DefinitionOrchestrator(
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {
         // Prepare a lazy search of the current checkout
-        var files = discoverFiles.Execute(request);
+        var files = discoverFiles.Execute(request.FileSearch);
 
         // An explicit project selects its own sources without walking the checkout
-        var sources = prepareLookup.Execute(files);
+        var sources = prepareLookup.Execute(files, request);
 
         // Parse the C# sources into syntax trees
         var scope = readScope.Execute(sources);

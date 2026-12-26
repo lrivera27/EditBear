@@ -1,7 +1,7 @@
 namespace EditBear.Discovery;
 
 public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
-    : IUseCase<DiscoverFilesResult<ParseFocusQueryResult>, FocusResult>
+    : IUseCase<FocusSearchRequest, FocusResult>
 {
     private const int TaskExcerptsPerFile = 12;
     private const int LiteralExcerptsPerFile = 4;
@@ -24,20 +24,18 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
     private const int FileWeightDivisor = 4;
     private const int TrimThreshold = RetainedExcerpts * 2;
 
-    public Result<FocusResult> Execute(DiscoverFilesResult<ParseFocusQueryResult> files)
+    public Result<FocusResult> Execute(FocusSearchRequest request)
     {
-        var query = files.Request;
-
         try
         {
             // Reject linked directories before enumerating source files
-            if (query.Directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (request.Directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 return new Result<FocusResult>.Failure("Choose a directory without a link.");
             }
 
             // Read source files in batches and retain the strongest excerpts
-            var candidates = FindCandidates(query.Directory, query.Terms, files.Files);
+            var candidates = FindCandidates(request.Directory, request.Terms, request.Files);
 
             if (candidates.Error != null)
             {

@@ -2,7 +2,7 @@ namespace EditBear.Discovery;
 
 public class FocusOrchestrator(
     ParseFocusQueryUseCase parseFocusQuery,
-    DiscoverFilesUseCase<ParseFocusQueryResult> discoverFiles,
+    DiscoverFilesUseCase discoverFiles,
     FocusUseCase focus) : IOrchestrator<FocusRequest, FocusResult>
 {
     public Result<FocusResult> Orchestrate(FocusRequest request)
@@ -11,9 +11,9 @@ public class FocusOrchestrator(
         var query = parseFocusQuery.Execute(request);
 
         // Limit the search to the current checkout
-        var files = discoverFiles.Execute(query);
+        var files = discoverFiles.Execute(request.FileSearch);
 
         // Select the most relevant implementation and test excerpts
-        return focus.Execute(files);
+        return focus.Execute(query, files);
     }
 }

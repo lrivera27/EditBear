@@ -9,41 +9,45 @@ using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 namespace EditBear.Discovery;
 
 public class ScanDefinitionsUseCase(SourceDecoder decoder)
-    : IUseCase<DiscoverFilesResult<PrepareDefinitionsResult>, DefinitionsResult>
+    : IUseCase<ScanDefinitionsRequest, ScanDefinitionsResult>
 {
     private const int MaxWorkers = 8;
     private const int FilesPerWorker = 2;
 
-    public Result<DefinitionsResult> Execute(DiscoverFilesResult<PrepareDefinitionsResult> input)
+    public Result<ScanDefinitionsResult> Execute(ScanDefinitionsRequest request)
     {
-        var query = input.Request;
-        var names = query.DistinctNames;
+        if (request.Names.Count == 0)
+        {
+            return new Result<ScanDefinitionsResult>.Failure("Expected at least one declaration name.");
+        }
+
+        // Scan each spelling once even when files and names are supplied directly
+        var names = request.Names
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
         // Scan C# and VB files in bounded batches
-        var scans = ScanSources(input.Files, names, query.Request);
+        var scans = ScanSources(request, names);
 
         // Combine matches in source order up to the first failure
         var scan = CombineScans(names, scans);
-        var result = new DefinitionsResult { Query = query.Request, Matches = scan.Matches };
+        var result = new ScanDefinitionsResult { Matches = scan.Matches };
 
         if (scan.Error != null)
         {
-            return new Result<DefinitionsResult>.Failure(scan.Error, result);
+            return new Result<ScanDefinitionsResult>.Failure(scan.Error, result);
         }
 
-        return new Result<DefinitionsResult>.Success(result);
+        return new Result<ScanDefinitionsResult>.Success(result);
     }
 
-    private IEnumerable<DefinitionScan> ScanSources(
-        IEnumerable<FileInfo> files,
-        List<string> names,
-        DefinitionsRequest request)
+    private IEnumerable<DefinitionScan> ScanSources(ScanDefinitionsRequest request, List<string> names)
     {
         var terms = names.ToArray();
         var candidates = SearchValues.Create(terms, StringComparison.OrdinalIgnoreCase);
         var selectors = names.ToLookup(name => name, StringComparer.OrdinalIgnoreCase);
         var workers = Math.Min(Environment.ProcessorCount, MaxWorkers);
-        var sources = files.Where(file => file.Extension.ToLowerInvariant() is ".cs" or ".vb");
+        var sources = request.Files.Where(file => file.Extension.ToLowerInvariant() is ".cs" or ".vb");
 
         DefinitionScan Scan(FileInfo file) => ScanFile(file, candidates, selectors, request.CountOnly);
 
