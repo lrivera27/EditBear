@@ -23,8 +23,7 @@ public class GenerationFactory
 
         var parseProperties = new ParseImplementPropertiesUseCase();
         var readContract = new ReadPropertyContractUseCase(writer);
-        var builder = new ImplementationBuilder(rules);
-        var planProperties = new PlanPropertyImplementationsUseCase(rules, builder);
+        var planProperties = new PlanPropertyImplementationsUseCase(rules);
         var implementPropertiesOrchestrator = new ImplementPropertiesOrchestrator(parseProperties, readContract, planProperties);
 
         var parseMethod = new ParseImplementMethodUseCase();
