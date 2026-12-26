@@ -2,7 +2,8 @@ namespace EditBear.Discovery.Symbols;
 
 public class DefinitionSourcesOrchestrator(
     ParseDefinitionUseCase parseDefinition,
-    ResolveProjectUseCase resolveProject,
+    ResolveCallerUseCase resolveCaller,
+    ResolveLibraryUseCase resolveLibrary,
     DiscoverFilesUseCase discoverFiles,
     PrepareLookupUseCase prepareLookup) : IOrchestrator<List<string>, PrepareLookupResult>
 {
@@ -15,8 +16,13 @@ public class DefinitionSourcesOrchestrator(
             return parsed.PropagateFailure<PrepareLookupResult>();
 
         if (request.Project != null)
-            // Restrict binding to the caller and its direct project reference
-            return resolveProject.Execute(request);
+        {
+            // Locate the caller's source files and its direct project reference
+            var caller = resolveCaller.Execute(request);
+
+            // Add the referenced library only after the caller is valid
+            return resolveLibrary.Execute(caller, request);
+        }
 
         // Search the current checkout when no project was specified
         var files = discoverFiles.Execute(request.FileSearch);

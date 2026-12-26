@@ -7,6 +7,7 @@ public class LookupOrchestrator(
     ReadScopeUseCase readScope,
     SearchNamesUseCase searchNames,
     CompileScopeUseCase compileScope,
+    FindSymbolTargetsUseCase findSymbolTargets,
     SearchSymbolsUseCase searchSymbols) : IOrchestrator<List<string>, LookupResult>
 {
     public Result<LookupResult> Orchestrate(List<string> arguments)
@@ -33,9 +34,10 @@ public class LookupOrchestrator(
         // Compile once for all qualified selectors in the batch
         var compiledScope = compileScope.Execute(scope);
 
-        // Resolve the requested symbols and report matches in request order
-        var matches = searchSymbols.Execute(compiledScope);
+        // Identify declarations and their related implementations in selector order
+        var targets = findSymbolTargets.Execute(compiledScope);
 
-        return matches;
+        // Search the same compilation for references to those targets
+        return searchSymbols.Execute(compiledScope, targets);
     }
 }

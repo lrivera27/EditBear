@@ -1,13 +1,13 @@
 namespace EditBear.Discovery.Inspect;
 
 public class ReadInspectionSectionsRequest
-    : ICombinedRequest<ReadInspectionSourceResult, InspectionRequest, ReadInspectionSectionsRequest>
+    : ICombinedRequest<IndexInspectionSourceResult, InspectionRequest, ReadInspectionSectionsRequest>
 {
-    public required ReadInspectionSourceResult Source { get; set; }
+    public required IndexInspectionSourceResult Index { get; set; }
     public required InspectionRequest Selection { get; set; }
 
-    public static ReadInspectionSectionsRequest From(ReadInspectionSourceResult source, InspectionRequest selection)
+    public static ReadInspectionSectionsRequest From(IndexInspectionSourceResult index, InspectionRequest selection)
     {
-        return new ReadInspectionSectionsRequest { Source = source, Selection = selection };
+        return new ReadInspectionSectionsRequest { Index = index, Selection = selection };
     }
 }

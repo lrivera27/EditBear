@@ -10,4 +10,6 @@ public class InspectionRequest
     public bool Overloads { get; set; }
     public bool Field { get; set; }
     public bool Constructor { get; set; }
+
+    public bool IsFileExcerpt => Around != null && Names.Count == 0;
 }

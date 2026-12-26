@@ -177,21 +177,7 @@ public class SymbolLookupTests
     public async Task DefinitionFindsTheTypeInTheDirectProjectReference()
     {
         // Arrange
-        var app = root.CreateSubdirectory("App");
-        var library = root.CreateSubdirectory("Library");
-        File.WriteAllText(Path.Combine(app.FullName, "App.cs"), "class App { Store item; }");
-        File.WriteAllText(Path.Combine(library.FullName, "Store.cs"), "public class Store { }");
-        File.WriteAllText(Path.Combine(app.FullName, "App.csproj"), """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-              <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
-            </Project>
-            """);
-        File.WriteAllText(Path.Combine(library.FullName, "Library.csproj"), """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
-            </Project>
-            """);
+        CreateProjectPair();
         using var sut = DefinitionProcess("App/App.cs");
         sut.StartInfo.ArgumentList.Add("--project");
         sut.StartInfo.ArgumentList.Add("App/App.csproj");
@@ -302,6 +288,49 @@ public class SymbolLookupTests
         Assert.That(sut.ExitCode, Is.EqualTo(1));
         Assert.That(await stdout, Is.Empty);
         Assert.That(await stderr, Does.StartWith(expectedError));
+    }
+
+    [TestCase("Outside.cs", "File must be in the calling project.")]
+    [TestCase("App/App.cs", "Library cannot have further references.")]
+    public async Task DefinitionChecksCallerMembershipBeforeTheLibrary(string source, string expectedError)
+    {
+        // Arrange
+        CreateProjectPair("""<ItemGroup><ProjectReference Include="../Other.csproj" /></ItemGroup>""");
+        File.WriteAllText(Path.Combine(root.FullName, "Outside.cs"), "class App { Store item; }");
+        using var sut = DefinitionProcess(source);
+        sut.StartInfo.ArgumentList.Add("--project");
+        sut.StartInfo.ArgumentList.Add("App/App.csproj");
+
+        // Act
+        sut.Start();
+        var stdout = sut.StandardOutput.ReadToEndAsync();
+        var stderr = sut.StandardError.ReadToEndAsync();
+        await sut.WaitForExitAsync();
+
+        // Assert
+        Assert.That(sut.ExitCode, Is.EqualTo(1));
+        Assert.That(await stdout, Is.Empty);
+        Assert.That(await stderr, Does.StartWith(expectedError));
+    }
+
+    private void CreateProjectPair(string libraryItems = "")
+    {
+        var app = root.CreateSubdirectory("App");
+        var library = root.CreateSubdirectory("Library");
+        File.WriteAllText(Path.Combine(app.FullName, "App.cs"), "class App { Store item; }");
+        File.WriteAllText(Path.Combine(library.FullName, "Store.cs"), "public class Store { }");
+        File.WriteAllText(Path.Combine(app.FullName, "App.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(library.FullName, "Library.csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              {libraryItems}
+            </Project>
+            """);
     }
 
     private Process DefinitionProcess(string file)

@@ -171,6 +171,109 @@ public class LookupOrchestratorTests
     }
 
     [Test]
+    public void QualifiedWildcardFollowsOverridesAndImplementationsWithoutInflatingTheMemberCount()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var arguments = new List<string> { "callers", "IStore.L*", root.FullName, "--count" };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            interface IStore { void Load(); }
+            class Store : IStore { public virtual void Load() { } }
+            class Cache : Store { public override void Load() { } }
+            class Reader
+            {
+                void Run(IStore contract, Store store, Cache cache)
+                {
+                    contract.Load();
+                    store.Load();
+                    cache.Load();
+                }
+            }
+            """);
+        var expected = new List<SelectorMatches>
+        {
+            new() { Selector = "IStore.L*", MemberCount = 1, Count = 3 }
+        };
+
+        // Act
+        var result = sut.Orchestrate(arguments);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Matches")
+            .EqualTo(expected)
+            .UsingPropertiesComparer());
+    }
+
+    [Test]
+    public void RepeatedSelectorsKeepTheirPlacesBeforeTheFirstMissingDeclaration()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var arguments = new List<string>
+        {
+            "callers", "Store.Load", root.FullName, "--next", "Load", "--next", "Store.Load",
+            "--next", "Store.Missing", "--next", "Load", "--count"
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { void Load() { } void Run() => Load(); }");
+        var expected = new List<SelectorMatches>
+        {
+            new() { Selector = "Store.Load", MemberCount = 1, Count = 1 },
+            new() { Selector = "Load", Count = 1 },
+            new() { Selector = "Store.Load", MemberCount = 1, Count = 1 },
+            new() { Selector = "Store.Missing", MemberCount = 0 }
+        };
+
+        // Act
+        var result = sut.Orchestrate(arguments);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .EqualTo("No matching declaration for Store.Missing."));
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Matches")
+            .EqualTo(expected)
+            .UsingPropertiesComparer());
+    }
+
+    [Test]
+    public void IncompleteFirstSearchTakesPrecedenceOverLaterAmbiguity()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var arguments = new List<string> { "callers", "Store.Run", root.FullName, "--next", "Store.Load", "--count" };
+        File.WriteAllText(Path.Combine(root.FullName, "A.cs"), """
+            class Store
+            {
+                void Run() { }
+                void Load() => Run();
+                void Load(int number) { }
+            }
+            """);
+        File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
+        var expected = new List<SelectorMatches>
+        {
+            new() { Selector = "Store.Run", MemberCount = 1, Count = 1, IsPartial = true }
+        };
+
+        // Act
+        var result = sut.Orchestrate(arguments);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith("Search incomplete. Unsupported encoding"));
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Matches")
+            .EqualTo(expected)
+            .UsingPropertiesComparer());
+    }
+
+    [Test]
     public void CallerReportIncludesTheEnclosingMethodAndSourceLine()
     {
         // Arrange
@@ -359,6 +462,7 @@ public class LookupOrchestratorTests
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var searchNames = new SearchNamesUseCase(sourceFiles, classifier);
+        var findSymbolTargets = new FindSymbolTargetsUseCase(binding);
         var searchSymbols = new SearchSymbolsUseCase(binding, classifier);
 
         return new LookupOrchestrator(
@@ -368,6 +472,7 @@ public class LookupOrchestratorTests
             readScope,
             searchNames,
             compileScope,
+            findSymbolTargets,
             searchSymbols);
     }
 }

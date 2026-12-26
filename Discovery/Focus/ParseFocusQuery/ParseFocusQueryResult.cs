@@ -2,6 +2,8 @@ namespace EditBear.Discovery;
 
 public class ParseFocusQueryResult
 {
-    public required DirectoryInfo Directory { get; set; }
-    public required FocusTerms Terms { get; set; }
+    public List<string> Names { get; set; } = [];
+    public List<string> Hints { get; set; } = [];
+    public bool FromDescription { get; set; }
+    internal List<string> TypeNames { get; set; } = [];
 }

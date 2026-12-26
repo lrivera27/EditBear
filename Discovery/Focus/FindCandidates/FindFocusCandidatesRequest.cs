@@ -1,19 +1,13 @@
 namespace EditBear.Discovery;
 
 public class FindFocusCandidatesRequest
-    : ICombinedRequest<ParseFocusQueryResult, DiscoverFilesResult, FindFocusCandidatesRequest>
+    : ICombinedRequest<ParseFocusQueryResult, IEnumerable<FocusFile>, FindFocusCandidatesRequest>
 {
-    public required DirectoryInfo Directory { get; set; }
-    public required FocusTerms Terms { get; set; }
-    public required IEnumerable<FileInfo> Files { get; set; }
+    public required ParseFocusQueryResult Query { get; set; }
+    public required IEnumerable<FocusFile> Files { get; set; }
 
-    public static FindFocusCandidatesRequest From(ParseFocusQueryResult query, DiscoverFilesResult files)
+    public static FindFocusCandidatesRequest From(ParseFocusQueryResult query, IEnumerable<FocusFile> files)
     {
-        return new FindFocusCandidatesRequest
-        {
-            Directory = query.Directory,
-            Terms = query.Terms,
-            Files = files.Files
-        };
+        return new FindFocusCandidatesRequest { Query = query, Files = files };
     }
 }

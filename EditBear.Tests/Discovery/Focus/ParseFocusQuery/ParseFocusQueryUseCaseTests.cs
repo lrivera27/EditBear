@@ -22,12 +22,10 @@ public class ParseFocusQueryUseCaseTests
         // Assert
         Assert.That(query, Has
             .Property("Value")
-            .Property("Terms")
             .Property("Names")
             .EqualTo(new List<string> { "Store", "READ" }));
         Assert.That(query, Has
             .Property("Value")
-            .Property("Terms")
             .Property("FromDescription").False);
     }
 
@@ -46,12 +44,10 @@ public class ParseFocusQueryUseCaseTests
         // Assert
         Assert.That(query, Has
             .Property("Value")
-            .Property("Terms")
             .Property("Names")
             .Contains(expected));
         Assert.That(query, Has
             .Property("Value")
-            .Property("Terms")
             .Property("FromDescription").True);
     }
 

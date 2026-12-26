@@ -8,7 +8,7 @@ using VisualBasic = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
 namespace EditBear.Discovery;
 
-public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames testFileNames)
+public class FindFocusCandidatesUseCase(SourceDecoder decoder)
     : IUseCase<FindFocusCandidatesRequest, FindFocusCandidatesResult>
 {
     private const int TaskExcerptsPerFile = 12;
@@ -34,17 +34,11 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
     {
         try
         {
-            // Reject linked directories before enumerating source files
-            if (request.Directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                return new Result<FindFocusCandidatesResult>.Failure("Choose a directory without a link.");
-
-            // Read C# and Visual Basic files in bounded batches
-            var batches = request.Files
-                .Where(file => file.Name.HasSourceFileExtension())
-                .Chunk(Environment.ProcessorCount);
+            // Limit each batch to one source file per available worker
+            var batches = request.Files.Chunk(Environment.ProcessorCount);
 
             // Keep the strongest implementation and test candidates independently
-            return FindCandidates(request, batches);
+            return FindCandidates(request.Query, batches);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
@@ -54,14 +48,14 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
     }
 
     private Result<FindFocusCandidatesResult> FindCandidates(
-        FindFocusCandidatesRequest request,
-        IEnumerable<FileInfo[]> batches)
+        ParseFocusQueryResult query,
+        IEnumerable<FocusFile[]> batches)
     {
-        var candidates = new FindFocusCandidatesResult { FromDescription = request.Terms.FromDescription };
+        var candidates = new FindFocusCandidatesResult { FromDescription = query.FromDescription };
 
         foreach (var batch in batches)
         {
-            var analysis = AnalyzeBatch(batch, request);
+            var analysis = AnalyzeBatch(batch, query);
 
             if (analysis is not Result<List<FocusCandidate>?[]>.Success { Value: var matches })
                 return analysis.PropagateFailure<FindFocusCandidatesResult>();
@@ -72,7 +66,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
                 if (matches[index] != null)
                     continue;
 
-                candidates.FirstSkippedFile ??= Path.GetRelativePath(Environment.CurrentDirectory, batch[index].FullName);
+                candidates.FirstSkippedFile ??= Path.GetRelativePath(Environment.CurrentDirectory, batch[index].Path);
                 candidates.SkippedCount++;
             }
 
@@ -98,13 +92,13 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
         return new Result<FindFocusCandidatesResult>.Success(candidates);
     }
 
-    private Result<List<FocusCandidate>?[]> AnalyzeBatch(FileInfo[] batch, FindFocusCandidatesRequest request)
+    private Result<List<FocusCandidate>?[]> AnalyzeBatch(FocusFile[] batch, ParseFocusQueryResult query)
     {
         var matches = new List<FocusCandidate>?[batch.Length];
 
         if (batch.Length == 1)
         {
-            matches[0] = AnalyzeFile(batch[0], request);
+            matches[0] = AnalyzeFile(batch[0], query);
 
             return new Result<List<FocusCandidate>?[]>.Success(matches);
         }
@@ -115,7 +109,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
         {
             try
             {
-                matches[index] = AnalyzeFile(batch[index], request);
+                matches[index] = AnalyzeFile(batch[index], query);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException
                 or ArgumentException or NotSupportedException)
@@ -130,16 +124,16 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
         return Result<List<FocusCandidate>?[]>.FromValidation(matches, failure);
     }
 
-    private List<FocusCandidate>? AnalyzeFile(FileInfo file, FindFocusCandidatesRequest request)
+    private List<FocusCandidate>? AnalyzeFile(FocusFile file, ParseFocusQueryResult query)
     {
-        var bytes = File.ReadAllBytes(file.FullName);
+        var bytes = File.ReadAllBytes(file.Path);
         var source = decoder.DecodeIfSupported(bytes);
 
         if (source == null)
             return null;
 
-        var limit = request.Terms.FromDescription ? TaskExcerptsPerFile : LiteralExcerptsPerFile;
-        var excerpts = FindExcerpts(file, source, request);
+        var limit = query.FromDescription ? TaskExcerptsPerFile : LiteralExcerptsPerFile;
+        var excerpts = FindExcerpts(file, source, query);
         var best = new List<FocusCandidate>();
 
         foreach (var batch in excerpts.Chunk(RankingBatchSize))
@@ -161,24 +155,22 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
             .ToList();
     }
 
-    private IEnumerable<FocusCandidate> FindExcerpts(FileInfo file, string source, FindFocusCandidatesRequest request)
+    private IEnumerable<FocusCandidate> FindExcerpts(FocusFile file, string source, ParseFocusQueryResult terms)
     {
-        var terms = request.Terms;
         var found = MatchingTerms(terms.Names, source);
         var hints = MatchingTerms(terms.Hints, source);
 
         if (found.Count == 0 && hints.Count < MinimumHints)
             yield break;
 
-        var isTest = IsTest(file, request.Directory);
-        var fileName = Path.GetFileNameWithoutExtension(file.Name);
+        var fileName = Path.GetFileNameWithoutExtension(file.Path);
         var fileMatches = found
             .Concat(hints)
             .ToList();
         var nameMatches = MatchingTerms(fileMatches, fileName);
         var exactFile = found.Contains(fileName, StringComparer.OrdinalIgnoreCase);
-        var path = Path.GetRelativePath(Environment.CurrentDirectory, file.FullName);
-        var tree = ParseSource(file, source);
+        var path = Path.GetRelativePath(Environment.CurrentDirectory, file.Path);
+        var tree = ParseSource(file.Path, source);
         var root = tree.GetRoot();
         var content = tree.GetText();
         var covered = 0;
@@ -199,7 +191,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
                 continue;
 
             var member = EnclosingMember(node, position.Value);
-            var excerpt = Excerpt(content, position.Value, member, isTest);
+            var excerpt = Excerpt(content, position.Value, member, file.IsTest);
 
             if (member != null)
                 covered = excerpt.LastLine;
@@ -223,7 +215,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
             yield return new FocusCandidate
             {
                 Excerpt = excerpt,
-                IsTest = isTest,
+                IsTest = file.IsTest,
                 Declaration = declaration,
                 Relevance = relevance,
                 Matches = matches,
@@ -241,26 +233,9 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder, TestFileNames tes
             .ToList();
     }
 
-    private bool IsTest(FileInfo file, DirectoryInfo root)
+    private SyntaxTree ParseSource(string path, string source)
     {
-        if (testFileNames.IsTestFile(file))
-            return true;
-
-        for (var folder = file.Directory; folder != null; folder = folder.Parent)
-        {
-            if (testFileNames.IsTestDirectory(folder.Name))
-                return true;
-
-            if (folder.FullName == root.FullName)
-                break;
-        }
-
-        return false;
-    }
-
-    private SyntaxTree ParseSource(FileInfo file, string source)
-    {
-        var visualBasic = file.Extension.Equals(".vb", StringComparison.OrdinalIgnoreCase);
+        var visualBasic = path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
 
         return visualBasic ? VisualBasicSyntaxTree.ParseText(source) : CSharpSyntaxTree.ParseText(source);
     }

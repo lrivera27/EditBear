@@ -4,6 +4,7 @@ public class FocusOrchestrator(
     ParseFocusArgumentsUseCase parseFocusArguments,
     ParseFocusQueryUseCase parseFocusQuery,
     DiscoverFilesUseCase discoverFiles,
+    PrepareFocusFilesUseCase prepareFocusFiles,
     FindFocusCandidatesUseCase findFocusCandidates,
     SelectFocusExcerptsUseCase selectFocusExcerpts) : IOrchestrator<List<string>, FocusResult>
 {
@@ -21,8 +22,11 @@ public class FocusOrchestrator(
         // Limit the search to the current checkout
         var files = discoverFiles.Execute(request.FileSearch);
 
-        // Find matching implementation and test excerpts in the checkout
-        var candidates = findFocusCandidates.Execute(query, files);
+        // Classify C# and Visual Basic files as implementation or test sources
+        var sources = prepareFocusFiles.Execute(files, request);
+
+        // Find the strongest matches in each source file
+        var candidates = findFocusCandidates.Execute(query, sources);
 
         // Select the strongest non-overlapping excerpts within each budget
         return selectFocusExcerpts.Execute(candidates);

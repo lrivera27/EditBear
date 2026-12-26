@@ -20,6 +20,7 @@ public class DiscoveryCommandFactory
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var searchNames = new SearchNamesUseCase(sourceFiles, classifier);
+        var findSymbolTargets = new FindSymbolTargetsUseCase(binding);
         var searchSymbols = new SearchSymbolsUseCase(binding, classifier);
         var parseLookup = new ParseLookupUseCase(references);
         var lookupOrchestrator = new LookupOrchestrator(
@@ -29,13 +30,18 @@ public class DiscoveryCommandFactory
             readScope,
             searchNames,
             compileScope,
+            findSymbolTargets,
             searchSymbols);
 
         var parseDefinition = new ParseDefinitionUseCase(references);
-        var resolveProject = new ResolveProjectUseCase();
+        var projectFiles = new LocalProjectFiles();
+        var settings = new ProjectSettings();
+        var resolveCaller = new ResolveCallerUseCase(projectFiles, settings);
+        var resolveLibrary = new ResolveLibraryUseCase(projectFiles, settings);
         var definitionSourcesOrchestrator = new DefinitionSourcesOrchestrator(
             parseDefinition,
-            resolveProject,
+            resolveCaller,
+            resolveLibrary,
             discoverFiles,
             prepareLookup);
         var definition = new DefinitionUseCase(binding);
@@ -43,12 +49,14 @@ public class DiscoveryCommandFactory
 
         var parseFocusArguments = new ParseFocusArgumentsUseCase(input);
         var parseFocusQuery = new ParseFocusQueryUseCase();
-        var findFocusCandidates = new FindFocusCandidatesUseCase(decoder, testFileNames);
+        var prepareFocusFiles = new PrepareFocusFilesUseCase(testFileNames);
+        var findFocusCandidates = new FindFocusCandidatesUseCase(decoder);
         var selectFocusExcerpts = new SelectFocusExcerptsUseCase();
         var focusOrchestrator = new FocusOrchestrator(
             parseFocusArguments,
             parseFocusQuery,
             discoverFiles,
+            prepareFocusFiles,
             findFocusCandidates,
             selectFocusExcerpts);
 
@@ -64,8 +72,15 @@ public class DiscoveryCommandFactory
 
         var parseInspection = new ParseInspectionUseCase();
         var readInspectionSource = new ReadInspectionSourceUseCase();
-        var readInspectionSections = new ReadInspectionSectionsUseCase();
-        var inspectOrchestrator = new InspectOrchestrator(readInspectionSource, readInspectionSections);
+        var indexInspectionSource = new IndexInspectionSourceUseCase();
+        var inspectionMatcher = new InspectionMemberMatcher();
+        var readInspectionExcerpt = new ReadInspectionExcerptUseCase(inspectionMatcher);
+        var readInspectionSections = new ReadInspectionSectionsUseCase(inspectionMatcher);
+        var inspectOrchestrator = new InspectOrchestrator(
+            readInspectionSource,
+            indexInspectionSource,
+            readInspectionExcerpt,
+            readInspectionSections);
 
         return new DiscoveryCommand(
             parseInspection,

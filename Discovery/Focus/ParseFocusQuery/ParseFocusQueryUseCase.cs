@@ -26,13 +26,10 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         if (terms == null)
             return new Result<ParseFocusQueryResult>.Failure(FocusRequest.Usage);
 
-        // Keep the search rooted in the requested checkout
-        var query = new ParseFocusQueryResult { Directory = request.Directory, Terms = terms };
-
-        return new Result<ParseFocusQueryResult>.Success(query);
+        return new Result<ParseFocusQueryResult>.Success(terms);
     }
 
-    private FocusTerms? ParseDescription(string text)
+    private ParseFocusQueryResult? ParseDescription(string text)
     {
         if (text.Length > FocusRequest.MaximumTaskLength)
             return null;
@@ -48,7 +45,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         var hints = SelectHints(symbols, prose, names);
         var types = FindGenericTypes(text, candidates);
 
-        return new FocusTerms
+        return new ParseFocusQueryResult
         {
             Names = names,
             Hints = hints,
@@ -200,7 +197,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         return null;
     }
 
-    private FocusTerms? ParseExplicitTerms(List<string> terms)
+    private ParseFocusQueryResult? ParseExplicitTerms(List<string> terms)
     {
         var names = terms
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -209,7 +206,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         if (names.Count is < 1 or > MaximumCount || names.Any(InvalidTerm))
             return null;
 
-        return new FocusTerms { Names = names };
+        return new ParseFocusQueryResult { Names = names };
     }
 
     private bool InvalidTerm(string term)
