@@ -12,7 +12,7 @@
 - [07] Return an explicit success or failure result. Check it immediately so callers use a value only on success. Report success only when every required check and item has passed.
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
 - [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
-- [10] One abstraction level per method. Extract cohesive private steps. Preserve comments. Comment why or label stages, no trailing periods.
+- [10] Apply the Single Level of Abstraction Principle (SLAP) to every method. Keep sibling branches at the same level of detail. Extract cohesive private steps so readers can compare the alternatives without tracing their implementation. Preserve comments. Comment why or label stages, no trailing periods.
 - [11] Keep LINQ fluent. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
 
 ## Vertical slices
@@ -40,11 +40,16 @@
 - [17] Give supporting classes a role from the table. Keep helpers beside callers. Use private instance methods and fields. No `private static` declarations. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
 
+### Method composition
+
+- [38] Use the Composed Method pattern in `Processor.Process`, `Command.Run` and `UseCase.Execute`. Write the public method as a sequence of steps named in domain terms so it reads like a specification. Keep guards beside the steps they protect. For example, a parser can read options, split arguments into groups, validate the groups and create the request.
+- [39] Follow the Stepdown Rule. Place the public operation first, then its private steps in reading order. Keep each step's details close to it so readers can follow the workflow before exploring implementation details.
+
 ### Exception handling
 
 - [33] Processor.Process (CLI Command.Run) validates boundary input and calls the Orchestrator or single UseCase inside a final try/catch. Let cancellation propagate when applicable. Log any unexpected exception that reaches this boundary and return a safe failure without exposing internal details to the caller.
 - [34] Orchestrator.Orchestrate only routes work between UseCases. Check each result, return failures immediately and pass only successful values to the next step. Use no try/catch here so unexpected exceptions reach the Processor.
-- [36] In orchestrators, chain compatible UseCases with `Result<T>.Bind(next)` to propagate failures without executing later steps. Use ordinary C# branches and match `Result<T>.Success` before reading a value so routing stays visible.
+- [36] Use Railway-Oriented Programming in orchestrators. Chain compatible UseCases with `Result<T>.Bind(next)` to propagate failures without executing later steps. Use ordinary C# branches and match `Result<T>.Success` before reading a value so routing stays visible.
 - [37] For distinct symbol lookup workflows, select the orchestrator in the command and keep each path a linear sequence of UseCases. Require a compiled scope for definitions so omitting compilation fails at build time.
 - [35] UseCase.Execute returns ordinary validation failures directly. Catch only specific expected exceptions, scoped to the I/O or API call the UseCase owns. Translate them into failure results where the operation has the context to explain them. Let unexpected exceptions and cancellation propagate.
 
