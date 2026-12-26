@@ -7,8 +7,10 @@ public class NameLookupOrchestratorV2(
 {
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {
-        return discoverFiles.Execute(request)
-            .Bind(readScope)
-            .Bind(search);
+        var files = discoverFiles.Execute(request);
+        var scope = readScope.Execute(files);
+        var matches = search.Execute(scope);
+
+        return matches;
     }
 }
