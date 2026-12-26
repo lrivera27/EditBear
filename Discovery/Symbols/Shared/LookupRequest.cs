@@ -13,6 +13,7 @@ public class LookupRequest
 
     public bool IsDefinition => Verb == "definition";
     public bool RequiresBinding => IsDefinition || Selectors.Any(name => name.Contains('.'));
+    public bool IsNameLookup => !RequiresBinding && Project == null;
     public string ScanPath => IsDefinition ? "." : Path;
     public DirectoryInfo ScanRoot => new(ScanPath);
     public SourceScope ScanScope => RequiresBinding ? SourceScope.Checkout : SourceScope.Workspace;

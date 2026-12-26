@@ -14,8 +14,7 @@ public class DiscoveryCommandFactory
 
         references ??= [];
         var parseLookup = new ParseLookupUseCase(references);
-        var sourceFiles = new LookupSourceFiles();
-        var readScope = new ReadScopeUseCase(decoder, sourceFiles);
+        var readScope = new ReadScopeUseCase(decoder);
         var compileScope = new CompileScopeUseCase(references);
         var binding = new SymbolBinding();
         var definition = new DefinitionUseCase(binding);
@@ -24,8 +23,8 @@ public class DiscoveryCommandFactory
         var search = new SearchUseCase(binding, classifier, formatter);
         var traversal = new FileTraversal(testFileNames);
         var settings = new ProjectSettings();
-        var projects = new ProjectDiscovery(sourceFiles, settings);
-        var lookupFiles = new DiscoverLookupFilesUseCase(traversal, sourceFiles, settings, projects);
+        var projects = new ProjectDiscovery(settings);
+        var lookupFiles = new DiscoverLookupFilesUseCase(traversal, settings, projects);
         var nameLookupOrchestrator = new NameLookupOrchestrator(lookupFiles, readScope, search);
         var semanticLookupOrchestrator = new SemanticLookupOrchestrator(lookupFiles, readScope, compileScope, search);
         var definitionOrchestrator = new DefinitionOrchestrator(lookupFiles, readScope, compileScope, definition);

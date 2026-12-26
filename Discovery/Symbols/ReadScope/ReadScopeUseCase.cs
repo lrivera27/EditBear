@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ReadScopeUseCase(SourceDecoder decoder, LookupSourceFiles sourceFiles)
+public class ReadScopeUseCase(SourceDecoder decoder)
     : IUseCase<DiscoverLookupFilesResult, ReadScopeResult>
 {
     public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
@@ -35,7 +35,7 @@ public class ReadScopeUseCase(SourceDecoder decoder, LookupSourceFiles sourceFil
 
     private string? Parse(List<string> paths, List<SyntaxTree> trees, bool onlyCSharp)
     {
-        var files = paths.Where(sourceFiles.IsSource)
+        var files = paths.Where(path => path.HasSourceFileExtension())
             .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
             .Order(StringComparer.Ordinal);
 

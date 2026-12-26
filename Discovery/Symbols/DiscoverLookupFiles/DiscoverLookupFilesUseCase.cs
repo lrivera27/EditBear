@@ -5,7 +5,6 @@ namespace EditBear.Discovery.Symbols;
 
 public class DiscoverLookupFilesUseCase(
     FileTraversal traversal,
-    LookupSourceFiles sourceFiles,
     ProjectSettings settings,
     ProjectDiscovery projects) : IUseCase<LookupRequest, DiscoverLookupFilesResult>
 {
@@ -34,7 +33,7 @@ public class DiscoverLookupFilesUseCase(
         var request = files.Request;
         var root = request.ScanPath;
 
-        if (File.Exists(root) && sourceFiles.IsSource(root))
+        if (File.Exists(root) && root.HasSourceFileExtension())
         {
             files.Paths.Add(root);
 

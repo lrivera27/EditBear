@@ -2,7 +2,7 @@ using System.Xml.Linq;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ProjectDiscovery(LookupSourceFiles sourceFiles, ProjectSettings settings)
+public class ProjectDiscovery(ProjectSettings settings)
 {
     public string? Collect(DiscoverLookupFilesResult files, string project)
     {
@@ -131,7 +131,7 @@ public class ProjectDiscovery(LookupSourceFiles sourceFiles, ProjectSettings set
         {
             var extension = Path.GetExtension(file).ToLowerInvariant();
 
-            if (!sourceFiles.IsSource(file) && extension is not (".csproj" or ".vbproj"))
+            if (!file.HasSourceFileExtension() && extension is not (".csproj" or ".vbproj"))
             {
                 continue;
             }

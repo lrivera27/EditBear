@@ -1,8 +1,8 @@
-namespace EditBear.Discovery.Symbols;
+namespace EditBear.Discovery;
 
-public class LookupSourceFiles
+internal static class SourceFileExtensions
 {
-    public bool IsSource(string path)
+    public static bool HasSourceFileExtension(this string path)
     {
         var extension = Path.GetExtension(path);
 

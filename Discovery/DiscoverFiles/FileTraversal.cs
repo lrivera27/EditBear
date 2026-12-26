@@ -8,6 +8,27 @@ public class FileTraversal(TestFileNames testFileNames)
         ".vs", ".claude", "bin", "obj", "node_modules",
     };
 
+    public List<string>? FindSourcePaths(string path, SourceScope scope, bool excludeTests)
+    {
+        if (File.Exists(path) && path.HasSourceFileExtension())
+        {
+            return [path];
+        }
+
+        // An empty directory is valid. Only an invalid path returns null
+        if (!Directory.Exists(path))
+        {
+            return null;
+        }
+
+        var directory = new DirectoryInfo(path);
+
+        return Enumerate(directory, scope, excludeTests)
+            .Select(file => file.FullName)
+            .Where(path => path.HasSourceFileExtension())
+            .ToList();
+    }
+
     public IEnumerable<FileInfo> Enumerate(DirectoryInfo directory, SourceScope scope, bool excludeTests = false)
     {
         // A workspace map can visit sibling repos. Focus stays in one checkout
