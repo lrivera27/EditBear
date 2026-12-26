@@ -22,14 +22,20 @@ public class SnapshotReferences
         var path = Path.Combine(folder.FullName, "obj", "EditBear.references.json");
         var json = File.ReadAllText(path);
         var snapshot = JsonNode.Parse(json);
-        var properties = snapshot?["Properties"];
-        var target = (string?)properties?["TargetPath"];
-        var framework = (string?)properties?["TargetFramework"] ?? "net10.0";
 
-        if (target == null || (string?)properties?["MSBuildProjectFullPath"] != project)
+        if (snapshot is not JsonObject data || data["Properties"] is not JsonObject properties)
             return new Result<List<string>>.Failure(Invalid);
 
-        if (snapshot?["Items"]?["ReferencePath"] is not JsonArray items || items.Count == 0)
+        if (data["Items"] is not JsonObject references || references["ReferencePath"] is not JsonArray items)
+            return new Result<List<string>>.Failure(Invalid);
+
+        if (items.Count == 0)
+            return new Result<List<string>>.Failure(Invalid);
+
+        var target = (string?)properties["TargetPath"];
+        var framework = (string?)properties["TargetFramework"] ?? "net10.0";
+
+        if (target == null || (string?)properties["MSBuildProjectFullPath"] != project)
             return new Result<List<string>>.Failure(Invalid);
 
         if (framework != "net10.0" || !File.Exists(target) || Path.GetFullPath(target) != target)
@@ -53,8 +59,11 @@ public class SnapshotReferences
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var item in items.OfType<JsonObject>())
+        foreach (var entry in items)
         {
+            if (entry is not JsonObject item)
+                return new Result<List<string>>.Failure(Invalid);
+
             var name = (string?)item["Filename"];
 
             if (name == null || name != Path.GetFileName(name) || !names.Add(name) || (string?)item["Extension"] != ".dll")
