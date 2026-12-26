@@ -13,19 +13,18 @@ public class EditHelp
     {
         var name = option.StartsWith("--", StringComparison.Ordinal) ? option[2..] : option;
         var separator = name.IndexOf('=');
+
         if (separator < 0)
-        {
             return Find(name);
-        }
 
         var operation = name[..separator];
+
         if (operation is not ("replace" or "replace-total" or "replace-comment" or "in"))
-        {
             return null;
-        }
 
         var counts = name[(separator + 1)..].Split(',');
         var valid = counts.All(count => count.Length > 0 && count.All(char.IsAsciiDigit));
+
         return valid ? Find(operation) : null;
     }
 

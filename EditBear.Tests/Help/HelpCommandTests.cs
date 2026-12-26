@@ -23,12 +23,12 @@ public class HelpCommandTests
         Setup      install --help for Claude Code, setup [project-folder] --preview|--apply for .agents
         """ + "\n";
 
-    private readonly Process process = new();
+    private readonly Process sut = new();
 
     [SetUp]
     public void SetUp()
     {
-        process.StartInfo = new ProcessStartInfo("dotnet")
+        sut.StartInfo = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = AppContext.BaseDirectory,
             UseShellExecute = false,
@@ -41,7 +41,7 @@ public class HelpCommandTests
     [TearDown]
     public void TearDown()
     {
-        process.Dispose();
+        sut.Dispose();
     }
 
     [TestCase("--summary")]
@@ -49,20 +49,15 @@ public class HelpCommandTests
     public async Task StandaloneSummaryShowsWriteExamplesAndDetails(string arguments)
     {
         // Arrange
-        process.StartInfo.Arguments = $"{SutPath} {arguments}";
+        sut.StartInfo.Arguments = $"{SutPath} {arguments}";
 
         // Act
-        process.Start();
-        var readOutput = process.StandardOutput.ReadToEndAsync();
-        var readError = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var stdout = await readOutput;
-        var stderr = await readError;
+        var result = await RunCli();
 
         // Assert
-        Assert.That(stderr, Is.Empty);
-        Assert.That(process.ExitCode, Is.Zero);
-        Assert.That(stdout, Does.StartWith("--summary rename ").And.Contain("Prefix a write with --summary"));
+        Assert.That(result.Error, Is.Empty);
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Output, Does.StartWith("--summary rename ").And.Contain("Prefix a write with --summary"));
     }
 
     [TestCase("--help", 0, Overview, "")]
@@ -76,19 +71,65 @@ public class HelpCommandTests
         string expectedError)
     {
         // Arrange
-        process.StartInfo.Arguments = $"{SutPath} {arguments}";
+        sut.StartInfo.Arguments = $"{SutPath} {arguments}";
+        var expectedStdout = expectedOutput.ReplaceLineEndings("\n");
+        var expectedStderr = expectedError.ReplaceLineEndings("\n");
 
         // Act
-        process.Start();
-        var readOutput = process.StandardOutput.ReadToEndAsync();
-        var readError = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var stdout = await readOutput;
-        var stderr = await readError;
+        var result = await RunCli();
 
         // Assert
-        Assert.That(stderr.ReplaceLineEndings("\n"), Is.EqualTo(expectedError.ReplaceLineEndings("\n")));
-        Assert.That(process.ExitCode, Is.EqualTo(expectedExitCode));
-        Assert.That(stdout.ReplaceLineEndings("\n"), Is.EqualTo(expectedOutput.ReplaceLineEndings("\n")));
+        Assert.That(result.Error.ReplaceLineEndings("\n"), Is.EqualTo(expectedStderr));
+        Assert.That(result.ExitCode, Is.EqualTo(expectedExitCode));
+        Assert.That(result.Output.ReplaceLineEndings("\n"), Is.EqualTo(expectedStdout));
+    }
+
+    [TestCase("help rename unknown", "Unknown command 'unknown'.")]
+    [TestCase("help edit replace --wrong", "Unknown edit operation '--wrong'.")]
+    [TestCase("edit --help --in=1 --replace=", "Unknown edit operation '--replace='.")]
+    [TestCase("install", "Use install --help")]
+    public async Task InvalidTopicRejectsAllRequestedSections(string arguments, string message)
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} {arguments}";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.EqualTo(1));
+        Assert.That(result.Output, Is.Empty);
+        Assert.That(result.Error, Does.StartWith(message));
+    }
+
+    [TestCase("edit --help apply preview next")]
+    [TestCase("help edit --apply --preview --next")]
+    public async Task AliasesShareOneEditSection(string arguments)
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} {arguments}";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        Assert.That(result.Output.Split("List files before edits."), Has.Length.EqualTo(2));
+    }
+
+    private async Task<CliResult> RunCli()
+    {
+        sut.Start();
+        var readOutput = sut.StandardOutput.ReadToEndAsync();
+        var readError = sut.StandardError.ReadToEndAsync();
+        await sut.WaitForExitAsync();
+
+        return new CliResult
+        {
+            ExitCode = sut.ExitCode,
+            Output = await readOutput,
+            Error = await readError
+        };
     }
 }

@@ -18,45 +18,45 @@ internal class Program
 
     public static int Main(string[] args)
     {
+        // Match piped input and output to the CLI's UTF-8 file conventions
         var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
         if (Console.IsInputRedirected)
-        {
             Console.InputEncoding = utf8;
-        }
 
         if (Console.IsOutputRedirected || Console.IsErrorRedirected)
-        {
             Console.OutputEncoding = utf8;
-        }
 
+        // Consume global flags before selecting the command
         var arguments = args.ToList();
 
         if (arguments is [SummaryFlag] or [SummaryFlag, "--help"])
-        {
             arguments = ["help", SummaryFlag];
-        }
 
         var summary = arguments is [SummaryFlag, ..];
 
         if (summary)
-        {
             arguments.RemoveAt(0);
-        }
 
         var references = new List<string>();
+
         while (arguments is [ReferenceFlag, var path, _, ..])
         {
             references.Add(path);
             arguments.RemoveRange(0, 2);
         }
 
-        var requestedHelp = arguments is [] or ["help" or "--help" or "install", ..]
-            || arguments is [_, "--help", ..]
-            || arguments[0] is not ("inspect" or "edit") && arguments.Contains("--help");
+        // Edit and inspect may use a literal --help as an argument
+        var helpCommandLine = arguments is [] or ["help" or "--help" or "install", ..] or [_, "--help", ..];
+        var helpOption = arguments is [not ("inspect" or "edit"), ..] && arguments.Contains("--help");
 
-        if (requestedHelp)
+        if (helpCommandLine || helpOption)
         {
-            var helpCommand = new HelpCommand(Console.Out, Console.Error);
+            var commands = new CommandHelp();
+            var edits = new EditHelp();
+            var resolveHelp = new ResolveHelpUseCase(commands, edits);
+            var helpCommand = new HelpCommand(resolveHelp, Console.Out, Console.Error);
+
             return helpCommand.Run(arguments);
         }
 
@@ -73,6 +73,7 @@ internal class Program
             var build = new ReportBuildUseCase();
             var tests = new ReportTestsUseCase();
             var diagnostics = new DiagnosticsCommand(Console.In, Console.Out, Console.Error, build, tests);
+
             return diagnostics.Run(arguments);
         }
 
@@ -80,6 +81,7 @@ internal class Program
         {
             var factory = new EditingFactory();
             var editing = factory.Create(Console.Out, Console.Error, references, summary);
+
             return editing.Run(arguments);
         }
 
@@ -87,6 +89,7 @@ internal class Program
         {
             var factory = new MovementFactory();
             var movement = factory.Create(summary, references, Console.Out, Console.Error);
+
             return movement.Run(arguments);
         }
 
@@ -96,6 +99,7 @@ internal class Program
             var input = Console.IsInputRedirected ? Console.In : null;
             var factory = new DiscoveryCommandFactory();
             var discoveryCommand = factory.Create(input, Console.Out, Console.Error, references);
+
             return discoveryCommand.Run(arguments);
         }
 
@@ -105,11 +109,13 @@ internal class Program
             var writer = new SourceWriter();
             var factory = new RefactoringFactory();
             var refactoring = factory.Create(Console.In, Console.Out, Console.Error, references, summary, writer);
+
             return refactoring.Run(arguments);
         }
 
         var generationFactory = new GenerationFactory();
         var generation = generationFactory.Create(summary, references, Console.Out, Console.Error);
+
         return generation.Run(arguments);
     }
 }
