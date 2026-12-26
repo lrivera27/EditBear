@@ -3,46 +3,70 @@ namespace EditBear.Discovery.Inspect;
 public class ParseInspectionUseCase
 {
     private const int FolderLimit = 12;
+    private const string NextFlag = "--next";
+    private const string InFlag = "--in";
+    private const string AroundFlag = "--around";
+    private const string CommentsFlag = "--comments";
+    private const string ConstructorFlag = "--constructor";
+    private const string FieldFlag = "--field";
+    private const string OverloadsFlag = "--overloads";
+    private const string OutlineFlag = "--outline";
     private const string Usage = "inspect File [Method] --around Text or inspect Files --in Method. Use a nonblank method name with --overloads. Try inspect with just the file path.";
 
     public InspectionPlan Execute(List<string> args)
     {
-        var plan = new InspectionPlan();
+        // Expand a single folder into source file outlines
         if (args.Count == 2 && Directory.Exists(args[1]))
         {
-            return Folder(args[1]);
+            return PlanFolderOutlines(args[1]);
         }
 
-        var start = 1;
-        while (true)
+        // Split file arguments at each --next
+        var groups = SplitIntoGroups(args);
+
+        // Collect inspection requests in argument order
+        var plan = new InspectionPlan();
+
+        foreach (var group in groups)
         {
-            var next = args.IndexOf("--next", start);
-            var end = next < 0 ? args.Count : next;
-            var group = args[start..end];
-            plan.Error = ParseGroup(group, plan.Requests);
-            if (plan.Error != null || next < 0)
-            {
-                return plan;
-            }
+            var groupPlan = ParseGroup(group);
+            plan.Requests.AddRange(groupPlan.Requests);
 
-            start = next + 1;
+            if (groupPlan.Error != null)
+            {
+                plan.Error = groupPlan.Error;
+
+                break;
+            }
         }
+
+        return plan;
     }
 
-    private InspectionPlan Folder(string folder)
+    private InspectionPlan PlanFolderOutlines(string folder)
     {
-        var files = Directory.EnumerateFiles(folder)
+        var files = Directory
+            .EnumerateFiles(folder)
             .Where(IsSource)
-            .Where(path => !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            .Where(path =>
+            {
+                var attributes = File.GetAttributes(path);
+
+                return !attributes.HasFlag(FileAttributes.ReparsePoint);
+            })
             .Take(FolderLimit + 1)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
         if (files.Count is 0 or > FolderLimit)
         {
-            return new InspectionPlan { Error = "Select 1 to 12 source files or use find Name." };
+            return new InspectionPlan { Error = $"Select 1 to {FolderLimit} source files or use find Name." };
         }
 
-        var requests = files.Select(path => new InspectionRequest { Path = path, Outline = true }).ToList();
+        var requests = files
+            .Select(path => new InspectionRequest { Path = path, Outline = true })
+            .ToList();
+
         return new InspectionPlan { Requests = requests };
     }
 
@@ -52,104 +76,184 @@ public class ParseInspectionUseCase
             || name.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
     }
 
-    private string? ParseGroup(List<string> group, List<InspectionRequest> requests)
+    private IEnumerable<List<string>> SplitIntoGroups(List<string> args)
     {
-        var paths = group.TakeWhile(IsSource).ToList();
+        var start = 1;
+        var next = args.IndexOf(NextFlag, start);
+
+        while (next >= 0)
+        {
+            yield return args[start..next];
+
+            start = next + 1;
+            next = args.IndexOf(NextFlag, start);
+        }
+
+        yield return args[start..];
+    }
+
+    private InspectionPlan ParseGroup(List<string> group)
+    {
+        var paths = group
+            .TakeWhile(IsSource)
+            .ToList();
+
         if (paths.Count == 0)
         {
-            return Usage;
+            return new InspectionPlan { Error = Usage };
         }
 
-        var rest = group[paths.Count..];
-        if (rest is ["--in", _, ..] || rest is ["--comments"])
+        var options = group[paths.Count..];
+
+        if (options is [InFlag, _, ..] or [CommentsFlag])
         {
-            var options = rest[0] == "--in" ? rest[1..] : rest;
-            foreach (var path in paths)
-            {
-                var request = ParseFile(path, options);
-                if (request == null || (rest[0] == "--in" && request.Names.Count != 1))
-                {
-                    return Usage;
-                }
-
-                requests.Add(request);
-            }
-
-            return null;
+            return ParseSharedOptions(paths, options);
         }
 
-        var index = 0;
-        while (index < group.Count)
-        {
-            var path = group[index++];
-            var first = index;
-            while (index < group.Count && (group[index - 1] == "--around" || !IsSource(group[index])))
-            {
-                index++;
-            }
+        return ParseIndividualFiles(group);
+    }
 
-            var options = group[first..index];
-            var request = ParseFile(path, options);
-            if (request == null)
+    private InspectionPlan ParseSharedOptions(List<string> paths, List<string> options)
+    {
+        var requests = new List<InspectionRequest>();
+        var requiresMethod = options[0] == InFlag;
+        var fileOptions = requiresMethod ? options[1..] : options;
+
+        foreach (var path in paths)
+        {
+            var request = ParseFile(path, fileOptions);
+
+            if (request == null || (requiresMethod && request.Names.Count != 1))
             {
-                return Usage;
+                return new InspectionPlan { Requests = requests, Error = Usage };
             }
 
             requests.Add(request);
         }
 
-        return null;
+        return new InspectionPlan { Requests = requests };
+    }
+
+    private InspectionPlan ParseIndividualFiles(List<string> group)
+    {
+        var requests = new List<InspectionRequest>();
+        var index = 0;
+
+        while (index < group.Count)
+        {
+            var path = group[index++];
+            var first = index;
+            index = FindNextFile(group, first);
+            var options = group[first..index];
+            var request = ParseFile(path, options);
+
+            if (request == null)
+            {
+                return new InspectionPlan { Requests = requests, Error = Usage };
+            }
+
+            requests.Add(request);
+        }
+
+        return new InspectionPlan { Requests = requests };
+    }
+
+    private int FindNextFile(List<string> group, int index)
+    {
+        // The text after --around can look like a source path
+        while (index < group.Count && (group[index - 1] == AroundFlag || !IsSource(group[index])))
+        {
+            index++;
+        }
+
+        return index;
     }
 
     private InspectionRequest? ParseFile(string path, List<string> options)
     {
-        var request = new InspectionRequest { Path = path, Outline = options.Count == 0 };
-        if (options is ["--constructor" or "--field" or "--overloads", var name])
-        {
-            request.Constructor = options[0] == "--constructor";
-            request.Field = options[0] == "--field";
-            request.Overloads = options[0] == "--overloads";
-            request.Names = [name];
-        }
-        else if (options is [.. var scoped, "--around", var text])
-        {
-            request.Around = text;
-            request.Names = scoped;
-        }
-        else if (options is [.. var methods, "--comments"])
-        {
-            request.Comments = true;
-            request.Names = methods;
-        }
-        else
-        {
-            request.Outline = request.Outline || options is ["--outline", ..];
-            request.Names = request.Outline && options.Count > 0 ? options[1..] : options;
-        }
+        var request = CreateRequest(path, options);
 
-        if (request.Names.Any(value => string.IsNullOrWhiteSpace(value) || value.StartsWith("--")))
+        if (request.Names.Any(IsInvalidName) || IsInvalidSearchText(request.Around))
         {
             return null;
         }
 
-        if (request.Around != null && (string.IsNullOrWhiteSpace(request.Around) || request.Around.IndexOfAny(['\r', '\n']) >= 0))
-        {
-            return null;
-        }
+        request.Overloads |= request.Names.Any(HasNameWildcard);
 
-        request.Overloads |= request.Names.Any(value => value.Split('(')[0].IndexOfAny(['*', '?']) >= 0);
-        var excerpt = request.Around != null || request.Comments;
-        if (excerpt && request.Names.Count > 1)
-        {
-            return null;
-        }
-
-        if (request.Overloads && (request.Names.Count != 1 || excerpt || request.Outline
-            || request.Field || request.Constructor || request.Names[0].Contains('(')))
+        if (!HasCompatibleOptions(request))
         {
             return null;
         }
 
         return request;
+    }
+
+    private InspectionRequest CreateRequest(string path, List<string> options)
+    {
+        if (options is [ConstructorFlag or FieldFlag or OverloadsFlag, var name])
+        {
+            return new InspectionRequest
+            {
+                Path = path,
+                Constructor = options[0] == ConstructorFlag,
+                Field = options[0] == FieldFlag,
+                Overloads = options[0] == OverloadsFlag,
+                Names = [name]
+            };
+        }
+
+        if (options is [.. var scoped, AroundFlag, var text])
+        {
+            return new InspectionRequest { Path = path, Around = text, Names = scoped };
+        }
+
+        if (options is [.. var methods, CommentsFlag])
+        {
+            return new InspectionRequest { Path = path, Comments = true, Names = methods };
+        }
+
+        var explicitOutline = options is [OutlineFlag, ..];
+
+        return new InspectionRequest
+        {
+            Path = path,
+            Outline = options.Count == 0 || explicitOutline,
+            Names = explicitOutline ? options[1..] : options
+        };
+    }
+
+    private bool IsInvalidName(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) || value.StartsWith("--");
+    }
+
+    private bool IsInvalidSearchText(string? text)
+    {
+        return text != null && (string.IsNullOrWhiteSpace(text) || text.IndexOfAny(['\r', '\n']) >= 0);
+    }
+
+    private bool HasNameWildcard(string value)
+    {
+        var name = value.Split('(')[0];
+
+        return name.IndexOfAny(['*', '?']) >= 0;
+    }
+
+    private bool HasCompatibleOptions(InspectionRequest request)
+    {
+        var excerpt = request.Around != null || request.Comments;
+
+        if (excerpt && request.Names.Count > 1)
+        {
+            return false;
+        }
+
+        if (!request.Overloads)
+        {
+            return true;
+        }
+
+        return request.Names.Count == 1 && !excerpt && !request.Outline
+            && !request.Field && !request.Constructor && !request.Names[0].Contains('(');
     }
 }

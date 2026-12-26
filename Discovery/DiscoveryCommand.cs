@@ -57,13 +57,33 @@ public class DiscoveryCommand(
 
     private int Inspect(List<string> arguments)
     {
+        // Inspect the requested files and members
         var result = inspectOrchestrator.Orchestrate(arguments);
-        if (result.Text.Length > 0)
+
+        if (result is Result<InspectionResult>.Failure failure)
         {
-            output.WriteLine(result.Text);
+            WriteInspection(failure.PartialOutput);
+
+            return ReportError(failure.Error);
         }
 
-        return result.Error == null ? Success : ReportError(result.Error);
+        if (result is Result<InspectionResult>.Success success)
+        {
+            var text = string.Join(Environment.NewLine, success.Value.Lines);
+            WriteInspection(text);
+
+            return Success;
+        }
+
+        throw new UnreachableException();
+    }
+
+    private void WriteInspection(string? text)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            output.WriteLine(text);
+        }
     }
 
     private int Definitions(List<string> arguments)
@@ -76,12 +96,16 @@ public class DiscoveryCommand(
             return ReportFailure(parsed);
         }
 
-        var result = definitionsOrchestrator.Orchestrate(request);
+        // Scan the requested files for declarations
+        var scan = definitionsOrchestrator.Orchestrate(request);
+        var report = new ReportDefinitionsRequest { Query = request, Scan = scan };
+
         // Report partial matches before the first read failure, without printing incomplete totals
-        reportDefinitions.Execute(request, result);
-        if (result.Error != null)
+        var reported = reportDefinitions.Execute(report);
+
+        if (reported is not Result<Unit>.Success)
         {
-            return ReportError($"Search incomplete. {result.Error}");
+            return ReportFailure(reported);
         }
 
         return Success;
@@ -129,6 +153,7 @@ public class DiscoveryCommand(
     private int Map(List<string> arguments)
     {
         var root = arguments.Count == 2 ? arguments[1] : ".";
+
         if (arguments.Count > 2 || !Directory.Exists(root))
         {
             return ReportError("Usage: map [directory]");
@@ -136,6 +161,7 @@ public class DiscoveryCommand(
 
         var directory = new DirectoryInfo(root);
         var result = projectMapOrchestrator.Orchestrate(directory);
+
         if (result.Error != null)
         {
             return ReportError(result.Error);
@@ -147,18 +173,21 @@ public class DiscoveryCommand(
         }
 
         output.WriteLine($"Projects: {result.Projects.Count} (declared references only)");
+
         return Success;
     }
 
     private int Focus(List<string> arguments)
     {
         var request = ReadFocusRequest(arguments);
+
         if (request == null)
         {
             return ReportError(FocusUsage);
         }
 
         var result = focusOrchestrator.Orchestrate(request);
+
         if (result == null)
         {
             return ReportError(FocusUsage);
@@ -176,6 +205,7 @@ public class DiscoveryCommand(
     {
         var terms = arguments[1..];
         var path = ".";
+
         if (terms is [.., RootFlag, var folder])
         {
             path = folder;
@@ -188,6 +218,7 @@ public class DiscoveryCommand(
         }
 
         var directory = new DirectoryInfo(path);
+
         if (terms is not [TaskFlag])
         {
             return new FocusRequest { Directory = directory, Terms = terms };
@@ -202,6 +233,7 @@ public class DiscoveryCommand(
         var buffer = new char[ParseFocusQueryUseCase.MaximumTaskLength + 1];
         var length = input.ReadBlock(buffer, 0, buffer.Length);
         var description = new string(buffer, 0, length);
+
         return new FocusRequest { Directory = directory, Description = description };
     }
 
@@ -219,6 +251,7 @@ public class DiscoveryCommand(
         }
 
         var shown = new HashSet<string>();
+
         foreach (var match in result.Matches)
         {
             var context = shown.Add(match.Path) ? match.Context : string.Empty;

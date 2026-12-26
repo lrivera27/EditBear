@@ -17,17 +17,40 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
     private const int MaximumContextScore = 10;
     private const int RetainedExcerpts = 256;
     private const int RankingBatchSize = 64;
+    private const int MentionScore = 2;
+    private const int MemberScore = 1;
+    private const int NonMemberScore = -3;
+    private const int FileWeightDivisor = 4;
+    private const int TrimThreshold = RetainedExcerpts * 2;
 
     public FocusResult Execute(DirectoryInfo directory, FocusTerms terms, IEnumerable<FileInfo> files)
     {
         try
         {
+            // Reject linked directories before enumerating source files
             if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 return new FocusResult { Error = "Choose a directory without a link." };
             }
 
-            return Search(directory, terms, files);
+            // Read source files in batches and retain the strongest excerpts
+            var candidates = FindCandidates(directory, terms, files);
+
+            if (candidates.Error != null)
+            {
+                return new FocusResult { Error = candidates.Error };
+            }
+
+            // Keep a test example even when the main project has hundreds of call sites
+            var implementation = Select(candidates.Implementation, ImplementationCharacters, ImplementationSections);
+            var tests = Select(candidates.Tests, TestCharacters, TestSections);
+
+            return new FocusResult
+            {
+                Matches = [.. implementation, .. tests],
+                FirstSkippedFile = candidates.FirstSkippedFile,
+                SkippedCount = candidates.SkippedCount
+            };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
@@ -36,49 +59,70 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
         }
     }
 
-    private FocusResult Search(DirectoryInfo directory, FocusTerms terms, IEnumerable<FileInfo> files)
+    private FocusCandidates FindCandidates(DirectoryInfo directory, FocusTerms terms, IEnumerable<FileInfo> files)
     {
-        var result = new FocusResult();
-        var implementation = new List<FocusExcerpt>();
-        var tests = new List<FocusExcerpt>();
-        var sources = files.Where(IsSource);
-        foreach (var batch in sources.Chunk(Environment.ProcessorCount))
+        var candidates = new FocusCandidates();
+        var batches = files
+            .Where(IsSource)
+            .Chunk(Environment.ProcessorCount);
+
+        foreach (var batch in batches)
         {
             var analysis = AnalyzeBatch(batch, directory, terms);
+
             if (analysis.Error != null)
             {
-                return new FocusResult { Error = analysis.Error };
+                return new FocusCandidates { Error = analysis.Error };
             }
 
+            // Excerpt searches can still use the files that decoded successfully
             for (var index = 0; index < batch.Length; index++)
             {
-                // An excerpt search can use the other files. Checked edits still require full coverage
-                if (analysis.Matches[index] is not { } excerpts)
+                if (analysis.Matches[index] != null)
                 {
-                    result.FirstSkippedFile ??= Path.GetRelativePath(Environment.CurrentDirectory, batch[index].FullName);
-                    result.SkippedCount++;
                     continue;
                 }
 
-                foreach (var match in excerpts)
+                candidates.FirstSkippedFile ??= Path.GetRelativePath(Environment.CurrentDirectory, batch[index].FullName);
+                candidates.SkippedCount++;
+            }
+
+            var excerpts = analysis.Matches
+                .OfType<List<FocusExcerpt>>()
+                .SelectMany(matches => matches);
+
+            foreach (var excerpt in excerpts)
+            {
+                var category = excerpt.IsTest ? candidates.Tests : candidates.Implementation;
+                category.Add(excerpt);
+
+                // Bound retained snippets during a checkout-wide search for a common name
+                if (category.Count >= TrimThreshold)
                 {
-                    var candidates = match.IsTest ? tests : implementation;
-                    Keep(candidates, match);
+                    var best = TopCandidates(category, RetainedExcerpts);
+                    category.Clear();
+                    category.AddRange(best);
                 }
             }
         }
 
-        if (terms.FromDescription)
+        if (!terms.FromDescription)
         {
-            WeighTerms(implementation);
-            WeighTerms(tests);
+            return candidates;
         }
 
-        // Keep a test example even when the main project has hundreds of call sites
-        result.Matches = Select(implementation, ImplementationCharacters, ImplementationSections);
-        var examples = Select(tests, TestCharacters, TestSections);
-        result.Matches.AddRange(examples);
-        return result;
+        // Give rare terms more weight within each category
+        foreach (var category in new[] { candidates.Implementation, candidates.Tests })
+        {
+            var weights = TermWeights(category);
+
+            foreach (var excerpt in category)
+            {
+                excerpt.Weight = ExcerptWeight(excerpt, weights);
+            }
+        }
+
+        return candidates;
     }
 
     private bool IsSource(FileInfo file)
@@ -90,9 +134,11 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
     {
         var perFile = terms.FromDescription ? TaskExcerptsPerFile : LiteralExcerptsPerFile;
         var matches = new List<FocusExcerpt>?[batch.Length];
+
         if (batch.Length == 1)
         {
             matches[0] = AnalyzeFile(batch[0], directory, terms, perFile);
+
             return new FocusBatchResult { Matches = matches };
         }
 
@@ -113,6 +159,7 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
         });
 
         var failure = failures.FirstOrDefault(error => error != null);
+
         return new FocusBatchResult { Matches = matches, Error = failure };
     }
 
@@ -124,77 +171,85 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
     {
         var bytes = File.ReadAllBytes(file.FullName);
         var source = decoder.DecodeIfSupported(bytes);
+
         if (source == null)
         {
             return null;
         }
 
         var excerpts = focusSource.Excerpts(file, source, terms, directory);
+
         return Best(excerpts, perFile);
-    }
-
-    private void WeighTerms(List<FocusExcerpt> excerpts)
-    {
-        // Terms repeated in nearly every file give little evidence about which method to show
-        var files = excerpts.DistinctBy(item => item.Path).ToList();
-        var weights = files.SelectMany(item => item.FileMatches).GroupBy(term => term)
-            .ToDictionary(group => group.Key, group =>
-            {
-                var inverseFrequency = (files.Count + 1.0) / (group.Count() + 1);
-                return Math.Log2(inverseFrequency);
-            });
-        foreach (var item in excerpts)
-        {
-            var literal = item.Matches.Any(term => term.StartsWith('-'));
-            var local = item.Matches.Sum(term => weights[term]);
-            var context = item.Hints.Sum(term => weights[term]);
-            var file = item.FileMatches.Sum(term => weights[term]);
-            var name = item.NameMatches.Sum(term => weights[term]);
-            var exactNumber = literal && !item.IsTest ? NegativeNumberScore : 0;
-            item.Weight = local + Math.Min(context, MaximumContextScore) + file / 4 + name + exactNumber;
-        }
-    }
-
-    private void Keep(List<FocusExcerpt> candidates, FocusExcerpt match)
-    {
-        // Bound retained snippets during a checkout-wide search for a common name
-        candidates.Add(match);
-        if (candidates.Count >= RetainedExcerpts * 2)
-        {
-            var best = Rank(candidates).Take(RetainedExcerpts).ToList();
-            candidates.Clear();
-            candidates.AddRange(best);
-        }
     }
 
     private List<FocusExcerpt> Best(IEnumerable<FocusExcerpt> excerpts, int limit)
     {
         var best = new List<FocusExcerpt>();
+
         foreach (var batch in excerpts.Chunk(RankingBatchSize))
         {
             var candidates = best.Concat(batch);
-            best = Rank(candidates).Take(limit).ToList();
+            best = TopCandidates(candidates, limit);
         }
 
         return best;
     }
 
-    // Favor declarations and exact signatures before counting less specific hints
-    private double Relevance(FocusExcerpt match)
+    private List<FocusExcerpt> TopCandidates(IEnumerable<FocusExcerpt> candidates, int limit)
     {
-        var specificity = match.TypeMatches * TypeScore
-            + (match.Declaration ? DeclarationScore : 0)
-            + (match.ExactFile ? ExactFileScore : 0);
-        var mentions = 2 * (match.NameMatches.Count + match.Matches.Count)
-            + Math.Min(match.Hints.Count, MaximumHints);
-        return specificity + mentions + (match.Member ? 1 : -3) + match.Weight;
+        return Rank(candidates)
+            .Take(limit)
+            .ToList();
+    }
+
+    private Dictionary<string, double> TermWeights(List<FocusExcerpt> excerpts)
+    {
+        // Terms repeated in nearly every file give little evidence about which method to show
+        var files = excerpts
+            .DistinctBy(item => item.Path)
+            .ToList();
+
+        return files
+            .SelectMany(item => item.FileMatches)
+            .GroupBy(term => term)
+            .ToDictionary(group => group.Key, group =>
+            {
+                var inverseFrequency = (files.Count + 1.0) / (group.Count() + 1);
+
+                return Math.Log2(inverseFrequency);
+            });
+    }
+
+    private double ExcerptWeight(FocusExcerpt item, Dictionary<string, double> weights)
+    {
+        var literal = item.Matches.Any(term => term.StartsWith('-'));
+        var local = item.Matches.Sum(term => weights[term]);
+        var context = item.Hints.Sum(term => weights[term]);
+        var file = item.FileMatches.Sum(term => weights[term]);
+        var name = item.NameMatches.Sum(term => weights[term]);
+        var exactNumber = literal && !item.IsTest ? NegativeNumberScore : 0;
+
+        return local + Math.Min(context, MaximumContextScore) + file / FileWeightDivisor + name + exactNumber;
     }
 
     private IOrderedEnumerable<FocusExcerpt> Rank(IEnumerable<FocusExcerpt> matches)
     {
-        return matches.OrderByDescending(Relevance)
+        return matches
+            .OrderByDescending(Relevance)
             .ThenByDescending(match => match.Declaration)
             .ThenByDescending(match => match.FileMatches.Count);
+    }
+
+    private double Relevance(FocusExcerpt match)
+    {
+        // Favor declarations and exact signatures before counting less specific hints
+        var specificity = match.TypeMatches * TypeScore
+            + (match.Declaration ? DeclarationScore : 0)
+            + (match.ExactFile ? ExactFileScore : 0);
+        var mentions = MentionScore * (match.NameMatches.Count + match.Matches.Count)
+            + Math.Min(match.Hints.Count, MaximumHints);
+
+        return specificity + mentions + (match.Member ? MemberScore : NonMemberScore) + match.Weight;
     }
 
     private List<FocusExcerpt> Select(List<FocusExcerpt> matches, int maximumCharacters, int maximumSections)
@@ -203,22 +258,43 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
         var remaining = maximumCharacters;
         var seen = new HashSet<string>();
         var ranked = Rank(matches).ToList();
+
         while (selected.Count < maximumSections)
         {
-            var fitting = ranked.Where(item => item.Path.Length + item.Text.Length + item.Context.Length <= remaining);
-            var next = fitting.OrderByDescending(item => Relevance(item) + NewTermScore * item.Matches.Count(term => !seen.Contains(term)))
-                .FirstOrDefault();
+            var next = SelectNext(ranked, seen, remaining);
+
             if (next == null)
             {
                 break;
             }
 
             selected.Add(next);
-            remaining -= next.Path.Length + next.Text.Length + next.Context.Length;
+            remaining -= CharacterCount(next);
             seen.UnionWith(next.Matches);
-            ranked.RemoveAll(item => item.Path == next.Path && item.FirstLine <= next.LastLine && item.LastLine >= next.FirstLine);
+            ranked.RemoveAll(item => item.Path == next.Path
+                && item.FirstLine <= next.LastLine
+                && item.LastLine >= next.FirstLine);
         }
 
         return selected;
+    }
+
+    private FocusExcerpt? SelectNext(List<FocusExcerpt> ranked, HashSet<string> seen, int remaining)
+    {
+        return ranked
+            .Where(item => CharacterCount(item) <= remaining)
+            .OrderByDescending(item =>
+            {
+                var relevance = Relevance(item);
+                var newTerms = item.Matches.Count(term => !seen.Contains(term));
+
+                return relevance + NewTermScore * newTerms;
+            })
+            .FirstOrDefault();
+    }
+
+    private int CharacterCount(FocusExcerpt excerpt)
+    {
+        return excerpt.Path.Length + excerpt.Text.Length + excerpt.Context.Length;
     }
 }

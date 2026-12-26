@@ -4,19 +4,25 @@ namespace EditBear.Discovery;
 
 public class InspectProjectsUseCase
 {
+    private const string CSharpProjectExtension = ".csproj";
+    private const string VisualBasicProjectExtension = ".vbproj";
+    private const string IncludeAttribute = "Include";
+    private const string ProjectReferenceElement = "ProjectReference";
+    private const string PackageReferenceElement = "PackageReference";
+
     public ProjectMapResult Execute(DirectoryInfo root, IEnumerable<FileInfo> files)
     {
-        var result = new ProjectMapResult();
         try
         {
-            foreach (var file in files.Where(IsProject))
-            {
-                var path = Path.GetRelativePath(root.FullName, file.FullName);
-                var project = DescribeProject(file, path);
-                result.Projects.Add(project);
-            }
+            // Select C# and Visual Basic projects in input order
+            var projects = files.Where(IsProject);
 
-            return result;
+            // Describe each project by its relative path and declared references
+            var descriptions = projects
+                .Select(file => DescribeProject(root, file))
+                .ToList();
+
+            return new ProjectMapResult { Projects = descriptions };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
         {
@@ -24,8 +30,14 @@ public class InspectProjectsUseCase
         }
     }
 
-    private string DescribeProject(FileInfo file, string path)
+    private bool IsProject(FileInfo file)
     {
+        return file.Extension.ToLowerInvariant() is CSharpProjectExtension or VisualBasicProjectExtension;
+    }
+
+    private string DescribeProject(DirectoryInfo root, FileInfo file)
+    {
+        var path = Path.GetRelativePath(root.FullName, file.FullName);
         var references = new List<string>();
         var packages = new List<string>();
 
@@ -33,32 +45,37 @@ public class InspectProjectsUseCase
         using var stream = file.OpenRead();
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         using var reader = XmlReader.Create(stream, settings);
+
         while (reader.Read())
         {
-            if (reader.NodeType != XmlNodeType.Element || reader.GetAttribute("Include") is not { Length: > 0 } name)
+            if (reader.NodeType != XmlNodeType.Element || reader.GetAttribute(IncludeAttribute) is not { Length: > 0 } name)
             {
                 continue;
             }
 
-            if (reader.LocalName.Equals("ProjectReference", StringComparison.OrdinalIgnoreCase))
+            if (reader.LocalName.Equals(ProjectReferenceElement, StringComparison.OrdinalIgnoreCase))
             {
                 references.Add(name);
+
+                continue;
             }
-            else if (reader.LocalName.Equals("PackageReference", StringComparison.OrdinalIgnoreCase))
+
+            if (reader.LocalName.Equals(PackageReferenceElement, StringComparison.OrdinalIgnoreCase))
             {
                 packages.Add(name);
             }
         }
 
+        return FormatProject(path, references, packages);
+    }
+
+    private string FormatProject(string path, List<string> references, List<string> packages)
+    {
         var projectNames = references.Distinct();
         var packageNames = packages.Distinct();
         var dependencies = references.Count == 0 ? string.Empty : $" -> {string.Join(", ", projectNames)}";
         var libraries = packages.Count == 0 ? string.Empty : $" | packages: {string.Join(", ", packageNames)}";
-        return path + dependencies + libraries;
-    }
 
-    private bool IsProject(FileInfo file)
-    {
-        return file.Extension.ToLowerInvariant() is ".csproj" or ".vbproj";
+        return path + dependencies + libraries;
     }
 }

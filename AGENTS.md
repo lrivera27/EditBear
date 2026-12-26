@@ -8,11 +8,13 @@
 
 - [04] Allman, mandatory braces. Separate each control-flow statement (including if, for, while, return and continue) from adjacent statements with one blank line so branches, loops and exits stand out. Keep one blank line between stages. Short signatures inline, wrap one parameter per line.
 - [05] Use var. Name decisions, transformations and units. Declare constants as PascalCase class members so domain values are easy to find. No local constants. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
+- [43] When a condition combines distinct rules, give each rule a descriptive boolean variable so readers can see what drives the decision. Keep simple checks inline. Evaluate each variable where it is needed and use early exits to preserve evaluation order and short-circuiting.
 - [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
 - [07] Return an explicit success or failure result. Check it immediately so callers use a value only on success. Report success only when every required check and item has passed.
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
+- [42] Keep output writes in the reporting UseCase's `Execute` so readers can see when output is emitted. Have helpers return values or formatted lines. Keep accumulation local to the method that owns it and leave input objects and collections unchanged.
 - [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
-- [10] Apply the Single Level of Abstraction Principle (SLAP) to every method. Keep sibling branches at the same level of detail. Extract cohesive private steps so readers can compare the alternatives without tracing their implementation. Preserve comments. Comment why or label stages, no trailing periods.
+- [10] Apply the Single Level of Abstraction Principle (SLAP) to every method. Keep sibling branches at the same level of detail. Extract cohesive private steps so readers can compare the alternatives without tracing their implementation. In private methods, comment only to explain non-obvious reasoning. Preserve useful comments and omit trailing periods on short comments.
 - [11] Keep LINQ fluent. Keep a single call inline with its source. For two or more chained calls, put the source on its own line and indent each call below it, including the first, so every step is easy to scan. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
 
 ## Vertical slices
@@ -33,7 +35,7 @@
 | Complex, configurable object construction | Builder |
 | Predetermined creation that hides setup | Factory |
 
-- [13] Sole public method per role: Processor.Process (CLI Command.Run), Orchestrator.Orchestrate, UseCase.Execute.
+- [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Implement `IUseCase<TRequest, TResponse>` when creating or migrating a use case so callers can propagate failures through `Execute`.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Keep operation-specific types beside their UseCase. Keep workflow requests and results beside their orchestrator. Give reusable operations their own folder at the nearest common feature root. Reserve its Shared/ for supporting types shared by siblings so operations stay visible.

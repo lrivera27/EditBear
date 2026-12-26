@@ -11,26 +11,58 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
 
     public Result<DefinitionsRequest> Execute(List<string> command)
     {
-        var arguments = command.Skip(1).ToList();
+        // Separate the shared flags from the positional arguments
+        var arguments = command
+            .Skip(1)
+            .ToList();
         var countOnly = arguments.Remove(CountFlag);
         var excludeTests = arguments.Remove(ExcludeTestsFlag);
-        var request = new DefinitionsRequest
-        {
-            CountOnly = countOnly,
-            ExcludeTests = excludeTests
-        };
 
         if (arguments.LastOrDefault() == NextFlag)
         {
             return new Result<DefinitionsRequest>.Failure("Add a selector after --next, for example --next Save.");
         }
 
-        if (arguments.Count == 0 || arguments[0] == NextFlag)
+        // Read the first name, optional path and any additional names
+        var request = ReadNamesAndPath(arguments, countOnly, excludeTests);
+
+        if (request == null)
         {
             return new Result<DefinitionsRequest>.Failure(Usage);
         }
 
-        request.Names.Add(arguments[0]);
+        // Require a bare name for each definition
+        var nameError = ValidateNames(request.Names);
+
+        if (nameError != null)
+        {
+            return new Result<DefinitionsRequest>.Failure(nameError);
+        }
+
+        // Check that the search path is a directory or source file
+        var pathError = ValidatePath(request.Path);
+
+        if (pathError != null)
+        {
+            return new Result<DefinitionsRequest>.Failure(pathError);
+        }
+
+        return new Result<DefinitionsRequest>.Success(request);
+    }
+
+    private DefinitionsRequest? ReadNamesAndPath(List<string> arguments, bool countOnly, bool excludeTests)
+    {
+        if (arguments.Count == 0 || arguments[0] == NextFlag)
+        {
+            return null;
+        }
+
+        var request = new DefinitionsRequest
+        {
+            Names = [arguments[0]],
+            CountOnly = countOnly,
+            ExcludeTests = excludeTests
+        };
         var index = 1;
 
         if (arguments.Count > 1 && arguments[1] != NextFlag)
@@ -41,33 +73,43 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
 
         while (index < arguments.Count)
         {
-            if (arguments[index++] != NextFlag)
+            if (arguments[index++] != NextFlag || index >= arguments.Count)
             {
-                return new Result<DefinitionsRequest>.Failure(Usage);
+                return null;
             }
 
             request.Names.Add(arguments[index++]);
         }
 
-        foreach (var name in request.Names)
+        return request;
+    }
+
+    private string? ValidateNames(List<string> names)
+    {
+        foreach (var name in names)
         {
             if (!Regex.IsMatch(name, @"\A[\p{L}_]\w*\z"))
             {
-                return new Result<DefinitionsRequest>.Failure(
-                    "Use a bare name with definitions, for example definitions Load. " +
-                    "Use references or callers for 'Store.Load(int)'.");
+                return "Use a bare name with definitions, for example definitions Load. " +
+                    "Use references or callers for 'Store.Load(int)'.";
             }
         }
 
-        var extension = Path.GetExtension(request.Path).ToLowerInvariant();
-        var sourceFile = extension is ".cs" or ".vb" && File.Exists(request.Path);
+        return null;
+    }
 
-        if (!sourceFile && !Directory.Exists(request.Path))
+    private string? ValidatePath(string path)
+    {
+        var extension = Path
+            .GetExtension(path)
+            .ToLowerInvariant();
+        var sourceFile = extension is ".cs" or ".vb" && File.Exists(path);
+
+        if (!sourceFile && !Directory.Exists(path))
         {
-            return new Result<DefinitionsRequest>.Failure(
-                $"Choose an existing directory or .cs or .vb file. Received '{request.Path}'.");
+            return $"Choose an existing directory or .cs or .vb file. Received '{path}'.";
         }
 
-        return new Result<DefinitionsRequest>.Success(request);
+        return null;
     }
 }

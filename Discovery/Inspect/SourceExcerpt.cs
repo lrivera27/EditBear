@@ -18,62 +18,102 @@ public class SourceExcerpt
                 ? (CS)trivia.RawKind is CS.SingleLineCommentTrivia or CS.MultiLineCommentTrivia
                     or CS.SingleLineDocumentationCommentTrivia or CS.MultiLineDocumentationCommentTrivia
                 : (VB)trivia.RawKind is VB.CommentTrivia or VB.DocumentationCommentTrivia;
+
             if (!comment)
             {
                 continue;
             }
 
-            var line = trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            yield return $"L{line} {trivia.ToFullString().Trim()}";
+            var span = trivia
+                .GetLocation()
+                .GetLineSpan();
+            var line = span.StartLinePosition.Line + 1;
+            var text = trivia
+                .ToFullString()
+                .Trim();
+
+            yield return $"L{line} {text}";
         }
     }
 
-    public string? Around(SourceText source, SyntaxNode? member, string target, List<string> lines)
+    public Result<InspectionResult> Around(SourceText source, SyntaxNode? member, string target)
     {
         var scope = member?.Span ?? new TextSpan(0, source.Length);
         var first = source.Lines.GetLineFromPosition(scope.Start);
-        var last = source.Lines.GetLineFromPosition(scope.End);
-        var start = member != null && !string.IsNullOrWhiteSpace(source.ToString(TextSpan.FromBounds(first.Start, scope.Start)))
-            ? scope.Start : first.Start;
+        var start = member == null ? first.Start : MemberStart(source, first.Start, scope.Start);
         var span = TextSpan.FromBounds(start, scope.End);
         var excerpt = source.GetSubText(span);
-        var hits = excerpt.Lines.Where(line => line.ToString().Contains(target, StringComparison.Ordinal))
-            .Take(MaxHits + 1).Select(line => line.LineNumber).ToList();
+        var hits = excerpt.Lines
+            .Where(line => line
+                .ToString()
+                .Contains(target, StringComparison.Ordinal))
+            .Take(MaxHits + 1)
+            .Select(line => line.LineNumber)
+            .ToList();
+
         if (hits.Count == 0)
         {
+            var last = source.Lines.GetLineFromPosition(scope.End);
             var hint = member == null ? "" : $" Method found L{first.LineNumber + 1}-{last.LineNumber + 1}, omit --around.";
-            return "No exact match for --around." + hint;
+
+            return new Result<InspectionResult>.Failure("No exact match for --around." + hint);
         }
 
+        var lines = MatchingLines(excerpt, first.LineNumber, hits);
+        var result = new InspectionResult { Lines = lines.ToList() };
+
+        return new Result<InspectionResult>.Success(result);
+    }
+
+    private int MemberStart(SourceText source, int lineStart, int memberStart)
+    {
+        var prefixSpan = TextSpan.FromBounds(lineStart, memberStart);
+        var prefix = source.ToString(prefixSpan);
+
+        return string.IsNullOrWhiteSpace(prefix) ? lineStart : memberStart;
+    }
+
+    private IEnumerable<string> MatchingLines(SourceText excerpt, int offset, List<int> hits)
+    {
         var low = Math.Max(0, hits[0] - Radius);
         var high = Math.Min(excerpt.Lines.Count - 1, hits[0] + Radius);
-        foreach (var hit in hits.Skip(1).Take(MaxHits - 1))
+        var remaining = hits
+            .Skip(1)
+            .Take(MaxHits - 1);
+
+        foreach (var hit in remaining)
         {
             if (hit - Radius > high + 1)
             {
-                Append(excerpt, lines, first.LineNumber, low, high);
+                foreach (var line in RangeLines(excerpt, offset, low, high))
+                {
+                    yield return line;
+                }
+
                 low = hit - Radius;
             }
 
             high = Math.Min(excerpt.Lines.Count - 1, hit + Radius);
         }
 
-        Append(excerpt, lines, first.LineNumber, low, high);
-        if (hits.Count > MaxHits)
+        foreach (var line in RangeLines(excerpt, offset, low, high))
         {
-            lines.Add("More matches.");
+            yield return line;
         }
 
-        return null;
+        if (hits.Count > MaxHits)
+        {
+            yield return "More matches.";
+        }
     }
 
-    private void Append(SourceText excerpt, List<string> lines, int offset, int low, int high)
+    private IEnumerable<string> RangeLines(SourceText excerpt, int offset, int low, int high)
     {
-        lines.Add($"L{offset + low + 1}-{offset + high + 1}");
-        for (var i = low; i <= high; i++)
+        yield return $"L{offset + low + 1}-{offset + high + 1}";
+
+        for (var index = low; index <= high; index++)
         {
-            var line = excerpt.Lines[i].ToString();
-            lines.Add(line);
+            yield return excerpt.Lines[index].ToString();
         }
     }
 }
