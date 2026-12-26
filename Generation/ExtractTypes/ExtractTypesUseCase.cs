@@ -5,11 +5,27 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Generation;
 
-public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
+public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules) : IUseCase<ExtractTypesRequest, GenerationPlan>
 {
     private const string MissingNamespace = "Expected a file-scoped namespace.";
 
-    public string? Execute(ExtractTypesRequest request, GenerationPlan plan)
+    public Result<GenerationPlan> Execute(ExtractTypesRequest request)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(request, plan);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(ExtractTypesRequest request, GenerationPlan plan)
     {
         foreach (var source in request.Sources)
         {

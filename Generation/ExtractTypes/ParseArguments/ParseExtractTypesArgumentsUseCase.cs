@@ -5,7 +5,7 @@ public class ParseExtractTypesArgumentsUseCase
     internal const string MissingSources = "Supply one or more .cs sources.";
     private const string AllFlag = "--all";
 
-    public ParseExtractTypesArgumentsResult Execute(List<string> args, bool enums)
+    public Result<ExtractTypesRequest> Execute(List<string> args, bool enums)
     {
         // Skip the optional --all flag and require a source argument
         var extractAll = RequestsAllTypes(args, enums);
@@ -13,20 +13,14 @@ public class ParseExtractTypesArgumentsUseCase
 
         if (firstSource >= args.Count)
         {
-            return new() { Error = MissingSources };
+            return new Result<ExtractTypesRequest>.Failure(MissingSources);
         }
 
         // Build the request from source groups and stop at the first error
         var request = new ExtractTypesRequest { Enums = enums };
         var error = ParseSourceGroups(args, firstSource, extractAll, request);
 
-        if (error != null)
-        {
-            return new() { Error = error };
-        }
-
-        // Return the complete request for extraction planning
-        return new() { Request = request };
+        return Result<ExtractTypesRequest>.FromValidation(request, error);
     }
 
     private bool RequestsAllTypes(List<string> args, bool enums)

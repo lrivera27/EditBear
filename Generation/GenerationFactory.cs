@@ -19,7 +19,10 @@ public class GenerationFactory
         var reader = new RegistrationReader();
         var services = new ServiceBuilder(rules);
         var service = new CreateServiceUseCase(project, rules, reader, services);
-        return new GenerationCommand(summary, output, error, writer, rules, report, classes,
-            parseExtractTypesArguments, extract, properties, method, service);
+        var complete = new CompleteGenerationUseCase(writer, rules);
+        var generationOrchestrator = new GenerationOrchestrator(
+            classes, parseExtractTypesArguments, extract, properties, method, service, complete);
+
+        return new GenerationCommand(summary, output, error, report, classes, generationOrchestrator);
     }
 }

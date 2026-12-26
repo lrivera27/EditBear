@@ -6,7 +6,23 @@ public class CreateClassesUseCase(GenerationRules rules)
 {
     private const string Usage = "Usage: create-classes Directory Namespace Name [options] --preview|--apply";
 
-    public string? Execute(List<string> args, GenerationPlan plan, bool print)
+    public Result<GenerationPlan> Execute(List<string> args, bool print)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(args, plan, print);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> args, GenerationPlan plan, bool print)
     {
         if (print)
         {

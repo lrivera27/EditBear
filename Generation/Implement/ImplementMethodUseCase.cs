@@ -7,7 +7,24 @@ namespace EditBear.Generation;
 
 public class ImplementMethodUseCase(GenerationCompilation project, GenerationRules rules)
 {
-    public string? Execute(List<string> args, GenerationPlan plan)
+    public Result<GenerationPlan> Execute(List<string> args)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(args, plan);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or BadImageFormatException or System.Xml.XmlException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> args, GenerationPlan plan)
     {
         if (args is not [var contractPath, var targetPath, "--method", var selector, "--body", var body])
         {

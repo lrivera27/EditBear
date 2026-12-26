@@ -7,15 +7,9 @@ public class GenerationCommand(
     bool summary,
     TextWriter output,
     TextWriter error,
-    SourceWriter writer,
-    GenerationRules rules,
     ChangeReport report,
     CreateClassesUseCase classes,
-    ParseExtractTypesArgumentsUseCase parseExtractTypesArguments,
-    ExtractTypesUseCase extract,
-    ImplementPropertiesUseCase properties,
-    ImplementMethodUseCase method,
-    CreateServiceUseCase service)
+    GenerationOrchestrator generationOrchestrator)
 {
     public int Run(List<string> arguments)
     {
@@ -24,26 +18,25 @@ public class GenerationCommand(
         {
             return Dispatch(arguments, timer);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or ArgumentException or BadImageFormatException or System.Xml.XmlException or NotSupportedException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return Fail(exception.Message);
+            return CommandFailure.Unexpected(exception, error);
         }
     }
 
     private int Dispatch(List<string> arguments, Stopwatch timer)
     {
-        var plan = new GenerationPlan();
         var verb = arguments.FirstOrDefault();
         if (verb is not ("create-classes" or "extract-types" or "extract-enums" or "implement" or "create-service"))
         {
-            var invalid = classes.Execute(arguments, plan, true);
-            if (invalid != null)
+            var printed = classes.Execute(arguments, true);
+
+            if (printed is not Result<GenerationPlan>.Success { Value: var generated })
             {
-                return Fail(invalid);
+                return Fail(((Result<GenerationPlan>.Failure)printed).Error);
             }
 
-            var declarations = plan.Changes.Select(x => x.Text);
+            var declarations = generated.Changes.Select(x => x.Text);
             var rendered = string.Join("\n", declarations).ReplaceLineEndings();
             output.Write(rendered);
             return 0;
@@ -74,80 +67,23 @@ public class GenerationCommand(
             return Fail("Usage: specify just one mode.");
         }
 
-        var failure = verb switch
-        {
-            "create-classes" => classes.Execute(args, plan, false),
-            "extract-types" or "extract-enums" => ExtractTypes(args, plan, verb == "extract-enums"),
-            "implement" when args.Contains("--method") => method.Execute(args, plan),
-            "implement" => properties.Execute(args, plan),
-            "create-service" => service.Execute(args, plan),
-            _ => "Unsupported generation request."
-        };
-        if (failure != null)
-        {
-            return Fail(failure);
-        }
+        var preview = mode == "--preview";
+        var result = generationOrchestrator.Orchestrate(verb, args, preview, verify);
 
-        var conflict = rules.ValidatePaths(plan, verify);
-        if (conflict != null)
+        if (result is not Result<GenerationPlan>.Success { Value: var plan })
         {
-            return Fail(conflict);
+            return Fail(((Result<GenerationPlan>.Failure)result).Error);
         }
 
         if (verify)
         {
-            return Verify(plan);
-        }
+            output.WriteLine(plan.Report);
 
-        foreach (var existing in plan.Reused)
-        {
-            var changed = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(existing.Key, StringComparison.OrdinalIgnoreCase));
-            if (changed || writer.Read(existing.Key) != existing.Value)
-            {
-                return Fail($"Conflicting extraction: {existing.Key}");
-            }
-        }
-
-        var preview = mode == "--preview";
-        var writeError = preview ? null : writer.Apply(plan.Changes);
-        if (writeError != null)
-        {
-            return Fail(writeError);
-        }
-
-        if (!preview && plan.ContractPath != null && writer.Read(plan.ContractPath) != plan.OriginalContract)
-        {
-            return Fail("Interface changed while writing.");
+            return 0;
         }
 
         WriteReport(plan, preview, implicitApply, timer.Elapsed);
-        return 0;
-    }
 
-    private string? ExtractTypes(List<string> args, GenerationPlan plan, bool enums)
-    {
-        var parsed = parseExtractTypesArguments.Execute(args, enums);
-        if (parsed.Request == null)
-        {
-            return parsed.Error ?? ParseExtractTypesArgumentsUseCase.MissingSources;
-        }
-
-        return extract.Execute(parsed.Request, plan);
-    }
-
-    private int Verify(GenerationPlan plan)
-    {
-        foreach (var change in plan.Changes)
-        {
-            var expected = System.Text.Encoding.UTF8.GetBytes(change.Text);
-            var bytes = File.ReadAllBytes(change.Path);
-            if (!bytes.AsSpan().SequenceEqual(expected))
-            {
-                return Fail($"{change.Path} differs from expected output.");
-            }
-        }
-
-        output.WriteLine(plan.Report);
         return 0;
     }
 
