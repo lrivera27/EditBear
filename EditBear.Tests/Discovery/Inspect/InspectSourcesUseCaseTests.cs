@@ -57,6 +57,25 @@ public class InspectSourcesUseCaseTests
     }
 
     [Test]
+    public void CommandRejectsAnInvalidBatchBeforeReadingTheFirstFile()
+    {
+        // Arrange
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var factory = new DiscoveryCommandFactory();
+        var sut = factory.Create(null, output, error);
+        var missing = Path.Combine(root.FullName, "Missing.cs");
+
+        // Act
+        var status = sut.Run(["inspect", missing, "--next", "NotASource.txt"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.StartWith("inspect File [Method]"));
+    }
+
+    [Test]
     public void CommandPrintsEarlierFilesAndMembersOnceBeforeTheFirstError()
     {
         // Arrange

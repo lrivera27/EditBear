@@ -43,9 +43,8 @@ public class DiscoverFilesUseCaseTests
     public void PreservesTheOriginalRequestEvenWhenTheDirectoryIsEmpty()
     {
         // Arrange
-        var testFiles = new TestFileNames();
-        var sut = new DiscoverFilesUseCase<DefinitionsRequest>(testFiles);
-        var request = new DefinitionsRequest { Path = root.FullName, Names = ["Store"] };
+        var sut = CreateUseCase();
+        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = SourceScope.Workspace };
 
         // Act
         var result = sut.Execute(request);

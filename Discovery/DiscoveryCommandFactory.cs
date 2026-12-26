@@ -53,18 +53,19 @@ public class DiscoveryCommandFactory
         var projectMapOrchestrator = new ProjectMapOrchestrator(workspaceFiles, inspectProjects);
 
         var parseDefinitionsArguments = new ParseDefinitionsArgumentsUseCase();
+        var prepareDefinitions = new PrepareDefinitionsUseCase();
         var locations = new DefinitionLocationFormatter();
         var scanDefinitions = new ScanDefinitionsUseCase(decoder, locations);
-        var definitionFiles = new DiscoverFilesUseCase<DefinitionsRequest>(testFileNames);
-        var definitionsOrchestrator = new DefinitionsOrchestrator(definitionFiles, scanDefinitions);
+        var definitionFiles = new DiscoverFilesUseCase<PrepareDefinitionsResult>(testFileNames);
+        var definitionsOrchestrator = new DefinitionsOrchestrator(prepareDefinitions, definitionFiles, scanDefinitions);
         var reportDefinitions = new ReportDefinitionsUseCase(output, locations);
 
         var parseInspection = new ParseInspectionUseCase();
         var inspectSources = new InspectSourcesUseCase();
-        var inspectOrchestrator = new InspectOrchestrator(parseInspection, inspectSources);
 
         return new DiscoveryCommand(
-            inspectOrchestrator,
+            parseInspection,
+            inspectSources,
             parseDefinitionsArguments,
             definitionsOrchestrator,
             reportDefinitions,

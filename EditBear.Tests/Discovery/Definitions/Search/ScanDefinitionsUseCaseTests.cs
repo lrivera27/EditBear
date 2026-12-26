@@ -22,9 +22,10 @@ public class ScanDefinitionsUseCaseTests
         var source = new FileInfo(Path.Combine(root.FullName, "A.cs"));
         File.WriteAllText(source.FullName, "class Store { void Load() {} }");
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.cs"));
-        var input = new DiscoverFilesResult<DefinitionsRequest>
+        var query = new DefinitionsRequest { Names = ["Store", "Load"] };
+        var input = new DiscoverFilesResult<PrepareDefinitionsResult>
         {
-            Request = new DefinitionsRequest { Names = ["Store", "Load"] },
+            Request = new PrepareDefinitionsResult { Request = query, DistinctNames = ["Store", "Load"] },
             Files = [source, missing]
         };
         var relative = Path.GetRelativePath(Environment.CurrentDirectory, source.FullName);
@@ -47,9 +48,10 @@ public class ScanDefinitionsUseCaseTests
         // Arrange
         var sut = CreateUseCase();
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.cs"));
-        var input = new DiscoverFilesResult<DefinitionsRequest>
+        var query = new DefinitionsRequest { Names = ["Store"], CountOnly = countOnly };
+        var input = new DiscoverFilesResult<PrepareDefinitionsResult>
         {
-            Request = new DefinitionsRequest { Names = ["Store"], CountOnly = countOnly },
+            Request = new PrepareDefinitionsResult { Request = query, DistinctNames = ["Store"] },
             Files = [missing]
         };
 

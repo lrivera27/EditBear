@@ -9,22 +9,18 @@ using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 namespace EditBear.Discovery;
 
 public class ScanDefinitionsUseCase(SourceDecoder decoder, DefinitionLocationFormatter formatter)
-    : IUseCase<DiscoverFilesResult<DefinitionsRequest>, DefinitionsResult>
+    : IUseCase<DiscoverFilesResult<PrepareDefinitionsResult>, DefinitionsResult>
 {
     private const int MaxWorkers = 8;
     private const int FilesPerWorker = 2;
 
-    public Result<DefinitionsResult> Execute(DiscoverFilesResult<DefinitionsRequest> input)
+    public Result<DefinitionsResult> Execute(DiscoverFilesResult<PrepareDefinitionsResult> input)
     {
-        var request = input.Request;
-
-        // Keep distinct spellings for case-sensitive C# matches
-        var names = request.Names
-            .Distinct()
-            .ToList();
+        var query = input.Request;
+        var names = query.DistinctNames;
 
         // Scan C# and VB files in bounded batches
-        var scans = ScanSources(input.Files, names, request);
+        var scans = ScanSources(input.Files, names, query.Request);
 
         // Combine matches in source order up to the first failure
         var scan = CombineScans(names, scans);
@@ -32,12 +28,12 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder, DefinitionLocationFor
         if (scan.Error != null)
         {
             // Preserve only earlier locations for the first selector, without a total
-            var partial = PartialOutput(request, scan);
+            var partial = PartialOutput(query.Request, scan);
 
             return new Result<DefinitionsResult>.Failure($"Search incomplete. {scan.Error}", partial);
         }
 
-        var result = new DefinitionsResult { Query = request, Matches = scan.Matches };
+        var result = new DefinitionsResult { Query = query.Request, Matches = scan.Matches };
 
         return new Result<DefinitionsResult>.Success(result);
     }

@@ -5,7 +5,8 @@ using EditBear.Discovery.Symbols;
 namespace EditBear.Discovery;
 
 public class DiscoveryCommand(
-    InspectOrchestrator inspectOrchestrator,
+    ParseInspectionUseCase parseInspection,
+    InspectSourcesUseCase inspectSources,
     ParseDefinitionsArgumentsUseCase parseDefinitionsArguments,
     DefinitionsOrchestrator definitionsOrchestrator,
     ReportDefinitionsUseCase reportDefinitions,
@@ -56,8 +57,11 @@ public class DiscoveryCommand(
 
     private int Inspect(List<string> arguments)
     {
-        // Inspect the requested files and members
-        var result = inspectOrchestrator.Orchestrate(arguments);
+        // Translate the file arguments and options into inspection requests
+        var requests = parseInspection.Execute(arguments);
+
+        // Inspect the selected files and members in request order
+        var result = inspectSources.Execute(requests);
 
         if (result is Result<InspectionResult>.Failure failure)
         {

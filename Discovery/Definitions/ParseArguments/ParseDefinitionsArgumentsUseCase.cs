@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace EditBear.Discovery;
 
 public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, DefinitionsRequest>
@@ -29,22 +27,6 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
         if (request == null)
         {
             return new Result<DefinitionsRequest>.Failure(Usage);
-        }
-
-        // Require a bare name for each definition
-        var nameError = ValidateNames(request.Names);
-
-        if (nameError != null)
-        {
-            return new Result<DefinitionsRequest>.Failure(nameError);
-        }
-
-        // Check that the search path is a directory or source file
-        var pathError = ValidatePath(request.Path);
-
-        if (pathError != null)
-        {
-            return new Result<DefinitionsRequest>.Failure(pathError);
         }
 
         return new Result<DefinitionsRequest>.Success(request);
@@ -82,34 +64,5 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
         }
 
         return request;
-    }
-
-    private string? ValidateNames(List<string> names)
-    {
-        foreach (var name in names)
-        {
-            if (!Regex.IsMatch(name, @"\A[\p{L}_]\w*\z"))
-            {
-                return "Use a bare name with definitions, for example definitions Load. " +
-                    "Use references or callers for 'Store.Load(int)'.";
-            }
-        }
-
-        return null;
-    }
-
-    private string? ValidatePath(string path)
-    {
-        var extension = Path
-            .GetExtension(path)
-            .ToLowerInvariant();
-        var sourceFile = extension is ".cs" or ".vb" && File.Exists(path);
-
-        if (!sourceFile && !Directory.Exists(path))
-        {
-            return $"Choose an existing directory or .cs or .vb file. Received '{path}'.";
-        }
-
-        return null;
     }
 }

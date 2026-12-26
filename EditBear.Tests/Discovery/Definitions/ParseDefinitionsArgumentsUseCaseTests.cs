@@ -6,23 +6,35 @@ namespace EditBear.Tests.Discovery.Definitions;
 public class ParseDefinitionsArgumentsUseCaseTests
 {
     [Test]
-    public void ReturnsTheSelectedNameWithoutAnError()
+    public void PreservesRepeatedNamesAndOptionsWithoutOpeningThePath()
     {
         // Arrange
         var sut = new ParseDefinitionsArgumentsUseCase();
 
         // Act
-        var result = sut.Execute(["definitions", "Load"]);
+        var result = sut.Execute(["definitions", "Load", "Missing.cs", "--next", "Load", "--count", "--exclude-tests"]);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DefinitionsRequest>.Success>());
-        Assert.That(((Result<DefinitionsRequest>.Success)result).Value.Names, Is.EqualTo(new List<string> { "Load" }));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Names")
+            .EqualTo(new List<string> { "Load", "Load" }));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Path")
+            .EqualTo("Missing.cs"));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("CountOnly").True);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("ExcludeTests").True);
     }
 
     [TestCase("Load", "--next", "after --next")]
-    [TestCase("Load", "Missing.txt", "existing directory")]
-    [TestCase("Store.Load", ".", "bare name")]
-    public void RejectsInvalidSearchesBeforeTraversal(string name, string option, string hint)
+    [TestCase("--next", "Load", "Usage: definitions")]
+    public void RejectsMalformedArguments(string name, string option, string hint)
     {
         // Arrange
         var sut = new ParseDefinitionsArgumentsUseCase();
@@ -32,6 +44,8 @@ public class ParseDefinitionsArgumentsUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DefinitionsRequest>.Failure>());
-        Assert.That(((Result<DefinitionsRequest>.Failure)result).Error, Does.Contain(hint));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains(hint));
     }
 }
