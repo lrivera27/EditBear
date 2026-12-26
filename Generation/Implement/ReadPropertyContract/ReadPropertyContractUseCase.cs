@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Generation;
 
-public class ReadPropertyContractUseCase(SourceWriter writer, GenerationRules rules)
+public class ReadPropertyContractUseCase(SourceWriter writer)
     : IUseCase<ReadPropertyContractRequest, ReadPropertyContractResult>
 {
     public Result<ReadPropertyContractResult> Execute(ReadPropertyContractRequest request)
@@ -60,9 +60,9 @@ public class ReadPropertyContractUseCase(SourceWriter writer, GenerationRules ru
         return isPublic && isSimple && contract.Members.Count > 0;
     }
 
-    private List<ContractProperty>? ReadProperties(InterfaceDeclarationSyntax contract)
+    private List<InterfaceProperty>? ReadProperties(InterfaceDeclarationSyntax contract)
     {
-        var properties = new List<ContractProperty>();
+        var properties = new List<InterfaceProperty>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { contract.Identifier.ValueText };
 
         foreach (var member in contract.Members)
@@ -78,7 +78,7 @@ public class ReadPropertyContractUseCase(SourceWriter writer, GenerationRules ru
         return properties;
     }
 
-    private ContractProperty? ReadProperty(MemberDeclarationSyntax member)
+    private InterfaceProperty? ReadProperty(MemberDeclarationSyntax member)
     {
         if (member is not PropertyDeclarationSyntax { Type: PredefinedTypeSyntax type, AccessorList: { } list } property)
             return null;
@@ -88,13 +88,9 @@ public class ReadPropertyContractUseCase(SourceWriter writer, GenerationRules ru
         if (!ordinaryProperty || !SupportedAccessors(list))
             return null;
 
-        var name = property.Identifier.ValueText;
-        var parameter = rules.ParameterName(name);
-
-        return new ContractProperty
+        return new InterfaceProperty
         {
-            Name = name,
-            Parameter = parameter,
+            Name = property.Identifier.ValueText,
             Type = type.Keyword.Text,
             Writable = list.Accessors.Count == 2
         };

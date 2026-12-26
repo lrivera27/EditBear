@@ -22,7 +22,7 @@ public class GenerationFactory
         var extractTypesOrchestrator = new ExtractTypesOrchestrator(parseExtraction, resolveSources, planExtraction);
 
         var parseProperties = new ParseImplementPropertiesUseCase();
-        var readContract = new ReadPropertyContractUseCase(writer, rules);
+        var readContract = new ReadPropertyContractUseCase(writer);
         var builder = new ImplementationBuilder(rules);
         var planProperties = new PlanPropertyImplementationsUseCase(rules, builder);
         var implementPropertiesOrchestrator = new ImplementPropertiesOrchestrator(parseProperties, readContract, planProperties);

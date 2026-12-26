@@ -26,7 +26,7 @@ public class ImplementationBuilder(GenerationRules rules)
         return $"namespace {scope};\n\npublic class {name} : {identifier}\n{{\n{fields}{initialize}\n}}\n";
     }
 
-    private string Declaration(ContractProperty property, string contract, bool vb)
+    private string Declaration(InterfaceProperty property, string contract, bool vb)
     {
         if (vb)
         {
@@ -42,24 +42,26 @@ public class ImplementationBuilder(GenerationRules rules)
         return $"    public {property.Type} {identifier} {{ get; {setter}}}";
     }
 
-    private string Constructor(string name, List<ContractProperty> properties, bool vb)
+    private string Constructor(string name, List<InterfaceProperty> properties, bool vb)
     {
         var parameters = new List<string>();
         var assignments = new List<string>();
 
         foreach (var property in properties)
         {
+            var parameterName = rules.ParameterName(property.Name);
+
             if (vb)
             {
                 var type = VisualBasicType(property.Type);
-                parameters.Add($"[{property.Parameter}] As {type}");
-                assignments.Add($"            Me.[{property.Name}] = [{property.Parameter}]");
+                parameters.Add($"[{parameterName}] As {type}");
+                assignments.Add($"            Me.[{property.Name}] = [{parameterName}]");
 
                 continue;
             }
 
             var identifier = rules.Escape(property.Name);
-            var parameter = rules.Escape(property.Parameter);
+            var parameter = rules.Escape(parameterName);
             parameters.Add($"{property.Type} {parameter}");
             assignments.Add($"        this.{identifier} = {parameter};");
         }
