@@ -43,6 +43,7 @@ public class ReadPropertyContractUseCase(SourceWriter writer)
 
         var result = new ReadPropertyContractResult
         {
+            Path = request.Path,
             Source = source,
             Namespace = scope.Name.ToString(),
             Name = contract.Identifier.ValueText,

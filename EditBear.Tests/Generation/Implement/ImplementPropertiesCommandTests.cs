@@ -30,14 +30,15 @@ public class ImplementPropertiesCommandTests
         root.Delete(recursive: true);
     }
 
-    [Test]
-    public void ReadOnlyPropertyAddsConstructorsToBothOutputsInArgumentOrder()
+    [TestCase("Visual.vb", "Sharp.cs")]
+    [TestCase("Visual.VB", "Sharp.Cs")]
+    public void ReadOnlyPropertyAddsConstructorsToBothOutputsInArgumentOrder(string vbFile, string csFile)
     {
         // Arrange
         var sut = factory.Create(false, [], output, error);
         var contract = Path.Combine(root.FullName, "I.cs");
-        var vb = Path.Combine(root.FullName, "Visual.vb");
-        var cs = Path.Combine(root.FullName, "Sharp.cs");
+        var vb = Path.Combine(root.FullName, vbFile);
+        var cs = Path.Combine(root.FullName, csFile);
         var source = "namespace Example; public interface I { int Class { get; } bool Ok { get; set; } }";
         File.WriteAllText(contract, source);
 
@@ -47,7 +48,7 @@ public class ImplementPropertiesCommandTests
         // Assert
         Assert.That(status, Is.Zero);
         Assert.That(error.ToString(), Is.Empty);
-        Assert.That(output.ToString(), Does.Match(@"Visual\.vb[\s\S]*Sharp\.cs"));
+        Assert.That(output.ToString(), Does.Match(@"Visual\.(vb|VB)[\s\S]*Sharp\.(cs|Cs)"));
         Assert.That(output.ToString(), Does.Contain("Exact match for 2 files, 4 properties, 4 constructor assignments."));
         Assert.That(File.ReadAllText(contract), Is.EqualTo(source));
         Assert.That(File.ReadAllText(vb), Is.EqualTo(VisualImplementation));
