@@ -4,15 +4,25 @@ namespace EditBear.Editing;
 
 public class EditingOrchestrator(PlanEditingUseCase plan, CheckEditingUseCase check)
 {
-    public string? Orchestrate(EditingRequest request, List<SourceChange> changes)
+    public Result<List<SourceChange>> Orchestrate(EditingRequest request)
     {
-        var failure = plan.Execute(request, changes);
-        if (failure != null)
+        var planned = plan.Execute(request, []);
+
+        if (planned is Result<List<SourceChange>>.Failure failure)
         {
-            return request.Groups.Count > 1 ? $"{failure}{Environment.NewLine}No groups applied." : failure;
+            var message = request.Groups.Count > 1 ? $"{failure.Error}{Environment.NewLine}No groups applied." : failure.Error;
+
+            return new Result<List<SourceChange>>.Failure(message);
         }
 
-        var invalid = check.Execute(request, changes);
-        return invalid == null ? null : $"{invalid} No files written.";
+        var changes = ((Result<List<SourceChange>>.Success)planned).Value;
+        var checkedPlan = check.Execute(request, changes);
+
+        if (checkedPlan is Result<List<SourceChange>>.Failure invalid)
+        {
+            return new Result<List<SourceChange>>.Failure($"{invalid.Error} No files written.");
+        }
+
+        return checkedPlan;
     }
 }

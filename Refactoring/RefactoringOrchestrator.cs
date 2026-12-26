@@ -83,10 +83,11 @@ public class RefactoringOrchestrator(
             }
         }
 
-        var failure = planEditing.Execute(edit, plan.Files);
-        if (failure != null)
+        var planned = planEditing.Execute(edit, plan.Files);
+
+        if (planned is Result<List<Writing.SourceChange>>.Failure failure)
         {
-            return failure;
+            return failure.Error;
         }
 
         var summary = new EditSummary();

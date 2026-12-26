@@ -4,7 +4,21 @@ namespace EditBear.Editing;
 
 public class PlanEditingUseCase(SourceWriter writer, List<string>? references = null)
 {
-    public string? Execute(EditingRequest request, List<SourceChange> changes)
+    public Result<List<SourceChange>> Execute(EditingRequest request, List<SourceChange> changes)
+    {
+        try
+        {
+            var error = Plan(request, changes);
+
+            return error == null ? new Result<List<SourceChange>>.Success(changes) : new Result<List<SourceChange>>.Failure(error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return new Result<List<SourceChange>>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(EditingRequest request, List<SourceChange> changes)
     {
         var bindings = new LocalBindings(changes, references ?? []);
         var byPath = changes.ToDictionary(c => Path.GetFullPath(c.Path), StringComparer.OrdinalIgnoreCase);

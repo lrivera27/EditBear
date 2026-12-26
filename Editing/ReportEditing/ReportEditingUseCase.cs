@@ -40,7 +40,7 @@ public class ReportEditingUseCase
             return;
         }
 
-        if (!request.Details)
+        if (!request.Details && !summary)
         {
             var plural = changes.Count == 1 ? "" : "s";
             output.WriteLine($"Verified {changes.Count} written file{plural} against the plan.");

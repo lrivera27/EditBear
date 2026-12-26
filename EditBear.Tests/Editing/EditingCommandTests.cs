@@ -57,4 +57,39 @@ public class EditingCommandTests
         Assert.That(error.ToString(), Does.Contain("CS0103").And.Contain("Missing"));
         Assert.That(File.ReadAllText(path), Is.EqualTo(source));
     }
+
+    [Test]
+    public void SummaryReportsOneVerifiedCount()
+    {
+        // Arrange
+        var path = Path.Combine(folder.FullName, "A.cs");
+        File.WriteAllText(path, "class A { int Get() => 1; }");
+        var factory = new EditingFactory();
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", path, "--in", "Get", "--replace", "1", "2", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString().Split("Verified"), Has.Length.EqualTo(2));
+        Assert.That(output.ToString(), Does.Contain("Verified 1 file in"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("class A { int Get() => 2; }"));
+    }
+
+    [Test]
+    public void MissingFileReturnsAPlanningFailure()
+    {
+        // Arrange
+        var path = Path.Combine(folder.FullName, "Missing.cs");
+        var request = new EditingRequest { Groups = [new EditingGroup { Paths = [path] }] };
+        var sut = new PlanEditingUseCase(new EditBear.Writing.SourceWriter());
+
+        // Act
+        var result = sut.Execute(request, []);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<List<EditBear.Writing.SourceChange>>.Failure>());
+        Assert.That(File.Exists(path), Is.False);
+    }
 }

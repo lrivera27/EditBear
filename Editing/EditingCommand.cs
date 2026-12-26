@@ -18,11 +18,9 @@ public class EditingCommand(
         {
             return Execute(arguments);
         }
-        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or ArgumentException
-            or BadImageFormatException or System.Xml.XmlException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            error.WriteLine(problem.Message);
-            return 1;
+            return CommandFailure.Unexpected(exception, error);
         }
     }
 
@@ -41,13 +39,16 @@ public class EditingCommand(
             return 1;
         }
 
-        var changes = new List<SourceChange>();
-        var invalid = editingOrchestrator.Orchestrate(request, changes);
-        if (invalid != null)
+        var result = editingOrchestrator.Orchestrate(request);
+
+        if (result is Result<List<SourceChange>>.Failure failure)
         {
-            error.WriteLine(invalid);
+            error.WriteLine(failure.Error);
+
             return 1;
         }
+
+        var changes = ((Result<List<SourceChange>>.Success)result).Value;
 
         var outcomes = new List<WriteOutcome>();
         var problem = request.Apply ? writer.Apply(changes, outcomes) : null;
