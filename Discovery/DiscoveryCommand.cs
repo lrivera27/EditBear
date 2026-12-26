@@ -9,7 +9,9 @@ public class DiscoveryCommand(
     DefinitionsOrchestrator definitionsOrchestrator,
     ReportDefinitionsUseCase reportDefinitions,
     ParseLookupUseCase parseLookup,
-    SymbolsOrchestrator symbolsOrchestrator,
+    NameLookupOrchestrator nameLookupOrchestrator,
+    SemanticLookupOrchestrator semanticLookupOrchestrator,
+    DefinitionOrchestrator definitionOrchestrator,
     List<string> references,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
@@ -57,12 +59,13 @@ public class DiscoveryCommand(
     private int Definitions(List<string> arguments)
     {
         var parsed = parseDefinitionsArguments.Execute(arguments);
-        if (parsed.Request == null)
+
+        if (parsed is Result<DefinitionsRequest>.Failure failure)
         {
-            return ReportError(parsed.Error ?? ParseDefinitionsArgumentsUseCase.Usage);
+            return ReportError(failure.Error);
         }
 
-        var request = parsed.Request;
+        var request = ((Result<DefinitionsRequest>.Success)parsed).Value;
         var result = definitionsOrchestrator.Orchestrate(request);
         // Report partial matches before the first read failure, without printing incomplete totals
         reportDefinitions.Execute(request, result);
@@ -82,12 +85,22 @@ public class DiscoveryCommand(
             return ReportError(request.Error);
         }
 
-        var result = symbolsOrchestrator.Orchestrate(request, references);
-        output.Write(result.Text);
-        if (result.Error != null)
+        var outcome = request switch
         {
-            return ReportError(result.Error);
+            { IsDefinition: true } => definitionOrchestrator.Orchestrate(request),
+            { RequiresBinding: true } => semanticLookupOrchestrator.Orchestrate(request),
+            _ => nameLookupOrchestrator.Orchestrate(request)
+        };
+
+        if (outcome is Result<LookupResult>.Failure failure)
+        {
+            output.Write(failure.PartialOutput);
+
+            return ReportError(failure.Error);
         }
+
+        var result = ((Result<LookupResult>.Success)outcome).Value;
+        output.Write(result.Text);
 
         return Success;
     }

@@ -13,10 +13,15 @@ public class DiscoveryCommandFactory
         var decoder = new SourceDecoder();
         var parseLookup = new ParseLookupUseCase();
         var readScope = new ReadScopeUseCase(decoder);
-        var compileScope = new CompileScopeUseCase();
+        references ??= [];
+        var compileScope = new CompileScopeUseCase(references);
         var definition = new DefinitionUseCase();
         var search = new SearchUseCase();
-        var symbolsOrchestrator = new SymbolsOrchestrator(discoverFiles, readScope, compileScope, definition, search);
+        var traversal = new FileTraversal(testFileNames);
+        var lookupFiles = new DiscoverLookupFilesUseCase(traversal);
+        var nameLookupOrchestrator = new NameLookupOrchestrator(lookupFiles, readScope, search);
+        var semanticLookupOrchestrator = new SemanticLookupOrchestrator(lookupFiles, readScope, compileScope, search);
+        var definitionOrchestrator = new DefinitionOrchestrator(lookupFiles, readScope, compileScope, definition);
 
         var focusSource = new FocusSource(testFileNames);
         var focus = new FocusUseCase(decoder, focusSource);
@@ -39,8 +44,10 @@ public class DiscoveryCommandFactory
             definitionsOrchestrator,
             reportDefinitions,
             parseLookup,
-            symbolsOrchestrator,
-            references ?? [],
+            nameLookupOrchestrator,
+            semanticLookupOrchestrator,
+            definitionOrchestrator,
+            references,
             focusOrchestrator,
             projectMapOrchestrator,
             input,

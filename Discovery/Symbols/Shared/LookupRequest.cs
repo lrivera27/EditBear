@@ -10,6 +10,11 @@ public class LookupRequest
     public bool CountOnly { get; set; }
     public bool ExcludeTests { get; set; }
     public List<string> Selectors { get; set; } = [];
-    public bool RequiresBinding => Verb == "definition" || Selectors.Any(name => name.Contains('.'));
     public string? Error { get; set; }
+
+    public bool IsDefinition => Verb == "definition";
+    public bool RequiresBinding => IsDefinition || Selectors.Any(name => name.Contains('.'));
+    public string ScanPath => IsDefinition ? "." : Path;
+    public DirectoryInfo ScanRoot => new(ScanPath);
+    public SourceScope ScanScope => RequiresBinding ? SourceScope.Checkout : SourceScope.Workspace;
 }

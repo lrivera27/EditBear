@@ -5,18 +5,19 @@ using VB = Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
-public class SearchUseCase
+public class SearchUseCase : IUseCase<LookupScope, LookupResult>
 {
     private const int MinimumGroup = 3;
     private const int MaximumGroup = 64;
 
-    public LookupResult Execute(LookupRequest request, LookupScope scope)
+    public Result<LookupResult> Execute(LookupScope scope)
     {
+        var request = scope.Request;
         var output = new StringBuilder();
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
-        var bound = scope.Compilation == null ? null : new BoundLookup(scope.Compilation, binding);
-        var results = new Dictionary<string, LookupResult>();
+        var bound = scope is CompileScopeResult compiled ? new BoundLookup(compiled.Compilation, binding) : null;
+        var results = new Dictionary<string, Result<LookupResult>>();
         foreach (var selector in request.Selectors)
         {
             if (!results.TryGetValue(selector, out var report))
@@ -25,17 +26,24 @@ public class SearchUseCase
                 results.Add(selector, report);
             }
 
-            output.Append(report.Text);
-            if (report.Error != null)
+            if (report is Result<LookupResult>.Failure failure)
             {
-                return new() { Text = output.ToString(), Error = report.Error };
+                output.Append(failure.PartialOutput);
+                var partialOutput = output.ToString();
+
+                return new Result<LookupResult>.Failure(failure.Error, partialOutput);
             }
+
+            var match = ((Result<LookupResult>.Success)report).Value;
+            output.Append(match.Text);
         }
 
-        return new() { Text = output.ToString() };
+        var result = new LookupResult { Text = output.ToString() };
+
+        return new Result<LookupResult>.Success(result);
     }
 
-    private LookupResult Search(
+    private Result<LookupResult> Search(
         LookupRequest request,
         string selector,
         LookupScope scope,
@@ -55,7 +63,7 @@ public class SearchUseCase
 
         if (failure != null && (!qualified || failure.StartsWith("Ambiguous", StringComparison.Ordinal)))
         {
-            return new() { Text = output.ToString(), Error = failure };
+            return Report(output, failure);
         }
 
         var label = qualified ? "bound references" : "name candidates";
@@ -65,7 +73,21 @@ public class SearchUseCase
         }
 
         output.AppendLine($"{selector} {label}: {hits.Count}");
-        return new() { Text = output.ToString(), Error = failure };
+        return Report(output, failure);
+    }
+
+    private Result<LookupResult> Report(StringBuilder output, string? failure)
+    {
+        var text = output.ToString();
+
+        if (failure != null)
+        {
+            return new Result<LookupResult>.Failure(failure, text);
+        }
+
+        var result = new LookupResult { Text = text };
+
+        return new Result<LookupResult>.Success(result);
     }
 
     private string? FindNames(

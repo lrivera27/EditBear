@@ -8,42 +8,34 @@ using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ReadScopeUseCase(SourceDecoder decoder)
+public class ReadScopeUseCase(SourceDecoder decoder) : IUseCase<DiscoverLookupFilesResult, ReadScopeResult>
 {
-    public LookupScope Execute(LookupRequest request, IEnumerable<FileInfo> files)
+    public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
     {
-        var scope = new LookupScope();
+        var request = files.Request;
+        var scope = new ReadScopeResult { Request = request };
+
         try
         {
             if (request.Project != null)
             {
-                scope.Error = ReadProjects(scope, request.Project, request.Path);
-                return scope;
+                var error = ReadProjects(scope, request.Project, request.Path);
+
+                return error == null
+                    ? new Result<ReadScopeResult>.Success(scope)
+                    : new Result<ReadScopeResult>.Failure(error);
             }
 
-            var root = request.Verb == "definition" ? "." : request.Path;
-            var paths = new List<string>();
-            if (File.Exists(root) && IsSource(root))
-            {
-                paths.Add(root);
-            }
-            else if (Directory.Exists(root))
-            {
-                paths.AddRange(files.Select(file => file.FullName));
-            }
-            else
-            {
-                return new() { Error = $"Choose an existing directory or .cs or .vb file. Received '{root}'." };
-            }
-
+            var paths = files.Paths;
             var projects = paths.Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
             scope.ImplicitUsings = request.RequiresBinding && projects.Any(UsesImplicitUsings);
-            scope.ReadFailure = Parse(paths, scope.Sources, request.Verb == "definition");
-            return scope;
+            scope.ReadFailure = Parse(paths, scope.Sources, request.IsDefinition);
+
+            return new Result<ReadScopeResult>.Success(scope);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or ArgumentException)
         {
-            return new() { Error = exception.Message };
+            return new Result<ReadScopeResult>.Failure(exception.Message);
         }
     }
 
@@ -166,7 +158,7 @@ public class ReadScopeUseCase(SourceDecoder decoder)
         return null;
     }
 
-    private string? ReadProjects(LookupScope scope, string project, string file)
+    private string? ReadProjects(ReadScopeResult scope, string project, string file)
     {
         var caller = LocalPath(".", project);
         var source = LocalPath(".", file);

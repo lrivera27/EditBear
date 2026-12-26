@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace EditBear.Discovery.Symbols;
 
-public class CompileScopeUseCase
+public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeResult, CompileScopeResult>
 {
     private const string Imports = """
         global using System;
@@ -15,7 +15,7 @@ public class CompileScopeUseCase
         global using System.Threading.Tasks;
         """;
 
-    public string? Execute(LookupScope scope, List<string> references)
+    public Result<CompileScopeResult> Execute(ReadScopeResult scope)
     {
         var framework = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
             .Split(Path.PathSeparator)
@@ -30,7 +30,7 @@ public class CompileScopeUseCase
             }
             catch (Exception exception) when (exception is ArgumentException or BadImageFormatException or IOException or UnauthorizedAccessException)
             {
-                return $"Cannot read --reference {file}: {exception.Message}";
+                return new Result<CompileScopeResult>.Failure($"Cannot read --reference {file}: {exception.Message}");
             }
         }
 
@@ -40,15 +40,31 @@ public class CompileScopeUseCase
             var failure = Validate(library);
             if (failure != null)
             {
-                return failure;
+                return new Result<CompileScopeResult>.Failure(failure);
             }
 
             var reference = library.ToMetadataReference();
             metadata.Add(reference);
         }
 
-        scope.Compilation = Build("Caller", scope.Sources, metadata, scope.ImplicitUsings);
-        return scope.Library.Count > 0 ? Validate(scope.Compilation) : null;
+        var compilation = Build("Caller", scope.Sources, metadata, scope.ImplicitUsings);
+        var error = scope.Library.Count > 0 ? Validate(compilation) : null;
+
+        if (error != null)
+        {
+            return new Result<CompileScopeResult>.Failure(error);
+        }
+
+        var result = new CompileScopeResult
+        {
+            Request = scope.Request,
+            Sources = scope.Sources,
+            Library = scope.Library,
+            ReadFailure = scope.ReadFailure,
+            Compilation = compilation
+        };
+
+        return new Result<CompileScopeResult>.Success(result);
     }
 
     private CSharpCompilation Build(
