@@ -62,6 +62,10 @@ public class ParseNameLookupUseCaseV2Tests
         Assert.That(arguments, Is.EqualTo(new List<string> { "callers", "Load", "--next", "Save", "--count" }));
     }
 
+    [TestCase("Usage: find", "find", "--next", "Save")]
+    [TestCase("Usage: find", "find", "Load", "--next", "Save", "src")]
+    [TestCase("after --next", "find", "Load", "--next", "--count", "--exclude-tests")]
+    [TestCase("after --next", "references", "Store.Load", "--next")]
     [TestCase("Expected find")]
     [TestCase("Expected find", "definition", "A.cs", "1", "2")]
     [TestCase("Usage: find", "find", "--count")]

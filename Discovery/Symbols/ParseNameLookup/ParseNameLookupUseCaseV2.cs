@@ -16,53 +16,69 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         }
 
         var verb = arguments[0];
-        var operands = arguments.Skip(1)
-            .Where(value => value is not (CountFlag or ExcludeTestsFlag))
-            .ToList();
+        var groups = SplitIntoGroups(arguments);
+        var error = ValidateGroups(verb, groups);
 
-        if (operands.Count == 0 || IsOption(operands[0]))
+        if (error != null)
+        {
+            return new Result<LookupRequest>.Failure(error);
+        }
+
+        var request = CreateRequest(arguments, groups);
+
+        return new Result<LookupRequest>.Success(request);
+    }
+
+    private List<List<string>> SplitIntoGroups(List<string> arguments)
+    {
+        var groups = new List<List<string>> { new() };
+        var tokens = arguments.Skip(1).Where(value => value is not (CountFlag or ExcludeTestsFlag));
+
+        foreach (var argument in tokens)
+        {
+            // Keep empty groups so a trailing or repeated --next reports a missing name
+            if (argument == NextFlag)
+            {
+                groups.Add([]);
+
+                continue;
+            }
+
+            groups[^1].Add(argument);
+        }
+
+        return groups;
+    }
+
+    private string? ValidateGroups(string verb, List<List<string>> groups)
+    {
+        // Only the first name can be followed by a path. Each additional name uses --next Name
+        var first = groups[0];
+
+        if (first.Count is < 1 or > 2 || first.Any(IsOption))
         {
             return Usage(verb);
         }
 
-        var hasPath = operands.Count > 1 && !IsOption(operands[1]);
-        var path = hasPath ? operands[1] : ".";
-        var names = new List<string> { operands[0] };
-
-        // Only the first name can be followed by a path. Each additional name uses --next Name
-        var remaining = operands.Skip(hasPath ? 2 : 1);
-
-        foreach (var pair in remaining.Chunk(2))
+        foreach (var group in groups.Skip(1))
         {
-            if (pair[0] != NextFlag)
+            if (group.Count == 0 || IsOption(group[0]))
+            {
+                return "Expected a name after --next.";
+            }
+
+            if (group.Count > 1)
             {
                 return Usage(verb);
             }
-
-            if (pair is not [_, var name] || IsOption(name))
-            {
-                return new Result<LookupRequest>.Failure("Expected a name after --next.");
-            }
-
-            names.Add(name);
         }
 
-        if (!names.All(IsBareName))
+        if (groups.Any(group => !IsBareName(group[0])))
         {
-            return new Result<LookupRequest>.Failure(
-                $"Use a bare name with {verb}, for example {verb} Load.");
+            return $"Use a bare name with {verb}, for example {verb} Load.";
         }
 
-        var request = new LookupRequest
-        {
-            Verb = verb,
-            Path = path,
-            Selectors = names,
-            CountOnly = arguments.Contains(CountFlag),
-            ExcludeTests = arguments.Contains(ExcludeTestsFlag)
-        };
-
-        return new Result<LookupRequest>.Success(request);
+        return null;
     }
 
     private bool IsOption(string value)
@@ -70,14 +86,27 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         return value.StartsWith("--", StringComparison.Ordinal);
     }
 
+    private string Usage(string verb)
+    {
+        return $"Usage: {verb} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests] [--count]";
+    }
+
     private bool IsBareName(string name)
     {
         return Regex.IsMatch(name, @"\A@?[\p{L}_]\w*\z");
     }
 
-    private Result<LookupRequest>.Failure Usage(string verb)
+    private LookupRequest CreateRequest(List<string> arguments, List<List<string>> groups)
     {
-        return new Result<LookupRequest>.Failure(
-            $"Usage: {verb} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests] [--count]");
+        var first = groups[0];
+
+        return new LookupRequest
+        {
+            Verb = arguments[0],
+            Path = first.Count == 2 ? first[1] : ".",
+            Selectors = groups.Select(group => group[0]).ToList(),
+            CountOnly = arguments.Contains(CountFlag),
+            ExcludeTests = arguments.Contains(ExcludeTestsFlag)
+        };
     }
 }
