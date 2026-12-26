@@ -14,14 +14,23 @@ public class MemberRelations
         };
     }
 
+    public IEnumerable<SimpleNameSyntax> Names(RefactoringProject project, string source, string? destination = null)
+    {
+        return project.Compilation.SyntaxTrees
+            .SelectMany(tree => tree
+                .GetRoot()
+                .DescendantNodes()
+                .OfType<SimpleNameSyntax>())
+            .Where(name => name.Identifier.ValueText == source || name.Identifier.ValueText == destination);
+    }
+
     public ISymbol? Resolve(SemanticModel model, SimpleNameSyntax name)
     {
         var info = model.GetSymbolInfo(name);
         var symbol = info.Symbol;
+
         if (symbol == null && info.CandidateReason == CandidateReason.MemberGroup && info.CandidateSymbols.Length == 1)
-        {
             symbol = info.CandidateSymbols[0];
-        }
 
         return Normalize(symbol);
     }
@@ -34,57 +43,62 @@ public class MemberRelations
             MemberBindingExpressionSyntax binding => binding,
             _ => name
         };
+
         return expression.Parent is InvocationExpressionSyntax call && call.Expression == expression ? call : null;
     }
 
-    public HashSet<ISymbol> Family(RefactoringPlan plan, ISymbol member)
+    public HashSet<ISymbol> Family(RefactoringProject project, ISymbol member)
     {
         var family = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { member };
-        if (member is INamedTypeSymbol or IFieldSymbol)
-        {
-            return family;
-        }
 
-        var types = plan.Types().ToList();
+        if (member is INamedTypeSymbol or IFieldSymbol)
+            return family;
+
+        var links = project
+            .Types()
+            .SelectMany(type => Relations(type, member.Name))
+            .ToList();
         var size = 0;
+
         while (size < family.Count)
         {
             size = family.Count;
-            foreach (var type in types)
-            {
-                foreach (var candidate in type.GetMembers(member.Name))
-                {
-                    var parent = candidate switch
-                    {
-                        IMethodSymbol m => (ISymbol?)m.OverriddenMethod,
-                        IPropertySymbol p => p.OverriddenProperty,
-                        _ => null
-                    };
-                    Link(family, candidate, parent);
-                }
 
-                foreach (var contract in type.AllInterfaces.SelectMany(i => i.GetMembers(member.Name)))
-                {
-                    var implementation = type.FindImplementationForInterfaceMember(contract);
-                    Link(family, contract, implementation);
-                }
+            // Visit edges in declaration order so discoveries can extend the same pass
+            foreach (var link in links)
+            {
+                if (!family.Contains(link.Declaration) && !family.Contains(link.Related))
+                    continue;
+
+                family.Add(link.Declaration);
+                family.Add(link.Related);
             }
         }
 
         return family;
     }
 
-    private void Link(HashSet<ISymbol> family, ISymbol left, ISymbol? right)
+    private IEnumerable<MemberRelation> Relations(INamedTypeSymbol type, string name)
     {
-        if (right == null)
+        foreach (var candidate in type.GetMembers(name))
         {
-            return;
+            ISymbol? parent = candidate switch
+            {
+                IMethodSymbol method => method.OverriddenMethod,
+                IPropertySymbol property => property.OverriddenProperty,
+                _ => null
+            };
+
+            if (parent != null)
+                yield return new MemberRelation { Declaration = candidate.OriginalDefinition, Related = parent.OriginalDefinition };
         }
 
-        if (family.Contains(left.OriginalDefinition) || family.Contains(right.OriginalDefinition))
+        foreach (var contract in type.AllInterfaces.SelectMany(i => i.GetMembers(name)))
         {
-            family.Add(left.OriginalDefinition);
-            family.Add(right.OriginalDefinition);
+            var implementation = type.FindImplementationForInterfaceMember(contract);
+
+            if (implementation != null)
+                yield return new MemberRelation { Declaration = contract.OriginalDefinition, Related = implementation.OriginalDefinition };
         }
     }
 }

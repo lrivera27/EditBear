@@ -1,68 +1,104 @@
-using EditBear.Writing;
 using System.Diagnostics;
+using EditBear.Editing;
+using EditBear.Writing;
 
 namespace EditBear.Refactoring;
 
 public class RefactoringCommand(
     TextWriter output,
     TextWriter error,
-    List<string> references,
     bool includeSummary,
+    ParseRefactoringArgumentsUseCase parseArguments,
     LoadRefactoringUseCase load,
-    RefactoringOrchestrator refactoringOrchestrator,
-    SourceWriter writer,
+    EditRefactoringOrchestrator editRefactoringOrchestrator,
+    MemberOrchestrator memberOrchestrator,
+    DependencyOrchestrator dependencyOrchestrator,
+    PropagateOrchestrator propagateOrchestrator,
+    AddUsingOrchestrator addUsingOrchestrator,
+    ExtractInterfaceOrchestrator extractInterfaceOrchestrator,
+    AdvanceRefactoringOrchestrator advanceRefactoringOrchestrator,
+    CheckRefactoringOrchestrator checkRefactoringOrchestrator,
+    ApplyRefactoringUseCase applyRefactoring,
     ChangeReport report)
 {
+    private const int Success = 0;
+    private const int Failure = 1;
+
     public int Run(List<string> arguments)
     {
         var timer = Stopwatch.StartNew();
+
         try
         {
-            if (arguments.Count < 3 || arguments[^1] is not ("--apply" or "--preview"))
+            // Select the source root and one final mode for all steps
+            var parsed = parseArguments.Execute(arguments);
+
+            if (parsed is not Result<ParseRefactoringArgumentsResult>.Success { Value: var request })
+                return ReportFailure(parsed);
+
+            // Retain the initial compilation for the final diagnostic comparison
+            var loaded = load.Execute(request.Root);
+
+            if (loaded is not Result<RefactoringProject>.Success { Value: var original })
+                return ReportFailure(loaded);
+
+            var project = original;
+            var messages = new List<string>();
+            var summary = new List<string>();
+            var formatPaths = new HashSet<string>(SourcePaths.Comparer);
+
+            foreach (var operation in request.Steps)
             {
-                return Fail("Invalid refactoring. Specify --apply or --preview.");
+                var input = new RefactoringStepRequest
+                {
+                    Project = project,
+                    Arguments = operation,
+                    Apply = request.Apply
+                };
+
+                // Resolve each operation against the preceding step's project
+                var planned = PlanStep(input);
+
+                if (planned is not Result<RefactoringStepResult>.Success { Value: var step })
+                    return ReportPlanningFailure(planned);
+
+                var advance = new AdvanceRefactoringRequest { Project = project, Step = step };
+
+                // Check updated bindings before advancing to the next step
+                var advanced = advanceRefactoringOrchestrator.Orchestrate(advance);
+
+                if (advanced is not Result<RefactoringProject>.Success { Value: var next })
+                    return ReportPlanningFailure(advanced);
+
+                project = next;
+                messages.AddRange(step.Messages);
+                summary.AddRange(step.Summary);
+                formatPaths.UnionWith(step.FormatPaths);
             }
 
-            var apply = arguments[^1] == "--apply";
-            var options = arguments[..^1];
-            var directory = ".";
-            if (options.Count >= 3 && options[^2] == "--root")
+            var validation = new CheckRefactoringRequest
             {
-                directory = options[^1];
-                options = options[..^2];
-            }
+                Original = original.Compilation,
+                Project = project,
+                FormatPaths = formatPaths
+            };
 
-            var loaded = load.Execute(references, directory, apply);
+            // Check the combined replacements before touching the filesystem
+            var checkedPlan = checkRefactoringOrchestrator.Orchestrate(validation);
 
-            if (loaded is not Result<RefactoringPlan>.Success { Value: var plan })
-            {
-                error.WriteLine(((Result<RefactoringPlan>.Failure)loaded).Error);
+            if (checkedPlan is not Result<CheckRefactoringResult>.Success { Value: var plan })
+                return ReportPlanningFailure(checkedPlan);
 
-                return 1;
-            }
+            if (!request.Apply)
+                return Preview(project.Root, messages, plan.Changes);
 
-            var result = refactoringOrchestrator.Orchestrate(plan, options);
+            // Write each changed file once and verify its planned bytes
+            var written = applyRefactoring.Execute(plan.Changes);
 
-            if (result is Result<RefactoringPlan>.Failure failure)
-            {
-                return Fail(failure.Error);
-            }
+            if (written is not Result<List<SourceChange>>.Success { Value: var verified })
+                return ReportFailure(written);
 
-            var changes = plan.Files.Where(f => f.Text != f.Original).ToList();
-            if (changes.Count == 0)
-            {
-                return Fail("No changes planned.");
-            }
-
-            var writeError = apply ? writer.Apply(changes) : null;
-            if (writeError != null)
-            {
-                error.WriteLine(writeError);
-                return 1;
-            }
-
-            Report(plan, changes, timer.Elapsed);
-            return 0;
+            return Report(project.Root, messages, summary, verified, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -70,41 +106,117 @@ public class RefactoringCommand(
         }
     }
 
-    private int Fail(string message)
+    private Result<RefactoringStepResult> PlanStep(RefactoringStepRequest request)
     {
-        var usage = message.StartsWith("Invalid refactoring.") || message.StartsWith("Could not find C# member");
-        error.WriteLine(usage ? message : $"{message} No files written.");
-        return 1;
+        return request.Arguments switch
+        {
+            [] => new Result<RefactoringStepResult>.Failure("Invalid refactoring step."),
+            ["edit", ..] => Edit(request),
+            // Resolve declarations, signatures and call sites together
+            ["rename" or "change-signature" or "change-calls", ..] => memberOrchestrator.Orchestrate(request),
+            // Wire constructors and their callers
+            ["add-dependency" or "inject", ..] => dependencyOrchestrator.Orchestrate(request),
+            // Add properties to both models and their projections
+            ["propagate", ..] => propagateOrchestrator.Orchestrate(request),
+            // Resolve a missing type against the current diagnostics
+            ["add-using", ..] => addUsingOrchestrator.Orchestrate(request),
+            // Add an interface and update its implementing class
+            ["extract-interface", ..] => extractInterfaceOrchestrator.Orchestrate(request),
+            _ => new Result<RefactoringStepResult>.Failure("Invalid refactoring operation.")
+        };
     }
 
-    private void Report(RefactoringPlan plan, List<SourceChange> changes, TimeSpan duration)
+    private Result<RefactoringStepResult> Edit(RefactoringStepRequest request)
     {
-        foreach (var line in plan.Messages.Where(message => !includeSummary || !plan.Apply || !message.StartsWith("Planned ")))
+        var mode = request.Apply ? "--apply" : "--preview";
+        var input = new ParseEditingRequest
         {
-            output.WriteLine(line);
+            Arguments = [.. request.Arguments, mode],
+            Root = request.Project.Root,
+            PlannedPaths = request.Project.Files
+                .Where(file => file.Original == null)
+                .Select(file => file.Path)
+                .ToList()
+        };
+        var edit = new EditRefactoringRequest { Input = input, Sources = request.Project.Files };
+
+        // Use the standalone edit planner with the latest in-memory sources
+        return editRefactoringOrchestrator.Orchestrate(edit);
+    }
+
+    private int ReportPlanningFailure<T>(Result<T> result) where T : notnull
+    {
+        if (result is not Result<T>.Failure failure)
+            throw new UnreachableException();
+
+        var message = failure.Error;
+        var usage = message.StartsWith("Invalid refactoring.") || message.StartsWith("Could not find C# member");
+        error.WriteLine(usage ? message : $"{message} No files written.");
+
+        return Failure;
+    }
+
+    private int ReportFailure<T>(Result<T> result) where T : notnull
+    {
+        if (result is not Result<T>.Failure failure)
+            throw new UnreachableException();
+
+        error.WriteLine(failure.Error);
+
+        return Failure;
+    }
+
+    private int Preview(string root, List<string> messages, List<SourceChange> changes)
+    {
+        WriteDetails(root, messages, changes, preview: true);
+
+        return Success;
+    }
+
+    private int Report(
+        string root,
+        List<string> messages,
+        List<string> summary,
+        List<SourceChange> changes,
+        TimeSpan duration)
+    {
+        WriteDetails(root, messages, changes, preview: false);
+
+        if (!includeSummary)
+        {
+            var files = changes.Count == 1 ? "file" : "files";
+            output.WriteLine($"Verified {changes.Count} written {files} against the plan.");
+
+            return Success;
         }
 
-        var paths = changes.Select(change => Path.GetRelativePath(plan.Root, change.Path)).ToList();
-        var listing = report.Paths(paths, !plan.Apply, includeSummary && plan.Apply);
+        var action = string.Join(", then ", summary);
+        var receipt = report.Summary(action, changes.Count, duration);
+        output.WriteLine(receipt);
+
+        return Success;
+    }
+
+    private void WriteDetails(string root, List<string> messages, List<SourceChange> changes, bool preview)
+    {
+        var compact = includeSummary && !preview;
+
+        foreach (var message in messages)
+        {
+            if (compact && message.StartsWith("Planned "))
+                continue;
+
+            output.WriteLine(message);
+        }
+
+        var paths = changes
+            .Select(change => Path.GetRelativePath(root, change.Path))
+            .ToList();
+        var listing = report.Paths(paths, preview, compact);
+
         foreach (var line in listing)
         {
             output.WriteLine(line);
         }
-
-        if (!plan.Apply)
-        {
-            return;
-        }
-
-        var files = changes.Count == 1 ? "file" : "files";
-        if (!includeSummary)
-        {
-            output.WriteLine($"Verified {changes.Count} written {files} against the plan.");
-            return;
-        }
-
-        var action = string.Join(", then ", plan.Summary);
-        var summary = report.Summary(action, changes.Count, duration);
-        output.WriteLine(summary);
     }
 }

@@ -1,6 +1,8 @@
+using System.IO.Enumeration;
+
 namespace EditBear.Editing;
 
-public class EditArguments(IEnumerable<string> arguments)
+public class EditArguments(IEnumerable<string> arguments, List<string> plannedPaths)
 {
     private readonly Queue<string> values = new(arguments);
 
@@ -78,10 +80,7 @@ public class EditArguments(IEnumerable<string> arguments)
             var directory = Path.GetDirectoryName(path);
             var folder = string.IsNullOrEmpty(directory) ? "." : directory;
             folder = root == null ? folder : Path.GetFullPath(folder, root);
-            var matches = Directory
-                .GetFiles(folder, name)
-                .Order(StringComparer.Ordinal)
-                .ToList();
+            var matches = MatchingFiles(folder, name);
 
             if (matches.Count == 0)
                 return new Result<List<string>>.Failure($"No files matched {path}.");
@@ -111,6 +110,39 @@ public class EditArguments(IEnumerable<string> arguments)
         }
 
         return new Result<List<string>>.Success(resolved);
+    }
+
+    private List<string> MatchingFiles(string folder, string pattern)
+    {
+        var files = Directory.GetFiles(folder, pattern);
+
+        if (plannedPaths.Count == 0)
+        {
+            return files
+                .Order(StringComparer.Ordinal)
+                .ToList();
+        }
+
+        // Match new in-memory files using the same wildcard rules as Directory.GetFiles
+        var directory = Path.TrimEndingDirectorySeparator(folder);
+        var expression = FileSystemName.TranslateWin32Expression(pattern);
+        var ignoreCase = OperatingSystem.IsWindows();
+        var additional = plannedPaths.Where(path =>
+        {
+            var parent = Path.GetDirectoryName(path);
+
+            if (!string.Equals(directory, parent, SourcePaths.Comparison))
+                return false;
+
+            var name = Path.GetFileName(path);
+
+            return FileSystemName.MatchesWin32Expression(expression, name, ignoreCase);
+        });
+
+        return files
+            .Union(additional, SourcePaths.Comparer)
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 
     public Result<List<EditOperation>> ReadOperations(int files, int group, bool apply)

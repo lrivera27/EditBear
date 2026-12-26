@@ -1,0 +1,69 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace EditBear.Refactoring;
+
+public class CheckBindingsUseCase(MemberRelations relations) : IUseCase<CheckBindingsRequest, RefactoringProject>
+{
+    public Result<RefactoringProject> Execute(CheckBindingsRequest request)
+    {
+        // Check references in file and source order so the first error is deterministic
+        var update = request.Update;
+        var groups = request.Checks
+            .GroupBy(check => check.Name.SyntaxTree)
+            .OrderBy(group => group.Key.FilePath);
+
+        foreach (var group in groups)
+        {
+            var tree = update.Updated[group.Key];
+            var model = update.Project.Model(tree);
+            var root = tree.GetRoot();
+
+            foreach (var check in group.OrderBy(c => c.Name.SpanStart))
+            {
+                var start = Position(update, group.Key, check.Name.SpanStart);
+                var name = root.FindToken(start).Parent as SimpleNameSyntax;
+                var actual = name == null ? null : relations.Resolve(model, name);
+
+                if (check.Symbol is INamedTypeSymbol && actual is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor)
+                    actual = constructor.ContainingType.OriginalDefinition;
+
+                // Unresolved names are checked against the final compiler diagnostics
+                if (actual == null || Matches(update, check.Symbol, actual))
+                    continue;
+
+                var line = name
+                    ?.GetLocation()
+                    .GetLineSpan().StartLinePosition.Line + 1;
+
+                return new Result<RefactoringProject>.Failure($"This would change binding at {tree.FilePath}:{line} for {check.Name}.");
+            }
+        }
+
+        return new Result<RefactoringProject>.Success(update.Project);
+    }
+
+    private int Position(UpdateCompilationResult update, SyntaxTree tree, int start)
+    {
+        if (!update.Edits.TryGetValue(tree, out var changes))
+            return start;
+
+        var shift = changes
+            .Where(change => change.Span.End <= start)
+            .Sum(change => (change.NewText?.Length ?? 0) - change.Span.Length);
+
+        return start + shift;
+    }
+
+    private bool Matches(UpdateCompilationResult update, ISymbol before, ISymbol after)
+    {
+        var original = before.Locations.FirstOrDefault(l => l.IsInSource);
+
+        if (original?.SourceTree is not SyntaxTree tree)
+            return before.ToDisplayString() == after.ToDisplayString();
+
+        var start = Position(update, tree, original.SourceSpan.Start);
+
+        return after.Locations.Any(l => l.SourceTree == update.Updated[tree] && l.SourceSpan.Start == start);
+    }
+}

@@ -10,7 +10,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
         var arguments = input.Arguments
             .Skip(1)
             .SkipLast(missing ? 0 : 1);
-        var reader = new EditArguments(arguments);
+        var reader = new EditArguments(arguments, input.PlannedPaths);
         var request = new EditingRequest
         {
             Apply = mode == "--apply",

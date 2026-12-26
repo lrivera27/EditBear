@@ -68,14 +68,15 @@ public class RefactoringCommandTests
     {
         // Arrange
         File.WriteAllText(Path.Combine(folder.FullName, "Broken.cs"), "class Missing {");
-        var sut = new LoadRefactoringUseCase(new SourceWriter());
+        var sut = new LoadRefactoringUseCase(new SourceWriter(), []);
 
         // Act
-        var result = sut.Execute([], folder.FullName, true);
+        var result = sut.Execute(folder.FullName);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
-        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.StartWith("Fix the C# syntax error first."));
+        Assert.That(result, Has
+            .Property("Error")
+            .StartWith("Fix the C# syntax error first."));
     }
 
     [Test]
@@ -83,14 +84,15 @@ public class RefactoringCommandTests
     {
         // Arrange
         var path = Path.Combine(folder.FullName, "Missing.dll");
-        var sut = new LoadRefactoringUseCase(new SourceWriter());
+        var sut = new LoadRefactoringUseCase(new SourceWriter(), [path]);
 
         // Act
-        var result = sut.Execute([path], folder.FullName, true);
+        var result = sut.Execute(folder.FullName);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
-        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.Contain("Missing.dll"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contain("Missing.dll"));
     }
 
     [Test]
@@ -115,6 +117,7 @@ public class RefactoringCommandTests
     {
         var factory = new RefactoringFactory();
         var writer = new SourceWriter();
+
         return factory.Create(TextReader.Null, output, error, [], summary, writer);
     }
 }

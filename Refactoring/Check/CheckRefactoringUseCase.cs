@@ -1,13 +1,37 @@
-using Microsoft.CodeAnalysis.CSharp;
+using EditBear.Editing;
 
 namespace EditBear.Refactoring;
 
-public class CheckRefactoringUseCase
+public class CheckRefactoringUseCase(CompilerErrors diagnostics)
+    : IUseCase<CheckRefactoringRequest, CheckRefactoringResult>
 {
-    public Result<RefactoringPlan> Execute(CSharpCompilation original, RefactoringPlan plan)
+    public Result<CheckRefactoringResult> Execute(CheckRefactoringRequest request)
     {
-        var diagnostics = new CompilerErrors();
-        var errors = diagnostics.Ordered(plan.Compilation);
-        return Result<RefactoringPlan>.FromValidation(plan, diagnostics.Compare(original, errors));
+        // Compare the final compilation with the original, allowing pre-existing errors
+        var errors = diagnostics.Ordered(request.Project.Compilation);
+        var problem = diagnostics.Compare(request.Original, errors);
+
+        if (problem != null)
+            return new Result<CheckRefactoringResult>.Failure(problem);
+
+        // Only write files whose final contents differ from the original snapshot
+        var changes = request.Project.Files
+            .Where(file => file.Text != file.Original)
+            .ToList();
+
+        if (changes.Count == 0)
+            return new Result<CheckRefactoringResult>.Failure("No changes planned.");
+
+        // Check the final text of files selected by an edit --check-format step
+        var formatting = new CheckFormattingRequest
+        {
+            Enabled = request.FormatPaths.Count > 0,
+            Changes = changes
+                .Where(file => request.FormatPaths.Contains(file.Path))
+                .ToList()
+        };
+        var result = new CheckRefactoringResult { Changes = changes, Formatting = formatting };
+
+        return new Result<CheckRefactoringResult>.Success(result);
     }
 }
