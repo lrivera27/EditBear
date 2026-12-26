@@ -7,87 +7,84 @@ namespace EditBear.Generation;
 
 public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
 {
-    public string? Execute(List<string> args, GenerationPlan plan, bool enums)
+    private const string MissingNamespace = "Expected a file-scoped namespace.";
+
+    public string? Execute(ExtractTypesRequest request, GenerationPlan plan)
     {
-        var all = !enums && args.FirstOrDefault() == "--all";
-        var index = all ? 1 : 0;
-        var noun = enums ? "enum" : "type";
-        if (index >= args.Count)
+        foreach (var source in request.Sources)
         {
-            return "Supply one or more .cs sources.";
-        }
-
-        while (index < args.Count)
-        {
-            var path = args[index++];
-            var start = index;
-            while (index < args.Count && !IsSource(args[index]))
+            var document = ReadAndValidateSource(source.Path);
+            if (document.Scope == null)
             {
-                index++;
+                return document.Error ?? MissingNamespace;
             }
 
-            if (!IsSource(path) || all && start != index)
+            var selection = SelectDeclarations(document.Scope, source, request.Enums);
+            if (selection.Error != null)
             {
-                return "Expected a .cs source.";
+                return selection.Error;
             }
 
-            if (!all && start == index)
-            {
-                return $"Supply at least one {noun} per source.";
-            }
+            var remaining = PlanRemainingSource(document, selection.Declarations, request.Enums);
+            plan.Changes.Add(remaining);
 
-            var names = all ? null : args[start..index];
-            var failure = PlanFile(path, names, enums, plan);
-            if (failure != null)
+            var header = CopyHeader(document.Scope, document.Text);
+            var conflict = PlanDestinations(document, header, selection.Declarations, request.Enums, plan);
+            if (conflict != null)
             {
-                return failure;
+                return conflict;
             }
         }
 
-        var count = plan.Changes.Count(x => x.Original == null) + plan.Reused.Count;
-        plan.Action = count == 1 ? $"extracted 1 {noun}" : $"extracted {count} {noun}s";
+        plan.Action = DescribeExtraction(plan, request.Enums);
         return null;
     }
 
-    private bool IsSource(string path) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
-
-    private string? PlanFile(string path, List<string>? names, bool enums, GenerationPlan plan)
+    private ReadExtractionSourceResult ReadAndValidateSource(string path)
     {
-        var source = writer.Read(path);
-        var tree = CSharpSyntaxTree.ParseText(source);
+        var text = writer.Read(path);
+        var tree = CSharpSyntaxTree.ParseText(text);
         var root = tree.GetCompilationUnitRoot();
         if (root.ContainsDiagnostics)
         {
-            return $"Unsupported syntax in {path}.";
+            return new() { Error = $"Unsupported syntax in {path}." };
         }
 
         if (root.ContainsDirectives)
         {
-            return "Files containing preprocessor directives are unsupported.";
+            return new() { Error = "Files containing preprocessor directives are unsupported." };
         }
 
         if (root.Members is not [FileScopedNamespaceDeclarationSyntax scope])
         {
-            return "Expected a file-scoped namespace.";
+            return new() { Error = MissingNamespace };
         }
 
-        var types = scope.Members.OfType<BaseTypeDeclarationSyntax>().ToList();
-        if (types.Any(x => x.Modifiers.Any(SyntaxKind.FileKeyword)))
+        if (scope.Members.Any(x => x.Modifiers.Any(SyntaxKind.FileKeyword)))
         {
-            return "Cannot split a source containing file-local types.";
+            return new() { Error = "Cannot split a source containing file-local types." };
         }
 
-        var stem = Path.GetFileNameWithoutExtension(path);
-        names ??= types.Where(x => x is ClassDeclarationSyntax or RecordDeclarationSyntax)
+        return new() { Path = path, Text = text, Scope = scope };
+    }
+
+    private ExtractionSelection SelectDeclarations(
+        FileScopedNamespaceDeclarationSyntax scope,
+        ExtractionSource source,
+        bool enums)
+    {
+        var types = scope.Members.OfType<BaseTypeDeclarationSyntax>().ToList();
+        var stem = Path.GetFileNameWithoutExtension(source.Path);
+        var names = source.Names ?? types.Where(x => x is ClassDeclarationSyntax or RecordDeclarationSyntax)
             .Select(x => x.Identifier.ValueText).Where(name => name != stem).ToList();
         if (names.Count == 0)
         {
-            return "No top-level classes or records to extract.";
+            return new() { Error = "No top-level classes or records to extract." };
         }
 
         if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
         {
-            return "Found duplicate destination names.";
+            return new() { Error = "Found duplicate destination names." };
         }
 
         var selected = new List<BaseTypeDeclarationSyntax>();
@@ -96,28 +93,36 @@ public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
             var matches = types.Where(x => x.Identifier.ValueText == name).ToList();
             if (matches.Count > 1)
             {
-                return $"Target {name} is ambiguous.";
+                return new() { Error = $"Target {name} is ambiguous." };
             }
 
             if (matches.Count == 0 || !Eligible(matches[0], enums))
             {
-                return $"Missing top-level declaration for {name}.";
+                return new() { Error = $"Missing top-level declaration for {name}." };
             }
 
             if (rules.Reserved(name))
             {
-                return $"{name} is not a supported type file name.";
+                return new() { Error = $"{name} is not a supported type file name." };
             }
 
             if (matches[0].Modifiers.Any(SyntaxKind.PartialKeyword))
             {
-                return $"Cannot move partial declaration {name}.";
+                return new() { Error = $"Cannot move partial declaration {name}." };
             }
 
             selected.Add(matches[0]);
         }
 
-        var remaining = source;
+        return new() { Declarations = selected };
+    }
+
+    private SourceChange PlanRemainingSource(
+        ReadExtractionSourceResult document,
+        List<BaseTypeDeclarationSyntax> selected,
+        bool enums)
+    {
+        var remaining = document.Text;
         foreach (var type in selected.OrderByDescending(x => x.FullSpan.Start))
         {
             var start = type.FullSpan.Start;
@@ -130,37 +135,56 @@ public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
             remaining = remaining.Remove(start, type.FullSpan.End - start);
         }
 
-        plan.Changes.Add(new SourceChange { Path = path, Original = source, Text = remaining });
-        var directory = Path.GetDirectoryName(path) ?? "";
+        return new SourceChange { Path = document.Path, Original = document.Text, Text = remaining };
+    }
+
+    private string? PlanDestinations(
+        ReadExtractionSourceResult document,
+        string header,
+        List<BaseTypeDeclarationSyntax> selected,
+        bool enums,
+        GenerationPlan plan)
+    {
+        var directory = Path.GetDirectoryName(document.Path) ?? "";
         var folder = enums ? Path.Combine(directory, "Types") : directory;
-        var header = CopyHeader(root, scope, source);
         foreach (var type in selected)
         {
             var destination = Path.Combine(folder, type.Identifier.ValueText + ".cs");
-            var declaration = type.ToFullString();
-            var text = header + declaration;
-            if (enums)
-            {
-                var newline = rules.Newline(source);
-                text = header.TrimEnd() + newline + newline + declaration.TrimStart('\r', '\n');
-            }
-
+            var text = RenderDeclaration(type, header, document.Text, enums);
             var fullPath = Path.GetFullPath(destination);
-            if (File.Exists(destination) && !enums)
+            if (!File.Exists(destination) || enums)
             {
-                var conflict = CheckExisting(plan, fullPath, text);
-                if (conflict != null)
-                {
-                    return conflict;
-                }
-
+                plan.Changes.Add(new SourceChange { Path = destination, Text = text, EncodingSource = document.Path });
                 continue;
             }
 
-            plan.Changes.Add(new SourceChange { Path = destination, Text = text, EncodingSource = path });
+            var conflict = CheckExisting(plan, fullPath, text);
+            if (conflict != null)
+            {
+                return conflict;
+            }
         }
 
         return null;
+    }
+
+    private string RenderDeclaration(BaseTypeDeclarationSyntax type, string header, string source, bool enums)
+    {
+        var declaration = type.ToFullString();
+        if (!enums)
+        {
+            return header + declaration;
+        }
+
+        var newline = rules.Newline(source);
+        return header.TrimEnd() + newline + newline + declaration.TrimStart('\r', '\n');
+    }
+
+    private string DescribeExtraction(GenerationPlan plan, bool enums)
+    {
+        var noun = enums ? "enum" : "type";
+        var count = plan.Changes.Count(x => x.Original == null) + plan.Reused.Count;
+        return count == 1 ? $"extracted 1 {noun}" : $"extracted {count} {noun}s";
     }
 
     private string? CheckExisting(GenerationPlan plan, string path, string text)
@@ -177,8 +201,9 @@ public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
     private bool Eligible(BaseTypeDeclarationSyntax type, bool enums) =>
         enums ? type is EnumDeclarationSyntax : type is ClassDeclarationSyntax or RecordDeclarationSyntax;
 
-    private string CopyHeader(CompilationUnitSyntax root, FileScopedNamespaceDeclarationSyntax scope, string source)
+    private string CopyHeader(FileScopedNamespaceDeclarationSyntax scope, string source)
     {
+        var root = scope.SyntaxTree.GetCompilationUnitRoot();
         var header = source[..scope.Members[0].FullSpan.Start];
         var omitted = root.Usings.Where(x => !x.GlobalKeyword.IsKind(SyntaxKind.None))
             .Cast<SyntaxNode>().Concat(root.AttributeLists);

@@ -10,6 +10,7 @@ public class GenerationFactory
         var rules = new GenerationRules();
         var report = new ChangeReport();
         var classes = new CreateClassesUseCase(rules);
+        var parseExtractTypesArguments = new ParseExtractTypesArgumentsUseCase();
         var extract = new ExtractTypesUseCase(writer, rules);
         var project = new GenerationCompilation(writer, references);
         var method = new ImplementMethodUseCase(project, rules);
@@ -18,6 +19,7 @@ public class GenerationFactory
         var reader = new RegistrationReader();
         var services = new ServiceBuilder(rules);
         var service = new CreateServiceUseCase(project, rules, reader, services);
-        return new GenerationCommand(summary, output, error, writer, rules, report, classes, extract, properties, method, service);
+        return new GenerationCommand(summary, output, error, writer, rules, report, classes,
+            parseExtractTypesArguments, extract, properties, method, service);
     }
 }

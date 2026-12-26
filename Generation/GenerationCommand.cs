@@ -11,6 +11,7 @@ public class GenerationCommand(
     GenerationRules rules,
     ChangeReport report,
     CreateClassesUseCase classes,
+    ParseExtractTypesArgumentsUseCase parseExtractTypesArguments,
     ExtractTypesUseCase extract,
     ImplementPropertiesUseCase properties,
     ImplementMethodUseCase method,
@@ -76,7 +77,7 @@ public class GenerationCommand(
         var failure = verb switch
         {
             "create-classes" => classes.Execute(args, plan, false),
-            "extract-types" or "extract-enums" => extract.Execute(args, plan, verb == "extract-enums"),
+            "extract-types" or "extract-enums" => ExtractTypes(args, plan, verb == "extract-enums"),
             "implement" when args.Contains("--method") => method.Execute(args, plan),
             "implement" => properties.Execute(args, plan),
             "create-service" => service.Execute(args, plan),
@@ -121,6 +122,17 @@ public class GenerationCommand(
 
         WriteReport(plan, preview, implicitApply, timer.Elapsed);
         return 0;
+    }
+
+    private string? ExtractTypes(List<string> args, GenerationPlan plan, bool enums)
+    {
+        var parsed = parseExtractTypesArguments.Execute(args, enums);
+        if (parsed.Request == null)
+        {
+            return parsed.Error ?? ParseExtractTypesArgumentsUseCase.MissingSources;
+        }
+
+        return extract.Execute(parsed.Request, plan);
     }
 
     private int Verify(GenerationPlan plan)

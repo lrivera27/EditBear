@@ -6,10 +6,10 @@
 
 ## C#
 
-- [04] Allman, mandatory braces. Blank lines between guards/stages. Short signatures inline, wrap one parameter per line.
+- [04] Allman, mandatory braces. Separate each control-flow statement (including if, for, while, return and continue) from adjacent statements with one blank line so branches, loops and exits stand out. Keep one blank line between stages. Short signatures inline, wrap one parameter per line.
 - [05] Use var. Name decisions, transformations and units. Declare constants as PascalCase class members so domain values are easy to find. No local constants. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
 - [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
-- [07] Errors as values. Check immediately. Prefer nullable Error. Success requires all checks/items.
+- [07] Return an explicit success or failure result. Check it immediately so callers use a value only on success. Report success only when every required check and item has passed.
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
 - [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
 - [10] One abstraction level per method. Extract cohesive private steps. Preserve comments. Comment why or label stages, no trailing periods.
@@ -39,6 +39,12 @@
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Keep operation-specific types beside their UseCase. Keep workflow requests and results beside their orchestrator. Give reusable operations their own folder at the nearest common feature root. Reserve its Shared/ for supporting types shared by siblings so operations stay visible.
 - [17] Give supporting classes a role from the table. Keep helpers beside callers. Use private instance methods and fields. No `private static` declarations. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
+
+### Exception handling
+
+- [33] Processor.Process (CLI Command.Run) validates boundary input and calls the Orchestrator or single UseCase inside a final try/catch. Let cancellation propagate when applicable. Log any unexpected exception that reaches this boundary and return a safe failure without exposing internal details to the caller.
+- [34] Orchestrator.Orchestrate only routes work between UseCases. Check each result, return failures immediately and pass only successful values to the next step. Use no try/catch here so unexpected exceptions reach the Processor.
+- [35] UseCase.Execute returns ordinary validation failures directly. Catch only specific expected exceptions, scoped to the I/O or API call the UseCase owns. Translate them into failure results where the operation has the context to explain them. Let unexpected exceptions and cancellation propagate.
 
 ## Editing guarantees
 
