@@ -40,7 +40,7 @@ public class SourceWriter
     private Result<List<WriteOutcome>> WriteBatch(List<SourceChange> changes, bool independent)
     {
         var batch = new List<StagedChange>();
-        var locks = new List<Mutex>();
+        using var locks = new FileLocks();
         var paths = new HashSet<string>(SourcePaths.Comparer);
 
         try
@@ -53,12 +53,11 @@ public class SourceWriter
                 if (!paths.Add(path))
                     return new Result<List<WriteOutcome>>.Failure($"Duplicate target '{path}'.");
 
-                var handle = Acquire(path);
+                var busy = locks.Acquire(path);
 
-                if (handle == null)
-                    return new Result<List<WriteOutcome>>.Failure($"Another edit is using '{path}'.");
+                if (busy != null)
+                    return new Result<List<WriteOutcome>>.Failure(busy);
 
-                locks.Add(handle);
                 var planned = Plan(path, change);
 
                 if (planned is not Result<StagedChange>.Success { Value: var item })
@@ -78,12 +77,10 @@ public class SourceWriter
                 if (paths.Contains(path))
                     return new Result<List<WriteOutcome>>.Failure($"A required file is also a write target: '{path}'.");
 
-                var handle = Acquire(path);
+                var busy = locks.Acquire(path);
 
-                if (handle == null)
-                    return new Result<List<WriteOutcome>>.Failure($"Another edit is using '{path}'.");
-
-                locks.Add(handle);
+                if (busy != null)
+                    return new Result<List<WriteOutcome>>.Failure(busy);
             }
 
             // No replacement starts until every staged file has passed preflight
@@ -114,37 +111,7 @@ public class SourceWriter
             {
                 item.Dispose();
             }
-
-            foreach (var handle in locks)
-            {
-                handle.ReleaseMutex();
-                handle.Dispose();
-            }
         }
-    }
-
-    private Mutex? Acquire(string path)
-    {
-        var key = path.ToUpperInvariant();
-        var bytes = Encoding.UTF8.GetBytes(key);
-        var hash = System.Security.Cryptography.SHA256.HashData(bytes);
-        var name = "EditBear-" + Convert.ToHexString(hash);
-        var handle = new Mutex(false, name);
-
-        try
-        {
-            if (handle.WaitOne(0))
-                return handle;
-        }
-        catch (AbandonedMutexException)
-        {
-            // WaitOne now owns the abandoned lock. Revalidate before committing
-            return handle;
-        }
-
-        handle.Dispose();
-
-        return null;
     }
 
     private Result<StagedChange> Plan(string path, SourceChange change)

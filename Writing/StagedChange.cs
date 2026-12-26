@@ -26,7 +26,12 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
         // A reused destination must still contain the text being removed elsewhere
         foreach (var required in requiredFiles)
         {
-            var snapshot = File.ReadAllBytes(required.Key);
+            var input = new FileInfo(required.Key);
+
+            if (!input.Exists || input.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                return $"Source changed since planning: '{required.Key}'.";
+
+            var snapshot = File.ReadAllBytes(input.FullName);
             var encoding = SourceEncoding.Detect(snapshot);
             var content = snapshot.AsSpan(encoding.Preamble.Length);
 

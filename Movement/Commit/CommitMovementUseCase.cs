@@ -15,8 +15,9 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
         try
         {
             // Hold removal and copy locks across validation, writes and deletion
-            using var locks = new RemovalLocks();
-            var busy = request.Preview ? null : locks.Acquire(plan);
+            using var locks = new FileLocks();
+            var targets = CommitPaths(plan);
+            var busy = request.Preview ? null : locks.Acquire(targets);
 
             if (busy != null)
                 return new Result<CommitMovementResult>.Failure(busy);
@@ -55,6 +56,13 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
         {
             return Failure(exception.Message, completed);
         }
+    }
+
+    private IEnumerable<string> CommitPaths(MovementPlan plan)
+    {
+        var sources = plan.Removals.Select(removal => removal.Path);
+
+        return plan.CopyDestination == null ? sources : sources.Append(plan.CopyDestination);
     }
 
     private string? CheckSources(MovementPlan plan)

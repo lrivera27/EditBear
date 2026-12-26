@@ -1,33 +1,34 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace EditBear.Movement;
+namespace EditBear.Writing;
 
-internal class RemovalLocks : IDisposable
+internal class FileLocks : IDisposable
 {
     private readonly List<Mutex> handles = [];
 
-    public string? Acquire(MovementPlan plan)
+    public string? Acquire(IEnumerable<string> paths)
     {
-        foreach (var removal in plan.Removals)
+        foreach (var path in paths)
         {
-            var busy = Lock(removal.Path);
+            var busy = Acquire(path);
 
             if (busy != null)
                 return busy;
         }
 
-        return plan.CopyDestination == null ? null : Lock(plan.CopyDestination);
+        return null;
     }
 
-    private string? Lock(string path)
+    public string? Acquire(string path)
     {
         var key = Path
             .GetFullPath(path)
             .ToUpperInvariant();
         var bytes = Encoding.UTF8.GetBytes(key);
         var digest = SHA256.HashData(bytes);
-        var handle = new Mutex(false, "EditBear-" + Convert.ToHexString(digest));
+        var name = "EditBear-" + Convert.ToHexString(digest);
+        var handle = new Mutex(false, name);
 
         try
         {
