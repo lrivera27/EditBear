@@ -4,7 +4,8 @@ public class FocusOrchestrator(
     ParseFocusArgumentsUseCase parseFocusArguments,
     ParseFocusQueryUseCase parseFocusQuery,
     DiscoverFilesUseCase discoverFiles,
-    FocusUseCase focus) : IOrchestrator<List<string>, FocusResult>
+    FindFocusCandidatesUseCase findFocusCandidates,
+    SelectFocusExcerptsUseCase selectFocusExcerpts) : IOrchestrator<List<string>, FocusResult>
 {
     public Result<FocusResult> Orchestrate(List<string> arguments)
     {
@@ -12,9 +13,7 @@ public class FocusOrchestrator(
         var parsed = parseFocusArguments.Execute(arguments);
 
         if (parsed is not Result<FocusRequest>.Success { Value: var request })
-        {
             return parsed.PropagateFailure<FocusResult>();
-        }
 
         // Build a search query from explicit terms or a task description
         var query = parseFocusQuery.Execute(request);
@@ -22,7 +21,10 @@ public class FocusOrchestrator(
         // Limit the search to the current checkout
         var files = discoverFiles.Execute(request.FileSearch);
 
-        // Select the most relevant implementation and test excerpts
-        return focus.Execute(query, files);
+        // Find matching implementation and test excerpts in the checkout
+        var candidates = findFocusCandidates.Execute(query, files);
+
+        // Select the strongest non-overlapping excerpts within each budget
+        return selectFocusExcerpts.Execute(candidates);
     }
 }

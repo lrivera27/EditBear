@@ -4,5 +4,5 @@ namespace EditBear.Discovery.Symbols;
 
 public class CompileScopeResult : LookupScope
 {
-    public required CSharpCompilation Compilation { get; init; }
+    public required CSharpCompilation Compilation { get; set; }
 }

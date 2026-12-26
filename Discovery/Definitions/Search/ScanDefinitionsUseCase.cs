@@ -17,9 +17,7 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
     public Result<ScanDefinitionsResult> Execute(ScanDefinitionsRequest request)
     {
         if (request.Names.Count == 0)
-        {
             return new Result<ScanDefinitionsResult>.Failure("Expected at least one declaration name.");
-        }
 
         // Scan each spelling once even when files and names are supplied directly
         var names = request.Names
@@ -30,26 +28,18 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         var scans = ScanSources(request, names);
 
         // Combine matches in source order up to the first failure
-        var scan = CombineScans(names, scans);
-        var result = new ScanDefinitionsResult { Matches = scan.Matches };
-
-        if (scan.Error != null)
-        {
-            return new Result<ScanDefinitionsResult>.Failure(scan.Error, result);
-        }
-
-        return new Result<ScanDefinitionsResult>.Success(result);
+        return CombineScans(names, scans);
     }
 
-    private IEnumerable<DefinitionScan> ScanSources(ScanDefinitionsRequest request, List<string> names)
+    private IEnumerable<Result<ScanDefinitionsResult>> ScanSources(ScanDefinitionsRequest request, List<string> names)
     {
         var terms = names.ToArray();
         var candidates = SearchValues.Create(terms, StringComparison.OrdinalIgnoreCase);
         var selectors = names.ToLookup(name => name, StringComparer.OrdinalIgnoreCase);
         var workers = Math.Min(Environment.ProcessorCount, MaxWorkers);
-        var sources = request.Files.Where(file => file.Extension.ToLowerInvariant() is ".cs" or ".vb");
+        var sources = request.Files.Where(file => file.FullName.HasSourceFileExtension());
 
-        DefinitionScan Scan(FileInfo file) => ScanFile(file, candidates, selectors, request.CountOnly);
+        Result<ScanDefinitionsResult> Scan(FileInfo file) => ScanFile(file, candidates, selectors, request.CountOnly);
 
         foreach (var batch in sources.Chunk(workers * FilesPerWorker))
         {
@@ -68,10 +58,12 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         }
     }
 
-    private DefinitionScan CombineScans(List<string> names, IEnumerable<DefinitionScan> scans)
+    private Result<ScanDefinitionsResult> CombineScans(
+        List<string> names,
+        IEnumerable<Result<ScanDefinitionsResult>> scans)
     {
         // Names without declarations still need a zero count
-        var result = new DefinitionScan
+        var result = new ScanDefinitionsResult
         {
             Matches = names.ToDictionary(name => name, _ => new DefinitionMatches())
         };
@@ -80,14 +72,14 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         {
             foreach (var scan in scans)
             {
-                if (scan.Error != null)
+                if (scan is not Result<ScanDefinitionsResult>.Success { Value: var file })
                 {
-                    result.Error = scan.Error;
+                    var failure = scan.PropagateFailure<ScanDefinitionsResult>();
 
-                    return result;
+                    return new Result<ScanDefinitionsResult>.Failure(failure.Error, result);
                 }
 
-                foreach (var matches in scan.Matches)
+                foreach (var matches in file.Matches)
                 {
                     var combined = result.Matches[matches.Key];
                     combined.Count += matches.Value.Count;
@@ -98,13 +90,13 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
         {
-            result.Error = error.Message;
+            return new Result<ScanDefinitionsResult>.Failure(error.Message, result);
         }
 
-        return result;
+        return new Result<ScanDefinitionsResult>.Success(result);
     }
 
-    private DefinitionScan ScanFile(
+    private Result<ScanDefinitionsResult> ScanFile(
         FileInfo file,
         SearchValues<string> candidates,
         ILookup<string, string> names,
@@ -119,30 +111,28 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
         {
-            return new DefinitionScan { Error = error.Message };
+            return new Result<ScanDefinitionsResult>.Failure(error.Message);
         }
 
         var source = decoder.DecodeIfSupported(bytes);
 
         if (source == null)
-        {
-            return new DefinitionScan { Error = $"Unsupported encoding in '{file.FullName}'." };
-        }
+            return new Result<ScanDefinitionsResult>.Failure($"Unsupported encoding in '{file.FullName}'.");
 
         // C# escapes and Unicode formatting characters can change the identifier value
         var containsCandidate = source
             .AsSpan()
             .ContainsAny(candidates);
 
-        if (!containsCandidate && !source.Contains('\\') && Ascii.IsValid(source))
-        {
-            return new DefinitionScan();
-        }
+        var needsSyntax = containsCandidate || source.Contains('\\') || !Ascii.IsValid(source);
+        var result = needsSyntax
+            ? FindDeclarations(file, source, names, countOnly)
+            : new ScanDefinitionsResult { Matches = [] };
 
-        return FindDeclarations(file, source, names, countOnly);
+        return new Result<ScanDefinitionsResult>.Success(result);
     }
 
-    private DefinitionScan FindDeclarations(
+    private ScanDefinitionsResult FindDeclarations(
         FileInfo file,
         string source,
         ILookup<string, string> names,
@@ -152,25 +142,21 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         var tree = isVB ? VisualBasicSyntaxTree.ParseText(source) : CSharpSyntaxTree.ParseText(source);
         var root = tree.GetRoot();
         var path = countOnly ? string.Empty : Path.GetRelativePath(Environment.CurrentDirectory, file.FullName);
-        var result = new DefinitionScan();
+        var result = new ScanDefinitionsResult { Matches = [] };
 
         foreach (var node in root.DescendantNodes())
         {
             var identifier = DeclarationName(node);
 
             if (identifier.IsMissing || identifier.RawKind == 0 || !names.Contains(identifier.ValueText))
-            {
                 continue;
-            }
 
             var location = countOnly ? null : GetLocation(path, node, identifier);
 
             foreach (var name in names[identifier.ValueText])
             {
                 if (!isVB && name != identifier.ValueText)
-                {
                     continue;
-                }
 
                 if (!result.Matches.TryGetValue(name, out var matches))
                 {
@@ -181,16 +167,14 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
                 matches.Count++;
 
                 if (location != null)
-                {
                     matches.Locations.Add(location);
-                }
             }
         }
 
         return result;
     }
 
-    private DefinitionLocation GetLocation(string path, SyntaxNode node, SyntaxToken identifier)
+    private SourceMatch GetLocation(string path, SyntaxNode node, SyntaxToken identifier)
     {
         var method = node
             .Ancestors()
@@ -198,8 +182,9 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
             .FirstOrDefault();
         var position = node.SyntaxTree.GetLineSpan(identifier.Span);
 
-        return new DefinitionLocation
+        return new SourceMatch
         {
+            Kind = "Definition",
             Path = path,
             Line = position.StartLinePosition.Line + 1,
             Method = method?.Identifier.ValueText,

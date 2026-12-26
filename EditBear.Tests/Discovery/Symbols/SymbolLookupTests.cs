@@ -44,8 +44,57 @@ public class SymbolLookupTests
 
         // Assert
         Assert.That(status, Is.Zero, error.ToString());
-        Assert.That(output.ToString().Trim(), Is.EqualTo("Store.Load bound references: 1"));
+        var text = output
+            .ToString()
+            .Trim();
+
+        Assert.That(text, Is.EqualTo("Store.Load bound references: 1"));
         Assert.That(error.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void MissingWildcardCannotReuseThePreviousMemberCount()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error);
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            class Store { public void LoadOne() { } public void LoadTwo() { } }
+            """);
+
+        // Act
+        var status = sut.Run(["references", "Store.Load*", root.FullName, "--next", "Store.Missing*", "--count"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        var text = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(text, Is.EqualTo(
+            "Store.Load* bound references across 2 members: 0\nStore.Missing* bound references across 0 members: 0\n"));
+        Assert.That(error.ToString(), Does.StartWith("No matching declaration for Store.Missing*."));
+    }
+
+    [Test]
+    public void AmbiguousOverloadKeepsOnlyEarlierTotals()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error);
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            class Store { public void Load() { } public void Load(int key) { } }
+            """);
+
+        // Act
+        var status = sut.Run(["callers", "Run", root.FullName, "--next", "Store.Load", "--next", "Next", "--count"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        var text = output
+            .ToString()
+            .Trim();
+
+        Assert.That(text, Is.EqualTo("Run name candidates: 0"));
+        Assert.That(error.ToString(), Does.StartWith("Ambiguous C# member 'Store.Load'"));
     }
 
     [TestCase("Missing.cs", "Choose an existing directory")]
@@ -106,6 +155,25 @@ public class SymbolLookupTests
     }
 
     [Test]
+    public async Task DefinitionReportsMetadataWithoutInventingASourcePosition()
+    {
+        // Arrange
+        File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class App { string item; }");
+        using var sut = DefinitionProcess("App.cs");
+
+        // Act
+        sut.Start();
+        var stdout = sut.StandardOutput.ReadToEndAsync();
+        var stderr = sut.StandardError.ReadToEndAsync();
+        await sut.WaitForExitAsync();
+
+        // Assert
+        Assert.That(await stderr, Is.Empty);
+        Assert.That(sut.ExitCode, Is.Zero);
+        Assert.That(await stdout, Is.EqualTo("Metadata string (no source location)"));
+    }
+
+    [Test]
     public async Task DefinitionFindsTheTypeInTheDirectProjectReference()
     {
         // Arrange
@@ -140,8 +208,9 @@ public class SymbolLookupTests
         Assert.That((await stdout).Trim(), Is.EqualTo($"Definition Library{Path.DirectorySeparatorChar}Store.cs:1:14  Store"));
     }
 
-    [Test]
-    public void ConsecutiveDefinitionsAreGroupedBySourceFile()
+    [TestCase("find")]
+    [TestCase("definitions")]
+    public void ConsecutiveDefinitionsAreGroupedBySourceFile(string verb)
     {
         // Arrange
         var sut = factory.Create(null, output, error);
@@ -154,12 +223,16 @@ public class SymbolLookupTests
         var expected = $"Definition\n {firstPath}:1,2\n {secondPath}:1\nStore name candidates: 3\n";
 
         // Act
-        var status = sut.Run(["find", "Store", root.FullName]);
+        var status = sut.Run([verb, "Store", root.FullName]);
 
         // Assert
         Assert.That(status, Is.Zero);
         Assert.That(error.ToString(), Is.Empty);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(expected));
+        var text = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(text, Is.EqualTo(expected));
     }
 
     [Test]
@@ -175,7 +248,11 @@ public class SymbolLookupTests
 
         // Assert
         Assert.That(status, Is.Zero, error.ToString());
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+        var text = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(text, Is.EqualTo(
             "Store name candidates: 2\nstore name candidates: 1\n@Store name candidates: 2\n"));
     }
 
@@ -192,7 +269,11 @@ public class SymbolLookupTests
         // Assert
         Assert.That(status, Is.Zero);
         Assert.That(error.ToString(), Is.Empty);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+        var text = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(text, Is.EqualTo(
             "Store name candidates: 1\nMissing name candidates: 0\nStore name candidates: 1\n"));
     }
 

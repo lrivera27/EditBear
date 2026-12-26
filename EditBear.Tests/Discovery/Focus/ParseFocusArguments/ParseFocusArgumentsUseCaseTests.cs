@@ -39,7 +39,7 @@ public class ParseFocusArgumentsUseCaseTests
     public void TaskInputStopsAfterTheFirstExcessCharacter()
     {
         // Arrange
-        var description = new string('a', ParseFocusQueryUseCase.MaximumTaskLength);
+        var description = new string('a', FocusRequest.MaximumTaskLength);
         using var input = new StringReader(description + "xunread");
         var sut = new ParseFocusArgumentsUseCase(input);
 

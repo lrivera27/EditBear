@@ -74,7 +74,11 @@ public class DefinitionsCommandTests
 
         // Assert
         Assert.That(status, Is.Zero);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+        var lines = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(lines, Is.EqualTo(
             "Load name candidates: 2\nStore name candidates: 1\nLoad name candidates: 2\n"));
     }
 

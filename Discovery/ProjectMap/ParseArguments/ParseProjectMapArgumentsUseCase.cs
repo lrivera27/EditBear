@@ -15,9 +15,7 @@ public class ParseProjectMapArgumentsUseCase : IUseCase<List<string>, DiscoverFi
         };
 
         if (!Directory.Exists(path))
-        {
             return new Result<DiscoverFilesRequest>.Failure(Usage);
-        }
 
         // Allow a workspace outside a checkout to include sibling repositories
         var request = new DiscoverFilesRequest { Path = path, Scope = SourceScope.Workspace };

@@ -74,13 +74,18 @@ public class FindCommandTests
 
         // Assert
         Assert.That(exitCode, Is.Zero);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(expected));
+        var lines = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(lines, Is.EqualTo(expected));
         Assert.That(error.ToString(), Is.Empty);
     }
 
     private DiscoveryCommand CreateCommand()
     {
         var factory = new DiscoveryCommandFactory();
+
         return factory.Create(null, output, error);
     }
 }

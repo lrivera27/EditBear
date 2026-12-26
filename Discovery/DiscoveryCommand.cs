@@ -5,11 +5,13 @@ using EditBear.Discovery.Symbols;
 namespace EditBear.Discovery;
 
 public class DiscoveryCommand(
+    ParseInspectionUseCase parseInspection,
     InspectOrchestrator inspectOrchestrator,
     ParseDefinitionsArgumentsUseCase parseDefinitionsArguments,
     DefinitionsOrchestrator definitionsOrchestrator,
-    DefinitionLocationFormatter definitionLocations,
+    SourceMatchFormatter sourceMatches,
     LookupOrchestrator lookupOrchestrator,
+    DefinitionSourcesOrchestrator definitionSourcesOrchestrator,
     DefinitionOrchestrator definitionOrchestrator,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
@@ -49,39 +51,73 @@ public class DiscoveryCommand(
 
     private int Inspect(List<string> arguments)
     {
-        // Inspect the selected files and members in request order
-        var result = inspectOrchestrator.Orchestrate(arguments);
+        // Validate the entire batch before opening any source file
+        var parsed = parseInspection.Execute(arguments);
 
-        if (result is Result<InspectionResult>.Failure failure)
+        if (parsed is not Result<List<InspectionRequest>>.Success { Value: var requests })
+            return ReportFailure(parsed);
+
+        foreach (var request in requests)
         {
-            WriteInspection(failure.PartialResult);
+            if (requests.Count > 1)
+                output.WriteLine(request.Path);
 
-            return ReportError(failure.Error);
+            // Complete each file and its selectors before starting the next request
+            var result = inspectOrchestrator.Orchestrate(request);
+
+            if (result is Result<InspectionResult>.Failure failure)
+            {
+                WriteInspection(failure.PartialResult);
+
+                return ReportError($"{request.Path}: {failure.Error}");
+            }
+
+            if (result is Result<InspectionResult>.Success success)
+                WriteInspection(success.Value);
         }
 
-        if (result is Result<InspectionResult>.Success success)
-        {
-            WriteInspection(success.Value);
-
-            return Success;
-        }
-
-        throw new UnreachableException();
+        return Success;
     }
 
     private void WriteInspection(InspectionResult? report)
     {
         if (report == null)
-        {
             return;
-        }
 
-        var text = string.Join(Environment.NewLine, report.Lines);
-
-        if (!string.IsNullOrEmpty(text))
+        foreach (var section in report.Sections)
         {
+            var text = FormatInspection(section);
             output.WriteLine(text);
         }
+    }
+
+    private string FormatInspection(InspectionSection section)
+    {
+        var first = section.FirstLine;
+        var last = section.LastLine;
+        var range = first == last ? $"{first}" : $"{first}-{last}";
+
+        return section.Kind switch
+        {
+            InspectionKind.Declaration => FormatDeclaration(section, range),
+            InspectionKind.TopLevelStatements => $"{range} top-level statements",
+            InspectionKind.Signature or InspectionKind.Comment => $"L{first} {section.Text}",
+            InspectionKind.SignaturesOnly => "Showing signatures only.",
+            InspectionKind.Source => section.Text,
+            InspectionKind.Excerpt => $"L{first}-{last}{Environment.NewLine}{section.Text}",
+            InspectionKind.MoreMatches => "More matches.",
+            _ => throw new UnreachableException()
+        };
+    }
+
+    private string FormatDeclaration(InspectionSection section, string range)
+    {
+        var indentation = new string(' ', section.Depth * 2);
+        var header = section.Text
+            .ReplaceLineEndings(" ")
+            .Trim();
+
+        return $"{indentation}{range} {header}";
     }
 
     private int Definitions(List<string> arguments)
@@ -90,9 +126,7 @@ public class DiscoveryCommand(
         var parsed = parseDefinitionsArguments.Execute(arguments);
 
         if (parsed is not Result<DefinitionsRequest>.Success { Value: var request })
-        {
             return ReportFailure(parsed);
-        }
 
         // Scan once and keep the original selector order for reporting
         var scan = definitionsOrchestrator.Orchestrate(request);
@@ -111,9 +145,7 @@ public class DiscoveryCommand(
         }
 
         if (scan is not Result<ScanDefinitionsResult>.Success { Value: var result })
-        {
             return ReportFailure(scan);
-        }
 
         // Only a completed scan has reliable totals
         foreach (var name in request.Names)
@@ -129,11 +161,14 @@ public class DiscoveryCommand(
     private void WriteDefinitionLocations(DefinitionMatches matches, bool countOnly)
     {
         if (countOnly)
-        {
             return;
-        }
 
-        var lines = definitionLocations.FormatLocations(matches.Locations);
+        WriteLocations(matches.Locations, showEachCall: false);
+    }
+
+    private void WriteLocations(List<SourceMatch> locations, bool showEachCall)
+    {
+        var lines = sourceMatches.Format(locations, showEachCall);
 
         foreach (var line in lines)
         {
@@ -146,34 +181,69 @@ public class DiscoveryCommand(
         // Look up the requested names or symbols
         var matches = lookupOrchestrator.Orchestrate(arguments);
 
-        return Report(matches);
-    }
-
-    private int Definition(List<string> arguments)
-    {
-        // Resolve the symbol at the requested position
-        var result = definitionOrchestrator.Orchestrate(arguments);
-
-        return Report(result);
-    }
-
-    private int Report(Result<LookupResult> matches)
-    {
-        if (matches is Result<LookupResult>.Success success)
-        {
-            output.Write(success.Value.Text);
-
-            return Success;
-        }
-
         if (matches is Result<LookupResult>.Failure { PartialResult: { } partial } failure)
         {
-            output.Write(partial.Text);
+            WriteLookup(partial);
 
             return ReportError(failure.Error);
         }
 
-        return ReportFailure(matches);
+        if (matches is not Result<LookupResult>.Success { Value: var result })
+            return ReportFailure(matches);
+
+        WriteLookup(result);
+
+        return Success;
+    }
+
+    private void WriteLookup(LookupResult result)
+    {
+        foreach (var matches in result.Matches)
+        {
+            WriteLocations(matches.Hits, result.Callers);
+
+            // Only bound searches can report verified totals after an incomplete scan
+            if (matches.IsPartial && matches.MemberCount == null)
+                continue;
+
+            var total = FormatTotal(matches);
+            output.WriteLine(total);
+        }
+    }
+
+    private string FormatTotal(SelectorMatches matches)
+    {
+        var selector = matches.Selector;
+        var label = matches.MemberCount == null ? "name candidates" : "bound references";
+
+        if (matches.MemberCount is { } count && selector.IndexOfAny(['*', '?']) >= 0)
+            label += $" across {count} members";
+
+        return $"{selector} {label}: {matches.Count}";
+    }
+
+    private int Definition(List<string> arguments)
+    {
+        // Select the checkout or the explicitly referenced projects
+        var sources = definitionSourcesOrchestrator.Orchestrate(arguments);
+
+        // Bind the identifier at the requested position
+        var definition = definitionOrchestrator.Orchestrate(sources);
+
+        if (definition is not Result<DefinitionResult>.Success { Value: var result })
+            return ReportFailure(definition);
+
+        if (result.Location is not { } location)
+        {
+            output.Write($"Metadata {result.Symbol} (no source location)");
+
+            return Success;
+        }
+
+        var start = location.StartLinePosition;
+        output.Write($"Definition {location.Path}:{start.Line + 1}:{start.Character + 1}  {result.Symbol}");
+
+        return Success;
     }
 
     private int Map(List<string> arguments)
@@ -182,9 +252,7 @@ public class DiscoveryCommand(
         var map = projectMapOrchestrator.Orchestrate(arguments);
 
         if (map is not Result<ProjectMapResult>.Success { Value: var result })
-        {
             return ReportFailure(map);
-        }
 
         foreach (var project in result.Projects)
         {
@@ -215,9 +283,7 @@ public class DiscoveryCommand(
         var focus = focusOrchestrator.Orchestrate(arguments);
 
         if (focus is not Result<FocusResult>.Success { Value: var result })
-        {
             return ReportFailure(focus);
-        }
 
         return ReportFocus(result);
     }
@@ -231,15 +297,13 @@ public class DiscoveryCommand(
         }
 
         if (result.Matches.Count == 0)
-        {
             return ReportError("No matching source. Try a shorter fragment of an existing name.");
-        }
 
         var shown = new HashSet<string>();
 
         foreach (var match in result.Matches)
         {
-            var context = shown.Add(match.Path) ? match.Context : string.Empty;
+            var context = shown.Add(match.Path) ? FormatTestContext(match) : string.Empty;
             output.WriteLine($"{match.Path}:{match.FirstLine}{context}");
             output.WriteLine(match.Text);
         }
@@ -247,12 +311,20 @@ public class DiscoveryCommand(
         return Success;
     }
 
+    private string FormatTestContext(FocusExcerpt match)
+    {
+        if (match.TestType == null)
+            return string.Empty;
+
+        var names = string.Join(", ", match.Imports);
+
+        return names.Length == 0 ? $" [{match.TestType}]" : $" [{match.TestType} | {names}]";
+    }
+
     private int ReportFailure<T>(Result<T> outcome) where T : notnull
     {
         if (outcome is not Result<T>.Failure failure)
-        {
             throw new UnreachableException();
-        }
 
         return ReportError(failure.Error);
     }

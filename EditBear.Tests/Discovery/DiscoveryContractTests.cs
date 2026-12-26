@@ -39,26 +39,18 @@ public class DiscoveryContractTests
         foreach (var type in types)
         {
             if (!type.IsClass || type.Namespace is not { } feature)
-            {
                 continue;
-            }
 
             if (feature != "EditBear.Discovery" && !feature.StartsWith("EditBear.Discovery.", StringComparison.Ordinal))
-            {
                 continue;
-            }
 
             var name = type.Name.Split('`')[0];
 
             if (name.EndsWith("UseCase", StringComparison.Ordinal))
-            {
                 yield return new TestCaseData(type, typeof(IUseCase<,>), "Execute");
-            }
 
             if (name.EndsWith("Orchestrator", StringComparison.Ordinal))
-            {
                 yield return new TestCaseData(type, typeof(IOrchestrator<,>), "Orchestrate");
-            }
         }
     }
 }

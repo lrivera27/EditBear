@@ -1,32 +1,25 @@
 using System.Xml;
+using System.Xml.Linq;
 
 namespace EditBear.Discovery.Symbols;
 
-public class PrepareLookupUseCase(ProjectSettings settings, ProjectDiscovery projects)
+public class PrepareLookupUseCase
     : IUseCase<PrepareLookupRequest, PrepareLookupResult>
 {
     public Result<PrepareLookupResult> Execute(PrepareLookupRequest input)
     {
         var request = input.Request;
 
-        if (request.Project != null && !request.IsDefinition)
-        {
+        if (request.Project != null)
             return new Result<PrepareLookupResult>.Failure("Only definition accepts an explicit project.");
-        }
 
         try
         {
-            // Resolve the calling project and its library without scanning the checkout
-            if (request.Project != null)
-            {
-                return projects.Collect(request, request.Project);
-            }
-
             // Collect source and project paths in a single pass
             var paths = SelectPaths(input.Files);
 
             // Only lookups that compile C# need the project's implicit imports
-            var implicitUsings = request.RequiresBinding && paths.Any(settings.UsesImplicitUsings);
+            var implicitUsings = request.RequiresBinding && paths.Any(UsesImplicitUsings);
 
             // Pass only source files to the reader
             var sources = new PrepareLookupResult
@@ -52,5 +45,15 @@ public class PrepareLookupUseCase(ProjectSettings settings, ProjectDiscovery pro
             .Select(file => file.FullName)
             .Where(path => path.HasSourceFileExtension() || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
             .ToList();
+    }
+
+    private bool UsesImplicitUsings(string path)
+    {
+        if (!path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var project = XElement.Load(path);
+
+        return project.UsesImplicitUsings();
     }
 }

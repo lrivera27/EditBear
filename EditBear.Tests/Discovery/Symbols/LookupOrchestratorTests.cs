@@ -38,7 +38,6 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var expected = $"Store name candidates: 2{Environment.NewLine}";
         var arguments = new List<string> { "find", "Store", root.FullName, "--exclude-tests", "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class Store { }");
         File.WriteAllText(Path.Combine(root.FullName, "App.vb"), "Class Store\nEnd Class");
@@ -50,8 +49,10 @@ public class LookupOrchestratorTests
         // Assert
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .EqualTo(expected));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Count")
+            .EqualTo(2));
     }
 
     [Test]
@@ -97,22 +98,25 @@ public class LookupOrchestratorTests
             .Contains("B.cs"));
         Assert.That(result, Has
             .Property("PartialResult")
-            .Property("Text")
-            .Contains(file + ":1"));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("IsPartial").True);
         Assert.That(result, Has
             .Property("PartialResult")
-            .Property("Text").Not.Contains("name candidates"));
-        Assert.That(result, Has
-            .Property("PartialResult")
-            .Property("Text").Not.Contains("C.cs"));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Hits")
+            .Exactly(1)
+            .Property("Path")
+            .EndsWith(file));
     }
 
-    [TestCase("find", "Load", "Load name candidates: 3")]
-    [TestCase("references", "Load", "Load name candidates: 2")]
-    [TestCase("callers", "Load", "Load name candidates: 1")]
-    [TestCase("find", "load", "load name candidates: 0")]
-    [TestCase("find", "Missing", "Missing name candidates: 0")]
-    public void CountsOnlyTheRequestedKindsOfMatch(string verb, string selector, string expected)
+    [TestCase("find", "Load", 3)]
+    [TestCase("references", "Load", 2)]
+    [TestCase("callers", "Load", 1)]
+    [TestCase("find", "load", 0)]
+    [TestCase("find", "Missing", 0)]
+    public void CountsOnlyTheRequestedKindsOfMatch(string verb, string selector, int expected)
     {
         // Arrange
         var sut = CreateOrchestrator();
@@ -132,8 +136,10 @@ public class LookupOrchestratorTests
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .EqualTo(expected + Environment.NewLine));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Count")
+            .EqualTo(expected));
     }
 
     [Test]
@@ -144,10 +150,13 @@ public class LookupOrchestratorTests
         var arguments = new List<string> { "find", "Store", root.FullName, "--next", "store", "--next", "@Store", "--next", "Store", "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class @Store { }");
         File.WriteAllText(Path.Combine(root.FullName, "B.vb"), "Class STORE\nEnd Class");
-        var expected = $"Store name candidates: 2{Environment.NewLine}" +
-            $"store name candidates: 1{Environment.NewLine}" +
-            $"@Store name candidates: 2{Environment.NewLine}" +
-            $"Store name candidates: 2{Environment.NewLine}";
+        var expected = new List<SelectorMatches>
+        {
+            new() { Selector = "Store", Count = 2 },
+            new() { Selector = "store", Count = 1 },
+            new() { Selector = "@Store", Count = 2 },
+            new() { Selector = "Store", Count = 2 }
+        };
 
         // Act
         var result = sut.Orchestrate(arguments);
@@ -156,8 +165,9 @@ public class LookupOrchestratorTests
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .EqualTo(expected));
+            .Property("Matches")
+            .EqualTo(expected)
+            .UsingPropertiesComparer());
     }
 
     [Test]
@@ -183,12 +193,20 @@ public class LookupOrchestratorTests
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .Contains("Store.cs:5 in Run  Load();"));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Hits")
+            .Exactly(1)
+            .Property("Method")
+            .EqualTo("Run"));
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .Contains("Load name candidates: 1"));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Hits")
+            .Exactly(1)
+            .Property("Snippet")
+            .EqualTo("Load();"));
     }
 
     [Test]
@@ -207,11 +225,13 @@ public class LookupOrchestratorTests
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
         Assert.That(result, Has
             .Property("PartialResult")
-            .Property("Text")
-            .Contains("A.cs:1"));
+            .Property("Matches").Count.EqualTo(1));
         Assert.That(result, Has
             .Property("PartialResult")
-            .Property("Text").Not.Contains("A.cs:2"));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Selector")
+            .EqualTo("Store"));
     }
 
     [Test]
@@ -250,7 +270,14 @@ public class LookupOrchestratorTests
             .Contains("B.cs"));
         Assert.That(result, Has
             .Property("PartialResult")
-            .Property("Text").Empty);
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Hits").Empty);
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Property("Matches")
+            .Exactly(1)
+            .Property("IsPartial").True);
     }
 
     [TestCase("references")]
@@ -275,8 +302,10 @@ public class LookupOrchestratorTests
         // Assert
         Assert.That(result, Has
             .Property("Value")
-            .Property("Text")
-            .EqualTo("Store.Load bound references: 1" + Environment.NewLine));
+            .Property("Matches")
+            .Exactly(1)
+            .Property("Count")
+            .EqualTo(1));
     }
 
     [TestCase("Missing.cs", "Choose an existing directory")]
@@ -321,9 +350,7 @@ public class LookupOrchestratorTests
         var parseLookup = new ParseLookupUseCase([]);
         var testFiles = new TestFileNames();
         var discoverFiles = new DiscoverFilesUseCase(testFiles);
-        var settings = new ProjectSettings();
-        var projects = new ProjectDiscovery(settings);
-        var prepareLookup = new PrepareLookupUseCase(settings, projects);
+        var prepareLookup = new PrepareLookupUseCase();
         var decoder = new SourceDecoder();
         var sourceFiles = new LookupSourceFiles(decoder);
         var readScope = new ReadScopeUseCase(sourceFiles);
@@ -331,9 +358,8 @@ public class LookupOrchestratorTests
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
-        var formatter = new LookupFormatter();
-        var searchNames = new SearchNamesUseCase(sourceFiles, classifier, formatter);
-        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter);
+        var searchNames = new SearchNamesUseCase(sourceFiles, classifier);
+        var searchSymbols = new SearchSymbolsUseCase(binding, classifier);
 
         return new LookupOrchestrator(
             parseLookup,

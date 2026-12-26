@@ -5,17 +5,15 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace EditBear.Discovery.Symbols;
 
-public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeResult, LookupResult>
+public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeResult, DefinitionResult>
 {
-    public Result<LookupResult> Execute(CompileScopeResult scope)
+    public Result<DefinitionResult> Execute(CompileScopeResult scope)
     {
         // Check that all sources can be searched
         var failure = ValidateSources(scope);
 
         if (failure != null)
-        {
-            return new Result<LookupResult>.Failure($"Search incomplete. {failure}");
-        }
+            return new Result<DefinitionResult>.Failure($"Search incomplete. {failure}");
 
         var request = scope.Request;
 
@@ -23,47 +21,37 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
         var tree = FindSource(scope);
 
         if (tree == null)
-        {
-            return new Result<LookupResult>.Failure($"'{request.Path}' is outside the scan. Run definition from the C# source root.");
-        }
+            return new Result<DefinitionResult>.Failure($"'{request.Path}' is outside the scan. Run definition from the C# source root.");
 
         // Convert the line and column to a position in the file
         var position = FindPosition(tree, request);
 
         if (position == null)
-        {
-            return new Result<LookupResult>.Failure("Position outside source.");
-        }
+            return new Result<DefinitionResult>.Failure("Position outside source.");
 
         // Find the type or method name at that position
         var identifier = FindIdentifier(tree, position.Value);
 
         if (identifier == null)
-        {
-            return new Result<LookupResult>.Failure("Point inside a type or method identifier at a use site.");
-        }
+            return new Result<DefinitionResult>.Failure("Point inside a type or method identifier at a use site.");
 
         // Check whether the compiler can bind the call before runtime
         var model = scope.Compilation.GetSemanticModel(tree);
         var useSite = FindCompileTimeUseSite(model, identifier);
 
         if (useSite == null)
-        {
-            return new Result<LookupResult>.Failure("Call resolved at runtime.");
-        }
+            return new Result<DefinitionResult>.Failure("Call resolved at runtime.");
 
         // Resolve the call or name to a method or type
         var symbol = ResolveMethodOrType(model, useSite);
 
         if (symbol == null)
-        {
-            return new Result<LookupResult>.Failure("Cannot resolve identifier. For external types use --reference Library.dll.");
-        }
+            return new Result<DefinitionResult>.Failure("Cannot resolve identifier. For external types use --reference Library.dll.");
 
         // Follow the symbol back to its original definition
         var target = binding.Normalize(symbol);
 
-        // Report the source location or identify a metadata definition
+        // Keep metadata targets distinct from source definitions
         return DescribeTarget(scope, target);
     }
 
@@ -87,16 +75,12 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
         var lines = tree.GetText().Lines;
 
         if (request.Line < 1 || request.Line > lines.Count)
-        {
             return null;
-        }
 
         var line = lines[request.Line - 1];
 
         if (request.Column < 1 || request.Column > line.Span.Length)
-        {
             return null;
-        }
 
         return line.Start + request.Column - 1;
     }
@@ -108,9 +92,7 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
             .FindToken(position);
 
         if (!token.Span.Contains(position) || token.Parent is not (SimpleNameSyntax or PredefinedTypeSyntax))
-        {
             return null;
-        }
 
         return token.Parent;
     }
@@ -120,9 +102,7 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
         var call = identifier is SimpleNameSyntax name ? binding.Invocation(name) : null;
 
         if (call != null && model.GetOperation(call) is IDynamicInvocationOperation)
-        {
             return null;
-        }
 
         return call ?? identifier;
     }
@@ -134,30 +114,19 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
         return symbol is IMethodSymbol or INamedTypeSymbol ? symbol : null;
     }
 
-    private Result<LookupResult> DescribeTarget(CompileScopeResult scope, ISymbol target)
+    private Result<DefinitionResult> DescribeTarget(CompileScopeResult scope, ISymbol target)
     {
         var location = target.Locations.FirstOrDefault(loc => loc.IsInSource);
 
         if (scope.Request.Project != null && !scope.Library.Any(source => source == location?.SourceTree))
+            return new Result<DefinitionResult>.Failure("Expected a definition in the direct ProjectReference.");
+
+        var result = new DefinitionResult
         {
-            return new Result<LookupResult>.Failure("Expected a definition in the direct ProjectReference.");
-        }
+            Symbol = target.ToDisplayString(),
+            Location = location?.GetLineSpan()
+        };
 
-        if (location == null)
-        {
-            return Describe($"Metadata {target} (no source location)");
-        }
-
-        var span = location.GetLineSpan();
-        var start = span.StartLinePosition;
-
-        return Describe($"Definition {span.Path}:{start.Line + 1}:{start.Character + 1}  {target}");
-    }
-
-    private Result<LookupResult> Describe(string text)
-    {
-        var result = new LookupResult { Text = text };
-
-        return new Result<LookupResult>.Success(result);
+        return new Result<DefinitionResult>.Success(result);
     }
 }

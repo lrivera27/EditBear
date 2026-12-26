@@ -56,14 +56,10 @@ public class ReadProjectsUseCase : IUseCase<ReadProjectsRequest, ProjectMapResul
         while (reader.Read())
         {
             if (reader.NodeType != XmlNodeType.Element)
-            {
                 continue;
-            }
 
             if (reader.GetAttribute(Include) is not { Length: > 0 } name)
-            {
                 continue;
-            }
 
             if (reader.LocalName.Equals(ProjectReference, StringComparison.OrdinalIgnoreCase))
             {
@@ -73,9 +69,7 @@ public class ReadProjectsUseCase : IUseCase<ReadProjectsRequest, ProjectMapResul
             }
 
             if (reader.LocalName.Equals(PackageReference, StringComparison.OrdinalIgnoreCase))
-            {
                 packages.Add(name);
-            }
         }
 
         return new MappedProject

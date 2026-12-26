@@ -41,9 +41,7 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
     {
         // A workspace map can visit sibling repos. Focus stays in one checkout
         if (scope == SourceScope.Workspace && InsideCheckout(directory))
-        {
             scope = SourceScope.Checkout;
-        }
 
         var entries = ReadEntries(directory, excludeTests);
 
@@ -56,9 +54,7 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
     private IReadOnlyList<FileSystemInfo> ReadEntries(DirectoryInfo directory, bool excludeTests)
     {
         if (excludeTests && testFileNames.IsTestDirectory(directory.Name))
-        {
             return [];
-        }
 
         return directory.GetFileSystemInfos();
     }
@@ -69,16 +65,12 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
         bool excludeTests)
     {
         if (excludeTests && ContainsOnlyTestProjects(entries))
-        {
             yield break;
-        }
 
         foreach (var entry in entries.OrderBy(item => item.Name, StringComparer.Ordinal))
         {
             if (ShouldExclude(entry, excludeTests))
-            {
                 continue;
-            }
 
             if (entry is FileInfo file)
             {
@@ -88,17 +80,13 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
             }
 
             if (entry is not DirectoryInfo child)
-            {
                 continue;
-            }
 
             var children = ReadEntries(child, excludeTests);
             var checkout = children.Any(IsCheckoutMarker);
 
             if (checkout && scope != SourceScope.Workspace)
-            {
                 continue;
-            }
 
             var childScope = checkout ? SourceScope.Checkout : scope;
 
@@ -112,19 +100,13 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
     private bool ShouldExclude(FileSystemInfo entry, bool excludeTests)
     {
         if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-        {
             return true;
-        }
 
         if (IsCheckoutMarker(entry))
-        {
             return true;
-        }
 
         if (entry is DirectoryInfo directory)
-        {
             return ignoredDirectories.Contains(directory.Name);
-        }
 
         return excludeTests && entry is FileInfo file && testFileNames.IsTestFile(file);
     }
@@ -142,23 +124,17 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
         foreach (var file in entries.OfType<FileInfo>())
         {
             if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
-            {
                 continue;
-            }
 
             var projectFile = file.Extension.ToLowerInvariant() is ".csproj" or ".vbproj";
 
             if (!projectFile)
-            {
                 continue;
-            }
 
             var name = Path.GetFileNameWithoutExtension(file.Name);
 
             if (!testFileNames.IsTestDirectory(name))
-            {
                 return false;
-            }
 
             foundProject = true;
         }
@@ -171,9 +147,7 @@ public class DiscoverFilesUseCase(TestFileNames testFileNames)
         for (var current = directory; current != null; current = current.Parent)
         {
             if (IsCheckoutRoot(current))
-            {
                 return true;
-            }
         }
 
         return false;

@@ -19,7 +19,7 @@ public class PrepareLookupUseCaseTests
     public void RejectsExplicitProjectsForSearchesBeforeCheckingThePath()
     {
         // Arrange
-        var sut = CreateUseCase();
+        var sut = new PrepareLookupUseCase();
         var request = new LookupRequest { Verb = "find", Selectors = ["Load"], Project = "Missing.csproj" };
         var input = new PrepareLookupRequest { Request = request, Files = [] };
 
@@ -37,7 +37,7 @@ public class PrepareLookupUseCaseTests
     public void QualifiedSearchReadsProjectSettingsAndReturnsOnlySourcePaths()
     {
         // Arrange
-        var sut = CreateUseCase();
+        var sut = new PrepareLookupUseCase();
         var source = new FileInfo(Path.Combine(root.FullName, "Store.cs"));
         var project = new FileInfo(Path.Combine(root.FullName, "Store.csproj"));
         File.WriteAllText(project.FullName, "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>");
@@ -61,7 +61,7 @@ public class PrepareLookupUseCaseTests
     public void EmptySelectionReturnsAnEmptySourceList()
     {
         // Arrange
-        var sut = CreateUseCase();
+        var sut = new PrepareLookupUseCase();
         var request = new LookupRequest { Verb = "find", Selectors = ["Store"] };
         var input = new PrepareLookupRequest { Request = request, Files = [] };
 
@@ -79,7 +79,7 @@ public class PrepareLookupUseCaseTests
     public void BareNamesKeepBothLanguagesWithoutOpeningTheProject()
     {
         // Arrange
-        var sut = CreateUseCase();
+        var sut = new PrepareLookupUseCase();
         var csharp = new FileInfo(Path.Combine(root.FullName, "Store.cs"));
         var visualBasic = new FileInfo(Path.Combine(root.FullName, "App.vb"));
         var missing = new FileInfo(Path.Combine(root.FullName, "Missing.csproj"));
@@ -98,13 +98,5 @@ public class PrepareLookupUseCaseTests
             .Property("Value")
             .Property("Request")
             .SameAs(request));
-    }
-
-    private PrepareLookupUseCase CreateUseCase()
-    {
-        var settings = new ProjectSettings();
-        var projects = new ProjectDiscovery(settings);
-
-        return new PrepareLookupUseCase(settings, projects);
     }
 }

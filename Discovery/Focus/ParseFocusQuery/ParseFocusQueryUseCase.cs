@@ -4,8 +4,6 @@ namespace EditBear.Discovery;
 
 public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResult>
 {
-    public const string Usage = "Usage: focus Name [more terms] [--root directory]. Use 1 to 8 short literals or pipe a short description to focus --task.";
-    public const int MaximumTaskLength = 8192;
     private const int MaximumCount = 8;
     private const int MaximumLength = 128;
     private const int MinimumCandidateLength = 2;
@@ -18,9 +16,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
     {
         // Reject a mixture of explicit terms and a task description
         if (request.Description != null && request.Terms.Count != 0)
-        {
-            return new Result<ParseFocusQueryResult>.Failure(Usage);
-        }
+            return new Result<ParseFocusQueryResult>.Failure(FocusRequest.Usage);
 
         // Infer names from the task or validate the explicit search terms
         var terms = request.Description == null
@@ -28,9 +24,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
             : ParseDescription(request.Description);
 
         if (terms == null)
-        {
-            return new Result<ParseFocusQueryResult>.Failure(Usage);
-        }
+            return new Result<ParseFocusQueryResult>.Failure(FocusRequest.Usage);
 
         // Keep the search rooted in the requested checkout
         var query = new ParseFocusQueryResult { Directory = request.Directory, Terms = terms };
@@ -40,10 +34,8 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
 
     private FocusTerms? ParseDescription(string text)
     {
-        if (text.Length > MaximumTaskLength)
-        {
+        if (text.Length > FocusRequest.MaximumTaskLength)
             return null;
-        }
 
         var candidates = FindCandidates(text);
         var symbols = FindSymbols(text, candidates);
@@ -51,9 +43,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         var names = SelectNames(symbols, prose);
 
         if (names.Count == 0)
-        {
             return null;
-        }
 
         var hints = SelectHints(symbols, prose, names);
         var types = FindGenericTypes(text, candidates);
@@ -95,30 +85,22 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         var followsCodeMarker = start > 0 && text[start - 1] is '.' or '@' or '`' or '[';
 
         if (followsCodeMarker)
-        {
             return true;
-        }
 
         var precedesArgumentList = end < text.Length && text[end] is '(' or '<';
 
         if (precedesArgumentList)
-        {
             return true;
-        }
 
         var looksLikeIdentifier = HasInternalCapital(token) || token.Contains('_');
 
         if (looksLikeIdentifier)
-        {
             return true;
-        }
 
         var isNegativeNumber = token.StartsWith('-');
 
         if (isNegativeNumber)
-        {
             return true;
-        }
 
         var isCapitalizedWithinSentence = char.IsUpper(token[0])
             && start > 1
@@ -149,14 +131,10 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
 
         if (term is "from" or "have" or "into" or "like" or "other" or "should" or "than"
             or "that" or "this" or "when" or "where" or "which" or "with" or "without")
-        {
             return string.Empty;
-        }
 
         if (term.Length > MinimumPluralLength && term.EndsWith("ies", StringComparison.Ordinal))
-        {
             return term[..^3] + "y";
-        }
 
         // Plurals and verbs often refer to a singular name embedded in an identifier
         return term.Length >= MinimumPluralLength && term.EndsWith('s') && !term.EndsWith("ss", StringComparison.Ordinal)
@@ -200,9 +178,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         var start = word.Index + word.Length;
 
         if (start >= text.Length || text[start] != '<')
-        {
             return null;
-        }
 
         // Retain nested type arguments such as Func<Item, Task<Item>> to distinguish overloads
         var depth = 1;
@@ -231,9 +207,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
             .ToList();
 
         if (names.Count is < 1 or > MaximumCount || names.Any(InvalidTerm))
-        {
             return null;
-        }
 
         return new FocusTerms { Names = names };
     }

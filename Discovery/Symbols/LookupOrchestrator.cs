@@ -15,9 +15,7 @@ public class LookupOrchestrator(
         var parsed = parseLookup.Execute(arguments);
 
         if (parsed is not Result<LookupRequest>.Success { Value: var request })
-        {
             return parsed.PropagateFailure<LookupResult>();
-        }
 
         // Select the named file or walk the requested search root
         var files = discoverFiles.Execute(request.FileSearch);
@@ -26,10 +24,8 @@ public class LookupOrchestrator(
         var sources = prepareLookup.Execute(files, request);
 
         if (!request.RequiresBinding)
-        {
             // Match all bare names one file at a time
             return searchNames.Execute(sources);
-        }
 
         // Keep the syntax trees needed for binding
         var scope = readScope.Execute(sources);

@@ -7,70 +7,63 @@ public class ReadScopeUseCase(LookupSourceFiles sourceFiles)
 {
     public Result<ReadScopeResult> Execute(PrepareLookupResult files)
     {
-        // Read the referenced library before the calling project
-        var library = ReadSources(files.LibraryPaths, onlyCSharp: true);
+        // Read the entire referenced library before binding any caller files
+        var library = ReadLibrary(files.LibraryPaths);
 
-        if (library.Error != null)
-        {
-            return new Result<ReadScopeResult>.Failure(library.Error);
-        }
+        if (library is not Result<List<SyntaxTree>>.Success { Value: var trees })
+            return library.PropagateFailure<ReadScopeResult>();
 
-        // Definitions resolve C# identifiers while name searches include VB
-        var sources = ReadSources(files.Paths, files.Request.IsDefinition);
-
-        // Explicit projects require a complete library and caller before binding
-        if (sources.Error != null && files.Request.Project != null)
-        {
-            return new Result<ReadScopeResult>.Failure(sources.Error);
-        }
-
-        // Search can still report matches from files read before the failure
-        if (sources.Error != null && sources.Trees.Count == 0)
-        {
-            return new Result<ReadScopeResult>.Failure($"Search incomplete. {sources.Error}");
-        }
-
-        // Preserve any read failure alongside the available syntax trees
-        var scope = CreateScope(files, sources, library.Trees);
-
-        return new Result<ReadScopeResult>.Success(scope);
+        // Keep a partial scope only when earlier files can still produce search hits
+        return ReadCaller(files, trees);
     }
 
-    private ParsedSources ReadSources(List<string> files, bool onlyCSharp)
+    private Result<List<SyntaxTree>> ReadLibrary(List<string> paths)
     {
-        var sources = new ParsedSources();
+        var trees = new List<SyntaxTree>();
 
-        foreach (var parsed in sourceFiles.Read(files, onlyCSharp))
+        foreach (var parsed in sourceFiles.Read(paths, onlyCSharp: true))
         {
-            if (parsed is Result<SyntaxTree>.Failure failure)
-            {
-                sources.Error = failure.Error;
+            if (parsed is not Result<SyntaxTree>.Success { Value: var tree })
+                return parsed.PropagateFailure<List<SyntaxTree>>();
 
-                return sources;
-            }
-
-            if (parsed is Result<SyntaxTree>.Success success)
-            {
-                sources.Trees.Add(success.Value);
-            }
+            trees.Add(tree);
         }
 
-        return sources;
+        return new Result<List<SyntaxTree>>.Success(trees);
     }
 
-    private ReadScopeResult CreateScope(
-        PrepareLookupResult files,
-        ParsedSources sources,
-        List<SyntaxTree> library)
+    private Result<ReadScopeResult> ReadCaller(PrepareLookupResult files, List<SyntaxTree> library)
     {
-        return new ReadScopeResult
+        var scope = new ReadScopeResult
         {
             Request = files.Request,
-            Sources = sources.Trees,
             Library = library,
             ImplicitUsings = files.ImplicitUsings,
-            LibraryUsings = files.LibraryUsings,
-            ReadFailure = sources.Error
+            LibraryUsings = files.LibraryUsings
         };
+
+        foreach (var parsed in sourceFiles.Read(files.Paths, files.Request.IsDefinition))
+        {
+            if (parsed is Result<SyntaxTree>.Success success)
+            {
+                scope.Sources.Add(success.Value);
+
+                continue;
+            }
+
+            var failure = parsed.PropagateFailure<ReadScopeResult>();
+
+            if (files.Request.Project != null)
+                return failure;
+
+            if (scope.Sources.Count == 0)
+                return new Result<ReadScopeResult>.Failure($"Search incomplete. {failure.Error}");
+
+            scope.ReadFailure = failure.Error;
+
+            break;
+        }
+
+        return new Result<ReadScopeResult>.Success(scope);
     }
 }

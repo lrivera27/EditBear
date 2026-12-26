@@ -18,10 +18,22 @@ public class ParseLookupUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Verb").EqualTo(verb));
-        Assert.That(result, Has.Property("Value").Property("Path").EqualTo("."));
-        Assert.That(result, Has.Property("Value").Property("Selectors").EqualTo(new List<string> { name }));
-        Assert.That(result, Has.Property("Value").Property("IsNameLookup").True);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Verb")
+            .EqualTo(verb));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Path")
+            .EqualTo("."));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Selectors")
+            .EqualTo(new List<string> { name }));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("IsNameLookup")
+            .True);
     }
 
     [Test]
@@ -39,10 +51,22 @@ public class ParseLookupUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Path").EqualTo("Example Folder/Store.cs"));
-        Assert.That(result, Has.Property("Value").Property("Selectors").EqualTo(new List<string> { "Load", "Save", "Load" }));
-        Assert.That(result, Has.Property("Value").Property("CountOnly").True);
-        Assert.That(result, Has.Property("Value").Property("ExcludeTests").True);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Path")
+            .EqualTo("Example Folder/Store.cs"));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Selectors")
+            .EqualTo(new List<string> { "Load", "Save", "Load" }));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("CountOnly")
+            .True);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("ExcludeTests")
+            .True);
     }
 
     [Test]
@@ -57,8 +81,14 @@ public class ParseLookupUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Path").EqualTo("."));
-        Assert.That(result, Has.Property("Value").Property("Selectors").EqualTo(new List<string> { "Load", "Save" }));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Path")
+            .EqualTo("."));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Selectors")
+            .EqualTo(new List<string> { "Load", "Save" }));
         Assert.That(arguments, Is.EqualTo(new List<string> { "callers", "Load", "--next", "Save", "--count" }));
     }
 
@@ -88,6 +118,8 @@ public class ParseLookupUseCaseTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupRequest>.Failure>());
-        Assert.That(result, Has.Property("Error").Contains(message));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains(message));
     }
 }

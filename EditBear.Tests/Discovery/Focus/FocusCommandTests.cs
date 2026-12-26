@@ -42,6 +42,24 @@ public class FocusCommandTests
         Assert.That(output.ToString(), Does.Contain("store.Read()").And.Not.Contain("Unrelated"));
     }
 
+    [TestCase("StoreTests.cs", "using Example;\nclass StoreTests { void Run() => Read(); }")]
+    [TestCase("StoreTests.vb", "Imports Example\nClass StoreTests\n    Sub Run()\n        Read()\n    End Sub\nEnd Class")]
+    public void DisplaysTheTestTypeAndImportsAlongsideTheExample(string file, string source)
+    {
+        // Arrange
+        var factory = new DiscoveryCommandFactory();
+        var sut = factory.Create(null, output, error);
+        File.WriteAllText(Path.Combine(root.FullName, file), source);
+
+        // Act
+        var status = sut.Run(["focus", "Read", "--root", root.FullName]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(output.ToString(), Does.Contain(" [StoreTests | Example]"));
+        Assert.That(error.ToString(), Is.Empty);
+    }
+
     [Test]
     public void TreatsTaskTextAsSearchTermsOnly()
     {

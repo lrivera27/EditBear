@@ -17,17 +17,13 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
         var excludeTests = arguments.Remove(ExcludeTestsFlag);
 
         if (arguments.LastOrDefault() == NextFlag)
-        {
             return new Result<DefinitionsRequest>.Failure("Add a selector after --next, for example --next Save.");
-        }
 
         // Read the first name, optional path and any additional names
         var request = ReadNamesAndPath(arguments, countOnly, excludeTests);
 
         if (request == null)
-        {
             return new Result<DefinitionsRequest>.Failure(Usage);
-        }
 
         return new Result<DefinitionsRequest>.Success(request);
     }
@@ -35,9 +31,7 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
     private DefinitionsRequest? ReadNamesAndPath(List<string> arguments, bool countOnly, bool excludeTests)
     {
         if (arguments.Count == 0 || arguments[0] == NextFlag)
-        {
             return null;
-        }
 
         var request = new DefinitionsRequest
         {
@@ -56,9 +50,7 @@ public class ParseDefinitionsArgumentsUseCase : IUseCase<List<string>, Definitio
         while (index < arguments.Count)
         {
             if (arguments[index++] != NextFlag || index >= arguments.Count)
-            {
                 return null;
-            }
 
             request.Names.Add(arguments[index++]);
         }

@@ -95,9 +95,7 @@ public class ScanDefinitionsUseCaseTests
     private ScanDefinitionsResult GetCompletedScan(Result<ScanDefinitionsResult> result)
     {
         if (result is Result<ScanDefinitionsResult>.Success success)
-        {
             return success.Value;
-        }
 
         throw new AssertionException("Expected a completed definition scan.");
     }
@@ -105,9 +103,7 @@ public class ScanDefinitionsUseCaseTests
     private ScanDefinitionsResult GetPartialResult(Result<ScanDefinitionsResult> result)
     {
         if (result is Result<ScanDefinitionsResult>.Failure { PartialResult: { } partial })
-        {
             return partial;
-        }
 
         throw new AssertionException("Expected an incomplete definition scan.");
     }

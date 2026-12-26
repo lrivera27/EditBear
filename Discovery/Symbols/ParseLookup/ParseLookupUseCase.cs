@@ -11,9 +11,7 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
     public Result<LookupRequest> Execute(List<string> arguments)
     {
         if (arguments is not ["find" or "references" or "callers", ..])
-        {
             return new Result<LookupRequest>.Failure("Expected find, references or callers.");
-        }
 
         var verb = arguments[0];
 
@@ -24,9 +22,7 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
         var error = ValidateGroups(verb, groups);
 
         if (error != null)
-        {
             return new Result<LookupRequest>.Failure(error);
-        }
 
         // Combine the selectors with their shared path and flags
         var request = CreateRequest(arguments, groups);
@@ -35,9 +31,7 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
         var selectorError = ValidateSelectors(request);
 
         if (selectorError != null)
-        {
             return new Result<LookupRequest>.Failure(selectorError);
-        }
 
         return new Result<LookupRequest>.Success(request);
     }
@@ -69,21 +63,15 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
         var first = groups[0];
 
         if (first.Count is < 1 or > 2 || first.Any(IsOption))
-        {
             return Usage(verb);
-        }
 
         foreach (var group in groups.Skip(1))
         {
             if (group.Count == 0 || IsOption(group[0]))
-            {
                 return "Expected a name after --next.";
-            }
 
             if (group.Count > 1)
-            {
                 return Usage(verb);
-            }
         }
 
         return null;
@@ -120,27 +108,33 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
         foreach (var selector in request.Selectors)
         {
             if (Regex.IsMatch(selector, @"\A@?[\p{L}_]\w*\z"))
-            {
                 continue;
-            }
 
             if (request.Verb == "find")
-            {
                 return "Use a bare name with find, for example find Load. Use references or callers for 'Store.Load(int)'.";
-            }
 
-            var error = selector.ValidateQualifiedSelector(request.CountOnly);
+            var error = ValidateQualifiedSelector(selector, request.CountOnly);
 
             if (error != null)
-            {
                 return error;
-            }
         }
 
         if (references.Count > 0 && !request.RequiresBinding)
-        {
             return "--reference requires a qualified lookup.";
-        }
+
+        return null;
+    }
+
+    private string? ValidateQualifiedSelector(string selector, bool countOnly)
+    {
+        if (!Regex.IsMatch(selector, @"^(@?[\p{L}_]\w*\.)+@?[\w*?]+(\([^()]*\))?$"))
+            return $"Supply a name or a qualified selector such as Store.Load(int). Invalid selector: {selector}";
+
+        var path = selector.Split('(')[0];
+        var member = path.Split('.')[^1];
+
+        if (!countOnly && member.IndexOfAny(['*', '?']) >= 0)
+            return "Qualified patterns require --count.";
 
         return null;
     }

@@ -7,9 +7,7 @@ public class PrepareDefinitionsUseCase : IUseCase<DefinitionsRequest, PrepareDef
     public Result<PrepareDefinitionsResult> Execute(DefinitionsRequest request)
     {
         if (request.Names.Count == 0)
-        {
             return new Result<PrepareDefinitionsResult>.Failure("Expected at least one declaration name.");
-        }
 
         // Require a bare declaration name for every selector
         if (request.Names.Any(name => !Regex.IsMatch(name, @"\A[\p{L}_]\w*\z")))

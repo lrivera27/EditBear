@@ -9,12 +9,17 @@ public class SymbolBinding
     public string? CheckSource(SyntaxTree tree)
     {
         var root = tree.GetRoot();
-        if (root.ContainsDirectives && root.DescendantTrivia().Any(item => item.IsKind(SyntaxKind.IfDirectiveTrivia)))
-        {
-            return $"{tree.FilePath}: conditional compilation";
-        }
+        var conditional = root.ContainsDirectives && root
+            .DescendantTrivia()
+            .Any(item => item.IsKind(SyntaxKind.IfDirectiveTrivia));
 
-        var diagnostic = tree.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        if (conditional)
+            return $"{tree.FilePath}: conditional compilation";
+
+        var diagnostic = tree
+            .GetDiagnostics()
+            .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+
         return diagnostic?.ToString();
     }
 
@@ -33,9 +38,7 @@ public class SymbolBinding
     public ISymbol Normalize(ISymbol symbol)
     {
         if (symbol is IMethodSymbol method)
-        {
             return (method.ReducedFrom ?? method.PartialDefinitionPart ?? method).OriginalDefinition;
-        }
 
         return symbol.OriginalDefinition;
     }

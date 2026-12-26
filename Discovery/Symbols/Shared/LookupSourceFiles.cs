@@ -19,18 +19,14 @@ public class LookupSourceFiles(SourceDecoder decoder)
             var vb = file.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
 
             if (vb && onlyCSharp)
-            {
                 continue;
-            }
 
             var result = Parse(file, vb);
 
             yield return result;
 
             if (result is Result<SyntaxTree>.Failure)
-            {
                 yield break;
-            }
         }
     }
 

@@ -17,23 +17,11 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
 
     public Result<CompileScopeResult> Execute(ReadScopeResult scope)
     {
-        var metadata = new List<MetadataReference>();
+        // Load framework assemblies, explicit references and the optional project
+        var loaded = LoadReferences(scope);
 
-        // Load framework assemblies and explicit references
-        var referenceError = LoadReferences(metadata);
-
-        if (referenceError != null)
-        {
-            return new Result<CompileScopeResult>.Failure(referenceError);
-        }
-
-        // Compile the referenced project if one was supplied
-        var libraryError = AddLibrary(scope, metadata);
-
-        if (libraryError != null)
-        {
-            return new Result<CompileScopeResult>.Failure(libraryError);
-        }
+        if (loaded is not Result<List<MetadataReference>>.Success { Value: var metadata })
+            return loaded.PropagateFailure<CompileScopeResult>();
 
         // Compile the caller with its own implicit imports
         var compilation = Build("Caller", scope.Sources, metadata, scope.ImplicitUsings);
@@ -42,9 +30,7 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         var error = scope.Library.Count > 0 ? Validate(compilation) : null;
 
         if (error != null)
-        {
             return new Result<CompileScopeResult>.Failure(error);
-        }
 
         // Carry partial reads forward for the search to report
         var result = CreateScope(scope, compilation);
@@ -52,8 +38,9 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         return new Result<CompileScopeResult>.Success(result);
     }
 
-    private string? LoadReferences(List<MetadataReference> metadata)
+    private Result<List<MetadataReference>> LoadReferences(ReadScopeResult scope)
     {
+        var metadata = new List<MetadataReference>();
         var framework = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
             .Split(Path.PathSeparator)
             .Where(path =>
@@ -76,32 +63,24 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
             }
             catch (Exception exception) when (exception is ArgumentException or BadImageFormatException or IOException or UnauthorizedAccessException)
             {
-                return $"Cannot read --reference {file}: {exception.Message}";
+                return new Result<List<MetadataReference>>.Failure($"Cannot read --reference {file}: {exception.Message}");
             }
         }
 
-        return null;
-    }
-
-    private string? AddLibrary(ReadScopeResult scope, List<MetadataReference> metadata)
-    {
         if (scope.Library.Count == 0)
-        {
-            return null;
-        }
+            return new Result<List<MetadataReference>>.Success(metadata);
 
+        // A broken library cannot provide a reliable reference for the caller
         var library = Build("Library", scope.Library, metadata, scope.LibraryUsings);
         var failure = Validate(library);
 
         if (failure != null)
-        {
-            return failure;
-        }
+            return new Result<List<MetadataReference>>.Failure(failure);
 
-        var reference = library.ToMetadataReference();
-        metadata.Add(reference);
+        var libraryReference = library.ToMetadataReference();
+        metadata.Add(libraryReference);
 
-        return null;
+        return new Result<List<MetadataReference>>.Success(metadata);
     }
 
     private CSharpCompilation Build(

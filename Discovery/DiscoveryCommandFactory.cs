@@ -12,18 +12,15 @@ public class DiscoveryCommandFactory
         var decoder = new SourceDecoder();
 
         references ??= [];
-        var settings = new ProjectSettings();
-        var projects = new ProjectDiscovery(settings);
-        var prepareLookup = new PrepareLookupUseCase(settings, projects);
+        var prepareLookup = new PrepareLookupUseCase();
         var sourceFiles = new LookupSourceFiles(decoder);
         var readScope = new ReadScopeUseCase(sourceFiles);
         var compileScope = new CompileScopeUseCase(references);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
-        var formatter = new LookupFormatter();
-        var searchNames = new SearchNamesUseCase(sourceFiles, classifier, formatter);
-        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter);
+        var searchNames = new SearchNamesUseCase(sourceFiles, classifier);
+        var searchSymbols = new SearchSymbolsUseCase(binding, classifier);
         var parseLookup = new ParseLookupUseCase(references);
         var lookupOrchestrator = new LookupOrchestrator(
             parseLookup,
@@ -35,20 +32,25 @@ public class DiscoveryCommandFactory
             searchSymbols);
 
         var parseDefinition = new ParseDefinitionUseCase(references);
-        var definition = new DefinitionUseCase(binding);
-        var definitionOrchestrator = new DefinitionOrchestrator(
+        var resolveProject = new ResolveProjectUseCase();
+        var definitionSourcesOrchestrator = new DefinitionSourcesOrchestrator(
             parseDefinition,
+            resolveProject,
             discoverFiles,
-            prepareLookup,
-            readScope,
-            compileScope,
-            definition);
+            prepareLookup);
+        var definition = new DefinitionUseCase(binding);
+        var definitionOrchestrator = new DefinitionOrchestrator(readScope, compileScope, definition);
 
         var parseFocusArguments = new ParseFocusArgumentsUseCase(input);
         var parseFocusQuery = new ParseFocusQueryUseCase();
-        var focusSource = new FocusSource(testFileNames);
-        var focus = new FocusUseCase(decoder, focusSource);
-        var focusOrchestrator = new FocusOrchestrator(parseFocusArguments, parseFocusQuery, discoverFiles, focus);
+        var findFocusCandidates = new FindFocusCandidatesUseCase(decoder, testFileNames);
+        var selectFocusExcerpts = new SelectFocusExcerptsUseCase();
+        var focusOrchestrator = new FocusOrchestrator(
+            parseFocusArguments,
+            parseFocusQuery,
+            discoverFiles,
+            findFocusCandidates,
+            selectFocusExcerpts);
 
         var parseProjectMapArguments = new ParseProjectMapArgumentsUseCase();
         var readProjects = new ReadProjectsUseCase();
@@ -58,18 +60,21 @@ public class DiscoveryCommandFactory
         var prepareDefinitions = new PrepareDefinitionsUseCase();
         var scanDefinitions = new ScanDefinitionsUseCase(decoder);
         var definitionsOrchestrator = new DefinitionsOrchestrator(prepareDefinitions, discoverFiles, scanDefinitions);
-        var definitionLocations = new DefinitionLocationFormatter();
+        var sourceMatches = new SourceMatchFormatter();
 
         var parseInspection = new ParseInspectionUseCase();
-        var inspectSources = new InspectSourcesUseCase();
-        var inspectOrchestrator = new InspectOrchestrator(parseInspection, inspectSources);
+        var readInspectionSource = new ReadInspectionSourceUseCase();
+        var readInspectionSections = new ReadInspectionSectionsUseCase();
+        var inspectOrchestrator = new InspectOrchestrator(readInspectionSource, readInspectionSections);
 
         return new DiscoveryCommand(
+            parseInspection,
             inspectOrchestrator,
             parseDefinitionsArguments,
             definitionsOrchestrator,
-            definitionLocations,
+            sourceMatches,
             lookupOrchestrator,
+            definitionSourcesOrchestrator,
             definitionOrchestrator,
             focusOrchestrator,
             projectMapOrchestrator,

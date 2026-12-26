@@ -8,9 +8,7 @@ public class ParseFocusArgumentsUseCase(TextReader? input) : IUseCase<List<strin
     public Result<FocusRequest> Execute(List<string> arguments)
     {
         if (arguments is not ["focus", ..])
-        {
-            return new Result<FocusRequest>.Failure(ParseFocusQueryUseCase.Usage);
-        }
+            return new Result<FocusRequest>.Failure(FocusRequest.Usage);
 
         // Separate the optional checkout root from the search terms
         var terms = arguments[1..];
@@ -23,9 +21,7 @@ public class ParseFocusArgumentsUseCase(TextReader? input) : IUseCase<List<strin
         }
 
         if (!Directory.Exists(path))
-        {
-            return new Result<FocusRequest>.Failure(ParseFocusQueryUseCase.Usage);
-        }
+            return new Result<FocusRequest>.Failure(FocusRequest.Usage);
 
         var directory = new DirectoryInfo(path);
 
@@ -38,12 +34,10 @@ public class ParseFocusArgumentsUseCase(TextReader? input) : IUseCase<List<strin
         }
 
         if (input == null)
-        {
-            return new Result<FocusRequest>.Failure(ParseFocusQueryUseCase.Usage);
-        }
+            return new Result<FocusRequest>.Failure(FocusRequest.Usage);
 
         // Read one extra character to distinguish a full description from a truncated one
-        var buffer = new char[ParseFocusQueryUseCase.MaximumTaskLength + 1];
+        var buffer = new char[FocusRequest.MaximumTaskLength + 1];
         var length = input.ReadBlock(buffer, 0, buffer.Length);
         var description = new string(buffer, 0, length);
         var task = new FocusRequest { Directory = directory, Description = description };

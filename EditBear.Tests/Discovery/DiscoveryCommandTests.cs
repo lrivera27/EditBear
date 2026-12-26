@@ -56,7 +56,11 @@ public class DiscoveryCommandTests
 
         // Assert
         Assert.That(status, Is.Zero);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo("Missing name candidates: 0\nStore name candidates: 1\n"));
+        var lines = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(lines, Is.EqualTo("Missing name candidates: 0\nStore name candidates: 1\n"));
         Assert.That(error.ToString(), Is.Empty);
     }
 
@@ -79,7 +83,11 @@ public class DiscoveryCommandTests
 
         // Assert
         Assert.That(status, Is.Zero);
-        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+        var lines = output
+            .ToString()
+            .ReplaceLineEndings("\n");
+
+        Assert.That(lines, Is.EqualTo(
             "Load name candidates: 2\nStore.Load bound references: 1\n"));
         Assert.That(error.ToString(), Is.Empty);
     }

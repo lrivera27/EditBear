@@ -137,9 +137,7 @@ public class DiscoverFilesUseCaseTests
     private IEnumerable<FileInfo> SelectedFiles(Result<DiscoverFilesResult> result)
     {
         if (result is Result<DiscoverFilesResult>.Success success)
-        {
             return success.Value.Files;
-        }
 
         throw new AssertionException("Expected file discovery to succeed.");
     }
