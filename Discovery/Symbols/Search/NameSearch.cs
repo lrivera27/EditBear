@@ -11,7 +11,9 @@ public class NameSearch(NameClassifier classifier, LookupFormatter formatter)
     {
         var name = selector.TrimStart('@');
         var request = scope.Request;
-        var hits = scope.Sources.SelectMany(tree => FindMatches(tree, name, request)).ToList();
+        var hits = scope.Sources
+            .SelectMany(tree => FindMatches(tree, name, request))
+            .ToList();
         var output = new StringBuilder();
 
         if (!request.CountOnly)
@@ -33,7 +35,10 @@ public class NameSearch(NameClassifier classifier, LookupFormatter formatter)
         var comparison = visualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var showSnippet = request.Verb == "callers" && !request.CountOnly;
 
-        foreach (var token in tree.GetRoot().DescendantTokens())
+        var tokens = tree.GetRoot()
+            .DescendantTokens();
+
+        foreach (var token in tokens)
         {
             var identifier = visualBasic
                 ? token.IsKind(VB.SyntaxKind.IdentifierToken)

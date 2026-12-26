@@ -9,8 +9,10 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
 {
     public Result<LookupResult> Execute(CompileScopeResult scope)
     {
-        var failure = scope.ReadFailure ?? scope.Library.Concat(scope.Sources)
-            .Select(binding.CheckSource).FirstOrDefault(message => message != null);
+        var failure = scope.ReadFailure ?? scope.Library
+            .Concat(scope.Sources)
+            .Select(binding.CheckSource)
+            .FirstOrDefault(message => message != null);
 
         if (failure != null)
         {
@@ -40,7 +42,8 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
         }
 
         var position = lines[request.Line - 1].Start + request.Column - 1;
-        var token = tree.GetRoot().FindToken(position);
+        var token = tree.GetRoot()
+            .FindToken(position);
 
         if (!token.Span.Contains(position) || token.Parent is not (SimpleNameSyntax or PredefinedTypeSyntax))
         {

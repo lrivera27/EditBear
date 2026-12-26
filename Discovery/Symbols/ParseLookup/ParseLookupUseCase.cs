@@ -45,7 +45,8 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
     private List<List<string>> SplitIntoGroups(List<string> arguments)
     {
         var groups = new List<List<string>> { new() };
-        var tokens = arguments.Skip(1).Where(value => value is not (CountFlag or ExcludeTestsFlag));
+        var tokens = arguments.Skip(1)
+            .Where(value => value is not (CountFlag or ExcludeTestsFlag));
 
         foreach (var argument in tokens)
         {
@@ -105,7 +106,8 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
         {
             Verb = arguments[0],
             Path = first.Count == 2 ? first[1] : ".",
-            Selectors = groups.Select(group => group[0]).ToList(),
+            Selectors = groups.Select(group => group[0])
+                .ToList(),
             CountOnly = arguments.Contains(CountFlag),
             ExcludeTests = arguments.Contains(ExcludeTestsFlag)
         };

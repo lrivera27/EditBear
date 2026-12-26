@@ -56,9 +56,17 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
     {
         var framework = (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty)
             .Split(Path.PathSeparator)
-            .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll");
+            .Where(path =>
+            {
+                var fileName = Path.GetFileName(path);
 
-        foreach (var file in framework.Concat(references).Distinct(StringComparer.OrdinalIgnoreCase))
+                return fileName.StartsWith("System.") || fileName is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll";
+            });
+
+        var referencePaths = framework.Concat(references)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in referencePaths)
         {
             try
             {
@@ -101,7 +109,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         List<MetadataReference> metadata,
         bool implicitUsings)
     {
-        var files = sources.Where(source => source is CSharpSyntaxTree).ToList();
+        var files = sources.Where(source => source is CSharpSyntaxTree)
+            .ToList();
 
         if (implicitUsings)
         {
@@ -116,7 +125,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
 
     private string? Validate(CSharpCompilation compilation)
     {
-        var diagnostic = compilation.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS0436");
+        var diagnostic = compilation.GetDiagnostics()
+            .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS0436");
 
         return diagnostic?.ToString();
     }

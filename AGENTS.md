@@ -13,7 +13,7 @@
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
 - [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
 - [10] Apply the Single Level of Abstraction Principle (SLAP) to every method. Keep sibling branches at the same level of detail. Extract cohesive private steps so readers can compare the alternatives without tracing their implementation. Preserve comments. Comment why or label stages, no trailing periods.
-- [11] Keep LINQ fluent. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
+- [11] Keep LINQ fluent. Put one dotted method call per line in a fluent chain so each step is easy to scan. The first call can stay beside its source, with later calls such as `.ToList()` indented below. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
 
 ## Vertical slices
 
