@@ -6,5 +6,10 @@ public abstract partial class Result<T> : IResult<T> where T : notnull
     {
     }
 
+    public static Result<T> FromValidation(T value, string? error)
+    {
+        return error == null ? new Success(value) : new Failure(error);
+    }
+
     public abstract Result<TNext> Bind<TNext>(IUseCase<T, TNext> next) where TNext : notnull;
 }

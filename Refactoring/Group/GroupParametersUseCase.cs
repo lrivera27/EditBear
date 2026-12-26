@@ -8,7 +8,7 @@ namespace EditBear.Refactoring;
 
 public class GroupParametersUseCase(MemberRelations relations)
 {
-    public string? Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
     {
         var words = request.Argument.Split(' ');
         if (request.Members is not [IMethodSymbol method] || method.ContainingType.TypeKind != TypeKind.Class ||
@@ -16,27 +16,27 @@ public class GroupParametersUseCase(MemberRelations relations)
             method.DeclaringSyntaxReferences.SingleOrDefault()?.GetSyntax() is not MethodDeclarationSyntax declaration ||
             words.Length != 2 || !plan.Identifier(words[0]) || !plan.Identifier(words[1]) || plan.PossibleVisualBasicUse(method.Name))
         {
-            return "Choose one ordinary method and a valid class and parameter name.";
+            return new Result<RefactoringPlan>.Failure("Choose one ordinary method and a valid class and parameter name.");
         }
 
         var first = int.TryParse(request.Value, out var index) ? index - 1 : method.Parameters.FirstOrDefault(p => p.Name == request.Value)?.Ordinal ?? -1;
         if (first < 0 || first + 2 > method.Parameters.Length || method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsParams) ||
             declaration.DescendantTokens().Any(t => t.ValueText == words[1]) || declaration.ParameterList.ToString().Contains('/'))
         {
-            return "Choose at least two simple parameters with no conflicts.";
+            return new Result<RefactoringPlan>.Failure("Choose at least two simple parameters with no conflicts.");
         }
 
         var group = new ParameterGroup { Method = method, First = first, Name = words[1], Type = words[0] };
         var error = Generate(plan, declaration, group);
         if (error != null)
         {
-            return error;
+            return new Result<RefactoringPlan>.Failure(error);
         }
 
         var usage = RewriteBody(plan, declaration, group);
         if (usage != null)
         {
-            return usage;
+            return new Result<RefactoringPlan>.Failure(usage);
         }
 
         foreach (var tree in plan.Compilation.SyntaxTrees)
@@ -47,7 +47,7 @@ public class GroupParametersUseCase(MemberRelations relations)
                 var symbol = relations.Resolve(model, name);
                 if (symbol == null)
                 {
-                    return "Unresolved method.";
+                    return new Result<RefactoringPlan>.Failure("Unresolved method.");
                 }
 
                 if (!SymbolEqualityComparer.Default.Equals(symbol, method))
@@ -58,14 +58,14 @@ public class GroupParametersUseCase(MemberRelations relations)
                 var call = relations.Call(name);
                 if (call == null)
                 {
-                    return "Unsupported method group.";
+                    return new Result<RefactoringPlan>.Failure("Unsupported method group.");
                 }
 
                 checks.Add(new BindingCheck { Name = name, Symbol = symbol });
                 var failure = RewriteCall(plan, group, model, call);
                 if (failure != null)
                 {
-                    return failure;
+                    return new Result<RefactoringPlan>.Failure(failure);
                 }
 
                 request.Calls++;
@@ -73,7 +73,7 @@ public class GroupParametersUseCase(MemberRelations relations)
         }
 
         plan.Summary.Add($"grouped parameters into {group.Type} and updated {request.Calls} calls");
-        return null;
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private string? Generate(RefactoringPlan plan, MethodDeclarationSyntax method, ParameterGroup group)

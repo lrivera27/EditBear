@@ -17,7 +17,7 @@ public class CheckEditingUseCase(List<string> references)
         {
             var error = Check(request, changes);
 
-            return error == null ? new Result<List<SourceChange>>.Success(changes) : new Result<List<SourceChange>>.Failure(error);
+            return Result<List<SourceChange>>.FromValidation(changes, error);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException
             or System.Xml.XmlException or System.Text.Json.JsonException)

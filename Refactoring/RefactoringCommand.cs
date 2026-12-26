@@ -25,18 +25,27 @@ public class RefactoringCommand(
 
             var apply = arguments[^1] == "--apply";
             var options = arguments[..^1];
-            var directory = Directory.GetCurrentDirectory();
+            var directory = ".";
             if (options.Count >= 3 && options[^2] == "--root")
             {
-                directory = Path.GetFullPath(options[^1]);
+                directory = options[^1];
                 options = options[..^2];
             }
 
-            var plan = load.Execute(references, directory, apply);
-            var failure = refactoringOrchestrator.Orchestrate(plan, options);
-            if (failure != null)
+            var loaded = load.Execute(references, directory, apply);
+
+            if (loaded is not Result<RefactoringPlan>.Success { Value: var plan })
             {
-                return Fail(failure);
+                error.WriteLine(((Result<RefactoringPlan>.Failure)loaded).Error);
+
+                return 1;
+            }
+
+            var result = refactoringOrchestrator.Orchestrate(plan, options);
+
+            if (result is Result<RefactoringPlan>.Failure failure)
+            {
+                return Fail(failure.Error);
             }
 
             var changes = plan.Files.Where(f => f.Text != f.Original).ToList();
@@ -55,10 +64,9 @@ public class RefactoringCommand(
             Report(plan, changes, timer.Elapsed);
             return 0;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException or ArgumentException or InvalidOperationException or NotSupportedException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            error.WriteLine(exception.Message);
-            return 1;
+            return CommandFailure.Unexpected(exception, error);
         }
     }
 

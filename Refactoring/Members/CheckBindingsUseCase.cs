@@ -5,7 +5,7 @@ namespace EditBear.Refactoring;
 
 public class CheckBindingsUseCase(MemberRelations relations)
 {
-    public string? Execute(RefactoringPlan plan, List<BindingCheck> checks)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, List<BindingCheck> checks)
     {
         foreach (var group in checks.GroupBy(c => c.Name.SyntaxTree).OrderBy(g => g.Key.FilePath))
         {
@@ -28,11 +28,11 @@ public class CheckBindingsUseCase(MemberRelations relations)
                 }
 
                 var line = name?.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                return $"This would change binding at {tree.FilePath}:{line} for {check.Name}.";
+                return new Result<RefactoringPlan>.Failure($"This would change binding at {tree.FilePath}:{line} for {check.Name}.");
             }
         }
 
-        return null;
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private bool Matches(RefactoringPlan plan, ISymbol before, ISymbol after)

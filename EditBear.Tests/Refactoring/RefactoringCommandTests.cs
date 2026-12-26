@@ -63,6 +63,36 @@ public class RefactoringCommandTests
         Assert.That(File.ReadAllText(Path.Combine(folder.FullName, "Item.cs")), Is.EqualTo(Original));
     }
 
+    [Test]
+    public void InvalidSourceIsAReadFailureBeforePlanning()
+    {
+        // Arrange
+        File.WriteAllText(Path.Combine(folder.FullName, "Broken.cs"), "class Missing {");
+        var sut = new LoadRefactoringUseCase(new SourceWriter());
+
+        // Act
+        var result = sut.Execute([], folder.FullName, true);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
+        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.StartWith("Fix the C# syntax error first."));
+    }
+
+    [Test]
+    public void MissingReferenceIsAReadFailureBeforePlanning()
+    {
+        // Arrange
+        var path = Path.Combine(folder.FullName, "Missing.dll");
+        var sut = new LoadRefactoringUseCase(new SourceWriter());
+
+        // Act
+        var result = sut.Execute([path], folder.FullName, true);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
+        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.Contain("Missing.dll"));
+    }
+
     private RefactoringCommand CreateCommand()
     {
         var factory = new RefactoringFactory();

@@ -8,14 +8,14 @@ namespace EditBear.Refactoring;
 
 public class AddDependencyUseCase(DependencyContext context, TestUsage usage)
 {
-    public string? Execute(RefactoringPlan plan, DependencyRequest request)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, DependencyRequest request)
     {
         foreach (var node in request.Targets.Values)
         {
             var error = Declare(plan, request, node);
             if (error != null)
             {
-                return error;
+                return new Result<RefactoringPlan>.Failure(error);
             }
         }
 
@@ -33,13 +33,13 @@ public class AddDependencyUseCase(DependencyContext context, TestUsage usage)
                 if (model.GetSymbolInfo(creation).Symbol is not IMethodSymbol || creation.ArgumentList == null ||
                     creation.ArgumentList.Arguments.Any(a => model.GetTypeInfo(a.Expression).Type?.TypeKind == TypeKind.Dynamic))
                 {
-                    return "Unresolved construction.";
+                    return new Result<RefactoringPlan>.Failure("Unresolved construction.");
                 }
 
                 var error = request.Shared ? Local(plan, request, creation) : Forward(model, request, creation);
                 if (error != null)
                 {
-                    return error;
+                    return new Result<RefactoringPlan>.Failure(error);
                 }
 
                 var arguments = creation.ArgumentList.Arguments;
@@ -64,7 +64,7 @@ public class AddDependencyUseCase(DependencyContext context, TestUsage usage)
             ? $"added {name} to {request.Targets.Keys.First().Name} and updated {calls}"
             : $"{action} {name} into {calls}";
         plan.Summary.Add(summary);
-        return request.Inputs.Count == 0 ? null : usage.Append(plan, request);
+        return Result<RefactoringPlan>.FromValidation(plan, request.Inputs.Count == 0 ? null : usage.Append(plan, request));
     }
 
     private string? Declare(RefactoringPlan plan, DependencyRequest request, ClassDeclarationSyntax node)
