@@ -18,14 +18,27 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
     public Result<CompileScopeResult> Execute(ReadScopeResult scope)
     {
         var metadata = new List<MetadataReference>();
-        var referenceError = LoadReferences(metadata) ?? AddLibrary(scope, metadata);
+
+        // Load framework assemblies and explicit references
+        var referenceError = LoadReferences(metadata);
 
         if (referenceError != null)
         {
             return new Result<CompileScopeResult>.Failure(referenceError);
         }
 
+        // Compile the referenced project if one was supplied
+        var libraryError = AddLibrary(scope, metadata);
+
+        if (libraryError != null)
+        {
+            return new Result<CompileScopeResult>.Failure(libraryError);
+        }
+
+        // Compile the caller with its own implicit imports
         var compilation = Build("Caller", scope.Sources, metadata, scope.ImplicitUsings);
+
+        // Require a clean caller compilation only when binding against a library
         var error = scope.Library.Count > 0 ? Validate(compilation) : null;
 
         if (error != null)
@@ -33,14 +46,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
             return new Result<CompileScopeResult>.Failure(error);
         }
 
-        var result = new CompileScopeResult
-        {
-            Request = scope.Request,
-            Sources = scope.Sources,
-            Library = scope.Library,
-            ReadFailure = scope.ReadFailure,
-            Compilation = compilation
-        };
+        // Carry partial reads forward for the search to report
+        var result = CreateScope(scope, compilation);
 
         return new Result<CompileScopeResult>.Success(result);
     }
@@ -94,7 +101,7 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         List<MetadataReference> metadata,
         bool implicitUsings)
     {
-        var files = sources.OfType<CSharpSyntaxTree>().Cast<SyntaxTree>().ToList();
+        var files = sources.Where(source => source is CSharpSyntaxTree).ToList();
 
         if (implicitUsings)
         {
@@ -112,5 +119,17 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         var diagnostic = compilation.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS0436");
 
         return diagnostic?.ToString();
+    }
+
+    private CompileScopeResult CreateScope(ReadScopeResult scope, CSharpCompilation compilation)
+    {
+        return new CompileScopeResult
+        {
+            Request = scope.Request,
+            Sources = scope.Sources,
+            Library = scope.Library,
+            ReadFailure = scope.ReadFailure,
+            Compilation = compilation
+        };
     }
 }

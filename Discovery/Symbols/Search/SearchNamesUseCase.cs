@@ -7,9 +7,7 @@ public class SearchNamesUseCase(NameSearch names)
 {
     public Result<LookupResult> Execute(ReadScopeResult scope)
     {
-        var request = scope.Request;
-
-        if (request.Selectors.Count == 0)
+        if (scope.Request.Selectors.Count == 0)
         {
             return new Result<LookupResult>.Failure("Expected at least one name.");
         }
@@ -17,9 +15,7 @@ public class SearchNamesUseCase(NameSearch names)
         // Stop at the first incomplete name and omit its total
         if (scope.ReadFailure != null)
         {
-            var partial = request.CountOnly ? string.Empty : names.Search(scope, request.Selectors[0]);
-
-            return new Result<LookupResult>.Failure($"Search incomplete. {scope.ReadFailure}", partial);
+            return ReportIncompleteSearch(scope, scope.ReadFailure);
         }
 
         // Search each distinct name once and keep the requested output order
@@ -27,6 +23,14 @@ public class SearchNamesUseCase(NameSearch names)
         var result = new LookupResult { Text = text };
 
         return new Result<LookupResult>.Success(result);
+    }
+
+    private Result<LookupResult> ReportIncompleteSearch(ReadScopeResult scope, string failure)
+    {
+        var request = scope.Request;
+        var partial = request.CountOnly ? string.Empty : names.Search(scope, request.Selectors[0]);
+
+        return new Result<LookupResult>.Failure($"Search incomplete. {failure}", partial);
     }
 
     private string BuildReport(ReadScopeResult scope)

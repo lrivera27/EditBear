@@ -10,12 +10,26 @@ public class SearchSymbolsUseCase(
 {
     public Result<LookupResult> Execute(CompileScopeResult scope)
     {
+        // Search each selector once and preserve the requested order
+        var report = SearchSelectors(scope);
+
+        if (report.Error != null)
+        {
+            return new Result<LookupResult>.Failure(report.Error, report.Text);
+        }
+
+        var result = new LookupResult { Text = report.Text };
+
+        return new Result<LookupResult>.Success(result);
+    }
+
+    private SelectorReport SearchSelectors(CompileScopeResult scope)
+    {
         // Resolve qualified selectors against the same compilation
         var bound = new BoundLookup(scope.Compilation, binding);
         var output = new StringBuilder();
         var reports = new Dictionary<string, SelectorReport>();
 
-        // Search each selector once and preserve the requested order
         foreach (var selector in scope.Request.Selectors)
         {
             if (!reports.TryGetValue(selector, out var report))
@@ -28,24 +42,22 @@ public class SearchSymbolsUseCase(
 
             if (report.Error != null)
             {
-                var partialOutput = output.ToString();
-
-                return new Result<LookupResult>.Failure(report.Error, partialOutput);
+                return new SelectorReport { Text = output.ToString(), Error = report.Error };
             }
         }
 
-        var result = new LookupResult { Text = output.ToString() };
-
-        return new Result<LookupResult>.Success(result);
+        return new SelectorReport { Text = output.ToString() };
     }
 
     private SelectorReport Search(string selector, CompileScopeResult scope, BoundLookup bound)
     {
-        if (!selector.Contains('.'))
-        {
-            return SearchName(scope, selector);
-        }
+        return selector.Contains('.')
+            ? SearchQualifiedSymbol(scope, selector, bound)
+            : SearchName(scope, selector);
+    }
 
+    private SelectorReport SearchQualifiedSymbol(CompileScopeResult scope, string selector, BoundLookup bound)
+    {
         var request = scope.Request;
         var hits = new List<NameHit>();
         var error = bound.Search(request, selector, scope, classifier, hits);
