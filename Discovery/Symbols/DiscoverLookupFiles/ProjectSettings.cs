@@ -4,6 +4,18 @@ namespace EditBear.Discovery.Symbols;
 
 public class ProjectSettings
 {
+    public bool UsesImplicitUsings(string path)
+    {
+        if (!path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var root = XElement.Load(path);
+
+        return UsesImplicitUsings(root);
+    }
+
     public bool UsesImplicitUsings(XElement root)
     {
         return root.Descendants("ImplicitUsings").Any(node => node.Value is "enable" or "true");

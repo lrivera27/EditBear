@@ -51,7 +51,7 @@
 - [33] Processor.Process (CLI Command.Run) validates boundary input and calls the Orchestrator or single UseCase inside a final try/catch. Let cancellation propagate when applicable. Log any unexpected exception that reaches this boundary and return a safe failure without exposing internal details to the caller.
 - [34] Keep the full sequence, guards and routing branches in `Orchestrate` so the workflow reads top to bottom. Avoid private methods in orchestrators. Keep business rules in the UseCase that owns them. Let unexpected exceptions reach the Processor.
 - [36] In orchestrators, name each intermediate result and pass it to the next compatible UseCase with `next.Execute(result)`. The extension delegates to `result.Bind(next)` so failures skip dependent operations and each result stays visible in the debugger. Use ordinary C# branches and match `Result<T>.Success` before reading a value for routing.
-- [37] For distinct symbol lookup workflows, select the orchestrator in the command and keep each path a linear sequence of UseCases. Require a compiled scope for definitions so omitting compilation fails at build time.
+- [37] Share discovery and reading in one lookup orchestrator for bare names and qualified symbols. Branch on `RequiresBinding` so only qualified searches pay for compilation. Keep position-based definitions separate and require a compiled scope for both semantic search and definition resolution.
 - [35] UseCase.Execute returns ordinary validation failures directly. Catch only specific expected exceptions, scoped to the I/O or API call the UseCase owns. Translate them into failure results where the operation has the context to explain them. Let unexpected exceptions and cancellation propagate.
 
 ## Editing guarantees

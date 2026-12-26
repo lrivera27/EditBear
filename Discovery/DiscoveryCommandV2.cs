@@ -4,8 +4,8 @@ using EditBear.Discovery.Symbols;
 namespace EditBear.Discovery;
 
 public class DiscoveryCommandV2(
-    ParseNameLookupUseCaseV2 parseNameLookup,
-    NameLookupOrchestratorV2 nameLookupOrchestratorV2,
+    ParseLookupUseCaseV2 parseLookup,
+    LookupOrchestratorV2 lookupOrchestratorV2,
     TextWriter output,
     TextWriter error)
 {
@@ -16,17 +16,17 @@ public class DiscoveryCommandV2(
     {
         try
         {
-            // Parse the names, search path and options
-            var request = parseNameLookup.Execute(arguments);
+            // Parse the selectors, search path and options
+            var request = parseLookup.Execute(arguments);
 
-            // Run the name lookup and report its matches
-            var matches = nameLookupOrchestratorV2.Orchestrate(request);
+            // Look up the requested names or symbols
+            var matches = lookupOrchestratorV2.Orchestrate(request);
 
             return Report(matches);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Trace.TraceError("Unexpected name lookup failure: {0}", exception);
+            Trace.TraceError("Unexpected lookup failure: {0}", exception);
 
             return ReportError("Name lookup failed unexpectedly.");
         }

@@ -8,7 +8,7 @@ public class FileTraversal(TestFileNames testFileNames)
         ".vs", ".claude", "bin", "obj", "node_modules",
     };
 
-    public List<string>? FindSourcePaths(string path, SourceScope scope, bool excludeTests)
+    public List<string>? FindLookupPaths(string path, SourceScope scope, bool excludeTests)
     {
         if (File.Exists(path) && path.HasSourceFileExtension())
         {
@@ -25,7 +25,7 @@ public class FileTraversal(TestFileNames testFileNames)
 
         return Enumerate(directory, scope, excludeTests)
             .Select(file => file.FullName)
-            .Where(path => path.HasSourceFileExtension())
+            .Where(path => path.HasSourceFileExtension() || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 

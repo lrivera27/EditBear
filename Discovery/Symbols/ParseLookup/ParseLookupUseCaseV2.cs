@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
+public class ParseLookupUseCaseV2(List<string> references) : IUseCase<List<string>, LookupRequest>
 {
     private const string CountFlag = "--count";
     private const string ExcludeTestsFlag = "--exclude-tests";
@@ -20,7 +20,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         // Split the arguments at each --next
         var groups = SplitIntoGroups(arguments);
 
-        // Check the group structure and names
+        // Check the path and the number of selectors in each group
         var error = ValidateGroups(verb, groups);
 
         if (error != null)
@@ -28,8 +28,16 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
             return new Result<LookupRequest>.Failure(error);
         }
 
-        // Combine the names with their shared path and flags
+        // Combine the selectors with their shared path and flags
         var request = CreateRequest(arguments, groups);
+
+        // Check qualified selectors and options that require binding
+        var selectorError = ValidateSelectors(request);
+
+        if (selectorError != null)
+        {
+            return new Result<LookupRequest>.Failure(selectorError);
+        }
 
         return new Result<LookupRequest>.Success(request);
     }
@@ -76,11 +84,6 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
             }
         }
 
-        if (groups.Any(group => !IsBareName(group[0])))
-        {
-            return $"Use a bare name with {verb}, for example {verb} Load.";
-        }
-
         return null;
     }
 
@@ -92,11 +95,6 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
     private string Usage(string verb)
     {
         return $"Usage: {verb} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests] [--count]";
-    }
-
-    private bool IsBareName(string name)
-    {
-        return Regex.IsMatch(name, @"\A@?[\p{L}_]\w*\z");
     }
 
     private LookupRequest CreateRequest(List<string> arguments, List<List<string>> groups)
@@ -111,5 +109,35 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
             CountOnly = arguments.Contains(CountFlag),
             ExcludeTests = arguments.Contains(ExcludeTestsFlag)
         };
+    }
+
+    private string? ValidateSelectors(LookupRequest request)
+    {
+        foreach (var selector in request.Selectors)
+        {
+            if (Regex.IsMatch(selector, @"\A@?[\p{L}_]\w*\z"))
+            {
+                continue;
+            }
+
+            if (request.Verb == "find" || !selector.Contains('.'))
+            {
+                return $"Use a bare name with {request.Verb}, for example {request.Verb} Load.";
+            }
+
+            var error = selector.ValidateQualifiedSelector(request.CountOnly);
+
+            if (error != null)
+            {
+                return error;
+            }
+        }
+
+        if (references.Count > 0 && !request.RequiresBinding)
+        {
+            return "--reference requires a qualified lookup.";
+        }
+
+        return null;
     }
 }

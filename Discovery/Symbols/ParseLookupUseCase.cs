@@ -96,24 +96,12 @@ public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>
             return null;
         }
 
-        var name = selector.Split('(')[0].Split('.')[^1];
-
         if (request.Verb is "find" or "definitions")
         {
             return $"Use a bare name with {request.Verb}, for example {request.Verb} Load. Use references or callers for 'Store.Load(int)'.";
         }
 
-        if (!Regex.IsMatch(selector, @"^(@?[\p{L}_]\w*\.)+@?[\w*?]+(\([^()]*\))?$"))
-        {
-            return $"Supply a name or a qualified selector such as Store.Load(int). Invalid selector: {selector}";
-        }
-
-        if (!request.CountOnly && name.IndexOfAny(['*', '?']) >= 0)
-        {
-            return "Qualified patterns require --count.";
-        }
-
-        return null;
+        return selector.ValidateQualifiedSelector(request.CountOnly);
     }
 
     private Result<LookupRequest> ParseDefinition(List<string> args)

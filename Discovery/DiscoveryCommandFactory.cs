@@ -60,23 +60,32 @@ public class DiscoveryCommandFactory
             error);
     }
 
-    public DiscoveryCommandV2 CreateV2(TextWriter output, TextWriter error)
+    public DiscoveryCommandV2 CreateV2(TextWriter output, TextWriter error, List<string>? references = null)
     {
+        references ??= [];
         var testFileNames = new TestFileNames();
         var traversal = new FileTraversal(testFileNames);
-        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal);
+        var settings = new ProjectSettings();
+        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal, settings);
 
         var decoder = new SourceDecoder();
         var readScope = new ReadScopeUseCaseV2(decoder);
+        var compileScope = new CompileScopeUseCase(references);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var formatter = new LookupFormatter();
-        var search = new SearchUseCaseV2(classifier, formatter);
+        var searchNames = new SearchUseCaseV2(classifier, formatter);
+        var searchSymbols = new SearchUseCase(binding, classifier, formatter);
 
-        var parseNameLookup = new ParseNameLookupUseCaseV2();
-        var nameLookupOrchestratorV2 = new NameLookupOrchestratorV2(discoverFiles, readScope, search);
+        var parseLookup = new ParseLookupUseCaseV2(references);
+        var lookupOrchestratorV2 = new LookupOrchestratorV2(
+            discoverFiles,
+            readScope,
+            searchNames,
+            compileScope,
+            searchSymbols);
 
-        return new DiscoveryCommandV2(parseNameLookup, nameLookupOrchestratorV2, output, error);
+        return new DiscoveryCommandV2(parseLookup, lookupOrchestratorV2, output, error);
     }
 }

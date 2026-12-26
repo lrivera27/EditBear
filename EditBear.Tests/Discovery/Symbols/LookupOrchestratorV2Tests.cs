@@ -5,9 +5,9 @@ using NUnit.Framework;
 namespace EditBear.Tests.Discovery.Symbols;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
-public class NameLookupOrchestratorV2Tests
+public class LookupOrchestratorV2Tests
 {
-    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-name-lookup-");
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-lookup-");
 
     [TearDown]
     public void TearDown()
@@ -217,19 +217,91 @@ public class NameLookupOrchestratorV2Tests
         Assert.That(result, Has.Property("PartialOutput").Empty);
     }
 
-    private NameLookupOrchestratorV2 CreateOrchestrator()
+    [TestCase("references")]
+    [TestCase("callers")]
+    public void QualifiedSearchDistinguishesMethodsWithTheSameName(string verb)
     {
+        // Arrange
+        var sut = CreateOrchestrator([]);
+        var request = new LookupRequest
+        {
+            Verb = verb,
+            Path = root.FullName,
+            Selectors = ["Store.Load"],
+            CountOnly = true
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { public void Load() { } }");
+        File.WriteAllText(Path.Combine(root.FullName, "Other.cs"), """
+            class Other
+            {
+                void Load() { }
+                void Run(Store store) { Load(); store.Load(); }
+            }
+            """);
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(
+            "Store.Load bound references: 1" + Environment.NewLine));
+    }
+
+    [TestCase("Missing.cs", "Choose an existing directory")]
+    [TestCase("Store.cs", "Cannot read --reference")]
+    public void ReturnsTheFirstFailureBeforeSearching(string file, string expectedError)
+    {
+        // Arrange
+        var missingReference = Path.Combine(root.FullName, "Missing.dll");
+        var sut = CreateOrchestrator([missingReference]);
+        var request = new LookupRequest
+        {
+            Verb = "callers",
+            Path = Path.Combine(root.FullName, file),
+            Selectors = ["Store.Load"]
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { }");
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Has.Property("Error").StartsWith(expectedError));
+        Assert.That(result, Has.Property("PartialOutput").Null);
+    }
+
+    [Test]
+    public void BareNamesSkipCompilationEvenWithAnUnreadableReference()
+    {
+        // Arrange
+        var missingReference = Path.Combine(root.FullName, "Missing.dll");
+        var sut = CreateOrchestrator([missingReference]);
+        var request = new LookupRequest { Verb = "references", Path = root.FullName, Selectors = ["Load"] };
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
+    }
+
+    private LookupOrchestratorV2 CreateOrchestrator(List<string>? references = null)
+    {
+        references ??= [];
         var testFiles = new TestFileNames();
         var traversal = new FileTraversal(testFiles);
-        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal);
+        var settings = new ProjectSettings();
+        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal, settings);
         var decoder = new SourceDecoder();
         var readScope = new ReadScopeUseCaseV2(decoder);
+        var compileScope = new CompileScopeUseCase(references);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var formatter = new LookupFormatter();
-        var search = new SearchUseCaseV2(classifier, formatter);
+        var searchNames = new SearchUseCaseV2(classifier, formatter);
+        var searchSymbols = new SearchUseCase(binding, classifier, formatter);
 
-        return new NameLookupOrchestratorV2(discoverFiles, readScope, search);
+        return new LookupOrchestratorV2(discoverFiles, readScope, searchNames, compileScope, searchSymbols);
     }
 }

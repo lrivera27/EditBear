@@ -15,7 +15,6 @@ public class DiscoverLookupFilesUseCaseV2Tests
         root.Delete(recursive: true);
     }
 
-    [TestCase("callers", "Store.Load", null)]
     [TestCase("find", "Load", "Store.csproj")]
     [TestCase("definition", "Load", null)]
     public void RejectsOtherWorkflowsBeforeCheckingThePath(string verb, string selector, string? project)
@@ -35,7 +34,26 @@ public class DiscoverLookupFilesUseCaseV2Tests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DiscoverLookupFilesResult>.Failure>());
-        Assert.That(result, Has.Property("Error").EqualTo("Name lookup requires an unqualified search without a project."));
+        Assert.That(result, Has.Property("Error").EqualTo("Expected a symbol search without an explicit project."));
+    }
+
+    [Test]
+    public void QualifiedSearchReadsProjectSettingsAndReturnsOnlySourcePaths()
+    {
+        // Arrange
+        var sut = CreateUseCase();
+        var source = Path.Combine(root.FullName, "Store.cs");
+        File.WriteAllText(source, "class Store { }");
+        File.WriteAllText(Path.Combine(root.FullName, "Store.csproj"),
+            "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>");
+        var request = new LookupRequest { Verb = "callers", Path = root.FullName, Selectors = ["Store.Load"] };
+
+        // Act
+        var result = sut.Execute(request);
+
+        // Assert
+        Assert.That(result, Has.Property("Value").Property("ImplicitUsings").True);
+        Assert.That(result, Has.Property("Value").Property("Paths").EqualTo(new List<string> { source }));
     }
 
     [Test]
@@ -114,7 +132,8 @@ public class DiscoverLookupFilesUseCaseV2Tests
     {
         var testFileNames = new TestFileNames();
         var traversal = new FileTraversal(testFileNames);
+        var settings = new ProjectSettings();
 
-        return new DiscoverLookupFilesUseCaseV2(traversal);
+        return new DiscoverLookupFilesUseCaseV2(traversal, settings);
     }
 }

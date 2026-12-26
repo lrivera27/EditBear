@@ -1,5 +1,4 @@
 using System.Xml;
-using System.Xml.Linq;
 
 namespace EditBear.Discovery.Symbols;
 
@@ -48,20 +47,8 @@ public class DiscoverLookupFilesUseCase(
         var entries = traversal.Enumerate(request.ScanRoot, request.ScanScope, request.ExcludeTests);
         var paths = entries.Select(file => file.FullName);
         files.Paths.AddRange(paths);
-        files.ImplicitUsings = request.RequiresBinding && files.Paths.Any(UsesImplicitUsings);
+        files.ImplicitUsings = request.RequiresBinding && files.Paths.Any(settings.UsesImplicitUsings);
 
         return null;
-    }
-
-    private bool UsesImplicitUsings(string path)
-    {
-        if (!path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var root = XElement.Load(path);
-
-        return settings.UsesImplicitUsings(root);
     }
 }

@@ -60,9 +60,67 @@ public class DiscoveryCommandV2Tests
         Assert.That(error.ToString(), Is.Empty);
     }
 
+    [Test]
+    public void MixedBatchPreservesBothKindsOfMatchInOrder()
+    {
+        // Arrange
+        var sut = factory.CreateV2(output, error);
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            class Store { public void Load() { } }
+            class Other
+            {
+                void Load() { }
+                void Run(Store store) { Load(); store.Load(); }
+            }
+            """);
+
+        // Act
+        var status = sut.Run(["callers", "Load", root.FullName, "--next", "Store.Load", "--count"]);
+
+        // Assert
+        Assert.That(status, Is.Zero);
+        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+            "Load name candidates: 2\nStore.Load bound references: 1\n"));
+        Assert.That(error.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void UnreadableFirstFileReportsTheReadErrorBeforeResolvingSymbols()
+    {
+        // Arrange
+        var sut = factory.CreateV2(output, error);
+        File.WriteAllBytes(Path.Combine(root.FullName, "A.cs"), [0x80]);
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { public void Load() { } }");
+
+        // Act
+        var status = sut.Run(["references", "Store.Load", root.FullName, "--count"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.StartWith("Search incomplete. Unsupported encoding").And.Contain("A.cs"));
+    }
+
+    [TestCase("Load", "--reference requires a qualified lookup.")]
+    [TestCase("Store.Load", "Cannot read --reference")]
+    public void ReferencesAreOnlyLoadedForQualifiedSelectors(string selector, string message)
+    {
+        // Arrange
+        var missing = Path.Combine(root.FullName, "Missing.dll");
+        var sut = factory.CreateV2(output, error, [missing]);
+
+        // Act
+        var status = sut.Run(["references", selector, root.FullName]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.StartWith(message));
+    }
+
     [TestCase("Expected find, references or callers.")]
     [TestCase("Expected a name after --next.", "find", "Load", "Missing.cs", "--next")]
-    [TestCase("Use a bare name", "callers", "Store.Load")]
+    [TestCase("Use a bare name", "find", "Store.Load")]
     public void InvalidArgumentsReturnTheParserErrorBeforeDiscovery(string message, params string[] arguments)
     {
         // Arrange

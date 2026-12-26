@@ -13,7 +13,7 @@ public class ReadScopeUseCaseV2(SourceDecoder decoder)
         var paths = OrderSourcePaths(files.Paths);
 
         // Read and parse files until the first failure
-        var scope = ReadSources(files.Request, paths);
+        var scope = ReadSources(files, paths);
 
         // Search can still report matches from files read before the failure
         if (scope.ReadFailure != null && scope.Sources.Count == 0)
@@ -33,9 +33,9 @@ public class ReadScopeUseCaseV2(SourceDecoder decoder)
             .Order(StringComparer.Ordinal);
     }
 
-    private ReadScopeResult ReadSources(LookupRequest request, IEnumerable<string> paths)
+    private ReadScopeResult ReadSources(DiscoverLookupFilesResult files, IEnumerable<string> paths)
     {
-        var scope = new ReadScopeResult { Request = request };
+        var scope = new ReadScopeResult { Request = files.Request, ImplicitUsings = files.ImplicitUsings };
 
         foreach (var path in paths)
         {
