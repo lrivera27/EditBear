@@ -127,25 +127,10 @@ public class RefactoringPlan
         return start + changes.Where(c => c.Span.End <= start).Sum(c => (c.NewText?.Length ?? 0) - c.Span.Length);
     }
 
-    public string? ResolveEditScope(EditingRequest edit)
+    public string? AcceptEdits(EditingRequest edit, EditingPlan edits)
     {
-        var paths = Files.Select(file => file.Path).ToHashSet(SourcePaths.Comparer);
-
-        foreach (var group in edit.Groups)
-        {
-            group.Paths = group.Paths.Select(path => Path.GetFullPath(path, Root)).ToList();
-
-            if (!group.Paths.All(paths.Contains))
-            {
-                return "An edit must stay within the current source scope.";
-            }
-        }
-
-        return null;
-    }
-
-    public string? AcceptEdits(EditingRequest edit)
-    {
+        Files.Clear();
+        Files.AddRange(edits.Changes);
         _types = null;
         _models.Clear();
         var files = Files.ToDictionary(file => file.Path, SourcePaths.Comparer);
@@ -173,8 +158,10 @@ public class RefactoringPlan
         }
 
         var summary = new EditSummary();
-        Summary.Add(summary.Describe(edit));
-        Messages.AddRange(edit.Messages);
+        var description = summary.Describe(edit, edits);
+        var messages = summary.Messages(edit, edits);
+        Summary.Add(description);
+        Messages.AddRange(messages);
 
         return null;
     }

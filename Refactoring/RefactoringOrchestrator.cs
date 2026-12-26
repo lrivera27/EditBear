@@ -59,27 +59,23 @@ public class RefactoringOrchestrator(
     private Result<RefactoringPlan> Edit(RefactoringPlan plan, List<string> arguments)
     {
         var mode = plan.Apply ? "--apply" : "--preview";
-        var edit = parseEditing.Execute([.. arguments, mode], plan.Root);
-        if (edit.Error != null)
-        {
-            return new Result<RefactoringPlan>.Failure(edit.Error);
-        }
+        var input = new ParseEditingRequest { Arguments = [.. arguments, mode], Root = plan.Root };
 
-        var invalid = plan.ResolveEditScope(edit);
+        // Parse edit arguments relative to the selected source root
+        var parsed = parseEditing.Execute(input);
 
-        if (invalid != null)
-        {
-            return new Result<RefactoringPlan>.Failure(invalid);
-        }
+        if (parsed is not Result<EditingRequest>.Success { Value: var edit })
+            return parsed.PropagateFailure<RefactoringPlan>();
 
-        var planned = planEditing.Execute(edit, plan.Files);
+        // Plan the edit against the current sources
+        var planned = planEditing.Execute(parsed, plan.Files);
 
-        if (planned is Result<List<SourceChange>>.Failure failure)
-        {
-            return new Result<RefactoringPlan>.Failure(failure.Error);
-        }
+        if (planned is not Result<EditingPlan>.Success { Value: var edits })
+            return planned.PropagateFailure<RefactoringPlan>();
 
-        return Result<RefactoringPlan>.FromValidation(plan, plan.AcceptEdits(edit));
+        var error = plan.AcceptEdits(edit, edits);
+
+        return Result<RefactoringPlan>.FromValidation(plan, error);
     }
 
     private Result<RefactoringPlan> Step(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)

@@ -11,13 +11,13 @@ public class CompilationReferences
     {
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var trusted = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? throw new IOException("Missing runtime assemblies.");
-        var paths = trusted.Split(Path.PathSeparator)
+        var paths = trusted
+            .Split(Path.PathSeparator)
             .Where(p => p.StartsWith(runtime, SourcePaths.Comparison))
             .ToList();
+
         if (framework == "net8.0")
-        {
             paths = NetEight(runtime);
-        }
 
         if (files.Any(f => f.Original?.Contains("using Microsoft.CodeAnalysis") == true))
         {
@@ -26,8 +26,10 @@ public class CompilationReferences
             paths.Add(typeof(Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation).Assembly.Location);
         }
 
-        paths.AddRange(libraries.Select(Path.GetFullPath));
+        var libraryPaths = libraries.Select(Path.GetFullPath);
+        paths.AddRange(libraryPaths);
         var result = new List<MetadataReference>();
+
         foreach (var path in paths.Distinct(SourcePaths.Comparer))
         {
             if (!cache.TryGetValue(path, out var reference))
@@ -47,12 +49,14 @@ public class CompilationReferences
         var directory = new DirectoryInfo(runtime).Parent?.Parent?.Parent ?? throw new IOException("Cannot locate SDK.");
         var packs = Path.Combine(directory.FullName, "packs", "Microsoft.NETCore.App.Ref");
         var versions = Directory.GetDirectories(packs, "8.0.*");
+
         if (versions.Length != 1)
-        {
             throw new IOException("Expected one .NET 8 targeting pack.");
-        }
 
         var folder = Path.Combine(versions[0], "ref", "net8.0");
-        return Directory.GetFiles(folder, "*.dll").ToList();
+
+        return Directory
+            .GetFiles(folder, "*.dll")
+            .ToList();
     }
 }

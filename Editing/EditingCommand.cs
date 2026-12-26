@@ -8,15 +8,79 @@ public class EditingCommand(
     TextWriter error,
     bool includeSummary,
     ParseEditingUseCase parse,
-    EditingOrchestrator editingOrchestrator,
-    SourceWriter writer,
-    ReportEditingUseCase report)
+    PlanEditingUseCase plan,
+    CheckEditingOrchestrator checkEditingOrchestrator,
+    ApplyEditingUseCase apply,
+    ChangeReport report,
+    EditSummary summary)
 {
+    private const int Success = 0;
+    private const int Failure = 1;
+    private const int MinimumSharedPattern = 3;
+    private const string MissingMode = "No mode. Preview only. Use --apply to write.";
+
     public int Run(List<string> arguments)
     {
+        var timer = Stopwatch.StartNew();
+
         try
         {
-            return Execute(arguments);
+            var input = new ParseEditingRequest { Arguments = arguments };
+
+            // Resolve all files, changes and reporting options
+            var parsed = parse.Execute(input);
+
+            if (parsed is not Result<EditingRequest>.Success { Value: var request })
+                return ReportParseFailure(parsed);
+
+            if (request.MissingMode)
+                error.WriteLine(MissingMode);
+
+            var planning = new PlanEditingRequest
+            {
+                Groups = request.Groups,
+                Check = request.Check || request.ProjectReferences
+            };
+
+            // Plan every group against the preceding edits before writing anything
+            var planned = plan.Execute(planning);
+
+            if (planned is not Result<EditingPlan>.Success { Value: var edits })
+                return ReportPlanningFailure(request, planned);
+
+            var validation = new CheckEditingRequest
+            {
+                Formatting = new CheckFormattingRequest { Enabled = request.Format, Changes = edits.Changes },
+                Selection = new ResolveEditProjectsRequest
+                {
+                    Changes = edits.Changes,
+                    CheckedPaths = edits.CheckedPaths,
+                    ProjectReferences = request.ProjectReferences
+                }
+            };
+
+            // Validate the combined replacements for all affected projects
+            var checkedPlan = checkEditingOrchestrator.Orchestrate(validation);
+
+            if (checkedPlan is Result<Unit>.Failure invalid)
+                return ReportFailure($"{invalid.Error} No files written.");
+
+            if (!request.Apply)
+            {
+                var preview = edits.Changes.ConvertAll(change => Relative(change.Path));
+
+                return Report(request, edits, preview, timer.Elapsed);
+            }
+
+            // Commit independent files and retain each verification result on failure
+            var written = apply.Execute(edits.Changes);
+
+            if (written is not Result<List<WriteOutcome>>.Success { Value: var outcomes })
+                return ReportWriteFailure(request, written);
+
+            var verified = outcomes.ConvertAll(outcome => Relative(outcome.Path));
+
+            return Report(request, edits, verified, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -24,52 +88,185 @@ public class EditingCommand(
         }
     }
 
-    private int Execute(List<string> arguments)
+    private int ReportParseFailure(Result<EditingRequest> parsed)
     {
-        var timer = Stopwatch.StartNew();
-        var request = parse.Execute(arguments);
-        if (request.MissingMode)
-        {
-            error.WriteLine("No mode. Preview only. Use --apply to write.");
-        }
+        var failure = parsed.PropagateFailure<EditingRequest>();
 
-        if (request.Error != null)
-        {
-            error.WriteLine(request.Error);
-            return 1;
-        }
+        if (failure.PartialResult?.MissingMode == true)
+            error.WriteLine(MissingMode);
 
-        var result = editingOrchestrator.Orchestrate(request);
-
-        if (result is Result<List<SourceChange>>.Failure failure)
-        {
-            error.WriteLine(failure.Error);
-
-            return 1;
-        }
-
-        var changes = ((Result<List<SourceChange>>.Success)result).Value;
-
-        var written = request.Apply ? writer.ApplyIndependent(changes) : null;
-
-        if (written is Result<List<WriteOutcome>>.Failure failureResult)
-            return ReportWriteFailure(request, changes, timer.Elapsed, failureResult);
-
-        report.Execute(output, request, changes, includeSummary, timer.Elapsed);
-        return request.MissingMode ? 1 : 0;
+        return ReportFailure(failure.Error);
     }
 
-    private int ReportWriteFailure(
-        EditingRequest request,
-        List<SourceChange> changes,
-        TimeSpan elapsed,
-        Result<List<WriteOutcome>>.Failure failure)
+    private int ReportPlanningFailure(EditingRequest request, Result<EditingPlan> planned)
     {
-        if (failure.PartialResult is { Count: > 0 } outcomes)
-            report.Execute(output, request, changes, false, elapsed, outcomes);
+        var failure = planned.PropagateFailure<EditingPlan>();
+        var message = request.Groups.Count > 1 ? $"{failure.Error}{Environment.NewLine}No groups applied." : failure.Error;
 
-        error.WriteLine(failure.Error);
+        return ReportFailure(message);
+    }
 
-        return 1;
+    private int ReportWriteFailure(EditingRequest request, Result<List<WriteOutcome>> written)
+    {
+        var failure = written.PropagateFailure<List<WriteOutcome>>();
+
+        foreach (var item in failure.PartialResult ?? [])
+        {
+            var path = Relative(item.Path);
+            var status = item.Error == null ? "Verified" : item.Replaced ? "Unverified" : "Write failed";
+            var line = Detail(request, path, status);
+            output.WriteLine(line);
+        }
+
+        return ReportFailure(failure.Error);
+    }
+
+    private int ReportFailure(string message)
+    {
+        error.WriteLine(message);
+
+        return Failure;
+    }
+
+    private int Report(EditingRequest request, EditingPlan edits, List<string> paths, TimeSpan elapsed)
+    {
+        var messages = summary.Messages(request, edits);
+
+        if (request.Format)
+            messages.Add("Checked changed XML doc gaps and C# block spacing.");
+
+        var notices = Condense(request, edits.Changes, messages);
+        var lines = Paths(request, paths, notices);
+
+        foreach (var line in notices.Concat(lines))
+        {
+            output.WriteLine(line);
+        }
+
+        if (!request.Apply)
+            return request.MissingMode ? Failure : Success;
+
+        if (!includeSummary && !request.Details)
+        {
+            var plural = paths.Count == 1 ? "" : "s";
+            output.WriteLine($"Verified {paths.Count} written file{plural} against the plan.");
+        }
+
+        if (includeSummary)
+        {
+            var action = summary.Describe(request, edits);
+            var receipt = report.Summary(action, paths.Count, elapsed);
+            output.WriteLine(receipt);
+        }
+
+        return Success;
+    }
+
+    private string Relative(string path) => Path.GetRelativePath(Environment.CurrentDirectory, path);
+
+    private List<string> Condense(EditingRequest request, List<SourceChange> changes, List<string> messages)
+    {
+        if (request.Details || messages.Count != changes.Count || changes.Count < MinimumSharedPattern)
+            return messages;
+
+        var patterns = messages
+            .Select((m, i) => m.StartsWith(changes[i].Path + " matched ") ? m[changes[i].Path.Length..] : "")
+            .Distinct()
+            .ToList();
+
+        return patterns.Count == 1 && patterns[0] != "" ? ["Each file" + patterns[0]] : messages;
+    }
+
+    private List<string> Paths(EditingRequest request, List<string> paths, List<string> messages)
+    {
+        if (request.Details)
+            return Details(request, paths);
+
+        if (!request.Compact)
+            return SummaryPaths(request, paths);
+
+        return PreviewPaths(request, paths, messages);
+    }
+
+    private List<string> SummaryPaths(EditingRequest request, List<string> paths)
+    {
+        var combined = report.Paths(paths, !request.Apply, includeSummary && request.Apply);
+
+        if (!includeSummary || !request.Apply || request.Groups.Count == 1 || request.Groups.Sum(g => g.Paths.Count) != paths.Count)
+            return combined;
+
+        var separate = new List<string>();
+        var offset = 0;
+
+        foreach (var group in request.Groups)
+        {
+            var selected = paths.GetRange(offset, group.Paths.Count);
+            var lines = report.Paths(selected, false, true);
+            separate.AddRange(lines);
+            offset += selected.Count;
+        }
+
+        return separate.Sum(l => l.Length) < combined.Sum(l => l.Length) ? separate : combined;
+    }
+
+    private List<string> PreviewPaths(EditingRequest request, List<string> paths, List<string> messages)
+    {
+        var operations = request.Groups.SelectMany(g => g.Operations);
+        var perFileCounts = operations.Any(operation =>
+        {
+            var countsVary = operation.Counts.Count > 1 || operation.MethodCounts.Count > 1;
+            var groupedPattern = operation.Pattern && request.Groups.Count > 1;
+
+            return countsVary || operation.Option == "--replace-total" || groupedPattern;
+        });
+        var repeatedFiles = request.Groups.Sum(group => group.Paths.Count) > paths.Count;
+        var distinctMatches = messages.Any(message => message.Contains(" matched ") && !message.StartsWith("Each file "));
+
+        if (perFileCounts || repeatedFiles || distinctMatches)
+            return report.Paths(paths, true, false);
+
+        var result = new List<string>();
+
+        foreach (var group in request.Groups)
+        {
+            var selected = group.Paths
+                .Select(Relative)
+                .ToList();
+            var lines = report.Paths(selected, true, true);
+
+            if (lines.Count == selected.Count && !lines.Any(l => l.StartsWith("  ")))
+                return report.Paths(paths, true, false);
+
+            if (request.Groups.Count > 1)
+                lines[0] = $"Group {request.Groups.IndexOf(group) + 1}. " + lines[0];
+
+            result.AddRange(lines);
+        }
+
+        result.Add($"Previewed {paths.Count} files.");
+
+        return result;
+    }
+
+    private List<string> Details(EditingRequest request, List<string> paths)
+    {
+        var status = request.Apply ? "Verified" : "Would change";
+
+        return paths
+            .Select(path => Detail(request, path, status))
+            .ToList();
+    }
+
+    private string Detail(EditingRequest request, string path, string status)
+    {
+        var groups = request.Groups
+            .Where(g => g.Paths.Any(p => Relative(p).Equals(path, SourcePaths.Comparison)))
+            .ToList();
+        var total = groups.Sum(g => g.Operations.Count);
+        var numbers = groups.Select(g => request.Groups.IndexOf(g) + 1);
+        var operation = total == 1 ? "change" : "changes";
+        var origin = groups.Count == 1 ? "group" : "groups";
+
+        return $"{status} {path} ({total} {operation} from {origin} {string.Join(", ", numbers)})";
     }
 }

@@ -4,49 +4,75 @@ namespace EditBear.Editing;
 
 public class MethodSelection
 {
-    public string? Error { get; }
-    public List<MethodTarget> Targets { get; } = [];
-
-    public MethodSelection(EditSource source, EditOperation operation, int index)
+    public Result<List<MethodTarget>> Select(EditSource source, EditOperation operation, int index)
     {
         var selector = operation.Selector;
+
         if (selector == null)
-        {
-            return;
-        }
+            return new Result<List<MethodTarget>>.Success([]);
+
+        var comments = operation.Option == "--replace-comment";
+        var directivesUnsupported = source.Basic || source.Conditional || operation.Option is "--extract" or "--extract-lines";
+
+        if (!comments && source.Directives.Count != 0 && directivesUnsupported)
+            return new Result<List<MethodTarget>>.Failure("Cannot safely edit with preprocessor directives.");
+
+        if (!comments && source.SyntaxError != null)
+            return new Result<List<MethodTarget>>.Failure($"syntax error: {source.SyntaxError}");
+
+        if (operation.Pattern && operation.Option == "--body")
+            return new Result<List<MethodTarget>>.Failure("Could not find exact method for --body.");
 
         var comparison = source.Basic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var parts = selector.Split('(', 2);
-        var name = parts[0].Trim().Split('.');
-        var candidates = source.Methods.Where(m =>
-            (name.Length == 1 || name.Length == 2 && m.Owner.Equals(name[0], comparison))
-            && FileSystemName.MatchesSimpleExpression(name[^1], m.Name, source.Basic)).ToList();
-        Targets = candidates.Where(m => parts.Length == 1 ||
-            (m.Parameters + ")").Replace(" ", "").Equals(parts[1].Replace(" ", ""), comparison)).ToList();
-        if (source.Basic && name.Length == 1 && Targets.Any(target => target.Body != null))
+        var name = parts[0]
+            .Trim()
+            .Split('.');
+        var candidates = source.Methods
+            .Where(method =>
+            {
+                var owner = name.Length == 1 || name.Length == 2 && method.Owner.Equals(name[0], comparison);
+
+                return owner && FileSystemName.MatchesSimpleExpression(name[^1], method.Name, source.Basic);
+            })
+            .ToList();
+        var parameters = parts.Length == 1 ? null : parts[1].Replace(" ", "");
+        var targets = candidates
+            .Where(method => parameters == null ||
+                (method.Parameters + ")")
+                    .Replace(" ", "")
+                    .Equals(parameters, comparison))
+            .ToList();
+
+        if (source.Basic && name.Length == 1 && targets.Any(target => target.Body != null))
         {
-            Targets = Targets.Where(target => target.Body != null).ToList();
+            targets = targets
+                .Where(target => target.Body != null)
+                .ToList();
         }
 
-        if (Targets.Count == 0 || !operation.Pattern && Targets.Count > 1)
+        var ambiguous = !operation.Pattern && targets.Count > 1;
+
+        if (targets.Count == 0 || ambiguous)
         {
-            var reason = Targets.Count > 1 ? "Method selector is ambiguous" : operation.Pattern ? "No methods matched" : "Could not find method";
-            var choices = candidates.Select(m => $"'{m.Signature}'").Distinct().Take(2);
+            var reason = ambiguous ? "Method selector is ambiguous" : operation.Pattern ? "No methods matched" : "Could not find method";
+            var choices = candidates
+                .Select(method => $"'{method.Signature}'")
+                .Distinct()
+                .Take(2);
             var suggestion = candidates.Count == 0 ? "inspect with just the file path" : string.Join(" or ", choices);
-            Error = $"{reason} '{selector}'. Try {suggestion}.";
-            return;
+
+            return new Result<List<MethodTarget>>.Failure($"{reason} '{selector}'. Try {suggestion}.");
         }
 
-        var expected = operation.Expected(operation.MethodCounts, index);
-        if (expected != null && expected != Targets.Count)
-        {
-            Error = $"Expected {expected} methods for '{selector}' but found {Targets.Count}.";
-            return;
-        }
+        var expected = operation.ExpectedMethods(index);
 
-        if (operation.Option != "--replace-comment" && Targets.Any(m => m.Body == null))
-        {
-            Error = $"Method '{selector}' has no body.";
-        }
+        if (expected != null && expected != targets.Count)
+            return new Result<List<MethodTarget>>.Failure($"Expected {expected} methods for '{selector}' but found {targets.Count}.");
+
+        if (!comments && targets.Any(method => method.Body == null))
+            return new Result<List<MethodTarget>>.Failure($"Method '{selector}' has no body.");
+
+        return new Result<List<MethodTarget>>.Success(targets);
     }
 }
