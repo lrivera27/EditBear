@@ -1,5 +1,5 @@
-using EditBear.Writing;
 using System.Diagnostics;
+using EditBear.Writing;
 
 namespace EditBear.Movement;
 
@@ -8,30 +8,43 @@ public class MovementCommand(
     TextWriter output,
     TextWriter error,
     ChangeReport report,
-    MovementOrchestrator movementOrchestrator)
+    ParseMovementArgumentsUseCase parse,
+    MoveFileOrchestrator moveFileOrchestrator,
+    PlanDeletionsUseCase planDeletions,
+    MoveMethodOrchestrator moveMethodOrchestrator,
+    MoveTypeOrchestrator moveTypeOrchestrator,
+    CommitMovementUseCase commit)
 {
+    private const int Success = 0;
+    private const int Failure = 1;
+
     public int Run(List<string> arguments)
     {
         var timer = Stopwatch.StartNew();
-        if (arguments.Count < 3 || arguments[^1] is not ("--apply" or "--preview"))
-        {
-            return Fail("End with --preview or --apply.");
-        }
-
-        var preview = arguments[^1] == "--preview";
-        var request = arguments[..^1];
 
         try
         {
-            var result = movementOrchestrator.Orchestrate(request, preview);
+            // Resolve the verb and mode for both planning and reporting
+            var parsed = parse.Execute(arguments);
 
-            if (result is not Result<MovementPlan>.Success { Value: var plan })
-            {
-                return Fail(((Result<MovementPlan>.Failure)result).Error);
-            }
+            if (parsed is not Result<MovementRequest>.Success { Value: var request })
+                return ReportFailure(parsed);
 
-            Report(plan, preview, timer.Elapsed);
-            return 0;
+            // Finish all planning before acquiring locks
+            var planned = Plan(request);
+
+            if (planned is not Result<MovementPlan>.Success { Value: var plan })
+                return ReportFailure(planned);
+
+            var completion = new CommitMovementRequest { Plan = plan, Preview = request.Preview };
+
+            // Recheck all sources and commit only an explicit apply
+            var completed = commit.Execute(completion);
+
+            if (completed is not Result<MovementPlan>.Success { Value: var result })
+                return ReportFailure(completed);
+
+            return Report(request, result, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -39,38 +52,103 @@ public class MovementCommand(
         }
     }
 
-    private int Fail(string message)
+    private Result<MovementPlan> Plan(MovementRequest request)
     {
-        error.WriteLine(message);
-        return 1;
-    }
-
-    private void Report(MovementPlan plan, bool preview, TimeSpan elapsed)
-    {
-        var paths = plan.Changes.Select(change => change.Path).Concat(plan.Removals.Keys)
-            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path)).ToList();
-        if (plan.CopyDestination != null)
+        if (request.Verb is "move-method" or "move-tests")
         {
-            paths.Insert(0, plan.CopyDestination);
+            var selection = new MoveMethodArguments
+            {
+                Arguments = request.Arguments,
+                Tests = request.Verb == "move-tests"
+            };
+
+            // Move one method or an ordered selection of tests
+            return moveMethodOrchestrator.Orchestrate(selection);
         }
 
-        var deletion = plan.Changes.Count == 0 && plan.CopyDestination == null;
-        var label = preview ? "Would delete" : "Deleted";
-        var lines = deletion ? paths.Select(path => label + " " + path) : report.Paths(paths, preview, false);
+        return request.Verb switch
+        {
+            // Rewrite and recompile the projects affected by the move
+            "move-type" => moveTypeOrchestrator.Orchestrate(request.Arguments),
+            // Preserve the original file bytes
+            "move-file" => moveFileOrchestrator.Orchestrate(request.Arguments),
+            // Validate the whole deletion batch in input order
+            "delete-files" => planDeletions.Execute(request.Arguments),
+            _ => throw new UnreachableException()
+        };
+    }
+
+    private int Report(MovementRequest request, MovementPlan plan, TimeSpan elapsed)
+    {
+        var removed = plan.Removals.Select(removal => removal.Path);
+        var paths = plan.Changes
+            .Select(change => change.Path)
+            .Concat(removed)
+            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
+            .ToList();
+
+        if (plan.CopyDestination != null)
+            paths.Insert(0, plan.CopyDestination);
+
+        var lines = FormatPaths(request, paths);
+
         foreach (var line in lines)
         {
             output.WriteLine(line);
         }
 
-        if (preview)
+        if (request.Preview)
+            return Success;
+
+        var message = CompletionMessage(request.Verb, plan, paths.Count, elapsed);
+        output.WriteLine(message);
+
+        return Success;
+    }
+
+    private IEnumerable<string> FormatPaths(MovementRequest request, List<string> paths)
+    {
+        if (request.Verb != "delete-files")
+            return report.Paths(paths, request.Preview, compact: false);
+
+        var label = request.Preview ? "Would delete" : "Deleted";
+
+        return paths.Select(path => $"{label} {path}");
+    }
+
+    private string CompletionMessage(string verb, MovementPlan plan, int count, TimeSpan elapsed)
+    {
+        var unit = count == 1 ? "file" : "files";
+
+        if (!summary)
         {
-            return;
+            var written = plan.Removals.Count == 0 ? "written " : "";
+
+            return verb == "delete-files" ? $"Verified removal of {count} {unit}." : $"Verified {count} {written}{unit}.";
         }
 
-        var unit = paths.Count == 1 ? "file" : "files";
-        var written = plan.Removals.Count == 0 ? "written " : "";
-        var verification = deletion ? $"Verified removal of {paths.Count} {unit}." : $"Verified {paths.Count} {written}{unit}.";
-        var result = summary ? report.Summary(plan.Action, paths.Count, elapsed) : verification;
-        output.WriteLine(result);
+        var methods = plan.MethodNames;
+        var suffix = methods.Count == 1 ? "" : "s";
+        var action = verb switch
+        {
+            "move-method" => $"moved method {methods.Single()}",
+            "move-tests" => $"moved {methods.Count} test method{suffix}",
+            "move-type" => "moved 1 class",
+            "move-file" => "moved 1 file",
+            "delete-files" => $"deleted {count} {unit}",
+            _ => throw new UnreachableException()
+        };
+
+        return report.Summary(action, count, elapsed);
+    }
+
+    private int ReportFailure<T>(Result<T> outcome) where T : notnull
+    {
+        if (outcome is not Result<T>.Failure failure)
+            throw new UnreachableException();
+
+        error.WriteLine(failure.Error);
+
+        return Failure;
     }
 }
