@@ -9,71 +9,129 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
 {
     public Result<LookupResult> Execute(CompileScopeResult scope)
     {
-        var failure = scope.ReadFailure ?? scope.Library
-            .Concat(scope.Sources)
-            .Select(binding.CheckSource)
-            .FirstOrDefault(message => message != null);
+        // Check that all sources can be searched
+        var failure = ValidateSources(scope);
 
         if (failure != null)
         {
             return new Result<LookupResult>.Failure($"Search incomplete. {failure}");
         }
 
-        return FindUseSite(scope);
-    }
-
-    private Result<LookupResult> FindUseSite(CompileScopeResult scope)
-    {
         var request = scope.Request;
-        var file = Path.GetRelativePath(Environment.CurrentDirectory, request.Path);
-        var tree = scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase));
+
+        // Find the requested file among the caller's sources
+        var tree = FindSource(scope);
 
         if (tree == null)
         {
             return new Result<LookupResult>.Failure($"'{request.Path}' is outside the scan. Run definition from the C# source root.");
         }
 
-        var lines = tree.GetText().Lines;
+        // Convert the line and column to a position in the file
+        var position = FindPosition(tree, request);
 
-        if (request.Line < 1 || request.Line > lines.Count ||
-            request.Column < 1 || request.Column > lines[request.Line - 1].Span.Length)
+        if (position == null)
         {
             return new Result<LookupResult>.Failure("Position outside source.");
         }
 
-        var position = lines[request.Line - 1].Start + request.Column - 1;
+        // Find the type or method name at that position
+        var identifier = FindIdentifier(tree, position.Value);
+
+        if (identifier == null)
+        {
+            return new Result<LookupResult>.Failure("Point inside a type or method identifier at a use site.");
+        }
+
+        // Check whether the compiler can bind the call before runtime
+        var model = scope.Compilation.GetSemanticModel(tree);
+        var useSite = FindCompileTimeUseSite(model, identifier);
+
+        if (useSite == null)
+        {
+            return new Result<LookupResult>.Failure("Call resolved at runtime.");
+        }
+
+        // Resolve the call or name to a method or type
+        var symbol = ResolveMethodOrType(model, useSite);
+
+        if (symbol == null)
+        {
+            return new Result<LookupResult>.Failure("Cannot resolve identifier. For external types use --reference Library.dll.");
+        }
+
+        // Follow the symbol back to its original definition
+        var target = binding.Normalize(symbol);
+
+        // Report the source location or identify a metadata definition
+        return DescribeTarget(scope, target);
+    }
+
+    private string? ValidateSources(CompileScopeResult scope)
+    {
+        return scope.ReadFailure ?? scope.Library
+            .Concat(scope.Sources)
+            .Select(binding.CheckSource)
+            .FirstOrDefault(message => message != null);
+    }
+
+    private SyntaxTree? FindSource(CompileScopeResult scope)
+    {
+        var file = Path.GetRelativePath(Environment.CurrentDirectory, scope.Request.Path);
+
+        return scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private int? FindPosition(SyntaxTree tree, LookupRequest request)
+    {
+        var lines = tree.GetText().Lines;
+
+        if (request.Line < 1 || request.Line > lines.Count)
+        {
+            return null;
+        }
+
+        var line = lines[request.Line - 1];
+
+        if (request.Column < 1 || request.Column > line.Span.Length)
+        {
+            return null;
+        }
+
+        return line.Start + request.Column - 1;
+    }
+
+    private SyntaxNode? FindIdentifier(SyntaxTree tree, int position)
+    {
         var token = tree
             .GetRoot()
             .FindToken(position);
 
         if (!token.Span.Contains(position) || token.Parent is not (SimpleNameSyntax or PredefinedTypeSyntax))
         {
-            return new Result<LookupResult>.Failure("Point inside a type or method identifier at a use site.");
+            return null;
         }
 
-        return Resolve(scope, token.Parent);
+        return token.Parent;
     }
 
-    private Result<LookupResult> Resolve(CompileScopeResult scope, SyntaxNode identifier)
+    private SyntaxNode? FindCompileTimeUseSite(SemanticModel model, SyntaxNode identifier)
     {
-        var model = scope.Compilation.GetSemanticModel(identifier.SyntaxTree);
         var call = identifier is SimpleNameSyntax name ? binding.Invocation(name) : null;
 
         if (call != null && model.GetOperation(call) is IDynamicInvocationOperation)
         {
-            return new Result<LookupResult>.Failure("Call resolved at runtime.");
+            return null;
         }
 
-        var symbol = model.GetSymbolInfo(call ?? identifier).Symbol;
+        return call ?? identifier;
+    }
 
-        if (symbol is not (IMethodSymbol or INamedTypeSymbol))
-        {
-            return new Result<LookupResult>.Failure("Cannot resolve identifier. For external types use --reference Library.dll.");
-        }
+    private ISymbol? ResolveMethodOrType(SemanticModel model, SyntaxNode useSite)
+    {
+        var symbol = model.GetSymbolInfo(useSite).Symbol;
 
-        var target = binding.Normalize(symbol);
-
-        return DescribeTarget(scope, target);
+        return symbol is IMethodSymbol or INamedTypeSymbol ? symbol : null;
     }
 
     private Result<LookupResult> DescribeTarget(CompileScopeResult scope, ISymbol target)
