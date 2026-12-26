@@ -30,9 +30,7 @@ internal sealed class LinuxPermissions
         {
             // Refuse custom ACLs, security labels and metadata we cannot reproduce
             if (Stat(CurrentDirectory, path, NoFollow, RequiredFields, out var snapshot) != 0)
-            {
                 return false;
-            }
 
             status = snapshot;
 
@@ -60,9 +58,7 @@ internal sealed class LinuxPermissions
         var staged = new LinuxPermissions();
 
         if (!staged.Read(path) || status.Owner != staged.status.Owner || status.Group != staged.status.Group)
-        {
             throw new IOException($"Cannot preserve file permissions for '{path}'.");
-        }
 
         File.SetUnixFileMode(path, (UnixFileMode)(status.Mode & 0x1FF));
     }

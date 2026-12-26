@@ -50,22 +50,26 @@ public class EditingCommand(
 
         var changes = ((Result<List<SourceChange>>.Success)result).Value;
 
-        var outcomes = new List<WriteOutcome>();
-        var problem = request.Apply ? writer.Apply(changes, outcomes) : null;
-        if (problem != null && outcomes.Count > 0)
-        {
-            report.Execute(output, request, changes, false, timer.Elapsed, outcomes);
-            error.WriteLine(problem);
-            return 1;
-        }
+        var written = request.Apply ? writer.ApplyIndependent(changes) : null;
 
-        if (problem != null)
-        {
-            error.WriteLine(problem);
-            return 1;
-        }
+        if (written is Result<List<WriteOutcome>>.Failure failureResult)
+            return ReportWriteFailure(request, changes, timer.Elapsed, failureResult);
 
         report.Execute(output, request, changes, includeSummary, timer.Elapsed);
         return request.MissingMode ? 1 : 0;
+    }
+
+    private int ReportWriteFailure(
+        EditingRequest request,
+        List<SourceChange> changes,
+        TimeSpan elapsed,
+        Result<List<WriteOutcome>>.Failure failure)
+    {
+        if (failure.PartialResult is { Count: > 0 } outcomes)
+            report.Execute(output, request, changes, false, elapsed, outcomes);
+
+        error.WriteLine(failure.Error);
+
+        return 1;
     }
 }

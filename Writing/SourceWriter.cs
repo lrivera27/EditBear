@@ -11,11 +11,14 @@ public class SourceWriter
     {
         var fullPath = Path.GetFullPath(path);
         var bytes = File.ReadAllBytes(fullPath);
-        var encoding = EncodingOf(bytes);
+        var encoding = SourceEncoding.Detect(bytes);
+
         try
         {
-            var text = encoding.GetString(bytes.AsSpan(encoding.Preamble.Length));
+            var content = bytes.AsSpan(encoding.Preamble.Length);
+            var text = encoding.GetString(content);
             originals.TryAdd(fullPath, bytes);
+
             return text;
         }
         catch (DecoderFallbackException error)
@@ -26,79 +29,73 @@ public class SourceWriter
 
     public string? Apply(List<SourceChange> changes)
     {
-        return Apply(changes, null);
+        var result = WriteBatch(changes, independent: false);
+
+        return result is Result<List<WriteOutcome>>.Failure failure ? failure.Error : null;
     }
 
-    public string? Apply(List<SourceChange> changes, List<WriteOutcome>? outcomes)
+    public Result<List<WriteOutcome>> ApplyIndependent(List<SourceChange> changes)
+    {
+        return WriteBatch(changes, independent: true);
+    }
+
+    private Result<List<WriteOutcome>> WriteBatch(List<SourceChange> changes, bool independent)
     {
         var batch = new List<StagedChange>();
         var locks = new List<Mutex>();
+        var paths = new HashSet<string>(SourcePaths.Comparer);
+
         try
         {
-            var paths = new HashSet<string>(SourcePaths.Comparer);
+            // Hold every destination lock until verification and cleanup finish
             foreach (var change in changes)
             {
                 var path = Path.GetFullPath(change.Path);
+
                 if (!paths.Add(path))
-                {
-                    return $"Duplicate target '{path}'.";
-                }
+                    return new Result<List<WriteOutcome>>.Failure($"Duplicate target '{path}'.");
 
-                var busy = Acquire(path, locks);
-                if (busy != null)
-                {
-                    return busy;
-                }
+                var handle = Acquire(path);
 
-                var failure = Plan(path, change, batch);
-                if (failure != null)
-                {
-                    return failure;
-                }
+                if (handle == null)
+                    return new Result<List<WriteOutcome>>.Failure($"Another edit is using '{path}'.");
+
+                locks.Add(handle);
+                var planned = Plan(path, change);
+
+                if (planned is not Result<StagedChange>.Success { Value: var item })
+                    return planned.PropagateFailure<List<WriteOutcome>>();
+
+                batch.Add(item);
+            }
+
+            // No replacement starts until every staged file has passed preflight
+            foreach (var item in batch)
+            {
+                item.Stage();
             }
 
             foreach (var item in batch)
             {
-                Stage(item);
-            }
+                var failure = item.CheckOriginal();
 
-            foreach (var item in batch)
-            {
-                var failure = CheckOriginal(item);
                 if (failure != null)
-                {
-                    return failure;
-                }
+                    return new Result<List<WriteOutcome>>.Failure(failure);
             }
 
-            // Only independent edits may continue after a late file failure
-            if (outcomes != null)
-            {
-                return CommitIndependent(batch, outcomes);
-            }
-
-            foreach (var item in batch)
-            {
-                var failure = Commit(item);
-                if (failure != null)
-                {
-                    return failure;
-                }
-            }
-
-            return null;
+            return Commit(batch, independent);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        catch (Exception error) when (IsWriteFailure(error))
         {
-            return error.Message;
+            return new Result<List<WriteOutcome>>.Failure(error.Message);
         }
         finally
         {
             originals.Clear();
+
             foreach (var item in batch)
             {
-                CleanUp(item.TemporaryPath);
+                item.Dispose();
             }
 
             foreach (var handle in locks)
@@ -109,204 +106,126 @@ public class SourceWriter
         }
     }
 
-    private string? CommitIndependent(List<StagedChange> batch, List<WriteOutcome> outcomes)
-    {
-        string? firstError = null;
-        foreach (var item in batch)
-        {
-            var outcome = new WriteOutcome { Path = item.Path };
-            try
-            {
-                outcome.Error = Commit(item);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException
-                or ArgumentException or NotSupportedException or System.Security.SecurityException)
-            {
-                outcome.Error = error.Message;
-            }
-
-            outcome.Replaced = item.TemporaryPath == null;
-            outcomes.Add(outcome);
-            firstError ??= outcome.Error;
-        }
-
-        return firstError;
-    }
-
-    private string? Acquire(string path, List<Mutex> locks)
+    private Mutex? Acquire(string path)
     {
         var key = path.ToUpperInvariant();
         var bytes = Encoding.UTF8.GetBytes(key);
         var hash = System.Security.Cryptography.SHA256.HashData(bytes);
         var name = "EditBear-" + Convert.ToHexString(hash);
         var handle = new Mutex(false, name);
+
         try
         {
-            if (!handle.WaitOne(0))
-            {
-                handle.Dispose();
-                return $"Another edit is using '{path}'.";
-            }
+            if (handle.WaitOne(0))
+                return handle;
         }
         catch (AbandonedMutexException)
         {
             // WaitOne now owns the abandoned lock. Revalidate before committing
+            return handle;
         }
 
-        locks.Add(handle);
+        handle.Dispose();
+
         return null;
     }
 
-    private string? Plan(string path, SourceChange change, List<StagedChange> batch)
+    private Result<StagedChange> Plan(string path, SourceChange change)
     {
         var parentError = permissions.CheckParents(path);
+
         if (parentError != null)
-        {
-            return parentError;
-        }
+            return new Result<StagedChange>.Failure(parentError);
 
         if (change.Original == null)
-        {
-            return PlanNew(path, change, batch);
-        }
+            return PlanNew(path, change);
 
         var file = new FileInfo(path);
         var invalid = permissions.Validate(file);
+
         if (invalid != null)
-        {
-            return invalid;
-        }
+            return new Result<StagedChange>.Failure(invalid);
 
         var current = File.ReadAllBytes(path);
-        var encoding = EncodingOf(current);
-        var currentText = encoding.GetString(current.AsSpan(encoding.Preamble.Length));
-        if (currentText != change.Original || originals.TryGetValue(path, out var original) && !current.AsSpan().SequenceEqual(original))
-        {
-            return $"Source changed since planning: '{path}'.";
-        }
+        var encoding = SourceEncoding.Detect(current);
+        var content = current.AsSpan(encoding.Preamble.Length);
+        var currentText = encoding.GetString(content);
+        var changedBytes = originals.TryGetValue(path, out var original) && !current
+            .AsSpan()
+            .SequenceEqual(original);
+
+        if (currentText != change.Original || changedBytes)
+            return new Result<StagedChange>.Failure($"Source changed since planning: '{path}'.");
 
         var text = encoding.GetBytes(change.Text);
-        batch.Add(new StagedChange { Path = path, Original = current, Planned = [.. encoding.Preamble, .. text] });
-        return null;
+        var item = new StagedChange(permissions) { Path = path, Original = current, Planned = [.. encoding.Preamble, .. text] };
+
+        return new Result<StagedChange>.Success(item);
     }
 
-    private string? PlanNew(string path, SourceChange change, List<StagedChange> batch)
+    private Result<StagedChange> PlanNew(string path, SourceChange change)
     {
         if (Path.Exists(path) || new FileInfo(path).LinkTarget != null)
-        {
-            return $"File already exists: '{path}'.";
-        }
+            return new Result<StagedChange>.Failure($"File already exists: '{path}'.");
 
         var encoding = change.EncodingSource == null
             ? new UTF8Encoding(false, true)
-            : SourceEncoding(change.EncodingSource);
+            : OriginalEncoding(change.EncodingSource);
         var content = encoding.GetBytes(change.Text);
-        byte[] bytes = [.. encoding.Preamble, .. content];
-        batch.Add(new StagedChange { Path = path, Planned = bytes });
-        return null;
+        var item = new StagedChange(permissions) { Path = path, Planned = [.. encoding.Preamble, .. content] };
+
+        return new Result<StagedChange>.Success(item);
     }
 
-    private void Stage(StagedChange item)
+    private Encoding OriginalEncoding(string path)
     {
-        var directory = new FileInfo(item.Path).Directory ?? throw new IOException("Missing destination folder.");
-        directory.Create();
-        var temporary = Path.Combine(directory.FullName, $".editbear-{Guid.NewGuid():N}.tmp");
-        using var stream = permissions.CreateStage(temporary);
-        item.TemporaryPath = temporary;
-        stream.Write(item.Planned);
-        stream.Flush();
-        permissions.Preserve(item.Original == null ? null : item.Path, temporary);
+        var fullPath = Path.GetFullPath(path);
+
+        if (!originals.TryGetValue(fullPath, out var snapshot))
+            snapshot = File.ReadAllBytes(fullPath);
+
+        return SourceEncoding.Detect(snapshot);
     }
 
-    private string? CheckOriginal(StagedChange item)
+    private Result<List<WriteOutcome>> Commit(List<StagedChange> batch, bool independent)
     {
-        if (item.Original == null)
+        var outcomes = new List<WriteOutcome>();
+        string? firstError = null;
+
+        foreach (var item in batch)
         {
-            return Path.Exists(item.Path) ? $"File already exists: '{item.Path}'." : null;
+            var outcome = Write(item);
+
+            // Only independent edits may continue after a late file failure
+            if (!independent && outcome.Error != null)
+                return new Result<List<WriteOutcome>>.Failure(outcome.Error);
+
+            outcomes.Add(outcome);
+            firstError ??= outcome.Error;
         }
 
-        var file = new FileInfo(item.Path);
-        var invalid = permissions.Validate(file);
-        if (invalid != null)
-        {
-            return invalid;
-        }
+        if (firstError != null)
+            return new Result<List<WriteOutcome>>.Failure(firstError, outcomes);
 
-        var bytes = File.ReadAllBytes(item.Path);
-        return bytes.AsSpan().SequenceEqual(item.Original) ? null : $"Source changed since planning: '{item.Path}'.";
+        return new Result<List<WriteOutcome>>.Success(outcomes);
     }
 
-    private string? Commit(StagedChange item)
+    private WriteOutcome Write(StagedChange item)
     {
-        var failure = CheckOriginal(item);
-        if (failure != null)
-        {
-            return failure;
-        }
-
-        var temporary = item.TemporaryPath ?? throw new IOException("Missing staged file.");
-        if (item.Original != null && !permissions.Matches(item.Path, temporary))
-        {
-            return $"Permissions changed since staging: '{item.Path}'.";
-        }
-
-        File.Move(temporary, item.Path, overwrite: item.Original != null);
-        item.TemporaryPath = null;
-        var bytes = File.ReadAllBytes(item.Path);
-        return bytes.AsSpan().SequenceEqual(item.Planned) ? null : $"Verification failed for '{item.Path}'.";
-    }
-
-    private void CleanUp(string? path)
-    {
-        if (path == null)
-        {
-            return;
-        }
+        string? failure;
 
         try
         {
-            File.Delete(path);
+            failure = item.Commit();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (IsWriteFailure(error))
         {
-            // Preserve the original failure when a staged file is already inaccessible
+            failure = error.Message;
         }
+
+        return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = failure };
     }
 
-    private Encoding SourceEncoding(string path)
-    {
-        var fullPath = Path.GetFullPath(path);
-        if (!originals.TryGetValue(fullPath, out var snapshot))
-        {
-            snapshot = File.ReadAllBytes(fullPath);
-        }
-
-        return EncodingOf(snapshot);
-    }
-
-    private Encoding EncodingOf(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.StartsWith<byte>([0xFF, 0xFE, 0, 0]))
-        {
-            return new UTF32Encoding(false, true, true);
-        }
-
-        if (bytes.StartsWith<byte>([0, 0, 0xFE, 0xFF]))
-        {
-            return new UTF32Encoding(true, true, true);
-        }
-
-        if (bytes.StartsWith<byte>([0xFE, 0xFF]))
-        {
-            return new UnicodeEncoding(true, true, true);
-        }
-
-        if (bytes.StartsWith<byte>([0xFF, 0xFE]))
-        {
-            return new UnicodeEncoding(false, true, true);
-        }
-
-        var hasPreamble = bytes.StartsWith<byte>([0xEF, 0xBB, 0xBF]);
-        return new UTF8Encoding(hasPreamble, true);
-    }
+    private bool IsWriteFailure(Exception error) =>
+        error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException;
 }
