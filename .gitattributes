@@ -14,3 +14,4 @@
 # The skill also runs under a POSIX shell in Windows checkouts.
 /.agents/skills/editbear/test.sh text eol=lf
 /.agents/skills/editbear/fix.sh text eol=lf
+/assets export-ignore
