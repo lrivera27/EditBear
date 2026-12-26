@@ -55,7 +55,7 @@ public class GenerationFactory
         var validate = new ValidateGenerationUseCase(writer, rules);
         var verify = new VerifyGenerationUseCase();
         var apply = new ApplyGenerationUseCase(writer);
-        var completeGenerationOrchestrator = new CompleteGenerationOrchestrator(validate, verify, apply);
+        var checkGenerationOrchestrator = new CheckGenerationOrchestrator(validate, verify);
 
         return new GenerationCommand(
             summary,
@@ -68,6 +68,7 @@ public class GenerationFactory
             implementPropertiesOrchestrator,
             implementMethodOrchestrator,
             createServiceOrchestrator,
-            completeGenerationOrchestrator);
+            checkGenerationOrchestrator,
+            apply);
     }
 }

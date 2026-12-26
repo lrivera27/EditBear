@@ -64,10 +64,17 @@ public class InstallSkillUseCase(SourceWriter writer) : IUseCase<InstallSkillReq
             return Success(path, SkillInstallationStatus.Preview);
 
         var change = new SourceChange { Path = path, Text = content };
-        var error = writer.Apply([change]);
+        var written = writer.Apply([change]);
 
-        if (error != null)
-            return new Result<InstallSkillResult>.Failure(error);
+        if (written is Result<List<WriteOutcome>>.Failure { PartialResult: [{ Replaced: true }] } failed)
+        {
+            var partial = new InstallSkillResult { Path = path, Status = SkillInstallationStatus.Unverified };
+
+            return new Result<InstallSkillResult>.Failure(failed.Error, partial);
+        }
+
+        if (written is Result<List<WriteOutcome>>.Failure failure)
+            return failure.Propagate<InstallSkillResult>();
 
         return Success(path, SkillInstallationStatus.Installed);
     }

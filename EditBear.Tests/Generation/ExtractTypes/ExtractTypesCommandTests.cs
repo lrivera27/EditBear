@@ -85,6 +85,39 @@ public class ExtractTypesCommandTests
     }
 
     [Test]
+    [Platform("Win")]
+    public void ExtractionVerifiesEachDestinationBeforeRemovingItsDeclaration()
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        var first = Path.Combine(root.FullName, "First.cs");
+        var second = Path.Combine(root.FullName, "Second.cs");
+        File.WriteAllText(first, "namespace Demo;\nclass First { }\nclass Apple { }\n");
+        File.WriteAllText(second, "namespace Demo;\nclass Second { }\nclass Pear { }\n");
+        using var handle = File.Open(second, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var status = sut.Run(["extract-types", first, "Apple", second, "Pear", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Is.Not.Empty);
+        var lines = output
+            .ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(lines, Has.Length.EqualTo(4));
+        Assert.That(lines[0], Does.StartWith("Verified ").And.EndWith("Apple.cs"));
+        Assert.That(lines[1], Does.StartWith("Verified ").And.EndWith("First.cs"));
+        Assert.That(lines[2], Does.StartWith("Verified ").And.EndWith("Pear.cs"));
+        Assert.That(lines[3], Does.StartWith("Write failed ").And.EndWith("Second.cs"));
+        Assert.That(File.ReadAllText(first), Does.Not.Contain("class Apple"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Apple.cs")), Does.Contain("class Apple"));
+        Assert.That(File.ReadAllText(second), Does.Contain("class Pear"));
+        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Pear.cs")), Does.Contain("class Pear"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
     public void PreviewAllKeepsTheMatchingTypeAndLeavesTheSourceUntouched()
     {
         // Arrange

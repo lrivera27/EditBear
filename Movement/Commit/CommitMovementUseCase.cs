@@ -2,14 +2,16 @@ using EditBear.Writing;
 
 namespace EditBear.Movement;
 
-public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : IUseCase<CommitMovementRequest, MovementPlan>
+public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : IUseCase<CommitMovementRequest, CommitMovementResult>
 {
     private readonly CheckPermissions permissions = new();
 
-    public Result<MovementPlan> Execute(CommitMovementRequest request)
+    public Result<CommitMovementResult> Execute(CommitMovementRequest request)
     {
         var plan = request.Plan;
+        var completed = new CommitMovementResult();
 
+        // Retain each verified change even if the next file is locked
         try
         {
             // Hold removal and copy locks across validation, writes and deletion
@@ -17,31 +19,41 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
             var busy = request.Preview ? null : locks.Acquire(plan);
 
             if (busy != null)
-                return new Result<MovementPlan>.Failure(busy);
+                return new Result<CommitMovementResult>.Failure(busy);
 
             // Previews perform the same preflight without acquiring locks
             var invalid = CheckSources(plan);
 
             if (invalid != null)
-                return new Result<MovementPlan>.Failure(invalid);
+                return new Result<CommitMovementResult>.Failure(invalid);
 
             if (request.Preview)
-                return new Result<MovementPlan>.Success(plan);
+                return new Result<CommitMovementResult>.Success(completed);
 
             // Verify all writes before allowing the first removal
-            var writeError = Write(plan);
+            var written = Write(plan);
 
-            if (writeError != null)
-                return new Result<MovementPlan>.Failure(writeError);
+            if (written is not Result<List<WriteOutcome>>.Success { Value: var verified })
+                return WriteFailure(written);
 
-            // Recheck each original immediately before deleting it
-            var removalError = Remove(plan.Removals);
+            completed.Writes = verified;
 
-            return Result<MovementPlan>.FromValidation(plan, removalError);
+            // Recheck each original and record only confirmed removals
+            foreach (var removal in plan.Removals)
+            {
+                var failure = Remove(removal);
+
+                if (failure != null)
+                    return Failure(failure, completed);
+
+                completed.Removed.Add(removal.Path);
+            }
+
+            return new Result<CommitMovementResult>.Success(completed);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception exception) when (IsFileError(exception))
         {
-            return new Result<MovementPlan>.Failure(exception.Message);
+            return Failure(exception.Message, completed);
         }
     }
 
@@ -82,7 +94,7 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
             .SequenceEqual(removal.Original) ? null : $"Source changed: '{removal.Path}'.";
     }
 
-    private string? Write(MovementPlan plan)
+    private Result<List<WriteOutcome>> Write(MovementPlan plan)
     {
         if (plan.CopyDestination == null)
             return writer.Apply(plan.Changes);
@@ -92,17 +104,17 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
         return Copy(plan.CopyDestination, source);
     }
 
-    private string? Copy(string destination, Removal source)
+    private Result<List<WriteOutcome>> Copy(string destination, Removal source)
     {
         var invalid = paths.Validate(destination, create: true, allowVisualBasic: true);
 
         if (invalid != null)
-            return invalid;
+            return new Result<List<WriteOutcome>>.Failure(invalid);
 
         var folder = new FileInfo(destination).Directory;
 
         if (folder == null)
-            return "Missing parent directory.";
+            return new Result<List<WriteOutcome>>.Failure("Missing parent directory.");
 
         folder.Create();
         var temporary = Path.Combine(folder.FullName, $".editbear-{Guid.NewGuid():N}.tmp");
@@ -120,18 +132,20 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
             var error = Verify(source);
 
             if (error != null)
-                return error;
+                return new Result<List<WriteOutcome>>.Failure(error);
 
             if (!permissions.Matches(source.Path, temporary))
-                return $"Permissions changed since staging: '{source.Path}'.";
+                return new Result<List<WriteOutcome>>.Failure($"Permissions changed since staging: '{source.Path}'.");
 
             File.Move(temporary, destination);
             staged = false;
-            var bytes = File.ReadAllBytes(destination);
+            var failure = VerifyCopy(destination, source);
+            var outcome = new WriteOutcome { Path = destination, Replaced = true, Error = failure };
 
-            return bytes
-                .AsSpan()
-                .SequenceEqual(source.Original) ? null : $"Verification failed for '{destination}'.";
+            if (failure != null)
+                return new Result<List<WriteOutcome>>.Failure(failure, [outcome]);
+
+            return new Result<List<WriteOutcome>>.Success([outcome]);
         }
         finally
         {
@@ -140,21 +154,54 @@ public class CommitMovementUseCase(SourceWriter writer, MovementPaths paths) : I
         }
     }
 
-    private string? Remove(List<Removal> removals)
+    private string? VerifyCopy(string destination, Removal source)
     {
-        foreach (var removal in removals)
+        try
         {
-            var failure = Verify(removal);
+            var bytes = File.ReadAllBytes(destination);
 
-            if (failure != null)
-                return failure;
-
-            File.Delete(removal.Path);
-
-            if (Path.Exists(removal.Path))
-                return $"Removal failed for '{removal.Path}'.";
+            return bytes
+                .AsSpan()
+                .SequenceEqual(source.Original) ? null : $"Verification failed for '{destination}'.";
         }
-
-        return null;
+        catch (Exception exception) when (IsFileError(exception))
+        {
+            return exception.Message;
+        }
     }
+
+    private string? Remove(Removal removal)
+    {
+        var failure = Verify(removal);
+
+        if (failure != null)
+            return failure;
+
+        File.Delete(removal.Path);
+
+        return Path.Exists(removal.Path) ? $"Removal failed for '{removal.Path}'." : null;
+    }
+
+    private Result<CommitMovementResult>.Failure WriteFailure(Result<List<WriteOutcome>> written)
+    {
+        var failure = written.PropagateFailure<List<WriteOutcome>>();
+
+        if (failure.PartialResult == null)
+            return failure.Propagate<CommitMovementResult>();
+
+        var completed = new CommitMovementResult { Writes = failure.PartialResult };
+
+        return new Result<CommitMovementResult>.Failure(failure.Error, completed);
+    }
+
+    private Result<CommitMovementResult>.Failure Failure(string error, CommitMovementResult completed)
+    {
+        if (completed.Writes.Count == 0 && completed.Removed.Count == 0)
+            return new Result<CommitMovementResult>.Failure(error);
+
+        return new Result<CommitMovementResult>.Failure(error, completed);
+    }
+
+    private bool IsFileError(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or System.Security.SecurityException;
 }

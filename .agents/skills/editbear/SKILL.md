@@ -18,10 +18,11 @@ Use ordinary tools for straightforward changes, custom logic and new tests. Use 
 - For compact examples use `dotnet $cli --help rename callers`. Request specific details with `dotnet $cli edit --help in replace`.
 - Preview wildcard selections with --preview. For explicit targets start with --apply and build the target project in the same shell call on success.
 - Prefix writes with --summary. Group files with --next and dependent refactors with --then.
+- For existing NUnit tests, pass the test build's matching assembly before the verb, for example `dotnet $cli --summary --reference EditBear.Tests/bin/Release/net10.0/nunit.framework.dll edit ...`.
 
 ```powershell
 dotnet $cli --summary edit A.cs --in Read --replace 25 50 --apply
 if ($LASTEXITCODE -eq 0) { dotnet build }
 ```
 
-Check reported paths, verified file count and build status. Inspect failures before retrying and respect refusals. Run relevant tests separately. After verified writes, end the final reply with one combined 🐻 EditBear line giving the changes, verified count and measured time. Keep builds and tests separate.
+Check reported paths, verified file count and build status. On failure, check the reported paths before retrying. An earlier file may already have been written or deleted. Respect refusals. Run relevant tests separately. After verified writes, end the final reply with one combined 🐻 EditBear line giving the changes, verified count and measured time. Keep builds and tests separate.

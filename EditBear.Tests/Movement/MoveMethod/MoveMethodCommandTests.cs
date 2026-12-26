@@ -47,6 +47,30 @@ public class MoveMethodCommandTests
         Assert.That(output.ToString(), Does.Contain("moved 2 test methods. Verified 2 files"));
     }
 
+    [Test]
+    [Platform("Win")]
+    public void FailureToRemoveTheOriginalMethodReportsTheVerifiedDestination()
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        File.WriteAllText("A.cs", "class A\n{\n    [Test] void First() {}\n}\n");
+        File.WriteAllText("B.cs", "class B\n{\n}\n");
+        using var handle = File.Open("A.cs", FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var status = sut.Run(["move-tests", "A.cs", "First", "B.cs", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output
+            .ToString()
+            .ReplaceLineEndings("\n"), Is.EqualTo("Verified B.cs\nWrite failed A.cs\n"));
+        Assert.That(error.ToString(), Is.Not.Empty);
+        Assert.That(File.ReadAllText("A.cs"), Does.Contain("void First()"));
+        Assert.That(File.ReadAllText("B.cs"), Does.Contain("void First()"));
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+    }
+
     [TestCase("Missing", "Invalid or ambiguous selection 'Missing'.")]
     [TestCase("Other", "Invalid or ambiguous selection 'Other'.")]
     [TestCase("First", "Name conflict for 'First'.")]

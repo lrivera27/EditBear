@@ -95,10 +95,10 @@ public class RefactoringCommand(
             // Write each changed file once and verify its planned bytes
             var written = applyRefactoring.Execute(plan.Changes);
 
-            if (written is not Result<List<SourceChange>>.Success { Value: var verified })
-                return ReportFailure(written);
+            if (written is Result<List<WriteOutcome>>.Failure failure)
+                return ReportWriteFailure(project.Root, failure);
 
-            return Report(project.Root, messages, summary, verified, timer.Elapsed);
+            return Report(project.Root, messages, summary, plan.Changes, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -154,6 +154,18 @@ public class RefactoringCommand(
         error.WriteLine(usage ? message : $"{message} No files written.");
 
         return Failure;
+    }
+
+    private int ReportWriteFailure(string root, Result<List<WriteOutcome>>.Failure failure)
+    {
+        var details = report.WriteDetails(root, failure.PartialResult);
+
+        foreach (var line in details)
+        {
+            output.WriteLine(line);
+        }
+
+        return ReportFailure(failure);
     }
 
     private int ReportFailure<T>(Result<T> result) where T : notnull

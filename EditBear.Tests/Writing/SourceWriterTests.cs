@@ -27,10 +27,13 @@ public class SourceWriterTests
         var conflict = new SourceChange { Path = existing, Text = "replacement" };
 
         // Act
-        var error = sut.Apply([create, conflict]);
+        var result = sut.Apply([create, conflict]);
 
         // Assert
-        Assert.That(error, Does.Contain("already exists"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("already exists"));
+        Assert.That(result, Has.Property("HasPartialResult").False);
         Assert.That(File.Exists(first), Is.False);
         Assert.That(File.ReadAllText(existing), Is.EqualTo("existing"));
     }
@@ -99,12 +102,40 @@ public class SourceWriterTests
         var create = new SourceChange { Path = other, Text = "created" };
 
         // Act
-        var error = sut.Apply([replace, create]);
+        var result = sut.Apply([replace, create]);
 
         // Assert
-        Assert.That(error, Is.Not.Null);
+        Assert.That(result, Is.TypeOf<Result<List<WriteOutcome>>.Failure>());
+        Assert.That(result, Has
+            .Property("PartialResult")
+            .Matches<List<WriteOutcome>>(items => items is [{ Replaced: false, Error: not null }] && items[0].Path == locked));
         Assert.That(File.ReadAllText(locked), Is.EqualTo("original"));
         Assert.That(File.Exists(other), Is.False);
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    public void RejectsWritingAFileThatAnotherChangeReliesOn()
+    {
+        // Arrange
+        var sut = new SourceWriter();
+        var first = Path.Combine(folder.FullName, "First.cs");
+        var second = Path.Combine(folder.FullName, "Second.cs");
+        File.WriteAllText(first, "original");
+        var update = new SourceChange { Path = first, Original = "original", Text = "changed" };
+        var input = new Dictionary<string, string> { [first] = "original" };
+        var create = new SourceChange { Path = second, Text = "dependent", RequiredFiles = input };
+
+        // Act
+        var written = sut.Apply([update, create]);
+
+        // Assert
+        Assert.That(written, Has
+            .Property("Error")
+            .StartsWith("A required file is also a write target"));
+        Assert.That(written, Has.Property("HasPartialResult").False);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("original"));
+        Assert.That(File.Exists(second), Is.False);
         Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
     }
 
@@ -119,10 +150,12 @@ public class SourceWriterTests
         File.WriteAllText(path, "before", System.Text.Encoding.Unicode);
 
         // Act
-        var error = sut.Apply([change]);
+        var result = sut.Apply([change]);
 
         // Assert
-        Assert.That(error, Does.StartWith("Source changed since planning"));
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith("Source changed since planning"));
         Assert.That(File.ReadAllText(path), Is.EqualTo("before"));
         Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
     }

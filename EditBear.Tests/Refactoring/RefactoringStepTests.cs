@@ -122,6 +122,34 @@ public class RefactoringStepTests
         Assert.That(File.ReadAllText(other), Is.EqualTo("class Other { int Read() {\n    \n    return 2;\n} }"));
     }
 
+    [Test]
+    [Platform("Win")]
+    public void LateWriteFailureReportsTheVerifiedFileAndStopsBeforeTheNextCaller()
+    {
+        // Arrange
+        var sut = CreateCommand();
+        var caller = Path.Combine(root.FullName, "Later.cs");
+        var pending = Path.Combine(root.FullName, "Pending.cs");
+        File.WriteAllText(ItemPath, "class Item { public static int Read() => 5; }");
+        File.WriteAllText(caller, "class Later { int Go() => Item.Read(); }");
+        File.WriteAllText(pending, "class Pending { int Go() => Item.Read(); }");
+        using var handle = File.Open(caller, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var exit = sut.Run(["rename", "Item.Read", "Load", "--root", root.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(output
+            .ToString()
+            .ReplaceLineEndings("\n"), Is.EqualTo("Verified Item.cs\nWrite failed Later.cs\n"));
+        Assert.That(error.ToString(), Is.Not.Empty);
+        Assert.That(File.ReadAllText(ItemPath), Does.Contain("int Load()"));
+        Assert.That(File.ReadAllText(caller), Does.Contain("Item.Read()"));
+        Assert.That(File.ReadAllText(pending), Does.Contain("Item.Read()"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
     private RefactoringCommand CreateCommand()
     {
         var factory = new RefactoringFactory();

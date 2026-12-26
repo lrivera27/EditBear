@@ -27,11 +27,9 @@ public class SourceWriter
         }
     }
 
-    public string? Apply(List<SourceChange> changes)
+    public Result<List<WriteOutcome>> Apply(List<SourceChange> changes)
     {
-        var result = WriteBatch(changes, independent: false);
-
-        return result is Result<List<WriteOutcome>>.Failure failure ? failure.Error : null;
+        return WriteBatch(changes, independent: false);
     }
 
     public Result<List<WriteOutcome>> ApplyIndependent(List<SourceChange> changes)
@@ -67,6 +65,25 @@ public class SourceWriter
                     return planned.PropagateFailure<List<WriteOutcome>>();
 
                 batch.Add(item);
+            }
+
+            // Keep reused source files stable across staging and replacement
+            var required = changes
+                .SelectMany(change => change.RequiredFiles.Keys)
+                .Select(path => Path.GetFullPath(path))
+                .Distinct(SourcePaths.Comparer);
+
+            foreach (var path in required)
+            {
+                if (paths.Contains(path))
+                    return new Result<List<WriteOutcome>>.Failure($"A required file is also a write target: '{path}'.");
+
+                var handle = Acquire(path);
+
+                if (handle == null)
+                    return new Result<List<WriteOutcome>>.Failure($"Another edit is using '{path}'.");
+
+                locks.Add(handle);
             }
 
             // No replacement starts until every staged file has passed preflight
@@ -158,7 +175,7 @@ public class SourceWriter
             return new Result<StagedChange>.Failure($"Source changed since planning: '{path}'.");
 
         var text = encoding.GetBytes(change.Text);
-        var item = new StagedChange(permissions) { Path = path, Original = current, Planned = [.. encoding.Preamble, .. text] };
+        var item = new StagedChange(permissions, change.RequiredFiles) { Path = path, Original = current, Planned = [.. encoding.Preamble, .. text] };
 
         return new Result<StagedChange>.Success(item);
     }
@@ -172,7 +189,7 @@ public class SourceWriter
             ? new UTF8Encoding(false, true)
             : OriginalEncoding(change.EncodingSource);
         var content = encoding.GetBytes(change.Text);
-        var item = new StagedChange(permissions) { Path = path, Planned = [.. encoding.Preamble, .. content] };
+        var item = new StagedChange(permissions, change.RequiredFiles) { Path = path, Planned = [.. encoding.Preamble, .. content] };
 
         return new Result<StagedChange>.Success(item);
     }
@@ -195,13 +212,12 @@ public class SourceWriter
         foreach (var item in batch)
         {
             var outcome = Write(item);
-
-            // Only independent edits may continue after a late file failure
-            if (!independent && outcome.Error != null)
-                return new Result<List<WriteOutcome>>.Failure(outcome.Error);
-
             outcomes.Add(outcome);
             firstError ??= outcome.Error;
+
+            // Stop dependent work while retaining every attempted write in order
+            if (!independent && outcome.Error != null)
+                break;
         }
 
         if (firstError != null)

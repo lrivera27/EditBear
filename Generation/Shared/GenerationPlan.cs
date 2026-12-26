@@ -5,7 +5,7 @@ namespace EditBear.Generation;
 public class GenerationPlan
 {
     public List<SourceChange> Changes { get; set; } = [];
-    public Dictionary<string, string> Reused { get; set; } = new(SourcePaths.Comparer);
+    public List<string>? DisplayOrder { get; set; }
     public string? MethodSelector { get; set; }
     public string? ServiceName { get; set; }
     public int PropertyCount { get; set; }

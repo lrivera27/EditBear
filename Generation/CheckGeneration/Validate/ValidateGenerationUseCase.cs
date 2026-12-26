@@ -3,11 +3,11 @@ using EditBear.Writing;
 namespace EditBear.Generation;
 
 public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rules)
-    : IUseCase<CompleteGenerationRequest, GenerationPlan>
+    : IUseCase<CheckGenerationRequest, GenerationPlan>
 {
     private const int MaximumComponentLength = 255;
 
-    public Result<GenerationPlan> Execute(CompleteGenerationRequest request)
+    public Result<GenerationPlan> Execute(CheckGenerationRequest request)
     {
         var plan = request.Plan;
         var verify = request.Mode == GenerationMode.Verify;
@@ -33,6 +33,10 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
                 if (error != null)
                     return new Result<GenerationPlan>.Failure(error);
             }
+
+            // Require the current interface for both generation and verification
+            if (plan.ContractPath != null && writer.Read(plan.ContractPath) != plan.OriginalContract)
+                return new Result<GenerationPlan>.Failure("Interface changed during planning.");
 
             // Reused extraction files must still contain the declarations we found
             var conflict = verify ? null : CheckReusedFiles(plan, targets);
@@ -86,7 +90,9 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
 
     private string? CheckReusedFiles(GenerationPlan plan, HashSet<string> targets)
     {
-        foreach (var existing in plan.Reused)
+        var reused = plan.Changes.SelectMany(change => change.RequiredFiles);
+
+        foreach (var existing in reused)
         {
             if (targets.Contains(existing.Key) || writer.Read(existing.Key) != existing.Value)
                 return $"Conflicting extraction: {existing.Key}";

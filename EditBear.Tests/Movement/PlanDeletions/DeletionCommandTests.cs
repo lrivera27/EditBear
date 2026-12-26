@@ -70,6 +70,53 @@ public class DeletionCommandTests
     }
 
     [Test]
+    [Platform("Win")]
+    public void LateDeletionFailureReportsOnlyVerifiedRemovals()
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        File.WriteAllText("A.cs", "class A {}");
+        File.WriteAllText("B.cs", "class B {}");
+        File.WriteAllText("C.cs", "class C {}");
+        using var handle = File.Open("B.cs", FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var status = sut.Run(["delete-files", "A.cs", "B.cs", "C.cs", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output
+            .ToString()
+            .ReplaceLineEndings("\n"), Is.EqualTo("Deleted A.cs\n"));
+        Assert.That(error.ToString(), Does.Contain("B.cs"));
+        Assert.That(File.Exists("A.cs"), Is.False);
+        Assert.That(File.ReadAllText("B.cs"), Is.EqualTo("class B {}"));
+        Assert.That(File.ReadAllText("C.cs"), Is.EqualTo("class C {}"));
+    }
+
+    [Test]
+    [Platform("Win")]
+    public void FailedMoveRemovalReportsTheVerifiedCopy()
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        File.WriteAllText("A.cs", "class A {}");
+        using var handle = File.Open("A.cs", FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var status = sut.Run(["move-file", "A.cs", "B.cs", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output
+            .ToString()
+            .ReplaceLineEndings("\n"), Is.EqualTo("Verified B.cs\n"));
+        Assert.That(error.ToString(), Does.Contain("A.cs"));
+        Assert.That(File.ReadAllText("A.cs"), Is.EqualTo("class A {}"));
+        Assert.That(File.ReadAllText("B.cs"), Is.EqualTo("class A {}"));
+    }
+
+    [Test]
     public void ApplyReportsVerifiedRemovals()
     {
         // Arrange

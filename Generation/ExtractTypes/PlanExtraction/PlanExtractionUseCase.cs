@@ -7,20 +7,25 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
 {
     public Result<GenerationPlan> Execute(List<ExtractionSelection> selections)
     {
-        // Keep each changed source immediately before its new files in request order
+        // Verify each extracted declaration before removing it from its source
         var changes = new List<SourceChange>();
+        var display = new List<string>();
 
         foreach (var selection in selections)
         {
             var remaining = RewriteSource(selection);
-            changes.Add(remaining);
-            var destinations = RenderDestinations(selection);
+            var destinations = RenderDestinations(selection).ToList();
             changes.AddRange(destinations);
+            changes.Add(remaining);
+
+            // Keep the source first in successful reports and previews
+            display.Add(remaining.Path);
+            var paths = destinations.Select(file => file.Path);
+            display.AddRange(paths);
         }
 
-        // Retain identical destinations for verification without writing them again
-        var reused = ReusedDestinations(selections);
-        var plan = new GenerationPlan { Changes = changes, Reused = reused };
+        // Preserve the original display order independently of the commit order
+        var plan = new GenerationPlan { Changes = changes, DisplayOrder = display };
 
         return new Result<GenerationPlan>.Success(plan);
     }
@@ -43,7 +48,8 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
         {
             Path = selection.Path,
             Original = selection.Text,
-            Text = remaining.ToString()
+            Text = remaining.ToString(),
+            RequiredFiles = ReusedDestinations(selection)
         };
     }
 
@@ -85,12 +91,11 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
         };
     }
 
-    private Dictionary<string, string> ReusedDestinations(List<ExtractionSelection> selections)
+    private Dictionary<string, string> ReusedDestinations(ExtractionSelection selection)
     {
         var reused = new Dictionary<string, string>(SourcePaths.Comparer);
-        var targets = selections.SelectMany(selection => selection.Targets);
 
-        foreach (var target in targets)
+        foreach (var target in selection.Targets)
         {
             if (target.ExistingText is string text)
                 reused.Add(target.Path, text);

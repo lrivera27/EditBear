@@ -4,5 +4,6 @@ public enum SkillInstallationStatus
 {
     Configured,
     Preview,
-    Installed
+    Installed,
+    Unverified
 }

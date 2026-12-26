@@ -113,7 +113,7 @@ public class EditingCommand(
         foreach (var item in failure.PartialResult ?? [])
         {
             var path = Relative(item.Path);
-            var status = item.Error == null ? "Verified" : item.Replaced ? "Unverified" : "Write failed";
+            var status = report.WriteStatus(item);
             var line = Detail(request, path, status);
             output.WriteLine(line);
         }

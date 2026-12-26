@@ -33,9 +33,9 @@ public class CommitMovementUseCaseTests
         var outcome = sut.Execute(request);
 
         // Assert
-        Assert.That(outcome, Is.TypeOf<Result<MovementPlan>.Failure>());
+        Assert.That(outcome, Is.TypeOf<Result<CommitMovementResult>.Failure>());
         Assert.That(outcome, Has
-            .Property(nameof(Result<MovementPlan>.Failure.Error))
+            .Property(nameof(Result<CommitMovementResult>.Failure.Error))
             .EqualTo(expectedError));
         Assert.That(File.ReadAllBytes(source), Is.EqualTo(new byte[] { 65 }));
         Assert.That(File.Exists(target), Is.False);

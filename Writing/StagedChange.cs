@@ -1,6 +1,6 @@
 namespace EditBear.Writing;
 
-internal class StagedChange(CheckPermissions permissions) : IDisposable
+internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<string, string> requiredFiles) : IDisposable
 {
     private string? temporaryPath;
 
@@ -23,6 +23,17 @@ internal class StagedChange(CheckPermissions permissions) : IDisposable
 
     public string? CheckOriginal()
     {
+        // A reused destination must still contain the text being removed elsewhere
+        foreach (var required in requiredFiles)
+        {
+            var snapshot = File.ReadAllBytes(required.Key);
+            var encoding = SourceEncoding.Detect(snapshot);
+            var content = snapshot.AsSpan(encoding.Preamble.Length);
+
+            if (encoding.GetString(content) != required.Value)
+                return $"Source changed since planning: '{required.Key}'.";
+        }
+
         if (Original == null)
             return System.IO.Path.Exists(Path) ? $"File already exists: '{Path}'." : null;
 

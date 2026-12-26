@@ -17,6 +17,25 @@ public class ChangeReport
         return $"🐻 EditBear {action}. Verified {fileCount} {unit} in {time} ms.";
     }
 
+    public string WriteStatus(WriteOutcome outcome)
+    {
+        if (outcome.Error == null)
+            return "Verified";
+
+        return outcome.Replaced ? "Unverified" : "Write failed";
+    }
+
+    public IEnumerable<string> WriteDetails(string root, List<WriteOutcome>? outcomes)
+    {
+        foreach (var outcome in outcomes ?? [])
+        {
+            var status = WriteStatus(outcome);
+            var path = Path.GetRelativePath(root, outcome.Path);
+
+            yield return $"{status} {path}";
+        }
+    }
+
     public List<string> Paths(List<string> paths, bool preview, bool compact)
     {
         var verb = preview ? "Would change" : "Changed";

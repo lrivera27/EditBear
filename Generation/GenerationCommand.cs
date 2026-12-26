@@ -14,7 +14,8 @@ public class GenerationCommand(
     ImplementPropertiesOrchestrator implementPropertiesOrchestrator,
     ImplementMethodOrchestrator implementMethodOrchestrator,
     CreateServiceOrchestrator createServiceOrchestrator,
-    CompleteGenerationOrchestrator completeGenerationOrchestrator)
+    CheckGenerationOrchestrator checkGenerationOrchestrator,
+    ApplyGenerationUseCase applyGeneration)
 {
     private const int Success = 0;
     private const int Failure = 1;
@@ -40,13 +41,22 @@ public class GenerationCommand(
             if (request.Mode == GenerationMode.Print)
                 return PrintClasses(plan);
 
-            var completion = new CompleteGenerationRequest { Plan = plan, Mode = request.Mode };
+            var validation = new CheckGenerationRequest { Plan = plan, Mode = request.Mode };
 
-            // Validate the batch, then preview, verify or apply it
-            var completed = completeGenerationOrchestrator.Orchestrate(completion);
+            // Validate every destination and check existing bytes for verification
+            var validated = checkGenerationOrchestrator.Orchestrate(validation);
 
-            if (completed is not Result<GenerationPlan>.Success { Value: var result })
-                return ReportFailure(completed);
+            if (validated is not Result<GenerationPlan>.Success { Value: var result })
+                return ReportFailure(validated);
+
+            if (request.Mode is not (GenerationMode.Apply or GenerationMode.ImplicitApply))
+                return Report(request, result, timer.Elapsed);
+
+            // Keep verified files visible if a later write or contract check fails
+            var written = applyGeneration.Execute(result);
+
+            if (written is Result<List<WriteOutcome>>.Failure failure)
+                return ReportWriteFailure(failure);
 
             return Report(request, result, timer.Elapsed);
         }
@@ -108,8 +118,9 @@ public class GenerationCommand(
         if (request.Mode == GenerationMode.Verify)
             return ReportProperties(plan);
 
-        var paths = plan.Changes
-            .Select(change => Path.GetRelativePath(Environment.CurrentDirectory, change.Path))
+        var ordered = plan.DisplayOrder ?? plan.Changes.Select(change => change.Path);
+        var paths = ordered
+            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
             .ToList();
         var lines = FormatPaths(paths, request.Mode);
 
@@ -189,9 +200,22 @@ public class GenerationCommand(
 
     private string DescribeExtraction(GenerationPlan plan, string noun)
     {
-        var count = plan.Changes.Count(change => change.Original == null) + plan.Reused.Count;
+        var reused = plan.Changes.Sum(change => change.RequiredFiles.Count);
+        var count = plan.Changes.Count(change => change.Original == null) + reused;
 
         return count == 1 ? $"extracted 1 {noun}" : $"extracted {count} {noun}s";
+    }
+
+    private int ReportWriteFailure(Result<List<WriteOutcome>>.Failure failure)
+    {
+        var details = report.WriteDetails(Environment.CurrentDirectory, failure.PartialResult);
+
+        foreach (var line in details)
+        {
+            output.WriteLine(line);
+        }
+
+        return ReportFailure(failure);
     }
 
     private int ReportFailure<T>(Result<T> outcome) where T : notnull

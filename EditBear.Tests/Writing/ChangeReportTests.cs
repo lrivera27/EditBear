@@ -5,6 +5,23 @@ namespace EditBear.Tests.Writing;
 
 public class ChangeReportTests
 {
+    [TestCase(true, null, "Verified File.cs")]
+    [TestCase(true, "Verification failed", "Unverified File.cs")]
+    [TestCase(false, "Replacement failed", "Write failed File.cs")]
+    public void WriteDetailsDescribeTheLastCompletedStage(bool replaced, string? error, string expected)
+    {
+        // Arrange
+        var sut = new ChangeReport();
+        var root = Environment.CurrentDirectory;
+        var outcome = new WriteOutcome { Path = Path.Combine(root, "File.cs"), Error = error, Replaced = replaced };
+
+        // Act
+        var lines = sut.WriteDetails(root, [outcome]);
+
+        // Assert
+        Assert.That(lines, Is.EqualTo(new[] { expected }));
+    }
+
     [Test]
     public void CompactPathsKeepGapsAndUnrelatedNames()
     {

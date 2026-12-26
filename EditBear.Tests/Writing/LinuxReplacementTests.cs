@@ -29,10 +29,10 @@ public class LinuxReplacementTests
         var change = new SourceChange { Path = path, Original = sut.Read(path), Text = "after" };
 
         // Act
-        var error = sut.Apply([change]);
+        var result = sut.Apply([change]);
 
         // Assert
-        Assert.That(error, Is.Null);
+        Assert.That(result, Is.TypeOf<Result<List<WriteOutcome>>.Success>());
         Assert.That(File.GetUnixFileMode(path), Is.EqualTo(mode));
         Assert.That(File.ReadAllText(path), Is.EqualTo("after"));
     }
@@ -48,10 +48,12 @@ public class LinuxReplacementTests
         var change = new SourceChange { Path = path, Original = sut.Read(path), Text = "after" };
 
         // Act
-        var error = sut.Apply([change]);
+        var result = sut.Apply([change]);
 
         // Assert
-        Assert.That(error, Does.Contain("permissions"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("permissions"));
         Assert.That(File.ReadAllText(path), Is.EqualTo("before"));
         Assert.That(folder.GetFiles(), Has.Length.EqualTo(1));
     }

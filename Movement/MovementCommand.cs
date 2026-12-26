@@ -41,10 +41,10 @@ public class MovementCommand(
             // Recheck all sources and commit only an explicit apply
             var completed = commit.Execute(completion);
 
-            if (completed is not Result<MovementPlan>.Success { Value: var result })
-                return ReportFailure(completed);
+            if (completed is Result<CommitMovementResult>.Failure failure)
+                return ReportCommitFailure(failure);
 
-            return Report(request, result, timer.Elapsed);
+            return Report(request, plan, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -140,6 +140,28 @@ public class MovementCommand(
         };
 
         return report.Summary(action, count, elapsed);
+    }
+
+    private int ReportCommitFailure(Result<CommitMovementResult>.Failure failure)
+    {
+        if (failure.PartialResult is not { } completed)
+            return ReportFailure(failure);
+
+        var directory = Environment.CurrentDirectory;
+        var writes = report.WriteDetails(directory, completed.Writes);
+
+        foreach (var line in writes)
+        {
+            output.WriteLine(line);
+        }
+
+        foreach (var path in completed.Removed)
+        {
+            var relative = Path.GetRelativePath(directory, path);
+            output.WriteLine($"Deleted {relative}");
+        }
+
+        return ReportFailure(failure);
     }
 
     private int ReportFailure<T>(Result<T> outcome) where T : notnull
