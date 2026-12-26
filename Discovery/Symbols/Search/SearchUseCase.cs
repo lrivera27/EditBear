@@ -1,26 +1,34 @@
 using System.Text;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using VB = Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
 public class SearchUseCase(
     SymbolBinding binding,
     NameClassifier classifier,
-    LookupFormatter formatter) : IUseCase<LookupScope, LookupResult>
+    LookupFormatter formatter) : IUseCase<CompileScopeResult, LookupResult>
 {
-    public Result<LookupResult> Execute(LookupScope scope)
+    public Result<LookupResult> Execute(CompileScopeResult scope)
     {
         var output = new StringBuilder();
-        var bound = scope is CompileScopeResult compiled ? new BoundLookup(compiled.Compilation, binding) : null;
+        var bound = new BoundLookup(scope.Compilation, binding);
         var reports = new Dictionary<string, SelectorReport>();
+        var names = new NameBatch(scope.Request, classifier);
+
+        if (scope.Request.Selectors.Any(name => !name.Contains('.')))
+        {
+            foreach (var tree in scope.Sources)
+            {
+                names.Scan(tree);
+            }
+        }
 
         foreach (var selector in scope.Request.Selectors)
         {
             if (!reports.TryGetValue(selector, out var report))
             {
-                report = Search(selector, scope, bound);
+                report = selector.Contains('.')
+                    ? Search(selector, scope, bound)
+                    : names.Report(selector, formatter, scope.ReadFailure);
                 reports.Add(selector, report);
             }
 
@@ -42,84 +50,26 @@ public class SearchUseCase(
     private SelectorReport Search(
         string selector,
         LookupScope scope,
-        BoundLookup? bound)
+        BoundLookup bound)
     {
         var request = scope.Request;
-        var hits = new List<NameHit>();
-        var qualified = selector.Contains('.');
-        var error = qualified && bound != null
-            ? bound.Search(request, selector, scope, classifier, hits)
-            : FindNames(selector, scope, hits);
+        var hits = new LookupHits();
+        var error = bound.Search(request, selector, scope, classifier, hits);
 
         var output = new StringBuilder();
 
         if (!request.CountOnly)
         {
-            formatter.WriteHits(output, hits, request.Verb == "callers");
+            formatter.WriteHits(output, hits.Items, request.Verb == "callers");
         }
 
-        var showTotal = error == null || qualified && !error.StartsWith("Ambiguous", StringComparison.Ordinal);
+        var showTotal = error == null || !error.StartsWith("Ambiguous", StringComparison.Ordinal);
 
         if (showTotal)
         {
-            formatter.WriteTotal(output, selector, hits.Count, bound?.MemberCount);
+            formatter.WriteTotal(output, selector, hits.Count, bound.MemberCount);
         }
 
         return new SelectorReport { Text = output.ToString(), Error = error };
-    }
-
-    private string? FindNames(
-        string selector,
-        LookupScope scope,
-        List<NameHit> hits)
-    {
-        var name = selector.TrimStart('@');
-
-        foreach (var tree in scope.Sources)
-        {
-            FindInSource(tree, name, scope.Request, hits);
-        }
-
-        return scope.ReadFailure == null ? null : $"Search incomplete. {scope.ReadFailure}";
-    }
-
-    private void FindInSource(
-        SyntaxTree tree,
-        string name,
-        LookupRequest request,
-        List<NameHit> hits)
-    {
-        var vb = tree is VB.VisualBasicSyntaxTree;
-        var comparison = vb ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var kind = vb ? (int)VB.SyntaxKind.IdentifierToken : (int)SyntaxKind.IdentifierToken;
-
-        foreach (var token in tree.GetRoot().DescendantTokens())
-        {
-            if (token.RawKind != kind || !token.ValueText.Equals(name, comparison))
-            {
-                continue;
-            }
-
-            var category = classifier.Classify(token);
-
-            if (!MatchesCategory(request.Verb, category))
-            {
-                continue;
-            }
-
-            var hit = classifier.Create(token, category, tree, request.Verb == "callers" && !request.CountOnly);
-            hits.Add(hit);
-        }
-    }
-
-    private bool MatchesCategory(string verb, string category)
-    {
-        return verb switch
-        {
-            "callers" => category == "Call",
-            "definitions" => category == "Definition",
-            "references" => category != "Definition",
-            _ => true
-        };
     }
 }

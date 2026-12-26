@@ -1,11 +1,8 @@
-using System.Text;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ReadScopeUseCase(SourceDecoder decoder, LookupSourceFiles sourceFiles)
+public class ReadScopeUseCase(LookupSourceFiles sourceFiles)
     : IUseCase<DiscoverLookupFilesResult, ReadScopeResult>
 {
     public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
@@ -35,44 +32,14 @@ public class ReadScopeUseCase(SourceDecoder decoder, LookupSourceFiles sourceFil
 
     private string? Parse(List<string> paths, List<SyntaxTree> trees, bool onlyCSharp)
     {
-        var files = paths.Where(sourceFiles.IsSource)
-            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
-            .Order(StringComparer.Ordinal);
-
-        foreach (var file in files)
+        foreach (var result in sourceFiles.Read(paths, onlyCSharp))
         {
-            var vb = file.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
-
-            if (vb && onlyCSharp)
+            if (result is not Result<SyntaxTree>.Success { Value: var tree })
             {
-                continue;
+                return ((Result<SyntaxTree>.Failure)result).Error;
             }
 
-            try
-            {
-                var bytes = File.ReadAllBytes(file);
-                var text = decoder.DecodeIfSupported(bytes);
-
-                if (text == null)
-                {
-                    var fullPath = Path.GetFullPath(file);
-
-                    return $"Unsupported encoding in '{fullPath}'.";
-                }
-
-                var tree = vb
-                    ? VisualBasicSyntaxTree.ParseText(text, path: file)
-                    : CSharpSyntaxTree.ParseText(text, path: file);
-                trees.Add(tree);
-            }
-            catch (DecoderFallbackException)
-            {
-                return $"Unsupported encoding: {file}";
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return $"{file}: {exception.Message}";
-            }
+            trees.Add(tree);
         }
 
         return null;
