@@ -32,10 +32,10 @@ public class SnapshotReferences
         if (items.Count == 0)
             return new Result<List<string>>.Failure(Invalid);
 
-        var target = (string?)properties["TargetPath"];
-        var framework = (string?)properties["TargetFramework"] ?? "net10.0";
+        var target = Text(properties, "TargetPath");
+        var framework = Text(properties, "TargetFramework", "net10.0");
 
-        if (target == null || (string?)properties["MSBuildProjectFullPath"] != project)
+        if (target == null || Text(properties, "MSBuildProjectFullPath") != project)
             return new Result<List<string>>.Failure(Invalid);
 
         if (framework != "net10.0" || !File.Exists(target) || Path.GetFullPath(target) != target)
@@ -64,12 +64,15 @@ public class SnapshotReferences
             if (entry is not JsonObject item)
                 return new Result<List<string>>.Failure(Invalid);
 
-            var name = (string?)item["Filename"];
+            var name = Text(item, "Filename");
 
-            if (name == null || name != Path.GetFileName(name) || !names.Add(name) || (string?)item["Extension"] != ".dll")
+            if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name) || !names.Add(name) || Text(item, "Extension") != ".dll")
                 return new Result<List<string>>.Failure(Invalid);
 
-            var reference = (string?)item["FrameworkReferenceName"];
+            var reference = Text(item, "FrameworkReferenceName", "");
+
+            if (reference == null)
+                return new Result<List<string>>.Failure(Invalid);
 
             if (reference == "Microsoft.NETCore.App")
                 continue;
@@ -87,6 +90,16 @@ public class SnapshotReferences
         return new Result<List<string>>.Success(libraries);
     }
 
+    private string? Text(JsonObject fields, string key, string? missing = null)
+    {
+        var field = fields[key];
+
+        if (field == null)
+            return missing;
+
+        return field is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+    }
+
     private Result<string> OutputReference(
         DirectoryInfo folder,
         DirectoryInfo output,
@@ -97,7 +110,7 @@ public class SnapshotReferences
         var dll = Path.Combine(output.FullName, name + ".dll");
 
         if (!File.Exists(dll) || Linked(dll, folder.FullName) || File.GetLastWriteTimeUtc(dll) > captured
-            || AssemblyName.GetAssemblyName(dll).FullName != (string?)item["FusionName"])
+            || AssemblyName.GetAssemblyName(dll).FullName != Text(item, "FusionName"))
             return new Result<string>.Failure(Invalid);
 
         return new Result<string>.Success(dll);
@@ -126,7 +139,7 @@ public class SnapshotReferences
         var refs = settings
             .Descendants("FrameworkReference")
             .ToList();
-        var version = (string?)item["NuGetPackageVersion"];
+        var version = Text(item, "NuGetPackageVersion");
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var root = new DirectoryInfo(runtime).Parent?.Parent?.Parent;
 
@@ -142,13 +155,13 @@ public class SnapshotReferences
         if (!supported || root == null || version == null || version != Path.GetFileName(version))
             return new Result<string>.Failure($"Check the {Framework} reference and target.");
 
-        if ((string?)item["NuGetPackageId"] != Framework + ".Ref" || framework != "net10.0")
+        if (Text(item, "NuGetPackageId") != Framework + ".Ref" || framework != "net10.0")
             return new Result<string>.Failure($"Check the {Framework} reference and target.");
 
         var dll = Path.Combine(root.FullName, "packs", Framework + ".Ref", version, "ref", "net10.0", name + ".dll");
 
-        if (!File.Exists(dll) || (string?)item["FullPath"] != dll || Linked(dll, root.FullName)
-            || AssemblyName.GetAssemblyName(dll).FullName != (string?)item["FusionName"])
+        if (!File.Exists(dll) || Text(item, "FullPath") != dll || Linked(dll, root.FullName)
+            || AssemblyName.GetAssemblyName(dll).FullName != Text(item, "FusionName"))
             return new Result<string>.Failure($"Expected a matching {Framework} targeting pack.");
 
         return new Result<string>.Success(dll);

@@ -10,6 +10,19 @@ public class SnapshotReferencesTests
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-reference-");
 
+    private string Project => Path.Combine(root.FullName, "Test.csproj");
+    private string Snapshot => Path.Combine(root.FullName, "obj", "EditBear.references.json");
+    private string Target => Path.Combine(root.FullName, "bin", "Release", "net10.0", "Test.dll");
+
+    [SetUp]
+    public void SetUp()
+    {
+        root.CreateSubdirectory("bin/Release/net10.0");
+        root.CreateSubdirectory("obj");
+        File.WriteAllText(Project, "<Project />");
+        File.WriteAllText(Target, "");
+    }
+
     [TearDown]
     public void TearDown()
     {
@@ -20,25 +33,44 @@ public class SnapshotReferencesTests
     [TestCase("[\"library.dll\"]")]
     [TestCase("[{}, 1]")]
     [TestCase("[{\"Filename\":\"System\",\"Extension\":\".dll\",\"FrameworkReferenceName\":\"Microsoft.NETCore.App\"},false]")]
-    public void RejectsNonObjectEntriesInReferenceList(string entries)
+    [TestCase("[{\"Filename\":false,\"Extension\":\".dll\"}]")]
+    [TestCase("[{\"Filename\":\"Library\",\"Extension\":123}]")]
+    [TestCase("[{\"Filename\":\"Library\",\"Extension\":\".dll\",\"FrameworkReferenceName\":{}}]")]
+    public void RejectsMalformedEntriesInReferenceList(string entries)
     {
         // Arrange
-        var project = Path.Combine(root.FullName, "Test.csproj");
-        var binary = root.CreateSubdirectory("bin/Release/net10.0");
-        var obj = root.CreateSubdirectory("obj");
-        var target = Path.Combine(binary.FullName, "Test.dll");
-        File.WriteAllText(project, "<Project />");
-        File.WriteAllText(target, "");
         var snapshot = new
         {
-            Properties = new { TargetPath = target, MSBuildProjectFullPath = project },
+            Properties = new { TargetPath = Target, MSBuildProjectFullPath = Project },
             Items = new { ReferencePath = JsonNode.Parse(entries) }
         };
-        File.WriteAllText(Path.Combine(obj.FullName, "EditBear.references.json"), JsonSerializer.Serialize(snapshot));
+        File.WriteAllText(Snapshot, JsonSerializer.Serialize(snapshot));
         var sut = new SnapshotReferences();
 
         // Act
-        var result = sut.Read(project);
+        var result = sut.Read(Project);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .EqualTo("Refresh obj/EditBear.references.json using a successful build."));
+    }
+
+    [TestCase("MSBuildProjectFullPath")]
+    [TestCase("TargetFramework")]
+    [TestCase("TargetPath")]
+    public void RejectsNonStringProjectFields(string field)
+    {
+        // Arrange
+        var properties = new JsonObject { ["TargetPath"] = Target, ["MSBuildProjectFullPath"] = Project };
+        properties[field] = false;
+        var entry = new { Filename = "System", Extension = ".dll", FrameworkReferenceName = "Microsoft.NETCore.App" };
+        var snapshot = new { Properties = properties, Items = new { ReferencePath = new[] { entry } } };
+        File.WriteAllText(Snapshot, JsonSerializer.Serialize(snapshot));
+        var sut = new SnapshotReferences();
+
+        // Act
+        var result = sut.Read(Project);
 
         // Assert
         Assert.That(result, Has
