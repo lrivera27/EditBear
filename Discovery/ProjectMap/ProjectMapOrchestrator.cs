@@ -1,11 +1,15 @@
 namespace EditBear.Discovery;
 
 public class ProjectMapOrchestrator(
+    ParseProjectMapUseCase parseProjectMap,
     DiscoverFilesUseCase discoverFiles,
-    InspectProjectsUseCase inspectProjects) : IOrchestrator<DiscoverFilesRequest, ProjectMapResult>
+    InspectProjectsUseCase inspectProjects) : IOrchestrator<List<string>, ProjectMapResult>
 {
-    public Result<ProjectMapResult> Orchestrate(DiscoverFilesRequest request)
+    public Result<ProjectMapResult> Orchestrate(List<string> arguments)
     {
+        // Resolve the optional workspace directory
+        var request = parseProjectMap.Execute(arguments);
+
         // Enumerate files under the workspace root
         var files = discoverFiles.Execute(request);
 

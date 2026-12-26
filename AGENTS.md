@@ -20,7 +20,7 @@
 
 ## Vertical slices
 
-- [12] Group related CLI operations under one capability Command to limit root folders. Give each independent application operation a UseCase. Call single UseCases directly. Extract an Orchestrator for a distinct multi-operation workflow. Prefer the simplest structure that hides meaningful complexity. Keep decisions that change together private. Separate pure calculations from I/O for independent testing.
+- [12] Group related CLI operations under one capability Command. The command or processor owns the end-to-end user operation. An orchestrator coordinates a cohesive section of that work, even when only one command needs it. Give independent operations their own reusable use cases. Call a lone use case directly so each layer has a purpose.
 
 ### Architectural decision table
 
@@ -30,16 +30,16 @@
 | Shared stateless logic | Pure helper |
 | Pure behavior natural to an existing type | Extension method |
 | Independent application operation | UseCase |
-| Grouping related UseCases simplifies coordination | Orchestrator |
-| Workflow entry point | Processor or CLI Command |
+| Cohesive sequence of use cases, including operation-specific parsing | Orchestrator |
+| End-to-end user operation and reporting | Processor or CLI Command |
 | Data transport | DTO |
 | Complex, configurable object construction | Builder |
 | Predetermined creation that hides setup | Factory |
 
 - [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Implement `IUseCase<TRequest, TResponse>` with exactly one typed request and a `Result<TResponse>` return value. Group related inputs in the request so callers can propagate failures through `Execute`.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
-- [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
-- [46] Place each operation at the lowest level that owns all consumers of its result. Move an application step into the reusable workflow when the command only forwards its result there. Keep it in the command or processor when the result selects between sibling workflows or feeds another independent operation. Keep CLI parsing, stream I/O and reporting at the boundary even with one consumer so the workflow remains reusable.
+- [15] Program.cs dispatches. Commands select the operation and report the outcome. An orchestrator may accept CLI arguments and pass them to a parsing use case. Keep parsing rules, validation and I/O inside the operations that perform them so the orchestrator only sequences and guards.
+- [46] Place each step at the lowest level that owns all consumers of its result. This includes CLI parsing. Move the parser into the orchestrator if only that section uses the request. Parse once in the command or processor when it also needs the result for routing, another workflow or reporting. Reuse is a benefit of an orchestrator, never a prerequisite.
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Keep operation-specific types beside their UseCase. Keep workflow requests and results beside their orchestrator. Give reusable operations their own folder at the nearest common feature root. Reserve its Shared/ for supporting types shared by siblings so operations stay visible.
 - [17] Give supporting classes a role from the table. Keep helpers beside callers. Use private instance methods and fields. No `private static` declarations. Pure DI. Inject via constructors, default to concrete types. Compose only the selected command at dispatch to avoid startup work. Name orchestrator variables and parameters after their type in camelCase.
 - [18] Keep requests, timers and locks local. Use sessions as processors only for state spanning interactions. Pass whole batches to owning UseCases for planning, parallelism and source-ordered errors. Never Execute via callbacks.
@@ -54,7 +54,7 @@
 
 - [33] Processor.Process (CLI Command.Run) validates boundary input and calls the Orchestrator or single UseCase inside a final try/catch. Let cancellation propagate when applicable. Log any unexpected exception that reaches this boundary and return a safe failure without exposing internal details to the caller.
 - [34] Keep the full sequence, guards and routing branches in `Orchestrate` so the workflow reads top to bottom. Avoid private methods in orchestrators. Keep business rules in the UseCase that owns them. Let unexpected exceptions reach the Processor.
-- [36] In orchestrators, name each intermediate result and pass it to the next compatible UseCase with `next.Execute(result)`. The extension delegates to `result.Bind(next)` so failures skip dependent operations and each result stays visible in the debugger. Use ordinary C# branches and match `Result<T>.Success` before reading a value for routing.
+- [36] In orchestrators, name each intermediate result and pass it to the next compatible UseCase with `next.Execute(result)`. The extension delegates to `result.Bind(next)` so failures skip dependent operations and each result stays visible in the debugger. When routing or selecting a request property requires the value, guard with a `Result<T>.Success` pattern and return `result.PropagateFailure<TResponse>()` on failure.
 - [45] Allow only direct `Execute` steps, named results, routing guards and returns in orchestrators. Pass named inputs or a request property such as `request.FileSearch`. Keep callbacks, inline transformations, nested calls and direct `Map` or `Bind` calls out of the workflow. Each use case accepts only the inputs it needs and returns only what it produces.
 - [48] Join independent inputs with the railway extension `consumer.Execute(first, second)`. The receiving request implements `ICombinedRequest` and assembles its fields in `From` after both inputs succeed. The first failure in argument order wins. Keep the use case's single-request entry point available to direct callers. Never pass unrelated workflow context through an intermediate operation.
 - [37] Share discovery and reading in one lookup orchestrator for bare names and qualified symbols. Branch on `RequiresBinding` so only qualified searches pay for compilation. Keep position-based definitions separate and require a compiled scope for both semantic search and definition resolution.

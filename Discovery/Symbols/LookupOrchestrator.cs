@@ -1,15 +1,24 @@
 namespace EditBear.Discovery.Symbols;
 
 public class LookupOrchestrator(
+    ParseLookupUseCase parseLookup,
     DiscoverFilesUseCase discoverFiles,
     PrepareLookupUseCase prepareLookup,
     ReadScopeUseCase readScope,
     SearchNamesUseCase searchNames,
     CompileScopeUseCase compileScope,
-    SearchSymbolsUseCase searchSymbols) : IOrchestrator<LookupRequest, LookupResult>
+    SearchSymbolsUseCase searchSymbols) : IOrchestrator<List<string>, LookupResult>
 {
-    public Result<LookupResult> Orchestrate(LookupRequest request)
+    public Result<LookupResult> Orchestrate(List<string> arguments)
     {
+        // Parse the selectors, search path and options
+        var parsed = parseLookup.Execute(arguments);
+
+        if (parsed is not Result<LookupRequest>.Success { Value: var request })
+        {
+            return parsed.PropagateFailure<LookupResult>();
+        }
+
         // Select the named file or walk the requested search root
         var files = discoverFiles.Execute(request.FileSearch);
 

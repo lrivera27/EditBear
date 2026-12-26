@@ -15,6 +15,11 @@ public class ParseInspectionUseCase : IUseCase<List<string>, List<InspectionRequ
 
     public Result<List<InspectionRequest>> Execute(List<string> args)
     {
+        if (args is not ["inspect", _, ..])
+        {
+            return new Result<List<InspectionRequest>>.Failure(Usage);
+        }
+
         // Expand a single folder into source file outlines
         if (args.Count == 2 && Directory.Exists(args[1]))
         {

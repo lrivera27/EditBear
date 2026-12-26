@@ -5,18 +5,14 @@ using EditBear.Discovery.Symbols;
 namespace EditBear.Discovery;
 
 public class DiscoveryCommand(
-    ParseInspectionUseCase parseInspection,
-    InspectSourcesUseCase inspectSources,
+    InspectOrchestrator inspectOrchestrator,
     ParseDefinitionsArgumentsUseCase parseDefinitionsArguments,
     DefinitionsOrchestrator definitionsOrchestrator,
     DefinitionLocationFormatter definitionLocations,
-    ParseLookupUseCase parseLookup,
     LookupOrchestrator lookupOrchestrator,
-    ParseDefinitionUseCase parseDefinition,
     DefinitionOrchestrator definitionOrchestrator,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
-    TextReader? input,
     TextWriter output,
     TextWriter error)
 {
@@ -27,8 +23,6 @@ public class DiscoveryCommand(
     internal const string FindName = "find";
     internal const string FocusName = "focus";
     internal const string MapName = "map";
-    private const string TaskFlag = "--task";
-    private const string RootFlag = "--root";
     private const int Success = 0;
     private const int Failure = 1;
 
@@ -57,11 +51,8 @@ public class DiscoveryCommand(
 
     private int Inspect(List<string> arguments)
     {
-        // Translate the file arguments and options into inspection requests
-        var requests = parseInspection.Execute(arguments);
-
         // Inspect the selected files and members in request order
-        var result = inspectSources.Execute(requests);
+        var result = inspectOrchestrator.Orchestrate(arguments);
 
         if (result is Result<InspectionResult>.Failure failure)
         {
@@ -154,22 +145,16 @@ public class DiscoveryCommand(
 
     private int Lookup(List<string> arguments)
     {
-        // Parse the selectors, search path and options
-        var request = parseLookup.Execute(arguments);
-
         // Look up the requested names or symbols
-        var matches = lookupOrchestrator.Orchestrate(request);
+        var matches = lookupOrchestrator.Orchestrate(arguments);
 
         return Report(matches);
     }
 
     private int Definition(List<string> arguments)
     {
-        // Parse the source position and optional calling project
-        var request = parseDefinition.Execute(arguments);
-
         // Resolve the symbol at the requested position
-        var result = definitionOrchestrator.Orchestrate(request);
+        var result = definitionOrchestrator.Orchestrate(arguments);
 
         return Report(result);
     }
@@ -195,17 +180,8 @@ public class DiscoveryCommand(
 
     private int Map(List<string> arguments)
     {
-        var root = arguments.Count == 2 ? arguments[1] : ".";
-
-        if (arguments.Count > 2 || !Directory.Exists(root))
-        {
-            return ReportError("Usage: map [directory]");
-        }
-
-        var request = new DiscoverFilesRequest { Path = root, Scope = SourceScope.Workspace };
-
         // Map projects to their declared dependencies
-        var map = projectMapOrchestrator.Orchestrate(request);
+        var map = projectMapOrchestrator.Orchestrate(arguments);
 
         if (map is not Result<ProjectMapResult>.Success { Value: var result })
         {
@@ -224,15 +200,8 @@ public class DiscoveryCommand(
 
     private int Focus(List<string> arguments)
     {
-        var request = ReadFocusRequest(arguments);
-
-        if (request == null)
-        {
-            return ReportError(ParseFocusQueryUseCase.Usage);
-        }
-
         // Find source excerpts that match the terms or task description
-        var focus = focusOrchestrator.Orchestrate(request);
+        var focus = focusOrchestrator.Orchestrate(arguments);
 
         if (focus is not Result<FocusResult>.Success { Value: var result })
         {
@@ -240,42 +209,6 @@ public class DiscoveryCommand(
         }
 
         return ReportFocus(result);
-    }
-
-    private FocusRequest? ReadFocusRequest(List<string> arguments)
-    {
-        var terms = arguments[1..];
-        var path = ".";
-
-        if (terms is [.., RootFlag, var folder])
-        {
-            path = folder;
-            terms = terms[..^2];
-        }
-
-        if (!Directory.Exists(path))
-        {
-            return null;
-        }
-
-        var directory = new DirectoryInfo(path);
-
-        if (terms is not [TaskFlag])
-        {
-            return new FocusRequest { Directory = directory, Terms = terms };
-        }
-
-        if (input == null)
-        {
-            return null;
-        }
-
-        // Read one extra character to distinguish a full description from a truncated one
-        var buffer = new char[ParseFocusQueryUseCase.MaximumTaskLength + 1];
-        var length = input.ReadBlock(buffer, 0, buffer.Length);
-        var description = new string(buffer, 0, length);
-
-        return new FocusRequest { Directory = directory, Description = description };
     }
 
     private int ReportFocus(FocusResult result)

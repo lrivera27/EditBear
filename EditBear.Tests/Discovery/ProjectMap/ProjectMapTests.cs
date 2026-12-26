@@ -21,8 +21,8 @@ public class ProjectMapTests
         var testFileNames = new TestFileNames();
         var discoverFiles = new DiscoverFilesUseCase(testFileNames);
         var inspectProjects = new InspectProjectsUseCase();
-        var sut = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
-        var request = new DiscoverFilesRequest { Path = root.FullName, Scope = SourceScope.Workspace };
+        var parseProjectMap = new ParseProjectMapUseCase();
+        var sut = new ProjectMapOrchestrator(parseProjectMap, discoverFiles, inspectProjects);
         var build = root.CreateSubdirectory("obj");
         File.WriteAllText(Path.Combine(build.FullName, "Ignore.csproj"), "invalid");
         File.WriteAllText(Path.Combine(root.FullName, "Legacy.vbproj"), "<Project/>");
@@ -38,7 +38,7 @@ public class ProjectMapTests
             """);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(["map", root.FullName]);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<ProjectMapResult>.Success>());

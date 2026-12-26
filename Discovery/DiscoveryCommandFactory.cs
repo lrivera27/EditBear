@@ -9,7 +9,6 @@ public class DiscoveryCommandFactory
     {
         var testFileNames = new TestFileNames();
         var discoverFiles = new DiscoverFilesUseCase(testFileNames);
-        var parseFocusQuery = new ParseFocusQueryUseCase();
         var decoder = new SourceDecoder();
 
         references ??= [];
@@ -27,6 +26,7 @@ public class DiscoveryCommandFactory
         var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
         var parseLookup = new ParseLookupUseCase(references);
         var lookupOrchestrator = new LookupOrchestrator(
+            parseLookup,
             discoverFiles,
             prepareLookup,
             readScope,
@@ -37,18 +37,22 @@ public class DiscoveryCommandFactory
         var parseDefinition = new ParseDefinitionUseCase(references);
         var definition = new DefinitionUseCase(binding);
         var definitionOrchestrator = new DefinitionOrchestrator(
+            parseDefinition,
             discoverFiles,
             prepareLookup,
             readScope,
             compileScope,
             definition);
 
+        var parseFocusArguments = new ParseFocusArgumentsUseCase(input);
+        var parseFocusQuery = new ParseFocusQueryUseCase();
         var focusSource = new FocusSource(testFileNames);
         var focus = new FocusUseCase(decoder, focusSource);
-        var focusOrchestrator = new FocusOrchestrator(parseFocusQuery, discoverFiles, focus);
+        var focusOrchestrator = new FocusOrchestrator(parseFocusArguments, parseFocusQuery, discoverFiles, focus);
 
+        var parseProjectMap = new ParseProjectMapUseCase();
         var inspectProjects = new InspectProjectsUseCase();
-        var projectMapOrchestrator = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
+        var projectMapOrchestrator = new ProjectMapOrchestrator(parseProjectMap, discoverFiles, inspectProjects);
 
         var parseDefinitionsArguments = new ParseDefinitionsArgumentsUseCase();
         var prepareDefinitions = new PrepareDefinitionsUseCase();
@@ -58,20 +62,17 @@ public class DiscoveryCommandFactory
 
         var parseInspection = new ParseInspectionUseCase();
         var inspectSources = new InspectSourcesUseCase();
+        var inspectOrchestrator = new InspectOrchestrator(parseInspection, inspectSources);
 
         return new DiscoveryCommand(
-            parseInspection,
-            inspectSources,
+            inspectOrchestrator,
             parseDefinitionsArguments,
             definitionsOrchestrator,
             definitionLocations,
-            parseLookup,
             lookupOrchestrator,
-            parseDefinition,
             definitionOrchestrator,
             focusOrchestrator,
             projectMapOrchestrator,
-            input,
             output,
             error);
     }

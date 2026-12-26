@@ -21,10 +21,10 @@ public class LookupOrchestratorTests
         // Arrange
         var sut = CreateOrchestrator();
         var path = Path.Combine(root.FullName, "Missing");
-        var request = new LookupRequest { Verb = "find", Path = path, Selectors = ["Store"] };
+        var arguments = new List<string> { "find", "Store", path };
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
@@ -39,20 +39,13 @@ public class LookupOrchestratorTests
         // Arrange
         var sut = CreateOrchestrator();
         var expected = $"Store name candidates: 2{Environment.NewLine}";
-        var request = new LookupRequest
-        {
-            Verb = "find",
-            Path = root.FullName,
-            Selectors = ["Store"],
-            ExcludeTests = true,
-            CountOnly = true
-        };
+        var arguments = new List<string> { "find", "Store", root.FullName, "--exclude-tests", "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class Store { }");
         File.WriteAllText(Path.Combine(root.FullName, "App.vb"), "Class Store\nEnd Class");
         File.WriteAllText(Path.Combine(root.FullName, "AppTests.cs"), "class Store { }");
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Has
@@ -66,12 +59,12 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Verb = "find", Path = root.FullName, Selectors = ["Store"] };
+        var arguments = new List<string> { "find", "Store", root.FullName };
         File.WriteAllBytes(Path.Combine(root.FullName, "A.cs"), [0x80]);
         File.WriteAllText(Path.Combine(root.FullName, "B.cs"), "class Store { }");
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
@@ -89,13 +82,13 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Verb = "find", Path = root.FullName, Selectors = ["Store"] };
+        var arguments = new List<string> { "find", "Store", root.FullName };
         File.WriteAllText(Path.Combine(root.FullName, file), source);
         File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
         File.WriteAllText(Path.Combine(root.FullName, "C.cs"), "class Other { }");
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
@@ -123,13 +116,7 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest
-        {
-            Verb = verb,
-            Path = root.FullName,
-            Selectors = [selector],
-            CountOnly = true
-        };
+        var arguments = new List<string> { verb, selector, root.FullName, "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
             class Store
             {
@@ -139,7 +126,7 @@ public class LookupOrchestratorTests
             """);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
@@ -154,13 +141,7 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest
-        {
-            Verb = "find",
-            Path = root.FullName,
-            Selectors = ["Store", "store", "@Store", "Store"],
-            CountOnly = true
-        };
+        var arguments = new List<string> { "find", "Store", root.FullName, "--next", "store", "--next", "@Store", "--next", "Store", "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class @Store { }");
         File.WriteAllText(Path.Combine(root.FullName, "B.vb"), "Class STORE\nEnd Class");
         var expected = $"Store name candidates: 2{Environment.NewLine}" +
@@ -169,7 +150,7 @@ public class LookupOrchestratorTests
             $"Store name candidates: 2{Environment.NewLine}";
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
@@ -184,7 +165,7 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Verb = "callers", Path = root.FullName, Selectors = ["Load"] };
+        var arguments = new List<string> { "callers", "Load", root.FullName };
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
             class Store
             {
@@ -196,7 +177,7 @@ public class LookupOrchestratorTests
             """);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
@@ -215,17 +196,12 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest
-        {
-            Verb = "find",
-            Path = root.FullName,
-            Selectors = ["Store", "Other"]
-        };
+        var arguments = new List<string> { "find", "Store", root.FullName, "--next", "Other" };
         File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }\nclass Other { }");
         File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
@@ -239,20 +215,20 @@ public class LookupOrchestratorTests
     }
 
     [Test]
-    public void EmptyNameListCannotProduceASuccessfulReport()
+    public void MissingSelectorStopsAtArgumentParsing()
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Verb = "find", Path = root.FullName };
+        var arguments = new List<string> { "find" };
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
         Assert.That(result, Has
             .Property("Error")
-            .EqualTo("Expected at least one name."));
+            .StartsWith("Usage: find"));
     }
 
     [Test]
@@ -260,18 +236,12 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest
-        {
-            Verb = "find",
-            Path = root.FullName,
-            Selectors = ["Store", "Other"],
-            CountOnly = true
-        };
+        var arguments = new List<string> { "find", "Store", root.FullName, "--next", "Other", "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }");
         File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
@@ -289,13 +259,7 @@ public class LookupOrchestratorTests
     {
         // Arrange
         var sut = CreateOrchestrator([]);
-        var request = new LookupRequest
-        {
-            Verb = verb,
-            Path = root.FullName,
-            Selectors = ["Store.Load"],
-            CountOnly = true
-        };
+        var arguments = new List<string> { verb, "Store.Load", root.FullName, "--count" };
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { public void Load() { } }");
         File.WriteAllText(Path.Combine(root.FullName, "Other.cs"), """
             class Other
@@ -306,7 +270,7 @@ public class LookupOrchestratorTests
             """);
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Has
@@ -322,16 +286,12 @@ public class LookupOrchestratorTests
         // Arrange
         var missingReference = Path.Combine(root.FullName, "Missing.dll");
         var sut = CreateOrchestrator([missingReference]);
-        var request = new LookupRequest
-        {
-            Verb = "callers",
-            Path = Path.Combine(root.FullName, file),
-            Selectors = ["Store.Load"]
-        };
+        var path = Path.Combine(root.FullName, file);
+        var arguments = new List<string> { "callers", "Store.Load", path };
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { }");
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Has
@@ -346,18 +306,19 @@ public class LookupOrchestratorTests
         // Arrange
         var missingReference = Path.Combine(root.FullName, "Missing.dll");
         var sut = CreateOrchestrator([missingReference]);
-        var request = new LookupRequest { Verb = "references", Path = root.FullName, Selectors = ["Load"] };
+        var arguments = new List<string> { "references", "Load", root.FullName };
 
         // Act
-        var result = sut.Orchestrate(request);
+        var result = sut.Orchestrate(arguments);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
     }
 
-    private LookupOrchestrator CreateOrchestrator(List<string>? references = null)
+    private LookupOrchestrator CreateOrchestrator(List<string>? compilerReferences = null)
     {
-        references ??= [];
+        compilerReferences ??= [];
+        var parseLookup = new ParseLookupUseCase([]);
         var testFiles = new TestFileNames();
         var discoverFiles = new DiscoverFilesUseCase(testFiles);
         var settings = new ProjectSettings();
@@ -365,7 +326,7 @@ public class LookupOrchestratorTests
         var prepareLookup = new PrepareLookupUseCase(settings, projects);
         var decoder = new SourceDecoder();
         var readScope = new ReadScopeUseCase(decoder);
-        var compileScope = new CompileScopeUseCase(references);
+        var compileScope = new CompileScopeUseCase(compilerReferences);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
@@ -375,6 +336,7 @@ public class LookupOrchestratorTests
         var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
 
         return new LookupOrchestrator(
+            parseLookup,
             discoverFiles,
             prepareLookup,
             readScope,

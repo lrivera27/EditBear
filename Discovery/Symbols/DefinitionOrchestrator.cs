@@ -1,14 +1,23 @@
 namespace EditBear.Discovery.Symbols;
 
 public class DefinitionOrchestrator(
+    ParseDefinitionUseCase parseDefinition,
     DiscoverFilesUseCase discoverFiles,
     PrepareLookupUseCase prepareLookup,
     ReadScopeUseCase readScope,
     CompileScopeUseCase compileScope,
-    DefinitionUseCase definition) : IOrchestrator<LookupRequest, LookupResult>
+    DefinitionUseCase definition) : IOrchestrator<List<string>, LookupResult>
 {
-    public Result<LookupResult> Orchestrate(LookupRequest request)
+    public Result<LookupResult> Orchestrate(List<string> arguments)
     {
+        // Parse the source position and optional calling project
+        var parsed = parseDefinition.Execute(arguments);
+
+        if (parsed is not Result<LookupRequest>.Success { Value: var request })
+        {
+            return parsed.PropagateFailure<LookupResult>();
+        }
+
         // Prepare a lazy search of the current checkout
         var files = discoverFiles.Execute(request.FileSearch);
 
