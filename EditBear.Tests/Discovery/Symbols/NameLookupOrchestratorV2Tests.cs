@@ -21,13 +21,13 @@ public class NameLookupOrchestratorV2Tests
         // Arrange
         var sut = CreateOrchestrator();
         var path = Path.Combine(root.FullName, "Missing");
-        var request = new LookupRequest { Path = path, Selectors = ["Store"] };
+        var request = new LookupRequest { Verb = "find", Path = path, Selectors = ["Store"] };
 
         // Act
         var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
         Assert.That(result, Has.Property("Error").Contains("Choose an existing directory"));
     }
 
@@ -36,7 +36,7 @@ public class NameLookupOrchestratorV2Tests
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Path = root.FullName, Selectors = ["Store"] };
+        var request = new LookupRequest { Verb = "find", Path = root.FullName, Selectors = ["Store"] };
         File.WriteAllBytes(Path.Combine(root.FullName, "A.cs"), [0x80]);
         File.WriteAllText(Path.Combine(root.FullName, "B.cs"), "class Store { }");
 
@@ -44,18 +44,18 @@ public class NameLookupOrchestratorV2Tests
         var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Failure>());
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
         Assert.That(result, Has.Property("Error").Contains("Unsupported encoding"));
         Assert.That(result, Has.Property("Error").Contains("A.cs"));
     }
 
     [TestCase("A.cs", "class Store { }")]
     [TestCase("A.vb", "Class Store\nEnd Class")]
-    public void LaterReadFailurePreservesEarlierSourcesForSearch(string file, string source)
+    public void LaterReadFailureReportsEarlierMatchesWithoutTotals(string file, string source)
     {
         // Arrange
         var sut = CreateOrchestrator();
-        var request = new LookupRequest { Path = root.FullName, Selectors = ["Store"] };
+        var request = new LookupRequest { Verb = "find", Path = root.FullName, Selectors = ["Store"] };
         File.WriteAllText(Path.Combine(root.FullName, file), source);
         File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
         File.WriteAllText(Path.Combine(root.FullName, "C.cs"), "class Other { }");
@@ -64,9 +64,157 @@ public class NameLookupOrchestratorV2Tests
         var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("ReadFailure").Contains("B.cs"));
-        Assert.That(result, Has.Property("Value").Property("Sources").Count.EqualTo(1));
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
+        Assert.That(result, Has.Property("Error").Contains("B.cs"));
+        Assert.That(result, Has.Property("PartialOutput").Contains(file + ":1"));
+        Assert.That(result, Has.Property("PartialOutput").Not.Contains("name candidates"));
+        Assert.That(result, Has.Property("PartialOutput").Not.Contains("C.cs"));
+    }
+
+    [TestCase("find", "Load", "Load name candidates: 3")]
+    [TestCase("references", "Load", "Load name candidates: 2")]
+    [TestCase("callers", "Load", "Load name candidates: 1")]
+    [TestCase("find", "load", "load name candidates: 0")]
+    [TestCase("find", "Missing", "Missing name candidates: 0")]
+    public void CountsOnlyTheRequestedKindsOfMatch(string verb, string selector, string expected)
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest
+        {
+            Verb = verb,
+            Path = root.FullName,
+            Selectors = [selector],
+            CountOnly = true
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            class Store
+            {
+                void Load() { }
+                void Run() { Load(); var name = nameof(Load); }
+            }
+            """);
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
+        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(expected + Environment.NewLine));
+    }
+
+    [Test]
+    public void RepeatedSelectorsKeepTheirOrderAndRespectEachLanguage()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest
+        {
+            Verb = "find",
+            Path = root.FullName,
+            Selectors = ["Store", "store", "@Store", "Store"],
+            CountOnly = true
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class @Store { }");
+        File.WriteAllText(Path.Combine(root.FullName, "B.vb"), "Class STORE\nEnd Class");
+        var expected = $"Store name candidates: 2{Environment.NewLine}" +
+            $"store name candidates: 1{Environment.NewLine}" +
+            $"@Store name candidates: 2{Environment.NewLine}" +
+            $"Store name candidates: 2{Environment.NewLine}";
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
+        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(expected));
+    }
+
+    [Test]
+    public void CallerReportIncludesTheEnclosingMethodAndSourceLine()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest { Verb = "callers", Path = root.FullName, Selectors = ["Load"] };
+        File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
+            class Store
+            {
+                void Run()
+                {
+                    Load();
+                }
+            }
+            """);
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
+        Assert.That(result, Has.Property("Value").Property("Text").Contains("Store.cs:5 in Run  Load();"));
+        Assert.That(result, Has.Property("Value").Property("Text").Contains("Load name candidates: 1"));
+    }
+
+    [Test]
+    public void IncompleteBatchStopsAfterTheFirstName()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest
+        {
+            Verb = "find",
+            Path = root.FullName,
+            Selectors = ["Store", "Other"]
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }\nclass Other { }");
+        File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
+        Assert.That(result, Has.Property("PartialOutput").Contains("A.cs:1"));
+        Assert.That(result, Has.Property("PartialOutput").Not.Contains("A.cs:2"));
+    }
+
+    [Test]
+    public void EmptyNameListCannotProduceASuccessfulReport()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest { Verb = "find", Path = root.FullName };
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
+        Assert.That(result, Has.Property("Error").EqualTo("Expected at least one name."));
+    }
+
+    [Test]
+    public void CountOnlyOmitsIncompleteTotals()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var request = new LookupRequest
+        {
+            Verb = "find",
+            Path = root.FullName,
+            Selectors = ["Store", "Other"],
+            CountOnly = true
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }");
+        File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
+        Assert.That(result, Has.Property("Error").Contains("B.cs"));
+        Assert.That(result, Has.Property("PartialOutput").Empty);
     }
 
     private NameLookupOrchestratorV2 CreateOrchestrator()
@@ -77,6 +225,11 @@ public class NameLookupOrchestratorV2Tests
         var decoder = new SourceDecoder();
         var readScope = new ReadScopeUseCaseV2(decoder);
 
-        return new NameLookupOrchestratorV2(discoverFiles, readScope);
+        var binding = new SymbolBinding();
+        var classifier = new NameClassifier(binding);
+        var formatter = new LookupFormatter();
+        var search = new SearchUseCaseV2(classifier, formatter);
+
+        return new NameLookupOrchestratorV2(discoverFiles, readScope, search);
     }
 }
