@@ -27,7 +27,7 @@ public class LoadRefactoringUseCase(SourceWriter writer)
         var metadata = Directory.EnumerateFiles(runtime, "*.dll")
             .Where(path => !path.EndsWith(".Native.dll", StringComparison.OrdinalIgnoreCase))
             .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll")
-            .Concat(references).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Concat(references).Distinct(SourcePaths.Comparer)
             .Select(path => MetadataReference.CreateFromFile(path)).ToList();
         foreach (var reference in references)
         {

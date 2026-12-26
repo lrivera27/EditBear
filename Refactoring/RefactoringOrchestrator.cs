@@ -64,7 +64,7 @@ public class RefactoringOrchestrator(
             return new Result<RefactoringPlan>.Failure(edit.Error);
         }
 
-        var paths = plan.Files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var paths = plan.Files.Select(file => file.Path).ToHashSet(SourcePaths.Comparer);
         foreach (var group in edit.Groups)
         {
             group.Paths = group.Paths.Select(path => Path.GetFullPath(path, plan.Root)).ToList();

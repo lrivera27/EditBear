@@ -92,4 +92,25 @@ public class EditingCommandTests
         Assert.That(result, Is.TypeOf<Result<List<EditBear.Writing.SourceChange>>.Failure>());
         Assert.That(File.Exists(path), Is.False);
     }
+
+    [Test]
+    [Platform("Linux")]
+    public void CaseDistinctTargetsArePlannedIndependently()
+    {
+        // Arrange
+        var first = Path.Combine(folder.FullName, "Api.cs");
+        var second = Path.Combine(folder.FullName, "api.cs");
+        File.WriteAllText(first, "class A { int Read() => 5; }");
+        File.WriteAllText(second, "class B { int Read() => 5; }");
+        var factory = new EditingFactory();
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", first, second, "--in", "Read", "--replace", "5", "7", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText(first), Is.EqualTo("class A { int Read() => 7; }"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("class B { int Read() => 7; }"));
+    }
 }

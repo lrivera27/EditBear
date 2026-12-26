@@ -33,7 +33,7 @@ public class CompleteGenerationUseCase(SourceWriter writer, GenerationRules rule
 
         foreach (var existing in plan.Reused)
         {
-            var changed = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(existing.Key, StringComparison.OrdinalIgnoreCase));
+            var changed = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(existing.Key, SourcePaths.Comparison));
             if (changed || writer.Read(existing.Key) != existing.Value)
             {
                 return $"Conflicting extraction: {existing.Key}";

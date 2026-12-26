@@ -78,12 +78,12 @@ public class RefactoringPlan
     public SyntaxTree? Tree(string file)
     {
         var path = Path.GetFullPath(file, Root);
-        return Compilation.SyntaxTrees.FirstOrDefault(t => string.Equals(t.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        return Compilation.SyntaxTrees.FirstOrDefault(t => string.Equals(t.FilePath, path, SourcePaths.Comparison));
     }
 
     public string? Create(string path, string text, string? source = null)
     {
-        if (Path.Exists(path) || Files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase)))
+        if (Path.Exists(path) || Files.Any(f => string.Equals(f.Path, path, SourcePaths.Comparison)))
         {
             return $"Destination already exists: {path}";
         }
@@ -130,7 +130,7 @@ public class RefactoringPlan
     {
         _types = null;
         _models.Clear();
-        var files = Files.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+        var files = Files.ToDictionary(file => file.Path, SourcePaths.Comparer);
         var sources = Compilation.SyntaxTrees.Where(tree => tree.FilePath.Length > 0).ToList();
         if (files.Count != sources.Count)
         {

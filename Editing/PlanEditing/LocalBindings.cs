@@ -7,7 +7,7 @@ namespace EditBear.Editing;
 public class LocalBindings(List<SourceChange> changes, List<string> references)
 {
     private readonly CompilationReferences metadata = new();
-    private readonly Dictionary<string, CSharpCompilation> projects = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CSharpCompilation> projects = new(SourcePaths.Comparer);
 
     public SemanticModel? Bind(EditSource source)
     {
@@ -37,11 +37,11 @@ public class LocalBindings(List<SourceChange> changes, List<string> references)
             compilation = CSharpCompilation.Create("Binding", trees, resolved, options);
         }
 
-        var paths = changes.ToDictionary(c => Path.GetFullPath(c.Path), StringComparer.OrdinalIgnoreCase);
+        var paths = changes.ToDictionary(c => Path.GetFullPath(c.Path), SourcePaths.Comparer);
         var current = Path.GetFullPath(source.Path);
         foreach (var tree in compilation.SyntaxTrees)
         {
-            if (tree.FilePath.Equals(current, StringComparison.OrdinalIgnoreCase))
+            if (tree.FilePath.Equals(current, SourcePaths.Comparison))
             {
                 compilation = compilation.ReplaceSyntaxTree(tree, source.Root.SyntaxTree);
                 continue;

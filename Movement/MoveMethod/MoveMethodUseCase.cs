@@ -45,7 +45,7 @@ public class MoveMethodUseCase(MovementFiles files, MovementCompiler compiler)
 
         var source = compiler.Read(Path.GetFullPath(sourcePath));
         var target = compiler.Read(Path.GetFullPath(destinationPath));
-        if (StringComparer.OrdinalIgnoreCase.Equals(source.FilePath, target.FilePath))
+        if (SourcePaths.Comparer.Equals(source.FilePath, target.FilePath))
         {
             return "Choose different files.";
         }

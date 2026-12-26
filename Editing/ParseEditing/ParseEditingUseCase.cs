@@ -101,7 +101,7 @@ public class ParseEditingUseCase
             group.Paths.AddRange(matches.Select(p => folder == "." ? Path.GetFileName(p) : p));
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(SourcePaths.Comparer);
         foreach (var path in group.Paths)
         {
             if (!seen.Add(Path.GetFullPath(path)))

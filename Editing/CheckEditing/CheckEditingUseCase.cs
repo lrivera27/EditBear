@@ -40,7 +40,7 @@ public class CheckEditingUseCase(List<string> references)
         }
 
         var targets = changes.Where(c => request.CheckedPaths.Contains(c.Path)).ToList();
-        var groups = targets.GroupBy(c => ProjectScope.Find(c.Path) ?? new FileInfo(c.Path).DirectoryName, StringComparer.OrdinalIgnoreCase).ToList();
+        var groups = targets.GroupBy(c => ProjectScope.Find(c.Path) ?? new FileInfo(c.Path).DirectoryName, SourcePaths.Comparer).ToList();
         if (request.ProjectReferences && (references.Count != 0 || groups.Count != 1))
         {
             return "Use --project-references for one project without --reference.";

@@ -21,7 +21,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     private string? Plan(EditingRequest request, List<SourceChange> changes)
     {
         var bindings = new LocalBindings(changes, references ?? []);
-        var byPath = changes.ToDictionary(c => Path.GetFullPath(c.Path), StringComparer.OrdinalIgnoreCase);
+        var byPath = changes.ToDictionary(c => Path.GetFullPath(c.Path), SourcePaths.Comparer);
         foreach (var group in request.Groups)
         {
             for (var index = 0; index < group.Paths.Count; index++)

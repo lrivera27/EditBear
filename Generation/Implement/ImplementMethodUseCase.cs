@@ -93,7 +93,7 @@ public class ImplementMethodUseCase(GenerationCompilation project, GenerationRul
     private CompilationUnitSyntax? Root(CSharpCompilation compilation, string path)
     {
         var fullPath = Path.GetFullPath(path);
-        return compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
+        return compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(fullPath, SourcePaths.Comparison))
             ?.GetCompilationUnitRoot();
     }
 

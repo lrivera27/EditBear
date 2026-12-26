@@ -6,7 +6,7 @@ public class ProjectFiles
 {
     public List<SourceChange> ReadFiles(DirectoryInfo folder, List<SourceChange> changes)
     {
-        var planned = changes.ToDictionary(c => Path.GetFullPath(c.Path), StringComparer.OrdinalIgnoreCase);
+        var planned = changes.ToDictionary(c => Path.GetFullPath(c.Path), SourcePaths.Comparer);
         var files = new List<SourceChange>();
         var reader = new SourceWriter();
         foreach (var path in Paths(folder))

@@ -29,7 +29,7 @@ public class ProjectDiscovery(LookupSourceFiles sourceFiles, ProjectSettings set
             return invalidCaller;
         }
 
-        if (!files.Paths.Contains(source, StringComparer.OrdinalIgnoreCase))
+        if (!files.Paths.Contains(source, SourcePaths.Comparer))
         {
             return "File must be in the calling project.";
         }

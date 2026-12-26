@@ -24,7 +24,7 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
     {
         var request = scope.Request;
         var file = Path.GetRelativePath(Environment.CurrentDirectory, request.Path);
-        var tree = scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase));
+        var tree = scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, SourcePaths.Comparison));
 
         if (tree == null)
         {

@@ -51,7 +51,7 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
             .Split(Path.PathSeparator)
             .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll");
 
-        foreach (var file in framework.Concat(references).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var file in framework.Concat(references).Distinct(SourcePaths.Comparer))
         {
             try
             {

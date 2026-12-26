@@ -61,7 +61,7 @@ public class CreateServiceUseCase(
         var implicitUsings = settings.Descendants("ImplicitUsings").Any(x => x.Value == "enable");
         var compilation = project.Load(true, web, implicitUsings);
         var path = Path.GetFullPath(args[3]);
-        var tree = compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        var tree = compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(path, SourcePaths.Comparison));
         if (tree == null)
         {
             return "Composition source missing.";

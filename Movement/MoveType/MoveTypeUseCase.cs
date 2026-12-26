@@ -53,7 +53,7 @@ public class MoveTypeUseCase(MovementFiles files, MovementCompiler compiler)
         }
 
         var origin = graph.Projects.Find(project => project.Trees.ContainsKey(source));
-        var destination = graph.Projects.Find(project => target.StartsWith(project.DirectoryName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        var destination = graph.Projects.Find(project => target.StartsWith(project.DirectoryName + Path.DirectorySeparatorChar, SourcePaths.Comparison));
         if (origin == null || destination == null || origin == destination)
         {
             return "Choose separate projects.";

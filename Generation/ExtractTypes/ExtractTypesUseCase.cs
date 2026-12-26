@@ -205,7 +205,7 @@ public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules) : I
 
     private string? CheckExisting(GenerationPlan plan, string path, string text)
     {
-        var isSource = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(path, StringComparison.OrdinalIgnoreCase));
+        var isSource = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(path, SourcePaths.Comparison));
         if (isSource || new FileInfo(path).LinkTarget != null || writer.Read(path) != text || !plan.Reused.TryAdd(path, text))
         {
             return $"'{path}' conflicts with the requested extraction.";

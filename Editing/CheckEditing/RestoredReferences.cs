@@ -46,7 +46,7 @@ public class RestoredReferences
         if (Framework is not ("net10.0" or "net8.0") || (int?)assets?["version"] is not (3 or 4)
             || (bool?)status?["success"] != true || (string?)status?["projectFilePath"] != project
             || (string?)restore?["projectPath"] != project || root == null || !Path.IsPathFullyQualified(packages)
-            || !Path.TrimEndingDirectorySeparator(root).Equals(Path.TrimEndingDirectorySeparator(packages), StringComparison.OrdinalIgnoreCase)
+            || !Path.TrimEndingDirectorySeparator(root).Equals(Path.TrimEndingDirectorySeparator(packages), SourcePaths.Comparison)
             || assets?["libraries"] is not JsonObject definitions || assets["targets"]?[Framework] is not JsonObject target)
         {
             return Invalid;

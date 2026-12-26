@@ -5,7 +5,7 @@ namespace EditBear.Writing;
 public class SourceWriter
 {
     private readonly CheckPermissions permissions = new();
-    private readonly Dictionary<string, byte[]> originals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> originals = new(SourcePaths.Comparer);
 
     public string Read(string path)
     {
@@ -35,7 +35,7 @@ public class SourceWriter
         var locks = new List<Mutex>();
         try
         {
-            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var paths = new HashSet<string>(SourcePaths.Comparer);
             foreach (var change in changes)
             {
                 var path = Path.GetFullPath(change.Path);
