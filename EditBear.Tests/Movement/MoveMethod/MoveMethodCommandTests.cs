@@ -114,6 +114,74 @@ public class MoveMethodCommandTests
             Is.EqualTo("Changed B.cs\nChanged C.cs\nChanged A.cs\nVerified 3 written files.\n"));
     }
 
+    [TestCase("--preview")]
+    [TestCase("--apply")]
+    public void RejectsCallerBindingToAnotherClassWithTheDestinationName(string mode)
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        var source = "namespace Library; public class A { public static int M() => 1; }";
+        var destination = "namespace Library; public class B {}";
+        var caller = "using Library; namespace Client; class B { public static int M() => 99; } "
+            + "class Caller { public int Run() => A.M(); }";
+        File.WriteAllText("A.cs", source);
+        File.WriteAllText("B.cs", destination);
+        File.WriteAllText("Caller.cs", caller);
+
+        // Act
+        var status = sut.Run(["move-method", "A.cs", "M", "B.cs", "--update-callers", mode]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("A rewritten call does not resolve to the moved method."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText("A.cs"), Is.EqualTo(source));
+        Assert.That(File.ReadAllText("B.cs"), Is.EqualTo(destination));
+        Assert.That(File.ReadAllText("Caller.cs"), Is.EqualTo(caller));
+    }
+
+    [Test]
+    public void VerifiesCallsShiftedByImportsRemovalAndOtherRewrittenQualifiers()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var source = "using System;\nnamespace Library;\npublic class Origin\n{\n"
+            + "    public static int M(int i) => Math.Abs(i);\n"
+            + "    public int Run() => M(M(-1));\n}\n";
+        var destination = "namespace Library;\npublic class B\n{\n    public int Run() => Origin.M(1) + Origin.M(2);\n}\n";
+        var caller = "using Library; class C { public int Run() => Origin.M(3) + Other.M(); } "
+            + "class Other { public static int M() => 4; }";
+        File.WriteAllText("Origin.cs", source);
+        File.WriteAllText("B.cs", destination);
+        File.WriteAllText("C.cs", caller);
+
+        // Act
+        var status = sut.Run(["move-method", "Origin.cs", "M", "B.cs", "--update-callers", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText("Origin.cs"), Does.Contain("Run() => B.M(B.M(-1));"));
+        Assert.That(File.ReadAllText("B.cs"), Does.StartWith("using System;\n").And.Contain("Run() => B.M(1) + B.M(2);"));
+        Assert.That(File.ReadAllText("C.cs"), Does.Contain("Run() => B.M(3) + Other.M();"));
+    }
+
+    [Test]
+    public void ResolvesConstructedGenericCallsToTheMovedDefinition()
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        File.WriteAllText("A.cs", "public class A { public static T M<T>(T i) => i; }");
+        File.WriteAllText("B.cs", "public class B {}");
+        File.WriteAllText("Caller.cs", "class Caller { public int Run() => A.M<int>(A.M(1)); }");
+
+        // Act
+        var status = sut.Run(["move-method", "A.cs", "M", "B.cs", "--update-callers", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText("Caller.cs"), Is.EqualTo("class Caller { public int Run() => B.M<int>(B.M(1)); }"));
+    }
+
     [Test]
     public void RejectsMethodGroupAfterPlanningDestination()
     {

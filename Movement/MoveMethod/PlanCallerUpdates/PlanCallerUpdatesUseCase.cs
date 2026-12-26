@@ -18,6 +18,7 @@ public class PlanCallerUpdatesUseCase(MethodInsertion insertion) : IUseCase<Plan
 
         // Plan each file against the original compilation, destination first and source last
         var changes = new List<SourceChange>();
+        var callNamePositions = new Dictionary<SyntaxTree, List<int>>();
         var updated = project.Compilation;
         var trees = updated.SyntaxTrees.OrderBy(tree => tree == destination.SyntaxTree ? 0 : tree == method.SyntaxTree ? 2 : 1);
 
@@ -41,6 +42,12 @@ public class PlanCallerUpdatesUseCase(MethodInsertion insertion) : IUseCase<Plan
             if (original != text)
                 changes.Add(new SourceChange { Path = tree.FilePath, Original = original, Text = text });
 
+            if (replacements.Count > 0)
+            {
+                var positions = RewrittenCallPositions(edits, replacements);
+                callNamePositions.Add(replacement, positions);
+            }
+
             updated = updated.ReplaceSyntaxTree(tree, replacement);
         }
 
@@ -49,6 +56,7 @@ public class PlanCallerUpdatesUseCase(MethodInsertion insertion) : IUseCase<Plan
         {
             Compilation = updated,
             Changes = changes,
+            CallNamePositions = callNamePositions,
             DestinationPath = destination.SyntaxTree.FilePath,
             DestinationClass = destination.Identifier.Text
         };
@@ -174,5 +182,24 @@ public class PlanCallerUpdatesUseCase(MethodInsertion insertion) : IUseCase<Plan
             .WithChanges(edits);
 
         return tree.WithChangedText(text);
+    }
+
+    private List<int> RewrittenCallPositions(List<TextChange> edits, List<TextChange> calls)
+    {
+        // Each method name starts just after its qualifier. Earlier edits also shift that position
+        var qualifiers = calls.ToHashSet();
+        var positions = new List<int>();
+        var shift = 0;
+
+        foreach (var edit in edits.OrderBy(change => change.Span.Start))
+        {
+            var replacementLength = edit.NewText?.Length ?? 0;
+            shift += replacementLength - edit.Span.Length;
+
+            if (qualifiers.Contains(edit))
+                positions.Add(edit.Span.End + shift);
+        }
+
+        return positions;
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Movement;
@@ -30,6 +31,12 @@ public class VerifyCallerUpdatesUseCase : IUseCase<VerifyCallerUpdatesRequest, M
 
         if (!before.SequenceEqual(after))
             return new Result<MovementPlan>.Failure("The moved method has different dependencies.");
+
+        var target = current.GetDeclaredSymbol(moved);
+
+        // Reject a successful compilation that redirected a call to a different method
+        if (target == null || !CallsResolveToTarget(updates, target))
+            return new Result<MovementPlan>.Failure("A rewritten call does not resolve to the moved method.");
 
         // Release the complete set of verified edits
         var plan = new MovementPlan { Changes = updates.Changes, MethodNames = [method.Name] };
@@ -66,5 +73,37 @@ public class VerifyCallerUpdatesUseCase : IUseCase<VerifyCallerUpdatesRequest, M
 
             yield return symbol?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? "";
         }
+    }
+
+    private bool CallsResolveToTarget(PlanCallerUpdatesResult updates, IMethodSymbol target)
+    {
+        foreach (var entry in updates.CallNamePositions)
+        {
+            var model = updates.Compilation.GetSemanticModel(entry.Key);
+            var root = entry.Key.GetRoot();
+
+            if (!entry.Value.All(position => MatchesCall(root, position, model, target)))
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool MatchesCall(SyntaxNode root, int position, SemanticModel model, IMethodSymbol target)
+    {
+        var token = root.FindToken(position);
+
+        if (token.Parent is not SimpleNameSyntax name || name.SpanStart != position)
+            return false;
+
+        if (name.Parent is not MemberAccessExpressionSyntax access || access.Name != name)
+            return false;
+
+        if (access.Parent is not InvocationExpressionSyntax call || call.Expression != access)
+            return false;
+
+        var invoked = model.GetSymbolInfo(call).Symbol;
+
+        return SymbolEqualityComparer.Default.Equals(invoked?.OriginalDefinition, target);
     }
 }

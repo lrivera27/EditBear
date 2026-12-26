@@ -22,6 +22,7 @@ public class CommitMovementUseCaseTests
         // Arrange
         var source = Path.Combine(folder.FullName, "A.cs");
         var target = Path.Combine(folder.FullName, "B.cs");
+        var expectedError = $"Source changed: '{source}'.";
         var removal = new Removal { Path = source, Original = [0xEF, 0xBB, 0xBF, 65] };
         var plan = new MovementPlan { Removals = [removal], CopyDestination = target };
         var request = new CommitMovementRequest { Plan = plan, Preview = preview };
@@ -33,7 +34,10 @@ public class CommitMovementUseCaseTests
 
         // Assert
         Assert.That(outcome, Is.TypeOf<Result<MovementPlan>.Failure>());
-        Assert.That(File.ReadAllText(source), Is.EqualTo("A"));
+        Assert.That(outcome, Has
+            .Property(nameof(Result<MovementPlan>.Failure.Error))
+            .EqualTo(expectedError));
+        Assert.That(File.ReadAllBytes(source), Is.EqualTo(new byte[] { 65 }));
         Assert.That(File.Exists(target), Is.False);
     }
 }
