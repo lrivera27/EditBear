@@ -6,7 +6,7 @@
 
 ## C#
 
-- [04] Allman, mandatory braces. Separate each control-flow statement (including if, for, while, return and continue) from adjacent statements with one blank line so branches, loops and exits stand out. Keep one blank line between stages. Short signatures inline, wrap one parameter per line.
+- [04] When an `if` body is one statement written on one line, omit the braces and indent the statement on its own line below the condition. Keep Allman braces for multiline bodies, multiple statements and other blocks so their scope stays clear. Separate each control-flow statement (including if, for, while, return and continue) from adjacent statements with one blank line so branches, loops and exits stand out. Keep one blank line between stages. Short signatures inline, wrap one parameter per line.
 - [05] Use var. Name decisions, transformations and units. Declare constants as PascalCase class members so domain values are easy to find. No local constants. Keep self-explanatory display text inline to avoid indirection. Assign calls before passing results except simple formatting.
 - [43] When a condition combines distinct rules, give each rule a descriptive boolean variable so readers can see what drives the decision. Keep simple checks inline. Evaluate each variable where it is needed and use early exits to preserve evaluation order and short-circuiting.
 - [06] Validate upfront with guard clauses. Never nest ifs. Mark and guard nullable references. No suppression or dummy defaults. Preserve meaningful nulls.
