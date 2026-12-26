@@ -35,7 +35,7 @@
 | Complex, configurable object construction | Builder |
 | Predetermined creation that hides setup | Factory |
 
-- [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Implement `IUseCase<TRequest, TResponse>` when creating or migrating a use case so callers can propagate failures through `Execute`.
+- [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Implement `IUseCase<TRequest, TResponse>` with exactly one typed request and a `Result<TResponse>` return value. Group related inputs in the request so callers can propagate failures through `Execute`.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Entry points own input and reporting, share workflows. Once decomposed, coordinators only sequence and guard. Callers check failures before passing data. Operations own validation.
 - [16] Feature/operation folders, role suffixes, entry points at feature root. Keep single operations flat. Check callers before moves. Preserve feature namespaces. Keep operation-specific types beside their UseCase. Keep workflow requests and results beside their orchestrator. Give reusable operations their own folder at the nearest common feature root. Reserve its Shared/ for supporting types shared by siblings so operations stay visible.
@@ -46,13 +46,14 @@
 
 - [38] Use the Composed Method pattern in `Processor.Process`, `Command.Run` and `UseCase.Execute`. Write the public method as a sequence of steps named in domain terms so it reads like a specification. Keep guards beside the steps they protect. For example, a parser can read options, split arguments into groups, validate the groups and create the request.
 - [39] Follow the Stepdown Rule. Place the public operation first, then its private steps in reading order. Keep each step's details close to it so readers can follow the workflow before exploring implementation details.
-- [40] Place a short `//` comment directly above each workflow call (`Execute`, `Orchestrate` or `Bind`) in commands, their handlers, processors and orchestrators. Label each main step inside `Execute`. Describe what the step does so readers can follow the workflow without jumping to the method definitions.
+- [40] Place a short `//` comment directly above each workflow call (`Execute` or `Orchestrate`) in commands, their handlers, processors and orchestrators. Label each main step inside `Execute`. Describe what the step does so readers can follow the workflow without jumping to the method definitions.
 
 ### Exception handling
 
 - [33] Processor.Process (CLI Command.Run) validates boundary input and calls the Orchestrator or single UseCase inside a final try/catch. Let cancellation propagate when applicable. Log any unexpected exception that reaches this boundary and return a safe failure without exposing internal details to the caller.
 - [34] Keep the full sequence, guards and routing branches in `Orchestrate` so the workflow reads top to bottom. Avoid private methods in orchestrators. Keep business rules in the UseCase that owns them. Let unexpected exceptions reach the Processor.
 - [36] In orchestrators, name each intermediate result and pass it to the next compatible UseCase with `next.Execute(result)`. The extension delegates to `result.Bind(next)` so failures skip dependent operations and each result stays visible in the debugger. Use ordinary C# branches and match `Result<T>.Success` before reading a value for routing.
+- [45] Allow only direct, single-input `Execute` steps, named results, routing guards and returns in orchestrators. Keep callbacks, inline transformations, nested calls and direct `Map` or `Bind` calls out of the workflow. Carry required context in typed results, as in `DiscoverFilesResult<TRequest>`. Each operation owns its output independently of the next consumer so the compiler can reject incompatible steps.
 - [37] Share discovery and reading in one lookup orchestrator for bare names and qualified symbols. Branch on `RequiresBinding` so only qualified searches pay for compilation. Keep position-based definitions separate and require a compiled scope for both semantic search and definition resolution.
 - [35] UseCase.Execute returns ordinary validation failures directly. Catch only specific expected exceptions, scoped to the I/O or API call the UseCase owns. Translate them into failure results where the operation has the context to explain them. Let unexpected exceptions and cancellation propagate.
 

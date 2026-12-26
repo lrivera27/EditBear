@@ -1,6 +1,7 @@
 namespace EditBear.Discovery;
 
 public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
+    : IUseCase<DiscoverFilesResult<ParseFocusQueryResult>, FocusResult>
 {
     private const int TaskExcerptsPerFile = 12;
     private const int LiteralExcerptsPerFile = 4;
@@ -23,39 +24,43 @@ public class FocusUseCase(SourceDecoder decoder, FocusSource focusSource)
     private const int FileWeightDivisor = 4;
     private const int TrimThreshold = RetainedExcerpts * 2;
 
-    public FocusResult Execute(DirectoryInfo directory, FocusTerms terms, IEnumerable<FileInfo> files)
+    public Result<FocusResult> Execute(DiscoverFilesResult<ParseFocusQueryResult> files)
     {
+        var query = files.Request;
+
         try
         {
             // Reject linked directories before enumerating source files
-            if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (query.Directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                return new FocusResult { Error = "Choose a directory without a link." };
+                return new Result<FocusResult>.Failure("Choose a directory without a link.");
             }
 
             // Read source files in batches and retain the strongest excerpts
-            var candidates = FindCandidates(directory, terms, files);
+            var candidates = FindCandidates(query.Directory, query.Terms, files.Files);
 
             if (candidates.Error != null)
             {
-                return new FocusResult { Error = candidates.Error };
+                return new Result<FocusResult>.Failure(candidates.Error);
             }
 
             // Keep a test example even when the main project has hundreds of call sites
             var implementation = Select(candidates.Implementation, ImplementationCharacters, ImplementationSections);
             var tests = Select(candidates.Tests, TestCharacters, TestSections);
 
-            return new FocusResult
+            var result = new FocusResult
             {
                 Matches = [.. implementation, .. tests],
                 FirstSkippedFile = candidates.FirstSkippedFile,
                 SkippedCount = candidates.SkippedCount
             };
+
+            return new Result<FocusResult>.Success(result);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException)
         {
-            return new FocusResult { Error = $"Could not read source. {exception.Message}" };
+            return new Result<FocusResult>.Failure($"Could not read source. {exception.Message}");
         }
     }
 

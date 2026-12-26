@@ -5,9 +5,9 @@ using Microsoft.CodeAnalysis.VisualBasic;
 namespace EditBear.Discovery.Symbols;
 
 public class ReadScopeUseCase(SourceDecoder decoder)
-    : IUseCase<DiscoverLookupFilesResult, ReadScopeResult>
+    : IUseCase<PrepareLookupResult, ReadScopeResult>
 {
-    public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
+    public Result<ReadScopeResult> Execute(PrepareLookupResult files)
     {
         // Read the referenced library before the calling project
         var library = ReadSources(files.LibraryPaths, onlyCSharp: true);
@@ -111,7 +111,7 @@ public class ReadScopeUseCase(SourceDecoder decoder)
     }
 
     private ReadScopeResult CreateScope(
-        DiscoverLookupFilesResult files,
+        PrepareLookupResult files,
         ParsedSources sources,
         List<SyntaxTree> library)
     {

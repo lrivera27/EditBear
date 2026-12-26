@@ -2,23 +2,18 @@ namespace EditBear.Discovery;
 
 public class FocusOrchestrator(
     ParseFocusQueryUseCase parseFocusQuery,
-    DiscoverFilesUseCase discoverFiles,
-    FocusUseCase focus)
+    DiscoverFilesUseCase<ParseFocusQueryResult> discoverFiles,
+    FocusUseCase focus) : IOrchestrator<FocusRequest, FocusResult>
 {
-    public FocusResult? Orchestrate(FocusRequest request)
+    public Result<FocusResult> Orchestrate(FocusRequest request)
     {
         // Build a search query from explicit terms or a task description
-        var query = parseFocusQuery.Execute(request.Terms, request.Description);
-
-        if (query == null)
-        {
-            return null;
-        }
+        var query = parseFocusQuery.Execute(request);
 
         // Limit the search to the current checkout
-        var files = discoverFiles.Execute(request.Directory, SourceScope.Checkout);
+        var files = discoverFiles.Execute(query);
 
         // Select the most relevant implementation and test excerpts
-        return focus.Execute(request.Directory, query, files);
+        return focus.Execute(files);
     }
 }

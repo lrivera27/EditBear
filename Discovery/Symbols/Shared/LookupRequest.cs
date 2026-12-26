@@ -1,6 +1,6 @@
 namespace EditBear.Discovery.Symbols;
 
-public class LookupRequest
+public class LookupRequest : IFileSearch
 {
     public string Verb { get; set; } = string.Empty;
     public string Path { get; set; } = ".";

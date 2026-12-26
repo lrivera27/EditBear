@@ -26,15 +26,22 @@ public class ReadScopeUseCaseTests
         var sut = new ReadScopeUseCase(decoder);
         var path = Path.Combine(root.FullName, file);
         File.WriteAllText(path, text, Encoding.Unicode);
-        var files = new DiscoverLookupFilesResult { Request = request, Paths = [path] };
+        var files = new PrepareLookupResult { Request = request, Paths = [path] };
 
         // Act
         var result = sut.Execute(files);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("ReadFailure").Null);
-        Assert.That(result, Has.Property("Value").Property("Sources").Some.Property("Options").Property("Language").EqualTo(language));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("ReadFailure").Null);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Sources").Some
+            .Property("Options")
+            .Property("Language")
+            .EqualTo(language));
     }
 
     [Test]
@@ -43,15 +50,19 @@ public class ReadScopeUseCaseTests
         // Arrange
         var decoder = new SourceDecoder();
         var sut = new ReadScopeUseCase(decoder);
-        var files = new DiscoverLookupFilesResult { Request = request };
+        var files = new PrepareLookupResult { Request = request };
 
         // Act
         var result = sut.Execute(files);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Sources").Empty);
-        Assert.That(result, Has.Property("Value").Property("ReadFailure").Null);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Sources").Empty);
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("ReadFailure").Null);
     }
 
     [Test]
@@ -61,15 +72,19 @@ public class ReadScopeUseCaseTests
         var decoder = new SourceDecoder();
         var sut = new ReadScopeUseCase(decoder);
         var missing = Path.Combine(root.FullName, "Missing.cs");
-        var files = new DiscoverLookupFilesResult { Request = request, Paths = [missing] };
+        var files = new PrepareLookupResult { Request = request, Paths = [missing] };
 
         // Act
         var result = sut.Execute(files);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Failure>());
-        Assert.That(result, Has.Property("Error").StartsWith("Search incomplete."));
-        Assert.That(result, Has.Property("Error").Contains("Missing.cs"));
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith("Search incomplete."));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("Missing.cs"));
     }
 
     [Test]
@@ -83,15 +98,20 @@ public class ReadScopeUseCaseTests
         var last = Path.Combine(root.FullName, "C.cs");
         File.WriteAllText(first, "class Store { }");
         File.WriteAllBytes(last, [0x80]);
-        var files = new DiscoverLookupFilesResult { Request = request, Paths = [last, missing, first] };
+        var files = new PrepareLookupResult { Request = request, Paths = [last, missing, first] };
 
         // Act
         var result = sut.Execute(files);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<ReadScopeResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Sources").Count.EqualTo(1));
-        Assert.That(result, Has.Property("Value").Property("ReadFailure").Contains("B.cs"));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Sources").Count.EqualTo(1));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("ReadFailure")
+            .Contains("B.cs"));
         Assert.That(files.Paths, Is.EqualTo(new List<string> { last, missing, first }));
     }
 }

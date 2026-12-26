@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace EditBear.Discovery;
 
-public class InspectProjectsUseCase
+public class InspectProjectsUseCase : IUseCase<DiscoverFilesResult<DiscoverFilesRequest>, ProjectMapResult>
 {
     private const string CSharpProjectExtension = ".csproj";
     private const string VisualBasicProjectExtension = ".vbproj";
@@ -10,23 +10,26 @@ public class InspectProjectsUseCase
     private const string ProjectReferenceElement = "ProjectReference";
     private const string PackageReferenceElement = "PackageReference";
 
-    public ProjectMapResult Execute(DirectoryInfo root, IEnumerable<FileInfo> files)
+    public Result<ProjectMapResult> Execute(DiscoverFilesResult<DiscoverFilesRequest> input)
     {
         try
         {
             // Select C# and Visual Basic projects in input order
-            var projects = files.Where(IsProject);
+            var projects = input.Files.Where(IsProject);
 
             // Describe each project by its relative path and declared references
+            var root = new DirectoryInfo(input.Request.ScanPath);
             var descriptions = projects
                 .Select(file => DescribeProject(root, file))
                 .ToList();
 
-            return new ProjectMapResult { Projects = descriptions };
+            var result = new ProjectMapResult { Projects = descriptions };
+
+            return new Result<ProjectMapResult>.Success(result);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
         {
-            return new ProjectMapResult { Error = $"Project inspection failed. {exception.Message}" };
+            return new Result<ProjectMapResult>.Failure($"Project inspection failed. {exception.Message}");
         }
     }
 

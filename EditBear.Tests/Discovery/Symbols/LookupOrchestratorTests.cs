@@ -28,7 +28,37 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("Error").Contains("Choose an existing directory"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("Choose an existing directory"));
+    }
+
+    [Test]
+    public void ExcludingTestsKeepsBothSourceLanguagesInTheLookup()
+    {
+        // Arrange
+        var sut = CreateOrchestrator();
+        var expected = $"Store name candidates: 2{Environment.NewLine}";
+        var request = new LookupRequest
+        {
+            Verb = "find",
+            Path = root.FullName,
+            Selectors = ["Store"],
+            ExcludeTests = true,
+            CountOnly = true
+        };
+        File.WriteAllText(Path.Combine(root.FullName, "App.cs"), "class Store { }");
+        File.WriteAllText(Path.Combine(root.FullName, "App.vb"), "Class Store\nEnd Class");
+        File.WriteAllText(Path.Combine(root.FullName, "AppTests.cs"), "class Store { }");
+
+        // Act
+        var result = sut.Orchestrate(request);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .EqualTo(expected));
     }
 
     [Test]
@@ -45,8 +75,12 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("Error").Contains("Unsupported encoding"));
-        Assert.That(result, Has.Property("Error").Contains("A.cs"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("Unsupported encoding"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("A.cs"));
     }
 
     [TestCase("A.cs", "class Store { }")]
@@ -65,8 +99,12 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("Error").Contains("B.cs"));
-        Assert.That(result, Has.Property("PartialOutput").Contains(file + ":1"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("B.cs"));
+        Assert.That(result, Has
+            .Property("PartialOutput")
+            .Contains(file + ":1"));
         Assert.That(result, Has.Property("PartialOutput").Not.Contains("name candidates"));
         Assert.That(result, Has.Property("PartialOutput").Not.Contains("C.cs"));
     }
@@ -100,7 +138,10 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(expected + Environment.NewLine));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .EqualTo(expected + Environment.NewLine));
     }
 
     [Test]
@@ -127,7 +168,10 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(expected));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .EqualTo(expected));
     }
 
     [Test]
@@ -151,8 +195,14 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
-        Assert.That(result, Has.Property("Value").Property("Text").Contains("Store.cs:5 in Run  Load();"));
-        Assert.That(result, Has.Property("Value").Property("Text").Contains("Load name candidates: 1"));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .Contains("Store.cs:5 in Run  Load();"));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .Contains("Load name candidates: 1"));
     }
 
     [Test]
@@ -174,7 +224,9 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("PartialOutput").Contains("A.cs:1"));
+        Assert.That(result, Has
+            .Property("PartialOutput")
+            .Contains("A.cs:1"));
         Assert.That(result, Has.Property("PartialOutput").Not.Contains("A.cs:2"));
     }
 
@@ -190,7 +242,9 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("Error").EqualTo("Expected at least one name."));
+        Assert.That(result, Has
+            .Property("Error")
+            .EqualTo("Expected at least one name."));
     }
 
     [Test]
@@ -213,7 +267,9 @@ public class LookupOrchestratorTests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());
-        Assert.That(result, Has.Property("Error").Contains("B.cs"));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("B.cs"));
         Assert.That(result, Has.Property("PartialOutput").Empty);
     }
 
@@ -243,8 +299,10 @@ public class LookupOrchestratorTests
         var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result, Has.Property("Value").Property("Text").EqualTo(
-            "Store.Load bound references: 1" + Environment.NewLine));
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Text")
+            .EqualTo("Store.Load bound references: 1" + Environment.NewLine));
     }
 
     [TestCase("Missing.cs", "Choose an existing directory")]
@@ -266,7 +324,9 @@ public class LookupOrchestratorTests
         var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result, Has.Property("Error").StartsWith(expectedError));
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith(expectedError));
         Assert.That(result, Has.Property("PartialOutput").Null);
     }
 
@@ -289,10 +349,10 @@ public class LookupOrchestratorTests
     {
         references ??= [];
         var testFiles = new TestFileNames();
-        var traversal = new FileTraversal(testFiles);
+        var discoverFiles = new DiscoverFilesUseCase<LookupRequest>(testFiles);
         var settings = new ProjectSettings();
         var projects = new ProjectDiscovery(settings);
-        var discoverFiles = new DiscoverLookupFilesUseCase(traversal, settings, projects);
+        var prepareLookup = new PrepareLookupUseCase(settings, projects);
         var decoder = new SourceDecoder();
         var readScope = new ReadScopeUseCase(decoder);
         var compileScope = new CompileScopeUseCase(references);
@@ -304,6 +364,12 @@ public class LookupOrchestratorTests
         var searchNames = new SearchNamesUseCase(names);
         var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
 
-        return new LookupOrchestrator(discoverFiles, readScope, searchNames, compileScope, searchSymbols);
+        return new LookupOrchestrator(
+            discoverFiles,
+            prepareLookup,
+            readScope,
+            searchNames,
+            compileScope,
+            searchSymbols);
     }
 }

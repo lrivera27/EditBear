@@ -10,14 +10,25 @@ public class ParseFocusQueryUseCaseTests
     {
         // Arrange
         var sut = new ParseFocusQueryUseCase();
-        var terms = new List<string> { "Store", "READ", "store", "Read" };
+        var request = new FocusRequest
+        {
+            Directory = new DirectoryInfo("."),
+            Terms = ["Store", "READ", "store", "Read"]
+        };
 
         // Act
-        var query = sut.Execute(terms, description: null);
+        var query = sut.Execute(request);
 
         // Assert
-        Assert.That(query?.Names, Is.EqualTo(new List<string> { "Store", "READ" }));
-        Assert.That(query?.FromDescription, Is.False);
+        Assert.That(query, Has
+            .Property("Value")
+            .Property("Terms")
+            .Property("Names")
+            .EqualTo(new List<string> { "Store", "READ" }));
+        Assert.That(query, Has
+            .Property("Value")
+            .Property("Terms")
+            .Property("FromDescription").False);
     }
 
     [TestCase("Support OrderStore.SaveOrder for pending records.", "SaveOrder")]
@@ -27,14 +38,21 @@ public class ParseFocusQueryUseCaseTests
     {
         // Arrange
         var sut = new ParseFocusQueryUseCase();
-        var terms = new List<string>();
+        var request = new FocusRequest { Directory = new DirectoryInfo("."), Description = description };
 
         // Act
-        var query = sut.Execute(terms, description);
+        var query = sut.Execute(request);
 
         // Assert
-        Assert.That(query?.Names, Does.Contain(expected));
-        Assert.That(query?.FromDescription, Is.True);
+        Assert.That(query, Has
+            .Property("Value")
+            .Property("Terms")
+            .Property("Names")
+            .Contains(expected));
+        Assert.That(query, Has
+            .Property("Value")
+            .Property("Terms")
+            .Property("FromDescription").True);
     }
 
     [TestCase(null)]
@@ -47,12 +65,17 @@ public class ParseFocusQueryUseCaseTests
     {
         // Arrange
         var sut = new ParseFocusQueryUseCase();
-        var literals = terms.ToList();
+        var request = new FocusRequest
+        {
+            Directory = new DirectoryInfo("."),
+            Description = description,
+            Terms = terms.ToList()
+        };
 
         // Act
-        var query = sut.Execute(literals, description);
+        var query = sut.Execute(request);
 
         // Assert
-        Assert.That(query, Is.Null);
+        Assert.That(query, Is.TypeOf<Result<ParseFocusQueryResult>.Failure>());
     }
 }

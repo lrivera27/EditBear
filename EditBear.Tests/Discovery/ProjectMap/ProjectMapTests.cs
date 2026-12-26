@@ -19,9 +19,10 @@ public class ProjectMapTests
     {
         // Arrange
         var testFileNames = new TestFileNames();
-        var discoverFiles = new DiscoverFilesUseCase(testFileNames);
+        var discoverFiles = new DiscoverFilesUseCase<DiscoverFilesRequest>(testFileNames);
         var inspectProjects = new InspectProjectsUseCase();
         var sut = new ProjectMapOrchestrator(discoverFiles, inspectProjects);
+        var request = new DiscoverFilesRequest { ScanPath = root.FullName, ScanScope = SourceScope.Workspace };
         var build = root.CreateSubdirectory("obj");
         File.WriteAllText(Path.Combine(build.FullName, "Ignore.csproj"), "invalid");
         File.WriteAllText(Path.Combine(root.FullName, "Legacy.vbproj"), "<Project/>");
@@ -37,15 +38,18 @@ public class ProjectMapTests
             """);
 
         // Act
-        var result = sut.Orchestrate(root);
+        var result = sut.Orchestrate(request);
 
         // Assert
-        Assert.That(result.Error, Is.Null);
-        Assert.That(result.Projects, Is.EqualTo(new List<string>
-        {
-            "App.csproj -> Legacy.vbproj | packages: Example",
-            "Legacy.vbproj"
-        }));
+        Assert.That(result, Is.TypeOf<Result<ProjectMapResult>.Success>());
+        Assert.That(result, Has
+            .Property("Value")
+            .Property("Projects")
+            .EqualTo(new List<string>
+            {
+                "App.csproj -> Legacy.vbproj | packages: Example",
+                "Legacy.vbproj"
+            }));
     }
 
     [TestCase("<Project>")]

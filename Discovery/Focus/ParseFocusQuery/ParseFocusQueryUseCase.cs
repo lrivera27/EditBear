@@ -2,8 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace EditBear.Discovery;
 
-public class ParseFocusQueryUseCase
+public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResult>
 {
+    public const string Usage = "Usage: focus Name [more terms] [--root directory]. Use 1 to 8 short literals or pipe a short description to focus --task.";
     public const int MaximumTaskLength = 8192;
     private const int MaximumCount = 8;
     private const int MaximumLength = 128;
@@ -13,22 +14,28 @@ public class ParseFocusQueryUseCase
     private const int MinimumTerms = 3;
     private const int MaximumHints = 24;
 
-    public FocusTerms? Execute(List<string> terms, string? description)
+    public Result<ParseFocusQueryResult> Execute(FocusRequest request)
     {
         // Reject a mixture of explicit terms and a task description
-        if (description != null && terms.Count != 0)
+        if (request.Description != null && request.Terms.Count != 0)
         {
-            return null;
+            return new Result<ParseFocusQueryResult>.Failure(Usage);
         }
 
-        // Infer names and hints from the task description
-        if (description != null)
+        // Infer names from the task or validate the explicit search terms
+        var terms = request.Description == null
+            ? ParseExplicitTerms(request.Terms)
+            : ParseDescription(request.Description);
+
+        if (terms == null)
         {
-            return ParseDescription(description);
+            return new Result<ParseFocusQueryResult>.Failure(Usage);
         }
 
-        // Validate the distinct names supplied by the caller
-        return ParseExplicitTerms(terms);
+        // Keep the search rooted in the requested checkout
+        var query = new ParseFocusQueryResult { Directory = request.Directory, Terms = terms };
+
+        return new Result<ParseFocusQueryResult>.Success(query);
     }
 
     private FocusTerms? ParseDescription(string text)

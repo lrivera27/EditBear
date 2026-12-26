@@ -1,20 +1,27 @@
 namespace EditBear.Discovery.Symbols;
 
 public class DefinitionOrchestrator(
-    DiscoverLookupFilesUseCase discoverFiles,
+    DiscoverFilesUseCase<LookupRequest> discoverFiles,
+    PrepareLookupUseCase prepareLookup,
     ReadScopeUseCase readScope,
     CompileScopeUseCase compileScope,
     DefinitionUseCase definition) : IOrchestrator<LookupRequest, LookupResult>
 {
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {
-        // Select the source files needed to resolve the identifier
-        return discoverFiles.Execute(request)
-            // Parse the C# sources into syntax trees
-            .Bind(readScope)
-            // Compile the caller with its references
-            .Bind(compileScope)
-            // Locate the definition of the symbol at the requested line and column
-            .Bind(definition);
+        // Prepare a lazy search of the current checkout
+        var files = discoverFiles.Execute(request);
+
+        // An explicit project selects its own sources without walking the checkout
+        var sources = prepareLookup.Execute(files);
+
+        // Parse the C# sources into syntax trees
+        var scope = readScope.Execute(sources);
+
+        // Compile the caller with its references
+        var compiled = compileScope.Execute(scope);
+
+        // Locate the definition at the requested line and column
+        return definition.Execute(compiled);
     }
 }

@@ -27,7 +27,6 @@ public class DiscoveryCommand(
     internal const string FocusName = "focus";
     internal const string MapName = "map";
     private const string TaskFlag = "--task";
-    private const string FocusUsage = "Usage: focus Name [more terms] [--root directory]. Use 1 to 8 short literals or pipe a short description to focus --task.";
     private const string RootFlag = "--root";
     private const int Success = 0;
     private const int Failure = 1;
@@ -91,17 +90,11 @@ public class DiscoveryCommand(
         // Parse the declaration names and search options
         var parsed = parseDefinitionsArguments.Execute(arguments);
 
-        if (parsed is not Result<DefinitionsRequest>.Success { Value: var request })
-        {
-            return ReportFailure(parsed);
-        }
-
         // Scan the requested files for declarations
-        var scan = definitionsOrchestrator.Orchestrate(request);
-        var report = new ReportDefinitionsRequest { Query = request, Scan = scan };
+        var scan = definitionsOrchestrator.Orchestrate(parsed);
 
-        // Report partial matches before the first read failure, without printing incomplete totals
-        var reported = reportDefinitions.Execute(report);
+        // Print counts only after a complete scan
+        var reported = reportDefinitions.Execute(scan);
 
         if (reported is not Result<Unit>.Success)
         {
@@ -159,14 +152,14 @@ public class DiscoveryCommand(
             return ReportError("Usage: map [directory]");
         }
 
-        var directory = new DirectoryInfo(root);
+        var request = new DiscoverFilesRequest { ScanPath = root, ScanScope = SourceScope.Workspace };
 
         // Map projects to their declared dependencies
-        var result = projectMapOrchestrator.Orchestrate(directory);
+        var map = projectMapOrchestrator.Orchestrate(request);
 
-        if (result.Error != null)
+        if (map is not Result<ProjectMapResult>.Success { Value: var result })
         {
-            return ReportError(result.Error);
+            return ReportFailure(map);
         }
 
         foreach (var line in result.Projects)
@@ -185,20 +178,15 @@ public class DiscoveryCommand(
 
         if (request == null)
         {
-            return ReportError(FocusUsage);
+            return ReportError(ParseFocusQueryUseCase.Usage);
         }
 
         // Find source excerpts that match the terms or task description
-        var result = focusOrchestrator.Orchestrate(request);
+        var focus = focusOrchestrator.Orchestrate(request);
 
-        if (result == null)
+        if (focus is not Result<FocusResult>.Success { Value: var result })
         {
-            return ReportError(FocusUsage);
-        }
-
-        if (result.Error != null)
-        {
-            return ReportError(result.Error);
+            return ReportFailure(focus);
         }
 
         return ReportFocus(result);

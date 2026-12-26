@@ -7,14 +7,9 @@ public class InspectOrchestrator(
     public Result<InspectionResult> Orchestrate(List<string> args)
     {
         // Resolve files and options before reading any source
-        var plan = parseInspection.Execute(args);
-
-        if (plan.Error != null)
-        {
-            return new Result<InspectionResult>.Failure(plan.Error);
-        }
+        var requests = parseInspection.Execute(args);
 
         // Inspect the selected files in request order
-        return inspectSources.Execute(plan.Requests);
+        return inspectSources.Execute(requests);
     }
 }

@@ -1,23 +1,15 @@
 namespace EditBear.Discovery;
 
-public class DefinitionsOrchestrator(DiscoverFilesUseCase discoverFiles, ScanDefinitionsUseCase scan)
+public class DefinitionsOrchestrator(
+    DiscoverFilesUseCase<DefinitionsRequest> discoverFiles,
+    ScanDefinitionsUseCase scan) : IOrchestrator<DefinitionsRequest, DefinitionsResult>
 {
-    public DefinitionsResult Orchestrate(DefinitionsRequest request)
+    public Result<DefinitionsResult> Orchestrate(DefinitionsRequest request)
     {
-        if (File.Exists(request.Path))
-        {
-            var file = new FileInfo(request.Path);
-
-            // Search only the named file for declarations
-            return scan.Execute([file], request);
-        }
-
-        var directory = new DirectoryInfo(request.Path);
-
-        // Enumerate workspace files, skipping tests when requested
-        var files = discoverFiles.Execute(directory, SourceScope.Workspace, request.ExcludeTests);
+        // Select the named source file or search the workspace
+        var files = discoverFiles.Execute(request);
 
         // Find declarations for all requested names in one scan
-        return scan.Execute(files, request);
+        return scan.Execute(files);
     }
 }

@@ -1,6 +1,6 @@
 namespace EditBear.Discovery.Inspect;
 
-public class ParseInspectionUseCase
+public class ParseInspectionUseCase : IUseCase<List<string>, List<InspectionRequest>>
 {
     private const int FolderLimit = 12;
     private const string NextFlag = "--next";
@@ -13,7 +13,7 @@ public class ParseInspectionUseCase
     private const string OutlineFlag = "--outline";
     private const string Usage = "inspect File [Method] --around Text or inspect Files --in Method. Use a nonblank method name with --overloads. Try inspect with just the file path.";
 
-    public InspectionPlan Execute(List<string> args)
+    public Result<List<InspectionRequest>> Execute(List<string> args)
     {
         // Expand a single folder into source file outlines
         if (args.Count == 2 && Directory.Exists(args[1]))
@@ -25,25 +25,24 @@ public class ParseInspectionUseCase
         var groups = SplitIntoGroups(args);
 
         // Collect inspection requests in argument order
-        var plan = new InspectionPlan();
+        var requests = new List<InspectionRequest>();
 
         foreach (var group in groups)
         {
             var groupPlan = ParseGroup(group);
-            plan.Requests.AddRange(groupPlan.Requests);
 
             if (groupPlan.Error != null)
             {
-                plan.Error = groupPlan.Error;
-
-                break;
+                return new Result<List<InspectionRequest>>.Failure(groupPlan.Error);
             }
+
+            requests.AddRange(groupPlan.Requests);
         }
 
-        return plan;
+        return new Result<List<InspectionRequest>>.Success(requests);
     }
 
-    private InspectionPlan PlanFolderOutlines(string folder)
+    private Result<List<InspectionRequest>> PlanFolderOutlines(string folder)
     {
         var files = Directory
             .EnumerateFiles(folder)
@@ -60,14 +59,14 @@ public class ParseInspectionUseCase
 
         if (files.Count is 0 or > FolderLimit)
         {
-            return new InspectionPlan { Error = $"Select 1 to {FolderLimit} source files or use find Name." };
+            return new Result<List<InspectionRequest>>.Failure($"Select 1 to {FolderLimit} source files or use find Name.");
         }
 
         var requests = files
             .Select(path => new InspectionRequest { Path = path, Outline = true })
             .ToList();
 
-        return new InspectionPlan { Requests = requests };
+        return new Result<List<InspectionRequest>>.Success(requests);
     }
 
     private bool IsSource(string name)

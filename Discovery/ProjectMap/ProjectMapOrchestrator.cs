@@ -1,15 +1,15 @@
 namespace EditBear.Discovery;
 
 public class ProjectMapOrchestrator(
-    DiscoverFilesUseCase discoverFiles,
-    InspectProjectsUseCase inspectProjects)
+    DiscoverFilesUseCase<DiscoverFilesRequest> discoverFiles,
+    InspectProjectsUseCase inspectProjects) : IOrchestrator<DiscoverFilesRequest, ProjectMapResult>
 {
-    public ProjectMapResult Orchestrate(DirectoryInfo root)
+    public Result<ProjectMapResult> Orchestrate(DiscoverFilesRequest request)
     {
         // Enumerate files under the workspace root
-        var files = discoverFiles.Execute(root, SourceScope.Workspace);
+        var files = discoverFiles.Execute(request);
 
         // List each C# and VB project with its declared project and package references
-        return inspectProjects.Execute(root, files);
+        return inspectProjects.Execute(files);
     }
 }
