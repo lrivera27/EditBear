@@ -10,6 +10,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
 
     public Result<LookupRequest> Execute(List<string> arguments)
     {
+        // These three commands share the same name and optional path syntax
         if (arguments is not ["find" or "references" or "callers", ..])
         {
             return new Result<LookupRequest>.Failure("Expected find, references or callers.");
@@ -19,6 +20,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         var groups = SplitIntoGroups(arguments);
         var error = ValidateGroups(verb, groups);
 
+        // CreateRequest reads the first name from every group, so the whole batch must be valid
         if (error != null)
         {
             return new Result<LookupRequest>.Failure(error);
@@ -62,17 +64,20 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
 
         foreach (var group in groups.Skip(1))
         {
+            // Prefer the missing-name message over generic usage when --next has no name
             if (group.Count == 0 || IsOption(group[0]))
             {
                 return "Expected a name after --next.";
             }
 
+            // All names share the path supplied with the first name
             if (group.Count > 1)
             {
                 return Usage(verb);
             }
         }
 
+        // Check name syntax last so a malformed group takes precedence
         if (groups.Any(group => !IsBareName(group[0])))
         {
             return $"Use a bare name with {verb}, for example {verb} Load.";
