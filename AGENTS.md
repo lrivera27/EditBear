@@ -46,7 +46,7 @@
 
 - [38] Use the Composed Method pattern in `Processor.Process`, `Command.Run` and `UseCase.Execute`. Write the public method as a sequence of steps named in domain terms so it reads like a specification. Keep guards beside the steps they protect. For example, a parser can read options, split arguments into groups, validate the groups and create the request.
 - [39] Follow the Stepdown Rule. Place the public operation first, then its private steps in reading order. Keep each step's details close to it so readers can follow the workflow before exploring implementation details.
-- [40] Place a short comment directly above each `Execute` call in `Run` and `Orchestrate`, and above each main step inside `Execute`. Describe what the step does so readers can follow the workflow without jumping to the method definitions.
+- [40] Place a short `//` comment directly above each workflow call (`Execute`, `Orchestrate` or `Bind`) in commands, their handlers, processors and orchestrators. Label each main step inside `Execute`. Describe what the step does so readers can follow the workflow without jumping to the method definitions.
 
 ### Exception handling
 
@@ -76,6 +76,7 @@
 
 - [29] Separate agent worktrees or disjoint files with stable scan scope. Record settled conventions here as numbered rules with reasons.
 - [41] Leave each completed refactor step unstaged for review. When the maintainer asks to start the next step, commit only the previous step's changes first so each diff stays easy to inspect.
+- [44] Before handing off a refactor step, review the affected workflow from command to report, including unchanged callers. Check the step comments, contracts, failure paths and ownership of results. Use the local linter and `review-editbear-refactor` skill when available so gaps across files are visible even when the diff is clean.
 - [30] Once supported, use EditBear when shorter. Prefer ordinary tools for simple edits, custom logic and new tests. Batch discovery, help and wildcard previews. Check each find/references/callers result. Resolve overloads by declared types.
 - [31] Preview wildcards. For explicit targets use --summary with --apply then build on success in one shell call. Reference the matching local nunit.framework.dll for NUnit edits. Check paths, verified count and build. Run relevant tests.
 - [32] Report failures and gaps before fallback. Respect refusals. Fix recurring gaps with focused regression tests when in scope. End verified writes with one combined 🐻 EditBear line giving changes, count and measured time.
