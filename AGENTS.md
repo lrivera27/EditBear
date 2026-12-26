@@ -44,6 +44,7 @@
 
 - [38] Use the Composed Method pattern in `Processor.Process`, `Command.Run` and `UseCase.Execute`. Write the public method as a sequence of steps named in domain terms so it reads like a specification. Keep guards beside the steps they protect. For example, a parser can read options, split arguments into groups, validate the groups and create the request.
 - [39] Follow the Stepdown Rule. Place the public operation first, then its private steps in reading order. Keep each step's details close to it so readers can follow the workflow before exploring implementation details.
+- [40] In `Execute`, place short comments directly above the calls that perform the main steps. Describe what each step does so readers can follow the operation without jumping to the method definitions.
 
 ### Exception handling
 
