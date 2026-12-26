@@ -8,7 +8,7 @@ namespace EditBear.Refactoring;
 
 public class ChangeMembersUseCase(MemberRelations relations)
 {
-    public string? Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
     {
         foreach (var member in request.Members)
         {
@@ -17,30 +17,30 @@ public class ChangeMembersUseCase(MemberRelations relations)
             var error = Validate(plan, request, member, family, destination);
             if (error != null)
             {
-                return $"{member}: {error}";
+                return new Result<RefactoringPlan>.Failure($"{member}: {error}");
             }
 
             var count = request.Replacements;
             var declarationError = Declarations(plan, request, member, family, destination);
             if (declarationError != null)
             {
-                return $"{member}: {declarationError}";
+                return new Result<RefactoringPlan>.Failure($"{member}: {declarationError}");
             }
 
             var usageError = Uses(plan, request, member, family, destination, checks);
             if (usageError != null)
             {
-                return $"{member}: {usageError}";
+                return new Result<RefactoringPlan>.Failure($"{member}: {usageError}");
             }
 
             if (request.Position >= 0 && count == request.Replacements)
             {
-                return $"{member}: No call sites matched.";
+                return new Result<RefactoringPlan>.Failure($"{member}: No call sites matched.");
             }
         }
 
         Report(plan, request);
-        return null;
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private string? Destination(MemberRequest request, string name)

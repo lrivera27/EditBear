@@ -36,6 +36,13 @@ internal class CheckPermissions
             return $"Cannot replace encrypted file '{file.FullName}'.";
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            var access = new LinuxPermissions();
+
+            return access.Read(file.FullName) ? null : $"Cannot verify file permissions for '{file.FullName}'.";
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return $"Cannot verify file permissions for '{file.FullName}'.";
@@ -50,5 +57,46 @@ internal class CheckPermissions
         }
 
         return null;
+    }
+
+    public FileStream CreateStage(string path)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+
+        if (OperatingSystem.IsLinux())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, options);
+    }
+
+    public void Preserve(string? original, string staged)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var access = new LinuxPermissions();
+
+        if (!access.Read(original ?? staged))
+        {
+            throw new IOException($"Cannot verify file permissions for '{original ?? staged}'.");
+        }
+
+        access.Apply(staged);
+    }
+
+    public bool Matches(string original, string staged)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return true;
+        }
+
+        var access = new LinuxPermissions();
+
+        return access.Read(original) && access.Matches(staged);
     }
 }

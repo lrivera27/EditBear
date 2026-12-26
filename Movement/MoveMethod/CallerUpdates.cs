@@ -20,7 +20,7 @@ public class CallerUpdates(MovementCompiler compiler)
 
         var source = method.SyntaxTree;
         var target = destination.SyntaxTree;
-        var trees = compiler.Scan(Environment.CurrentDirectory).ToDictionary(path => path, compiler.Read, StringComparer.OrdinalIgnoreCase);
+        var trees = compiler.Scan(Environment.CurrentDirectory).ToDictionary(path => path, compiler.Read, SourcePaths.Comparer);
         if (!trees.ContainsKey(source.FilePath) || !trees.ContainsKey(target.FilePath)
             || Directory.EnumerateFiles(Environment.CurrentDirectory, "*.csproj").Skip(1).Any())
         {

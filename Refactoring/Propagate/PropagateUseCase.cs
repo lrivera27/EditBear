@@ -8,18 +8,18 @@ public class PropagateUseCase
 {
     private const string Invalid = "Supply two C# classes, properties and direct mappings.";
 
-    public string? Execute(RefactoringPlan plan, List<string> args)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, List<string> args)
     {
         var propagation = new Propagation();
         var error = Parse(plan, args, propagation);
         if (error != null)
         {
-            return error;
+            return new Result<RefactoringPlan>.Failure(error);
         }
 
         if (propagation.Discover && plan.Compilation.GetDeclarationDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
         {
-            return "Resolve errors in declarations first.";
+            return new Result<RefactoringPlan>.Failure("Resolve errors in declarations first.");
         }
 
         foreach (var model in propagation.Models)
@@ -27,7 +27,7 @@ public class PropagateUseCase
             var issue = Declare(plan, propagation, model);
             if (issue != null)
             {
-                return issue;
+                return new Result<RefactoringPlan>.Failure(issue);
             }
         }
 
@@ -40,19 +40,19 @@ public class PropagateUseCase
                 var failure = Map(plan, propagation, semantic, method);
                 if (failure != null)
                 {
-                    return failure;
+                    return new Result<RefactoringPlan>.Failure(failure);
                 }
             }
 
             if (!propagation.Discover && before == propagation.Mappings)
             {
-                return $"No direct mapping in {tree.FilePath}.";
+                return new Result<RefactoringPlan>.Failure($"No direct mapping in {tree.FilePath}.");
             }
         }
 
         if (propagation.Mappings == 0 || propagation.Overrides.Keys.Any(key => !propagation.Used.Contains(key)))
         {
-            return "Missing mapping or unused --set.";
+            return new Result<RefactoringPlan>.Failure("Missing mapping or unused --set.");
         }
 
         var ordered = propagation.Models.Select(m => m.SyntaxTree.FilePath).ToList();
@@ -63,7 +63,7 @@ public class PropagateUseCase
         var properties = propagation.Properties.Count == 1 ? propagation.Properties.Keys.First() : $"{propagation.Properties.Count} properties";
         var paths = mappings == 1 ? "1 mapping file" : $"{mappings} mapping files";
         plan.Summary.Add($"propagated {properties} through the model, DTO and {paths}");
-        return null;
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private string? Parse(RefactoringPlan plan, List<string> args, Propagation propagation)

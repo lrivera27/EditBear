@@ -13,6 +13,6 @@ public class EditingRequest
     public List<EditingGroup> Groups { get; set; } = [];
     public List<string> Messages { get; set; } = [];
     public Dictionary<string, int> Counts { get; set; } = [];
-    public Dictionary<string, int> Steps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public HashSet<string> CheckedPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, int> Steps { get; set; } = new(SourcePaths.Comparer);
+    public HashSet<string> CheckedPaths { get; set; } = new(SourcePaths.Comparer);
 }

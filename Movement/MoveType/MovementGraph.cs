@@ -44,7 +44,7 @@ public class MovementGraph(MovementFiles files, MovementCompiler compiler)
         var directory = Path.GetDirectoryName(full);
         var name = Path.GetFileNameWithoutExtension(path);
         if (directory == null || Projects.Any(project => project.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-            || project.DirectoryName.Equals(directory, StringComparison.OrdinalIgnoreCase)))
+            || project.DirectoryName.Equals(directory, SourcePaths.Comparison)))
         {
             return "Found duplicate projects.";
         }
@@ -131,7 +131,7 @@ public class MovementGraph(MovementFiles files, MovementCompiler compiler)
             }
 
             var full = Path.GetFullPath(include, project.DirectoryName);
-            var dependency = Projects.Find(item => StringComparer.OrdinalIgnoreCase.Equals(item.FileName, full));
+            var dependency = Projects.Find(item => SourcePaths.Comparer.Equals(item.FileName, full));
             if (dependency == null)
             {
                 return $"Missing project '{include}'.";

@@ -44,6 +44,27 @@ public class HelpCommandTests
         process.Dispose();
     }
 
+    [TestCase("--summary")]
+    [TestCase("--summary --help")]
+    public async Task StandaloneSummaryShowsWriteExamplesAndDetails(string arguments)
+    {
+        // Arrange
+        process.StartInfo.Arguments = $"{SutPath} {arguments}";
+
+        // Act
+        process.Start();
+        var readOutput = process.StandardOutput.ReadToEndAsync();
+        var readError = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var stdout = await readOutput;
+        var stderr = await readError;
+
+        // Assert
+        Assert.That(stderr, Is.Empty);
+        Assert.That(process.ExitCode, Is.Zero);
+        Assert.That(stdout, Does.StartWith("--summary rename ").And.Contain("Prefix a write with --summary"));
+    }
+
     [TestCase("--help", 0, Overview, "")]
     [TestCase("help", 0, Overview, "")]
     [TestCase("help --help", 0, Overview, "")]

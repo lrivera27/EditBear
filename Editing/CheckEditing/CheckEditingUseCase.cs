@@ -1,4 +1,3 @@
-using EditBear.Refactoring;
 using EditBear.Writing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,7 +11,22 @@ public class CheckEditingUseCase(List<string> references)
     private const int MaxSymbols = 4;
     private const string Imports = "global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
 
-    public string? Execute(EditingRequest request, List<SourceChange> changes)
+    public Result<List<SourceChange>> Execute(EditingRequest request, List<SourceChange> changes)
+    {
+        try
+        {
+            var error = Check(request, changes);
+
+            return Result<List<SourceChange>>.FromValidation(changes, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException
+            or System.Xml.XmlException or System.Text.Json.JsonException)
+        {
+            return new Result<List<SourceChange>>.Failure(exception.Message);
+        }
+    }
+
+    private string? Check(EditingRequest request, List<SourceChange> changes)
     {
         if (request.Format)
         {
@@ -26,7 +40,7 @@ public class CheckEditingUseCase(List<string> references)
         }
 
         var targets = changes.Where(c => request.CheckedPaths.Contains(c.Path)).ToList();
-        var groups = targets.GroupBy(c => ProjectScope.Find(c.Path) ?? new FileInfo(c.Path).DirectoryName, StringComparer.OrdinalIgnoreCase).ToList();
+        var groups = targets.GroupBy(c => ProjectScope.Find(c.Path) ?? new FileInfo(c.Path).DirectoryName, SourcePaths.Comparer).ToList();
         if (request.ProjectReferences && (references.Count != 0 || groups.Count != 1))
         {
             return "Use --project-references for one project without --reference.";

@@ -7,6 +7,18 @@ public class HelpCommand(TextWriter output, TextWriter error)
 
     public int Run(List<string> arguments)
     {
+        try
+        {
+            return Dispatch(arguments);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandFailure.Unexpected(exception, error);
+        }
+    }
+
+    private int Dispatch(List<string> arguments)
+    {
         if (arguments.Count == 0)
         {
             return Fail(CommandHelp.Overview);

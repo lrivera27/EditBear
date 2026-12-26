@@ -7,11 +7,12 @@ public class SelectMembersUseCase
 {
     private const string Invalid = "Invalid refactoring. Use COMMAND --help for its arguments.";
 
-    public string? Execute(RefactoringPlan plan, List<string> args, MemberRequest request)
+    public Result<MemberRequest> Execute(RefactoringPlan plan, List<string> args)
     {
+        var request = new MemberRequest();
         if (args.Count < 3)
         {
-            return Invalid;
+            return new Result<MemberRequest>.Failure(Invalid);
         }
 
         request.Verb = args[0];
@@ -21,7 +22,7 @@ public class SelectMembersUseCase
         var error = Parse(options, request);
         if (error != null)
         {
-            return error;
+            return new Result<MemberRequest>.Failure(error);
         }
 
         var parts = request.Selector.Split('(', 2);
@@ -32,7 +33,7 @@ public class SelectMembersUseCase
         request.Pattern = name;
         if (!wildcard && expected != null || wildcard && request.Operation is "--thread" or "--group")
         {
-            return Invalid;
+            return new Result<MemberRequest>.Failure(Invalid);
         }
 
         if (request.Verb == "rename" && signature == null && !wildcard)
@@ -41,30 +42,30 @@ public class SelectMembersUseCase
             if (types.Count == 1)
             {
                 request.Members.Add(types[0]);
-                return null;
+                return new Result<MemberRequest>.Success(request);
             }
         }
 
         if (name.Length > 512 || name.Count(c => c == '*') > 1)
         {
-            return Invalid;
+            return new Result<MemberRequest>.Failure(Invalid);
         }
 
         if (dot <= 0 || signature == null && request.Verb != "rename" && request.Operation is not ("--thread" or "--group"))
         {
-            return Invalid;
+            return new Result<MemberRequest>.Failure(Invalid);
         }
 
         var owners = plan.Owners(parts[0][..dot]);
         if (owners.Count > 1)
         {
             var suggestions = owners.SelectMany(t => t.GetMembers()).Where(s => s.Name == name && Matches(s, signature));
-            return $"Ambiguous owner. Include the namespace. {string.Join(", ", suggestions)}";
+            return new Result<MemberRequest>.Failure($"Ambiguous owner. Include the namespace. {string.Join(", ", suggestions)}");
         }
 
         if (owners.Count != 1)
         {
-            return "Could not find a unique owner. Include the namespace.";
+            return new Result<MemberRequest>.Failure("Could not find a unique owner. Include the namespace.");
         }
 
         var filter = "^" + Regex.Escape(name).Replace(@"\*", "(.*)").Replace(@"\?", ".") + "$";
@@ -74,22 +75,22 @@ public class SelectMembersUseCase
         var duplicate = candidates.GroupBy(s => s.Name).FirstOrDefault(g => g.Count() > 1);
         if (duplicate != null)
         {
-            return $"Ambiguous method. Supply parameter types: {string.Join(", ", duplicate)}";
+            return new Result<MemberRequest>.Failure($"Ambiguous method. Supply parameter types: {string.Join(", ", duplicate)}");
         }
 
         if (candidates.Count == 0)
         {
-            return $"Could not find C# member '{request.Selector}'.";
+            return new Result<MemberRequest>.Failure($"Could not find C# member '{request.Selector}'.");
         }
 
         if (expected != null && expected != candidates.Count.ToString() || wildcard && plan.Apply && request.Verb != "rename" && expected == null)
         {
-            return $"Matched {candidates.Count} members. Check --expect.";
+            return new Result<MemberRequest>.Failure($"Matched {candidates.Count} members. Check --expect.");
         }
 
         if (wildcard && request.Rename != null && (name.Contains('?') || name.Count(c => c == '*') != 1 || request.Rename.Count(c => c == '*') != 1))
         {
-            return Invalid;
+            return new Result<MemberRequest>.Failure(Invalid);
         }
 
         request.Members = candidates;
@@ -98,7 +99,7 @@ public class SelectMembersUseCase
             plan.Messages.Add($"Matched {candidates.Count} members");
         }
 
-        return null;
+        return new Result<MemberRequest>.Success(request);
     }
 
     private bool Matches(ISymbol symbol, string? signature)

@@ -11,6 +11,18 @@ public class SetupCommand(
 {
     public int Run(List<string> arguments, bool summary)
     {
+        try
+        {
+            return Dispatch(arguments, summary);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandFailure.Unexpected(exception, error);
+        }
+    }
+
+    private int Dispatch(List<string> arguments, bool summary)
+    {
         var timer = Stopwatch.StartNew();
         if (arguments is not (["setup", _] or ["setup", _, _])
             || arguments[^1] is not ("--preview" or "--apply"))
@@ -21,7 +33,7 @@ public class SetupCommand(
 
         var directory = arguments.Count == 3 ? arguments[1] : ".";
         var preview = arguments[^1] == "--preview";
-        var result = Configure(directory, preview);
+        var result = setupUseCase.Execute(directory, preview);
         if (result.Error != null)
         {
             error.WriteLine(result.Error);
@@ -48,18 +60,5 @@ public class SetupCommand(
         }
 
         return 0;
-    }
-
-    private SetupResult Configure(string directory, bool preview)
-    {
-        try
-        {
-            return setupUseCase.Execute(directory, preview);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException or System.Security.SecurityException)
-        {
-            return new SetupResult { Error = failure.Message };
-        }
     }
 }

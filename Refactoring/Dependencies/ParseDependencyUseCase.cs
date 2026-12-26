@@ -9,13 +9,14 @@ public class ParseDependencyUseCase
 {
     private const string Invalid = "Invalid dependency parameters.";
 
-    public string? Execute(RefactoringPlan plan, List<string> args, DependencyRequest request)
+    public Result<DependencyRequest> Execute(RefactoringPlan plan, List<string> args)
     {
+        var request = new DependencyRequest();
         var shared = args.IndexOf("--shared");
         request.Shared = shared >= 2;
         if (args.Count < 4 || shared >= args.Count - 1)
         {
-            return Invalid;
+            return new Result<DependencyRequest>.Failure(Invalid);
         }
 
         var type = request.Shared ? args[shared + 1] : args[2];
@@ -23,7 +24,7 @@ public class ParseDependencyUseCase
         var error = request.Shared ? Shared(plan, args[(shared + 2)..], request) : Ordinary(plan, args[3..], request);
         if (error != null)
         {
-            return error;
+            return new Result<DependencyRequest>.Failure(error);
         }
 
         foreach (var name in names)
@@ -36,27 +37,27 @@ public class ParseDependencyUseCase
                 request.Shared != (node.ParameterList != null) || plan.PossibleVisualBasicUse(target.Name) ||
                 !request.Targets.TryAdd(target, node))
             {
-                return $"Expected one simple concrete class for {name}.";
+                return new Result<DependencyRequest>.Failure($"Expected one simple concrete class for {name}.");
             }
         }
 
         var dependency = plan.Owners(type);
         if (request.Create)
         {
-            return Create(plan, request, type, dependency);
+            return Result<DependencyRequest>.FromValidation(request, Create(plan, request, type, dependency));
         }
 
         if (dependency is not [var symbol] || symbol.IsStatic || symbol.IsGenericType || symbol.IsFileLocal ||
             request.Shared && (symbol.TypeKind != TypeKind.Class || symbol.IsAbstract || !symbol.InstanceConstructors.Any(c => c.Parameters.Length == 0)))
         {
-            return $"Expected a resolvable dependency {type}.";
+            return new Result<DependencyRequest>.Failure($"Expected a resolvable dependency {type}.");
         }
 
         request.Type = request.Shared ? symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : type;
         var simple = !request.Shared && symbol.TypeKind == TypeKind.Interface && symbol.Name.Length > 1 && symbol.Name[0] == 'I' && char.IsUpper(symbol.Name[1])
             ? symbol.Name[1..] : symbol.Name;
         request.Name = char.ToLowerInvariant(simple[0]) + simple[1..];
-        return plan.Identifier(request.Name) ? null : Invalid;
+        return Result<DependencyRequest>.FromValidation(request, plan.Identifier(request.Name) ? null : Invalid);
     }
 
     private string? Ordinary(RefactoringPlan plan, List<string> options, DependencyRequest request)

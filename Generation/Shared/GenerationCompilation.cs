@@ -21,7 +21,7 @@ public class GenerationCompilation(SourceWriter writer, List<string> references)
         var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
         var trusted = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? "";
         var assemblies = trusted.Split(Path.PathSeparator)
-            .Where(path => path.StartsWith(runtime.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
+            .Where(path => path.StartsWith(runtime.FullName, SourcePaths.Comparison)).ToList();
         assemblies.AddRange(references);
         if (service && references.Count == 0)
         {
@@ -47,7 +47,7 @@ public class GenerationCompilation(SourceWriter writer, List<string> references)
         foreach (var change in plan.Changes)
         {
             var path = Path.GetFullPath(change.Path);
-            var original = compilation.SyntaxTrees.FirstOrDefault(x => string.Equals(x.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            var original = compilation.SyntaxTrees.FirstOrDefault(x => string.Equals(x.FilePath, path, SourcePaths.Comparison));
             var replacement = CSharpSyntaxTree.ParseText(change.Text, path: path);
             compilation = original == null ? compilation.AddSyntaxTrees(replacement) : compilation.ReplaceSyntaxTree(original, replacement);
         }

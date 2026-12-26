@@ -63,10 +63,58 @@ public class RefactoringCommandTests
         Assert.That(File.ReadAllText(Path.Combine(folder.FullName, "Item.cs")), Is.EqualTo(Original));
     }
 
-    private RefactoringCommand CreateCommand()
+    [Test]
+    public void InvalidSourceIsAReadFailureBeforePlanning()
+    {
+        // Arrange
+        File.WriteAllText(Path.Combine(folder.FullName, "Broken.cs"), "class Missing {");
+        var sut = new LoadRefactoringUseCase(new SourceWriter());
+
+        // Act
+        var result = sut.Execute([], folder.FullName, true);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
+        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.StartWith("Fix the C# syntax error first."));
+    }
+
+    [Test]
+    public void MissingReferenceIsAReadFailureBeforePlanning()
+    {
+        // Arrange
+        var path = Path.Combine(folder.FullName, "Missing.dll");
+        var sut = new LoadRefactoringUseCase(new SourceWriter());
+
+        // Act
+        var result = sut.Execute([path], folder.FullName, true);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<RefactoringPlan>.Failure>());
+        Assert.That(((Result<RefactoringPlan>.Failure)result).Error, Does.Contain("Missing.dll"));
+    }
+
+    [Test]
+    public void SuccessfulChainReportsVerifiedStepsOnceInOrder()
+    {
+        // Arrange
+        var sut = CreateCommand(summary: true);
+        List<string> arguments = ["refactor", "rename", "Item.Read", "Load",
+            "--then", "edit", "Item.cs", "--in", "Load", "--replace", "5", "8",
+            "--root", folder.FullName, "--apply"];
+
+        // Act
+        var exit = sut.Run(arguments);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString(), Does.Contain(", then made 1 replacement in Load. Verified 1 file in"));
+        Assert.That(File.ReadAllText(Path.Combine(folder.FullName, "Item.cs")), Is.EqualTo("class Item { int Load() => 8; }"));
+    }
+
+    private RefactoringCommand CreateCommand(bool summary = false)
     {
         var factory = new RefactoringFactory();
         var writer = new SourceWriter();
-        return factory.Create(TextReader.Null, output, error, [], false, writer);
+        return factory.Create(TextReader.Null, output, error, [], summary, writer);
     }
 }

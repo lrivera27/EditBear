@@ -1,5 +1,5 @@
 using EditBear.Editing;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
+using EditBear.Writing;
 
 namespace EditBear.Refactoring;
 
@@ -18,18 +18,9 @@ public class RefactoringOrchestrator(
     CheckBindingsUseCase bindings,
     CheckRefactoringUseCase check)
 {
-    public string? Orchestrate(RefactoringPlan plan, List<string> options)
+    public Result<RefactoringPlan> Orchestrate(RefactoringPlan plan, List<string> options)
     {
         var original = plan.Compilation;
-        if (original.SyntaxTrees.Any(t => t.GetRoot().DescendantTrivia().Any(v => v.GetStructure() is IfDirectiveTriviaSyntax)))
-        {
-            return "Review conditional compilation before refactoring.";
-        }
-
-        if (original.GetParseDiagnostics().Any(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error))
-        {
-            return "Fix syntax errors before refactoring.";
-        }
 
         var grouped = options[0] == "refactor";
         var steps = grouped ? options[1..] : options;
@@ -39,22 +30,23 @@ public class RefactoringOrchestrator(
             var step = split < 0 ? steps : steps[..split];
             if (step.Count == 0 || split == steps.Count - 1)
             {
-                return "Invalid refactoring step.";
+                return new Result<RefactoringPlan>.Failure("Invalid refactoring step.");
             }
 
             plan.Edits.Clear();
             var checks = new List<BindingCheck>();
-            var failure = Step(plan, step, checks);
-            if (failure != null)
+            var stepResult = Step(plan, step, checks);
+
+            if (stepResult is Result<RefactoringPlan>.Failure)
             {
-                return failure;
+                return stepResult;
             }
 
             plan.Advance();
-            var bindingError = bindings.Execute(plan, checks);
-            if (bindingError != null)
+            var bindingResult = bindings.Execute(plan, checks);
+            if (bindingResult is Result<RefactoringPlan>.Failure)
             {
-                return bindingError;
+                return bindingResult;
             }
 
             steps = split < 0 ? [] : steps[(split + 1)..];
@@ -64,50 +56,44 @@ public class RefactoringOrchestrator(
         return check.Execute(original, plan);
     }
 
-    private string? Edit(RefactoringPlan plan, List<string> arguments)
+    private Result<RefactoringPlan> Edit(RefactoringPlan plan, List<string> arguments)
     {
         var mode = plan.Apply ? "--apply" : "--preview";
         var edit = parseEditing.Execute([.. arguments, mode], plan.Root);
         if (edit.Error != null)
         {
-            return edit.Error;
+            return new Result<RefactoringPlan>.Failure(edit.Error);
         }
 
-        var paths = plan.Files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in edit.Groups)
+        var invalid = plan.ResolveEditScope(edit);
+
+        if (invalid != null)
         {
-            group.Paths = group.Paths.Select(path => Path.GetFullPath(path, plan.Root)).ToList();
-            if (!group.Paths.All(paths.Contains))
-            {
-                return "An edit must stay within the current source scope.";
-            }
+            return new Result<RefactoringPlan>.Failure(invalid);
         }
 
-        var failure = planEditing.Execute(edit, plan.Files);
-        if (failure != null)
+        var planned = planEditing.Execute(edit, plan.Files);
+
+        if (planned is Result<List<SourceChange>>.Failure failure)
         {
-            return failure;
+            return new Result<RefactoringPlan>.Failure(failure.Error);
         }
 
-        var summary = new EditSummary();
-        var action = summary.Describe(edit);
-        plan.Summary.Add(action);
-        plan.Messages.AddRange(edit.Messages);
-        return plan.AcceptEdits();
+        return Result<RefactoringPlan>.FromValidation(plan, plan.AcceptEdits(edit));
     }
 
-    private string? Step(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)
+    private Result<RefactoringPlan> Step(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)
     {
         switch (args[0])
         {
             case "edit":
                 return Edit(plan, args);
             case "rename" or "change-signature" or "change-calls":
-                var request = new MemberRequest();
-                var error = select.Execute(plan, args, request);
-                if (error != null)
+                var selection = select.Execute(plan, args);
+
+                if (selection is not Result<MemberRequest>.Success { Value: var request })
                 {
-                    return error;
+                    return new Result<RefactoringPlan>.Failure(((Result<MemberRequest>.Failure)selection).Error);
                 }
 
                 return request.Operation switch
@@ -117,11 +103,11 @@ public class RefactoringOrchestrator(
                     _ => change.Execute(plan, request, checks)
                 };
             case "add-dependency" or "inject":
-                var dependency = new DependencyRequest();
-                var dependencyError = parseDependency.Execute(plan, args, dependency);
-                if (dependencyError != null)
+                var parsed = parseDependency.Execute(plan, args);
+
+                if (parsed is not Result<DependencyRequest>.Success { Value: var dependency })
                 {
-                    return dependencyError;
+                    return new Result<RefactoringPlan>.Failure(((Result<DependencyRequest>.Failure)parsed).Error);
                 }
 
                 return addDependency.Execute(plan, dependency);
@@ -132,7 +118,7 @@ public class RefactoringOrchestrator(
             case "extract-interface":
                 return extract.Execute(plan, args);
             default:
-                return "Invalid refactoring operation.";
+                return new Result<RefactoringPlan>.Failure("Invalid refactoring operation.");
         }
     }
 }

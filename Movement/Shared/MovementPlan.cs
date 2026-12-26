@@ -5,7 +5,7 @@ namespace EditBear.Movement;
 public class MovementPlan
 {
     public List<SourceChange> Changes { get; } = [];
-    public Dictionary<string, byte[]> Removals { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, byte[]> Removals { get; } = new(SourcePaths.Comparer);
     public string? CopyDestination { get; set; }
     public string Action { get; set; } = string.Empty;
 

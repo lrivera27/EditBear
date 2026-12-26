@@ -65,7 +65,7 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
 
         var referencePaths = framework
             .Concat(references)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Distinct(SourcePaths.Comparer);
 
         foreach (var file in referencePaths)
         {

@@ -79,7 +79,7 @@ public class DefinitionUseCase(SymbolBinding binding) : IUseCase<CompileScopeRes
     {
         var file = Path.GetRelativePath(Environment.CurrentDirectory, scope.Request.Path);
 
-        return scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase));
+        return scope.Sources.FirstOrDefault(source => source.FilePath.Equals(file, SourcePaths.Comparison));
     }
 
     private int? FindPosition(SyntaxTree tree, LookupRequest request)

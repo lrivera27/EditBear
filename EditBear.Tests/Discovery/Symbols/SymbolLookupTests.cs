@@ -163,6 +163,23 @@ public class SymbolLookupTests
     }
 
     [Test]
+    public void BatchCountsRespectCasePerLanguageAndEscapedSelectors()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error);
+        File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }");
+        File.WriteAllText(Path.Combine(root.FullName, "B.vb"), "Class STORE\nEnd Class");
+
+        // Act
+        var status = sut.Run(["find", "Store", root.FullName, "--next", "store", "--next", "@Store", "--count"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(output.ToString().ReplaceLineEndings("\n"), Is.EqualTo(
+            "Store name candidates: 2\nstore name candidates: 1\n@Store name candidates: 2\n"));
+    }
+
+    [Test]
     public void RepeatedSelectorsKeepTheirPositionInTheOutput()
     {
         // Arrange

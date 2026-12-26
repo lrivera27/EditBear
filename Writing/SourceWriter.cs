@@ -5,7 +5,7 @@ namespace EditBear.Writing;
 public class SourceWriter
 {
     private readonly CheckPermissions permissions = new();
-    private readonly Dictionary<string, byte[]> originals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> originals = new(SourcePaths.Comparer);
 
     public string Read(string path)
     {
@@ -35,7 +35,7 @@ public class SourceWriter
         var locks = new List<Mutex>();
         try
         {
-            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var paths = new HashSet<string>(SourcePaths.Comparer);
             foreach (var change in changes)
             {
                 var path = Path.GetFullPath(change.Path);
@@ -211,9 +211,11 @@ public class SourceWriter
         var directory = new FileInfo(item.Path).Directory ?? throw new IOException("Missing destination folder.");
         directory.Create();
         var temporary = Path.Combine(directory.FullName, $".editbear-{Guid.NewGuid():N}.tmp");
-        using var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var stream = permissions.CreateStage(temporary);
         item.TemporaryPath = temporary;
         stream.Write(item.Planned);
+        stream.Flush();
+        permissions.Preserve(item.Original == null ? null : item.Path, temporary);
     }
 
     private string? CheckOriginal(StagedChange item)
@@ -243,6 +245,11 @@ public class SourceWriter
         }
 
         var temporary = item.TemporaryPath ?? throw new IOException("Missing staged file.");
+        if (item.Original != null && !permissions.Matches(item.Path, temporary))
+        {
+            return $"Permissions changed since staging: '{item.Path}'.";
+        }
+
         File.Move(temporary, item.Path, overwrite: item.Original != null);
         item.TemporaryPath = null;
         var bytes = File.ReadAllBytes(item.Path);

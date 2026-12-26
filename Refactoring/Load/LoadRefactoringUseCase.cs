@@ -6,13 +6,28 @@ namespace EditBear.Refactoring;
 
 public class LoadRefactoringUseCase(SourceWriter writer)
 {
-    public RefactoringPlan Execute(List<string> references, string root, bool apply)
+    public Result<RefactoringPlan> Execute(List<string> references, string root, bool apply)
+    {
+        try
+        {
+            var directory = Path.GetFullPath(root);
+
+            return Load(references, directory, apply);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or BadImageFormatException or NotSupportedException)
+        {
+            return new Result<RefactoringPlan>.Failure(exception.Message);
+        }
+    }
+
+    private Result<RefactoringPlan> Load(List<string> references, string root, bool apply)
     {
         var runtime = Path.GetDirectoryName(typeof(object).Assembly.Location) ?? AppContext.BaseDirectory;
         var metadata = Directory.EnumerateFiles(runtime, "*.dll")
             .Where(path => !path.EndsWith(".Native.dll", StringComparison.OrdinalIgnoreCase))
             .Where(path => Path.GetFileName(path).StartsWith("System.") || Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll")
-            .Concat(references).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Concat(references).Distinct(SourcePaths.Comparer)
             .Select(path => MetadataReference.CreateFromFile(path)).ToList();
         foreach (var reference in references)
         {
@@ -52,14 +67,19 @@ public class LoadRefactoringUseCase(SourceWriter writer)
             var syntaxError = tree.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
             if (syntaxError != null)
             {
-                throw new IOException($"Fix the C# syntax error first. {syntaxError}");
+                return new Result<RefactoringPlan>.Failure($"Fix the C# syntax error first. {syntaxError}");
             }
 
             trees.Add(tree);
         }
 
         plan.Compilation = compilation.AddSyntaxTrees(trees);
-        return plan;
+        if (trees.Any(t => t.GetRoot().DescendantTrivia().Any(v => v.GetStructure() is Microsoft.CodeAnalysis.CSharp.Syntax.IfDirectiveTriviaSyntax)))
+        {
+            return new Result<RefactoringPlan>.Failure("Review conditional compilation before refactoring. No files written.");
+        }
+
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private bool ImplicitUsingsEnabled(string project)

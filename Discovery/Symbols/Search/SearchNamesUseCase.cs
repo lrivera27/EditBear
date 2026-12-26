@@ -1,49 +1,77 @@
 using System.Text;
+using Microsoft.CodeAnalysis;
 
 namespace EditBear.Discovery.Symbols;
 
-public class SearchNamesUseCase(NameSearch names)
-    : IUseCase<ReadScopeResult, LookupResult>
+public class SearchNamesUseCase(
+    LookupSourceFiles sourceFiles,
+    NameClassifier classifier,
+    LookupFormatter formatter) : IUseCase<PrepareLookupResult, LookupResult>
 {
-    public Result<LookupResult> Execute(ReadScopeResult scope)
+    public Result<LookupResult> Execute(PrepareLookupResult files)
     {
-        if (scope.Request.Selectors.Count == 0)
+        var request = files.Request;
+
+        if (request.Selectors.Count == 0)
         {
             return new Result<LookupResult>.Failure("Expected at least one name.");
         }
 
-        // Stop at the first incomplete name and omit its total
-        if (scope.ReadFailure != null)
+        // Match all requested names before releasing each syntax tree
+        var names = new NameBatch(request, classifier);
+        var readAny = false;
+
+        foreach (var parsed in sourceFiles.Read(files.Paths, onlyCSharp: false))
         {
-            return ReportIncompleteSearch(scope, scope.ReadFailure);
+            if (parsed is Result<SyntaxTree>.Failure failure)
+            {
+                return ReportIncompleteSearch(request, names, failure.Error, readAny);
+            }
+
+            if (parsed is Result<SyntaxTree>.Success success)
+            {
+                names.Scan(success.Value);
+                readAny = true;
+            }
         }
 
-        // Search each distinct name once and keep the requested output order
-        var text = BuildReport(scope);
+        // Report the matches in request order, including repeated names
+        var text = BuildReport(request, names);
         var result = new LookupResult { Text = text };
 
         return new Result<LookupResult>.Success(result);
     }
 
-    private Result<LookupResult> ReportIncompleteSearch(ReadScopeResult scope, string failure)
+    private Result<LookupResult> ReportIncompleteSearch(
+        LookupRequest request,
+        NameBatch names,
+        string failure,
+        bool readAny)
     {
-        var request = scope.Request;
-        var text = request.CountOnly ? string.Empty : names.Search(scope, request.Selectors[0]);
-        var partial = new LookupResult { Text = text };
+        var error = $"Search incomplete. {failure}";
 
-        return new Result<LookupResult>.Failure($"Search incomplete. {failure}", partial);
+        if (!readAny)
+        {
+            return new Result<LookupResult>.Failure(error);
+        }
+
+        var report = names.Report(request.Selectors[0], formatter, failure);
+        var partial = new LookupResult { Text = report.Text };
+
+        return new Result<LookupResult>.Failure(error, partial);
     }
 
-    private string BuildReport(ReadScopeResult scope)
+    private string BuildReport(LookupRequest request, NameBatch names)
     {
         var output = new StringBuilder();
         var reports = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var selector in scope.Request.Selectors)
+        foreach (var selector in request.Selectors)
         {
             if (!reports.TryGetValue(selector, out var report))
             {
-                report = names.Search(scope, selector);
+                var matches = names.Report(selector, formatter, null);
+                report = matches.Text;
                 reports.Add(selector, report);
             }
 

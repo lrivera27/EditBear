@@ -7,7 +7,21 @@ namespace EditBear.Refactoring;
 
 public class AddUsingUseCase(TextReader input, MemberRelations relations)
 {
-    public string? Execute(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)
+    {
+        try
+        {
+            var error = AddUsing(plan, args, checks);
+
+            return Result<RefactoringPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<RefactoringPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? AddUsing(RefactoringPlan plan, List<string> args, List<BindingCheck> checks)
     {
         foreach (var project in Directory.GetFiles(plan.Root, "*.csproj"))
         {

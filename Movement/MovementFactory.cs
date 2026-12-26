@@ -17,6 +17,9 @@ public class MovementFactory
         var types = new MoveTypeUseCase(files, compiler);
         var manage = new ManageFilesUseCase(files);
         var report = new ChangeReport();
-        return new MovementCommand(summary, output, error, report, files, methods, types, manage);
+        var commit = new CommitMovementUseCase(writer, files);
+        var movementOrchestrator = new MovementOrchestrator(methods, types, manage, commit);
+
+        return new MovementCommand(summary, output, error, report, movementOrchestrator);
     }
 }

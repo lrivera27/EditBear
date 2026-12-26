@@ -40,7 +40,7 @@ public class ReportEditingUseCase
             return;
         }
 
-        if (!request.Details)
+        if (!request.Details && !summary)
         {
             var plural = changes.Count == 1 ? "" : "s";
             output.WriteLine($"Verified {changes.Count} written file{plural} against the plan.");
@@ -140,7 +140,7 @@ public class ReportEditingUseCase
 
     private string Detail(EditingRequest request, string path, string status)
     {
-        var groups = request.Groups.Where(g => g.Paths.Any(p => Relative(p).Equals(path, StringComparison.OrdinalIgnoreCase))).ToList();
+        var groups = request.Groups.Where(g => g.Paths.Any(p => Relative(p).Equals(path, SourcePaths.Comparison))).ToList();
         var total = groups.Sum(g => g.Operations.Count);
         var numbers = groups.Select(g => request.Groups.IndexOf(g) + 1);
         var operation = total == 1 ? "change" : "changes";

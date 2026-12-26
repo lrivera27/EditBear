@@ -1,3 +1,4 @@
+using EditBear.Discovery;
 using EditBear.Discovery.Symbols;
 using NUnit.Framework;
 
@@ -12,12 +13,13 @@ public class SearchNamesUseCaseTests
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var formatter = new LookupFormatter();
-        var names = new NameSearch(classifier, formatter);
-        var sut = new SearchNamesUseCase(names);
-        var scope = new ReadScopeResult { Request = new LookupRequest { Verb = "find" } };
+        var decoder = new SourceDecoder();
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var sut = new SearchNamesUseCase(sourceFiles, classifier, formatter);
+        var files = new PrepareLookupResult { Request = new LookupRequest { Verb = "find" } };
 
         // Act
-        var result = sut.Execute(scope);
+        var result = sut.Execute(files);
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Failure>());

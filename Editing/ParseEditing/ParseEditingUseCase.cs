@@ -25,7 +25,15 @@ public class ParseEditingUseCase
         {
             var group = new EditingGroup();
             request.Groups.Add(group);
-            request.Error = Paths(group, values, root);
+            try
+            {
+                request.Error = Paths(group, values, root);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                request.Error = exception.Message;
+            }
+
             if (request.Error != null)
             {
                 return request;
@@ -93,7 +101,7 @@ public class ParseEditingUseCase
             group.Paths.AddRange(matches.Select(p => folder == "." ? Path.GetFileName(p) : p));
         }
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(SourcePaths.Comparer);
         foreach (var path in group.Paths)
         {
             if (!seen.Add(Path.GetFullPath(path)))

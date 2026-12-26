@@ -27,7 +27,7 @@ public class GenerationRules
 
     public string? ValidatePaths(GenerationPlan plan, bool verify)
     {
-        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var targets = new HashSet<string>(SourcePaths.Comparer);
         foreach (var change in plan.Changes)
         {
             var path = Path.GetFullPath(change.Path);

@@ -43,9 +43,7 @@ public class DiscoveryCommand(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Trace.TraceError("Unexpected discovery failure: {0}", exception);
-
-            return ReportError("Discovery failed unexpectedly.");
+            return CommandFailure.Unexpected(exception, error, "Discovery failed unexpectedly.");
         }
     }
 

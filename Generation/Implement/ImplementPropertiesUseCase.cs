@@ -7,7 +7,23 @@ namespace EditBear.Generation;
 
 public class ImplementPropertiesUseCase(SourceWriter writer, GenerationRules rules, ImplementationBuilder builder)
 {
-    public string? Execute(List<string> args, GenerationPlan plan)
+    public Result<GenerationPlan> Execute(List<string> args)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(args, plan);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> args, GenerationPlan plan)
     {
         var constructor = args.LastOrDefault() == "--constructor";
         var outputs = constructor ? args.Skip(1).SkipLast(1).ToList() : args.Skip(1).ToList();

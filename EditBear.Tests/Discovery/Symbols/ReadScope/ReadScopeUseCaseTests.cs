@@ -23,7 +23,8 @@ public class ReadScopeUseCaseTests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCase(decoder);
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var sut = new ReadScopeUseCase(sourceFiles);
         var path = Path.Combine(root.FullName, file);
         File.WriteAllText(path, text, Encoding.Unicode);
         var files = new PrepareLookupResult { Request = request, Paths = [path] };
@@ -49,7 +50,8 @@ public class ReadScopeUseCaseTests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCase(decoder);
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var sut = new ReadScopeUseCase(sourceFiles);
         var files = new PrepareLookupResult { Request = request };
 
         // Act
@@ -70,7 +72,8 @@ public class ReadScopeUseCaseTests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCase(decoder);
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var sut = new ReadScopeUseCase(sourceFiles);
         var missing = Path.Combine(root.FullName, "Missing.cs");
         var files = new PrepareLookupResult { Request = request, Paths = [missing] };
 
@@ -92,7 +95,8 @@ public class ReadScopeUseCaseTests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCase(decoder);
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var sut = new ReadScopeUseCase(sourceFiles);
         var first = Path.Combine(root.FullName, "A.cs");
         var missing = Path.Combine(root.FullName, "B.cs");
         var last = Path.Combine(root.FullName, "C.cs");

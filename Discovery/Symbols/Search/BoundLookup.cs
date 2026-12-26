@@ -18,7 +18,7 @@ public class BoundLookup(CSharpCompilation compilation, SymbolBinding binding)
         string selector,
         LookupScope scope,
         NameClassifier classifier,
-        List<NameHit> hits)
+        LookupHits hits)
     {
         var targets = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var error = Resolve(selector, request.Verb == "callers", targets);
@@ -88,8 +88,15 @@ public class BoundLookup(CSharpCompilation compilation, SymbolBinding binding)
                     continue;
                 }
 
-                var hit = classifier.Create(node.Identifier, kind, tree, request.Verb == "callers" && !request.CountOnly);
-                hits.Add(hit);
+                hits.Count++;
+
+                if (request.CountOnly)
+                {
+                    continue;
+                }
+
+                var hit = classifier.Create(node.Identifier, kind, tree, request.Verb == "callers");
+                hits.Items.Add(hit);
             }
         }
 

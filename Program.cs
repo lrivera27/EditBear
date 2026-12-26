@@ -30,7 +30,14 @@ internal class Program
         }
 
         var arguments = args.ToList();
+
+        if (arguments is [SummaryFlag] or [SummaryFlag, "--help"])
+        {
+            arguments = ["help", SummaryFlag];
+        }
+
         var summary = arguments is [SummaryFlag, ..];
+
         if (summary)
         {
             arguments.RemoveAt(0);

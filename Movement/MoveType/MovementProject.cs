@@ -11,7 +11,7 @@ public class MovementProject
     public required XElement Root { get; set; }
     public required string DirectoryName { get; set; }
     public required string Name { get; set; }
-    public Dictionary<string, SyntaxTree> Trees { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, SyntaxTree> Trees { get; } = new(SourcePaths.Comparer);
     public Dictionary<MovementProject, XElement> Edges { get; } = [];
     public CSharpCompilation? Compilation { get; set; }
     public bool Changed { get; set; }

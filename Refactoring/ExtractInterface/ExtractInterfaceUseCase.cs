@@ -6,11 +6,11 @@ namespace EditBear.Refactoring;
 
 public class ExtractInterfaceUseCase
 {
-    public string? Execute(RefactoringPlan plan, List<string> args)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, List<string> args)
     {
         if (args.Count != 3 || plan.Tree(args[1]) is not SyntaxTree tree || Path.GetExtension(args[2]) != ".cs" || args[2].Split('/', '\\').Contains(".."))
         {
-            return "Choose a class file and sibling interface file.";
+            return new Result<RefactoringPlan>.Failure("Choose a class file and sibling interface file.");
         }
 
         var root = tree.GetCompilationUnitRoot();
@@ -21,14 +21,14 @@ public class ExtractInterfaceUseCase
         if (classes is not [var type] || type.Modifiers.Any(SyntaxKind.PartialKeyword) || type.Modifiers.Any(SyntaxKind.StaticKeyword) ||
             !plan.Identifier(name) || Path.GetDirectoryName(destination) != directory || type.Parent is TypeDeclarationSyntax)
         {
-            return "Choose one public nonpartial class and a sibling interface.";
+            return new Result<RefactoringPlan>.Failure("Choose one public nonpartial class and a sibling interface.");
         }
 
         var model = plan.Model(tree);
         var owner = model.GetDeclaredSymbol(type);
         if (owner == null || owner.GetMembers(name).Length > 0)
         {
-            return "The interface name conflicts with a class member.";
+            return new Result<RefactoringPlan>.Failure("The interface name conflicts with a class member.");
         }
 
         var newline = plan.Newline(root);
@@ -58,7 +58,7 @@ public class ExtractInterfaceUseCase
         plan.Insert(type, start, prefix + name + generic);
         plan.Summary.Add($"extracted interface {name}");
         var text = string.Join(newline, lines) + newline;
-        return plan.Create(destination, text, tree.FilePath);
+        return Result<RefactoringPlan>.FromValidation(plan, plan.Create(destination, text, tree.FilePath));
     }
 
     private string? Declaration(MemberDeclarationSyntax member)

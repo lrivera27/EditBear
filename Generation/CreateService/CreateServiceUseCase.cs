@@ -12,7 +12,24 @@ public class CreateServiceUseCase(
     RegistrationReader reader,
     ServiceBuilder builder)
 {
-    public string? Execute(List<string> args, GenerationPlan plan)
+    public Result<GenerationPlan> Execute(List<string> args)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(args, plan);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or BadImageFormatException or System.Xml.XmlException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> args, GenerationPlan plan)
     {
         if (args.Count < 7 || args[2] != "--like" || !args[0].EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
             || !rules.NamespaceName(args[1]) || !rules.NamespaceName(args[4]))
@@ -44,7 +61,7 @@ public class CreateServiceUseCase(
         var implicitUsings = settings.Descendants("ImplicitUsings").Any(x => x.Value == "enable");
         var compilation = project.Load(true, web, implicitUsings);
         var path = Path.GetFullPath(args[3]);
-        var tree = compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        var tree = compilation.SyntaxTrees.FirstOrDefault(x => x.FilePath.Equals(path, SourcePaths.Comparison));
         if (tree == null)
         {
             return "Composition source missing.";

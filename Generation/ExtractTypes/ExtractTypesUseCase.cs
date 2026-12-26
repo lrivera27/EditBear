@@ -5,11 +5,27 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Generation;
 
-public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
+public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules) : IUseCase<ExtractTypesRequest, GenerationPlan>
 {
     private const string MissingNamespace = "Expected a file-scoped namespace.";
 
-    public string? Execute(ExtractTypesRequest request, GenerationPlan plan)
+    public Result<GenerationPlan> Execute(ExtractTypesRequest request)
+    {
+        var plan = new GenerationPlan();
+
+        try
+        {
+            var error = Plan(request, plan);
+
+            return Result<GenerationPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<GenerationPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(ExtractTypesRequest request, GenerationPlan plan)
     {
         foreach (var source in request.Sources)
         {
@@ -189,7 +205,7 @@ public class ExtractTypesUseCase(SourceWriter writer, GenerationRules rules)
 
     private string? CheckExisting(GenerationPlan plan, string path, string text)
     {
-        var isSource = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(path, StringComparison.OrdinalIgnoreCase));
+        var isSource = plan.Changes.Any(change => Path.GetFullPath(change.Path).Equals(path, SourcePaths.Comparison));
         if (isSource || new FileInfo(path).LinkTarget != null || writer.Read(path) != text || !plan.Reused.TryAdd(path, text))
         {
             return $"'{path}' conflicts with the requested extraction.";

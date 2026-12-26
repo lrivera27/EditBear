@@ -6,18 +6,18 @@ namespace EditBear.Refactoring;
 
 public class ThreadParameterUseCase(MemberRelations relations)
 {
-    public string? Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
+    public Result<RefactoringPlan> Execute(RefactoringPlan plan, MemberRequest request, List<BindingCheck> checks)
     {
         if (request.Members is not [IMethodSymbol method] || !plan.Identifier(request.Value) ||
             method.DeclaringSyntaxReferences.SingleOrDefault()?.GetSyntax() is not MethodDeclarationSyntax declaration)
         {
-            return "Choose an ordinary method and valid identifier.";
+            return new Result<RefactoringPlan>.Failure("Choose an ordinary method and valid identifier.");
         }
 
         var placeholders = declaration.DescendantNodes().OfType<ArgumentSyntax>().Where(a => a.Expression.ToString() == request.From).ToList();
         if (placeholders is not [var argument] || WithinCallback(argument))
         {
-            return "Choose one literal, default or static argument.";
+            return new Result<RefactoringPlan>.Failure("Choose one literal, default or static argument.");
         }
 
         var model = plan.Model(declaration.SyntaxTree);
@@ -25,13 +25,13 @@ public class ThreadParameterUseCase(MemberRelations relations)
         if (argument.Expression is not (LiteralExpressionSyntax or DefaultExpressionSyntax) &&
             symbol is not (IFieldSymbol { IsStatic: true } or IPropertySymbol { IsStatic: true }))
         {
-            return "Unsupported placeholder.";
+            return new Result<RefactoringPlan>.Failure("Unsupported placeholder.");
         }
 
         var type = model.GetTypeInfo(argument.Expression).ConvertedType;
         if (type is not INamedTypeSymbol { IsGenericType: false } named || named.TypeKind == TypeKind.Error)
         {
-            return "Unresolved placeholder type.";
+            return new Result<RefactoringPlan>.Failure("Unresolved placeholder type.");
         }
 
         plan.Replace(argument.Expression, request.Value);
@@ -49,13 +49,13 @@ public class ThreadParameterUseCase(MemberRelations relations)
             var failure = AddParameters(work, family);
             if (failure != null)
             {
-                return failure;
+                return new Result<RefactoringPlan>.Failure(failure);
             }
 
             var error = Forward(work, family, next);
             if (error != null)
             {
-                return error;
+                return new Result<RefactoringPlan>.Failure(error);
             }
         }
 
@@ -72,12 +72,12 @@ public class ThreadParameterUseCase(MemberRelations relations)
 
         if (work.Edges.Keys.Any(key => !reachable.Contains(key)))
         {
-            return "No caller with a matching source parameter.";
+            return new Result<RefactoringPlan>.Failure("No caller with a matching source parameter.");
         }
 
         plan.Messages.Add($"Planned declarations: {request.Declarations}, call sites: {request.Calls}");
         plan.Summary.Add($"threaded {request.Value} into {request.Selector} and updated {request.Calls} calls");
-        return null;
+        return new Result<RefactoringPlan>.Success(plan);
     }
 
     private bool WithinCallback(SyntaxNode node)

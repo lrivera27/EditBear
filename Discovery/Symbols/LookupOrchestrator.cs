@@ -25,14 +25,14 @@ public class LookupOrchestrator(
         // Select the source files and resolve implicit imports
         var sources = prepareLookup.Execute(files, request);
 
-        // Parse the files into syntax trees in path order
-        var scope = readScope.Execute(sources);
-
         if (!request.RequiresBinding)
         {
-            // Match bare names directly in the syntax trees
-            return searchNames.Execute(scope);
+            // Match all bare names one file at a time
+            return searchNames.Execute(sources);
         }
+
+        // Keep the syntax trees needed for binding
+        var scope = readScope.Execute(sources);
 
         // Compile once for all qualified selectors in the batch
         var compiledScope = compileScope.Execute(scope);

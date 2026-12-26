@@ -9,6 +9,18 @@ public class DiagnosticsCommand(
 {
     public int Run(List<string> args)
     {
+        try
+        {
+            return Dispatch(args);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandFailure.Unexpected(exception, error);
+        }
+    }
+
+    private int Dispatch(List<string> args)
+    {
         var mode = args.Count > 1 ? args[1] : "";
         var process = mode is "--test" or "--build";
         if (!process && args is not ([_] or [_, "--context"]))

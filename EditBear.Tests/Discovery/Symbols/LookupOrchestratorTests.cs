@@ -325,15 +325,15 @@ public class LookupOrchestratorTests
         var projects = new ProjectDiscovery(settings);
         var prepareLookup = new PrepareLookupUseCase(settings, projects);
         var decoder = new SourceDecoder();
-        var readScope = new ReadScopeUseCase(decoder);
+        var sourceFiles = new LookupSourceFiles(decoder);
+        var readScope = new ReadScopeUseCase(sourceFiles);
         var compileScope = new CompileScopeUseCase(compilerReferences);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var formatter = new LookupFormatter();
-        var names = new NameSearch(classifier, formatter);
-        var searchNames = new SearchNamesUseCase(names);
-        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
+        var searchNames = new SearchNamesUseCase(sourceFiles, classifier, formatter);
+        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter);
 
         return new LookupOrchestrator(
             parseLookup,

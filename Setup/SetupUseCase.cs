@@ -11,6 +11,19 @@ public class SetupUseCase(SourceWriter writer)
             return new SetupResult { Error = $"Expected an existing project folder, got '{directory}'." };
         }
 
+        try
+        {
+            return Configure(directory, preview);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            return new SetupResult { Error = failure.Message };
+        }
+    }
+
+    private SetupResult Configure(string directory, bool preview)
+    {
         var folder = Path.GetFullPath(directory);
         foreach (var part in new List<string> { ".agents", "skills", "editbear" })
         {

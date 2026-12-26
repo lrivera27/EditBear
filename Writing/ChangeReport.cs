@@ -75,6 +75,20 @@ public class ChangeReport
 
     private string CompactNames(List<string> names)
     {
+        var groups = names.GroupBy(Series).Select(group => FormatSeries(group.ToList()));
+
+        return string.Join(" ", groups);
+    }
+
+    private string Series(string name)
+    {
+        var match = Regex.Match(name, NumberedName);
+
+        return match.Success ? $"{match.Groups[1].Value}{{}}{match.Groups[3].Value}" : name;
+    }
+
+    private string FormatSeries(List<string> names)
+    {
         var numbers = new List<int>();
         var first = Regex.Match(names[0], NumberedName);
         var prefix = first.Groups[1].Value;

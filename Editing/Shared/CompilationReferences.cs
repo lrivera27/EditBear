@@ -5,14 +5,14 @@ namespace EditBear.Editing;
 
 public class CompilationReferences
 {
-    private readonly Dictionary<string, MetadataReference> cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, MetadataReference> cache = new(SourcePaths.Comparer);
 
     public List<MetadataReference> Resolve(List<SourceChange> files, List<string> libraries, string? framework = null)
     {
         var runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
         var trusted = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? throw new IOException("Missing runtime assemblies.");
         var paths = trusted.Split(Path.PathSeparator)
-            .Where(p => p.StartsWith(runtime, StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.StartsWith(runtime, SourcePaths.Comparison))
             .ToList();
         if (framework == "net8.0")
         {
@@ -28,7 +28,7 @@ public class CompilationReferences
 
         paths.AddRange(libraries.Select(Path.GetFullPath));
         var result = new List<MetadataReference>();
-        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var path in paths.Distinct(SourcePaths.Comparer))
         {
             if (!cache.TryGetValue(path, out var reference))
             {

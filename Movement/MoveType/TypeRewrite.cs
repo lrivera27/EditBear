@@ -13,7 +13,7 @@ public class TypeRewrite(
     string className,
     MovementCompiler compiler)
 {
-    private readonly Dictionary<string, List<string>> bindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<string>> bindings = new(SourcePaths.Comparer);
 
     public string? Update(MovementGraph graph, SyntaxTree source, string target, MovementPlan plan)
     {

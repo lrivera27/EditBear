@@ -1,10 +1,8 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ReadScopeUseCase(SourceDecoder decoder)
+public class ReadScopeUseCase(LookupSourceFiles sourceFiles)
     : IUseCase<PrepareLookupResult, ReadScopeResult>
 {
     public Result<ReadScopeResult> Execute(PrepareLookupResult files)
@@ -42,72 +40,22 @@ public class ReadScopeUseCase(SourceDecoder decoder)
     {
         var sources = new ParsedSources();
 
-        if (files.Count == 0)
+        foreach (var parsed in sourceFiles.Read(files, onlyCSharp))
         {
-            return sources;
-        }
-
-        // Sort relative paths so the same file fails first on every run
-        var paths = OrderSourcePaths(files, onlyCSharp);
-
-        foreach (var path in paths)
-        {
-            sources.Error = ReadAndAddSource(path, sources.Trees);
-
-            if (sources.Error != null)
+            if (parsed is Result<SyntaxTree>.Failure failure)
             {
-                break;
+                sources.Error = failure.Error;
+
+                return sources;
+            }
+
+            if (parsed is Result<SyntaxTree>.Success success)
+            {
+                sources.Trees.Add(success.Value);
             }
         }
 
         return sources;
-    }
-
-    private IEnumerable<string> OrderSourcePaths(List<string> files, bool onlyCSharp)
-    {
-        var root = Environment.CurrentDirectory;
-
-        return files
-            .Where(path => onlyCSharp ? path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) : path.HasSourceFileExtension())
-            .Select(path => Path.GetRelativePath(root, path))
-            .Order(StringComparer.Ordinal);
-    }
-
-    private string? ReadAndAddSource(string path, List<SyntaxTree> trees)
-    {
-        byte[] bytes;
-
-        try
-        {
-            bytes = File.ReadAllBytes(path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            return $"{path}: {error.Message}";
-        }
-
-        var text = decoder.DecodeIfSupported(bytes);
-
-        if (text == null)
-        {
-            var fullPath = Path.GetFullPath(path);
-
-            return $"Unsupported encoding in '{fullPath}'.";
-        }
-
-        var source = ParseSource(path, text);
-        trees.Add(source);
-
-        return null;
-    }
-
-    private SyntaxTree ParseSource(string path, string text)
-    {
-        var visualBasic = path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
-
-        return visualBasic
-            ? VisualBasicSyntaxTree.ParseText(text, path: path)
-            : CSharpSyntaxTree.ParseText(text, path: path);
     }
 
     private ReadScopeResult CreateScope(
