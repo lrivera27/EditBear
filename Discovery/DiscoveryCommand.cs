@@ -33,6 +33,18 @@ public class DiscoveryCommand(
 
     public int Run(List<string> arguments)
     {
+        try
+        {
+            return Dispatch(arguments);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandFailure.Unexpected(exception, error);
+        }
+    }
+
+    private int Dispatch(List<string> arguments)
+    {
         return arguments switch
         {
             ["inspect", ..] => Inspect(arguments),
