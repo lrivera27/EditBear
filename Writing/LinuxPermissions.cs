@@ -3,9 +3,7 @@ using System.Runtime.Versioning;
 
 namespace EditBear.Writing;
 
-// Linux statx has a fixed 256-byte ABI across architectures
 [SupportedOSPlatform("linux")]
-[StructLayout(LayoutKind.Explicit, Size = 256)]
 internal sealed class LinuxPermissions
 {
     private const int CurrentDirectory = -100;
@@ -15,15 +13,10 @@ internal sealed class LinuxPermissions
     private const int RegularFile = 0x8000;
     private const int Encrypted = 0x800;
 
-    [FieldOffset(0)] private uint mask;
-    [FieldOffset(8)] private ulong attributes;
-    [FieldOffset(16)] private uint links;
-    [FieldOffset(20)] private uint owner;
-    [FieldOffset(24)] private uint group;
-    [FieldOffset(28)] private ushort mode;
+    private LinuxFileStatus status;
 
     [DllImport("libc", EntryPoint = "statx")]
-    internal static extern int Stat(int directory, string path, int flags, uint fields, [Out] LinuxPermissions result);
+    internal static extern int Stat(int directory, string path, int flags, uint fields, out LinuxFileStatus result);
 
     [DllImport("libc", EntryPoint = "llistxattr")]
     internal static extern nint ListAttributes(string path, IntPtr names, nuint length);
@@ -36,11 +29,17 @@ internal sealed class LinuxPermissions
         try
         {
             // Refuse custom ACLs, security labels and metadata we cannot reproduce
-            return Stat(CurrentDirectory, path, NoFollow, RequiredFields, this) == 0
-                && (mask & RequiredFields) == RequiredFields
-                && (mode & TypeAndSpecialBits) == RegularFile
-                && (attributes & Encrypted) == 0
-                && links == 1 && owner == EffectiveUser()
+            if (Stat(CurrentDirectory, path, NoFollow, RequiredFields, out var snapshot) != 0)
+            {
+                return false;
+            }
+
+            status = snapshot;
+
+            return (status.Mask & RequiredFields) == RequiredFields
+                && (status.Mode & TypeAndSpecialBits) == RegularFile
+                && (status.Attributes & Encrypted) == 0
+                && status.Links == 1 && status.Owner == EffectiveUser()
                 && ListAttributes(path, IntPtr.Zero, 0) == 0;
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
@@ -53,18 +52,18 @@ internal sealed class LinuxPermissions
     {
         var other = new LinuxPermissions();
 
-        return other.Read(path) && owner == other.owner && group == other.group && mode == other.mode;
+        return other.Read(path) && status.Owner == other.status.Owner && status.Group == other.status.Group && status.Mode == other.status.Mode;
     }
 
     public void Apply(string path)
     {
         var staged = new LinuxPermissions();
 
-        if (!staged.Read(path) || owner != staged.owner || group != staged.group)
+        if (!staged.Read(path) || status.Owner != staged.status.Owner || status.Group != staged.status.Group)
         {
             throw new IOException($"Cannot preserve file permissions for '{path}'.");
         }
 
-        File.SetUnixFileMode(path, (UnixFileMode)(mode & 0x1FF));
+        File.SetUnixFileMode(path, (UnixFileMode)(status.Mode & 0x1FF));
     }
 }
