@@ -9,65 +9,72 @@ public class ReadScopeUseCaseV2(SourceDecoder decoder)
 {
     public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
     {
-        var scope = new ReadScopeResult { Request = files.Request };
-        var paths = files.Paths
-            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
-            .Order(StringComparer.Ordinal);
+        // Sort relative paths so the same file fails first on every run
+        var paths = OrderSourcePaths(files.Paths);
 
-        foreach (var path in paths)
+        // Read and parse files until the first failure
+        var scope = ReadSources(files.Request, paths);
+
+        // Search can still report matches from files read before the failure
+        if (scope.ReadFailure != null && scope.Sources.Count == 0)
         {
-            try
-            {
-                var source = ReadSource(path);
-
-                if (source == null)
-                {
-                    var fullPath = Path.GetFullPath(path);
-
-                    return Incomplete(scope, $"Unsupported encoding in '{fullPath}'.");
-                }
-
-                scope.Sources.Add(source);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                return Incomplete(scope, $"{path}: {error.Message}");
-            }
+            return new Result<ReadScopeResult>.Failure($"Search incomplete. {scope.ReadFailure}");
         }
 
         return new Result<ReadScopeResult>.Success(scope);
     }
 
-    private SyntaxTree? ReadSource(string path)
+    private IEnumerable<string> OrderSourcePaths(List<string> paths)
     {
-        var bytes = File.ReadAllBytes(path);
-        var text = decoder.DecodeIfSupported(bytes);
+        var root = Environment.CurrentDirectory;
 
-        if (text == null)
-        {
-            return null;
-        }
-
-        return path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase)
-            ? VisualBasicSyntaxTree.ParseText(text, path: path)
-            : CSharpSyntaxTree.ParseText(text, path: path);
+        return paths
+            .Select(path => Path.GetRelativePath(root, path))
+            .Order(StringComparer.Ordinal);
     }
 
-    private Result<ReadScopeResult> Incomplete(ReadScopeResult scope, string error)
+    private ReadScopeResult ReadSources(LookupRequest request, IEnumerable<string> paths)
     {
-        if (scope.Sources.Count == 0)
+        var scope = new ReadScopeResult { Request = request };
+
+        foreach (var path in paths)
         {
-            return new Result<ReadScopeResult>.Failure($"Search incomplete. {error}");
+            byte[] bytes;
+
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                scope.ReadFailure = $"{path}: {error.Message}";
+
+                break;
+            }
+
+            var text = decoder.DecodeIfSupported(bytes);
+
+            if (text == null)
+            {
+                var fullPath = Path.GetFullPath(path);
+                scope.ReadFailure = $"Unsupported encoding in '{fullPath}'.";
+
+                break;
+            }
+
+            var source = ParseSource(path, text);
+            scope.Sources.Add(source);
         }
 
-        // Search can report earlier matches, but cannot give a complete total
-        var partial = new ReadScopeResult
-        {
-            Request = scope.Request,
-            Sources = scope.Sources,
-            ReadFailure = error
-        };
+        return scope;
+    }
 
-        return new Result<ReadScopeResult>.Success(partial);
+    private SyntaxTree ParseSource(string path, string text)
+    {
+        var visualBasic = path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
+
+        return visualBasic
+            ? VisualBasicSyntaxTree.ParseText(text, path: path)
+            : CSharpSyntaxTree.ParseText(text, path: path);
     }
 }
