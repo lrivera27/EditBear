@@ -8,6 +8,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
     private const string ExcludeTestsFlag = "--exclude-tests";
     private const string NextFlag = "--next";
 
+    // Parses find, references or callers arguments into a name lookup request
     public Result<LookupRequest> Execute(List<string> arguments)
     {
         if (arguments is not ["find" or "references" or "callers", ..])
@@ -29,7 +30,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         return new Result<LookupRequest>.Success(request);
     }
 
-    // Each --next starts a new group, even if the name is missing
+    // Splits arguments at --next and keeps empty groups for validation
     private List<List<string>> SplitIntoGroups(List<string> arguments)
     {
         var groups = new List<List<string>> { new() };
@@ -50,7 +51,7 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         return groups;
     }
 
-    // Only the first group can include a path
+    // Checks group structure and names, returning the first error or null
     private string? ValidateGroups(string verb, List<List<string>> groups)
     {
         var first = groups[0];
@@ -81,23 +82,25 @@ public class ParseNameLookupUseCaseV2 : IUseCase<List<string>, LookupRequest>
         return null;
     }
 
+    // Checks whether an argument starts with --
     private bool IsOption(string value)
     {
         return value.StartsWith("--", StringComparison.Ordinal);
     }
 
+    // Builds the usage message for the requested command
     private string Usage(string verb)
     {
         return $"Usage: {verb} Name [directory|file.cs|file.vb] [--next Name ...] [--exclude-tests] [--count]";
     }
 
-    // Allow escaped names like @class
+    // Checks for a single identifier such as Load or @class
     private bool IsBareName(string name)
     {
         return Regex.IsMatch(name, @"\A@?[\p{L}_]\w*\z");
     }
 
-    // All names share the same path and flags
+    // Combines the names in order with their shared path and flags
     private LookupRequest CreateRequest(List<string> arguments, List<List<string>> groups)
     {
         var first = groups[0];
