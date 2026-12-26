@@ -4,9 +4,9 @@ using NUnit.Framework;
 namespace EditBear.Tests.Discovery;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
-public class DiscoveryCommandV2Tests
+public class DiscoveryCommandTests
 {
-    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-discovery-v2-");
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-discovery-");
     private readonly StringWriter output = new();
     private readonly StringWriter error = new();
     private readonly DiscoveryCommandFactory factory = new();
@@ -25,7 +25,7 @@ public class DiscoveryCommandV2Tests
     public void ReportsRequestedNameMatches(string verb, string expected)
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
             class Store
             {
@@ -47,7 +47,7 @@ public class DiscoveryCommandV2Tests
     public void AppliesBatchOptionsAndPreservesNameOrder()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         File.WriteAllText(Path.Combine(root.FullName, "A.vb"), "Class STORE\nEnd Class");
         File.WriteAllText(Path.Combine(root.FullName, "StoreTests.cs"), "class Store { }");
 
@@ -64,7 +64,7 @@ public class DiscoveryCommandV2Tests
     public void MixedBatchPreservesBothKindsOfMatchInOrder()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), """
             class Store { public void Load() { } }
             class Other
@@ -88,7 +88,7 @@ public class DiscoveryCommandV2Tests
     public void UnreadableFirstFileReportsTheReadErrorBeforeResolvingSymbols()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         File.WriteAllBytes(Path.Combine(root.FullName, "A.cs"), [0x80]);
         File.WriteAllText(Path.Combine(root.FullName, "Store.cs"), "class Store { public void Load() { } }");
 
@@ -107,7 +107,7 @@ public class DiscoveryCommandV2Tests
     {
         // Arrange
         var missing = Path.Combine(root.FullName, "Missing.dll");
-        var sut = factory.CreateV2(output, error, [missing]);
+        var sut = factory.Create(null, output, error, [missing]);
 
         // Act
         var status = sut.Run(["references", selector, root.FullName]);
@@ -118,13 +118,14 @@ public class DiscoveryCommandV2Tests
         Assert.That(error.ToString(), Does.StartWith(message));
     }
 
-    [TestCase("Expected find, references or callers.")]
+    [TestCase("Usage: definition", "definition", "Store.cs", "0", "1")]
+    [TestCase("Usage: definition", "definition", "Store.cs", "1", "0")]
     [TestCase("Expected a name after --next.", "find", "Load", "Missing.cs", "--next")]
     [TestCase("Use a bare name", "find", "Store.Load")]
     public void InvalidArgumentsReturnTheParserErrorBeforeDiscovery(string message, params string[] arguments)
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         var input = arguments.ToList();
 
         // Act
@@ -137,10 +138,25 @@ public class DiscoveryCommandV2Tests
     }
 
     [Test]
+    public void DefinitionRejectsProjectAndReferenceBeforeReadingEitherFile()
+    {
+        // Arrange
+        var sut = factory.Create(null, output, error, ["Missing.dll"]);
+
+        // Act
+        var status = sut.Run(["definition", "Store.cs", "1", "1", "--project", "Missing.csproj"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.StartWith("--project cannot be used with --reference."));
+    }
+
+    [Test]
     public void MissingSourceReportsTheDiscoveryError()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         var missing = Path.Combine(root.FullName, "Missing.cs");
 
         // Act
@@ -156,7 +172,7 @@ public class DiscoveryCommandV2Tests
     public void IncompleteLookupSeparatesEarlierMatchesFromTheError()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         File.WriteAllText(Path.Combine(root.FullName, "A.cs"), "class Store { }");
         File.WriteAllBytes(Path.Combine(root.FullName, "B.cs"), [0x80]);
 
@@ -173,7 +189,7 @@ public class DiscoveryCommandV2Tests
     public void UnexpectedOutputFailureReturnsASafeMessage()
     {
         // Arrange
-        var sut = factory.CreateV2(output, error);
+        var sut = factory.Create(null, output, error);
         output.Dispose();
 
         // Act
@@ -181,6 +197,6 @@ public class DiscoveryCommandV2Tests
 
         // Assert
         Assert.That(status, Is.EqualTo(1));
-        Assert.That(error.ToString(), Is.EqualTo("Name lookup failed unexpectedly." + Environment.NewLine));
+        Assert.That(error.ToString(), Is.EqualTo("Discovery failed unexpectedly." + Environment.NewLine));
     }
 }

@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace EditBear.Tests.Discovery.Symbols;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
-public class LookupOrchestratorV2Tests
+public class LookupOrchestratorTests
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-lookup-");
 
@@ -285,23 +285,25 @@ public class LookupOrchestratorV2Tests
         Assert.That(result, Is.TypeOf<Result<LookupResult>.Success>());
     }
 
-    private LookupOrchestratorV2 CreateOrchestrator(List<string>? references = null)
+    private LookupOrchestrator CreateOrchestrator(List<string>? references = null)
     {
         references ??= [];
         var testFiles = new TestFileNames();
         var traversal = new FileTraversal(testFiles);
         var settings = new ProjectSettings();
-        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal, settings);
+        var projects = new ProjectDiscovery(settings);
+        var discoverFiles = new DiscoverLookupFilesUseCase(traversal, settings, projects);
         var decoder = new SourceDecoder();
-        var readScope = new ReadScopeUseCaseV2(decoder);
+        var readScope = new ReadScopeUseCase(decoder);
         var compileScope = new CompileScopeUseCase(references);
 
         var binding = new SymbolBinding();
         var classifier = new NameClassifier(binding);
         var formatter = new LookupFormatter();
-        var searchNames = new SearchUseCaseV2(classifier, formatter);
-        var searchSymbols = new SearchUseCase(binding, classifier, formatter);
+        var names = new NameSearch(classifier, formatter);
+        var searchNames = new SearchNamesUseCase(names);
+        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
 
-        return new LookupOrchestratorV2(discoverFiles, readScope, searchNames, compileScope, searchSymbols);
+        return new LookupOrchestrator(discoverFiles, readScope, searchNames, compileScope, searchSymbols);
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using EditBear.Discovery.Inspect;
 using EditBear.Discovery.Symbols;
 
@@ -9,8 +10,8 @@ public class DiscoveryCommand(
     DefinitionsOrchestrator definitionsOrchestrator,
     ReportDefinitionsUseCase reportDefinitions,
     ParseLookupUseCase parseLookup,
-    NameLookupOrchestrator nameLookupOrchestrator,
-    SemanticLookupOrchestrator semanticLookupOrchestrator,
+    LookupOrchestrator lookupOrchestrator,
+    ParseDefinitionUseCase parseDefinition,
     DefinitionOrchestrator definitionOrchestrator,
     FocusOrchestrator focusOrchestrator,
     ProjectMapOrchestrator projectMapOrchestrator,
@@ -33,15 +34,25 @@ public class DiscoveryCommand(
 
     public int Run(List<string> arguments)
     {
-        return arguments switch
+        try
         {
-            ["inspect", ..] => Inspect(arguments),
-            [DefinitionsName, ..] => Definitions(arguments),
-            [FindName or ReferencesName or CallersName or DefinitionName, ..] => Lookup(arguments),
-            [FocusName, ..] => Focus(arguments),
-            [MapName, ..] => Map(arguments),
-            _ => ReportError("Expected definitions, find, focus or map.")
-        };
+            return arguments switch
+            {
+                ["inspect", ..] => Inspect(arguments),
+                [DefinitionsName, ..] => Definitions(arguments),
+                [FindName or ReferencesName or CallersName, ..] => Lookup(arguments),
+                [DefinitionName, ..] => Definition(arguments),
+                [FocusName, ..] => Focus(arguments),
+                [MapName, ..] => Map(arguments),
+                _ => ReportError("Expected a discovery command.")
+            };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Trace.TraceError("Unexpected discovery failure: {0}", exception);
+
+            return ReportError("Discovery failed unexpectedly.");
+        }
     }
 
     private int Inspect(List<string> arguments)
@@ -57,6 +68,7 @@ public class DiscoveryCommand(
 
     private int Definitions(List<string> arguments)
     {
+        // Parse the declaration names and search options
         var parsed = parseDefinitionsArguments.Execute(arguments);
 
         if (parsed is not Result<DefinitionsRequest>.Success { Value: var request })
@@ -77,28 +89,41 @@ public class DiscoveryCommand(
 
     private int Lookup(List<string> arguments)
     {
-        var parsed = parseLookup.Execute(arguments);
+        // Parse the selectors, search path and options
+        var request = parseLookup.Execute(arguments);
 
-        if (parsed is not Result<LookupRequest>.Success { Value: var request })
+        // Look up the requested names or symbols
+        var matches = lookupOrchestrator.Orchestrate(request);
+
+        return Report(matches);
+    }
+
+    private int Definition(List<string> arguments)
+    {
+        // Parse the source position and optional calling project
+        var request = parseDefinition.Execute(arguments);
+
+        // Resolve the symbol at the requested position
+        var result = definitionOrchestrator.Orchestrate(request);
+
+        return Report(result);
+    }
+
+    private int Report(Result<LookupResult> matches)
+    {
+        if (matches is Result<LookupResult>.Success success)
         {
-            return ReportFailure(parsed);
+            output.Write(success.Value.Text);
+
+            return Success;
         }
 
-        var outcome = request switch
+        if (matches is Result<LookupResult>.Failure failure)
         {
-            { IsDefinition: true } => definitionOrchestrator.Orchestrate(request),
-            { RequiresBinding: true } => semanticLookupOrchestrator.Orchestrate(request),
-            _ => nameLookupOrchestrator.Orchestrate(request)
-        };
-
-        if (outcome is not Result<LookupResult>.Success { Value: var result })
-        {
-            return ReportFailure(outcome);
+            return ReportFailure(failure);
         }
 
-        output.Write(result.Text);
-
-        return Success;
+        throw new UnreachableException();
     }
 
     private int Map(List<string> arguments)
@@ -208,10 +233,13 @@ public class DiscoveryCommand(
     {
         if (outcome is not Result<T>.Failure failure)
         {
-            throw new System.Diagnostics.UnreachableException();
+            throw new UnreachableException();
         }
 
-        output.Write(failure.PartialOutput);
+        if (failure.PartialOutput != null)
+        {
+            output.Write(failure.PartialOutput);
+        }
 
         return ReportError(failure.Error);
     }
@@ -219,6 +247,7 @@ public class DiscoveryCommand(
     private int ReportError(string message)
     {
         error.WriteLine(message);
+
         return Failure;
     }
 }

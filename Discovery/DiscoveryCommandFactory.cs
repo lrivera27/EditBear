@@ -13,20 +13,29 @@ public class DiscoveryCommandFactory
         var decoder = new SourceDecoder();
 
         references ??= [];
-        var parseLookup = new ParseLookupUseCase(references);
-        var readScope = new ReadScopeUseCase(decoder);
-        var compileScope = new CompileScopeUseCase(references);
-        var binding = new SymbolBinding();
-        var definition = new DefinitionUseCase(binding);
-        var formatter = new LookupFormatter();
-        var classifier = new NameClassifier(binding);
-        var search = new SearchUseCase(binding, classifier, formatter);
         var traversal = new FileTraversal(testFileNames);
         var settings = new ProjectSettings();
         var projects = new ProjectDiscovery(settings);
         var lookupFiles = new DiscoverLookupFilesUseCase(traversal, settings, projects);
-        var nameLookupOrchestrator = new NameLookupOrchestrator(lookupFiles, readScope, search);
-        var semanticLookupOrchestrator = new SemanticLookupOrchestrator(lookupFiles, readScope, compileScope, search);
+        var readScope = new ReadScopeUseCase(decoder);
+        var compileScope = new CompileScopeUseCase(references);
+
+        var binding = new SymbolBinding();
+        var classifier = new NameClassifier(binding);
+        var formatter = new LookupFormatter();
+        var names = new NameSearch(classifier, formatter);
+        var searchNames = new SearchNamesUseCase(names);
+        var searchSymbols = new SearchSymbolsUseCase(binding, classifier, formatter, names);
+        var parseLookup = new ParseLookupUseCase(references);
+        var lookupOrchestrator = new LookupOrchestrator(
+            lookupFiles,
+            readScope,
+            searchNames,
+            compileScope,
+            searchSymbols);
+
+        var parseDefinition = new ParseDefinitionUseCase(references);
+        var definition = new DefinitionUseCase(binding);
         var definitionOrchestrator = new DefinitionOrchestrator(lookupFiles, readScope, compileScope, definition);
 
         var focusSource = new FocusSource(testFileNames);
@@ -44,48 +53,20 @@ public class DiscoveryCommandFactory
         var parseInspection = new ParseInspectionUseCase();
         var inspectSources = new InspectSourcesUseCase();
         var inspectOrchestrator = new InspectOrchestrator(parseInspection, inspectSources);
+
         return new DiscoveryCommand(
             inspectOrchestrator,
             parseDefinitionsArguments,
             definitionsOrchestrator,
             reportDefinitions,
             parseLookup,
-            nameLookupOrchestrator,
-            semanticLookupOrchestrator,
+            lookupOrchestrator,
+            parseDefinition,
             definitionOrchestrator,
             focusOrchestrator,
             projectMapOrchestrator,
             input,
             output,
             error);
-    }
-
-    public DiscoveryCommandV2 CreateV2(TextWriter output, TextWriter error, List<string>? references = null)
-    {
-        references ??= [];
-        var testFileNames = new TestFileNames();
-        var traversal = new FileTraversal(testFileNames);
-        var settings = new ProjectSettings();
-        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal, settings);
-
-        var decoder = new SourceDecoder();
-        var readScope = new ReadScopeUseCaseV2(decoder);
-        var compileScope = new CompileScopeUseCase(references);
-
-        var binding = new SymbolBinding();
-        var classifier = new NameClassifier(binding);
-        var formatter = new LookupFormatter();
-        var searchNames = new SearchUseCaseV2(classifier, formatter);
-        var searchSymbols = new SearchUseCase(binding, classifier, formatter);
-
-        var parseLookup = new ParseLookupUseCaseV2(references);
-        var lookupOrchestratorV2 = new LookupOrchestratorV2(
-            discoverFiles,
-            readScope,
-            searchNames,
-            compileScope,
-            searchSymbols);
-
-        return new DiscoveryCommandV2(parseLookup, lookupOrchestratorV2, output, error);
     }
 }

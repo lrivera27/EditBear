@@ -73,6 +73,7 @@
 ## Contributor workflow
 
 - [29] Separate agent worktrees or disjoint files with stable scan scope. Record settled conventions here as numbered rules with reasons.
+- [41] Leave each completed refactor step unstaged for review. When the maintainer asks to start the next step, commit only the previous step's changes first so each diff stays easy to inspect.
 - [30] Once supported, use EditBear when shorter. Prefer ordinary tools for simple edits, custom logic and new tests. Batch discovery, help and wildcard previews. Check each find/references/callers result. Resolve overloads by declared types.
 - [31] Preview wildcards. For explicit targets use --summary with --apply then build on success in one shell call. Reference the matching local nunit.framework.dll for NUnit edits. Check paths, verified count and build. Run relevant tests.
 - [32] Report failures and gaps before fallback. Respect refusals. Fix recurring gaps with focused regression tests when in scope. End verified writes with one combined 🐻 EditBear line giving changes, count and measured time.

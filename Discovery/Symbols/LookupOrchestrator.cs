@@ -1,11 +1,11 @@
 namespace EditBear.Discovery.Symbols;
 
-public class LookupOrchestratorV2(
-    DiscoverLookupFilesUseCaseV2 discoverFiles,
-    ReadScopeUseCaseV2 readScope,
-    SearchUseCaseV2 searchNames,
+public class LookupOrchestrator(
+    DiscoverLookupFilesUseCase discoverFiles,
+    ReadScopeUseCase readScope,
+    SearchNamesUseCase searchNames,
     CompileScopeUseCase compileScope,
-    IUseCase<CompileScopeResult, LookupResult> searchSymbols) : IOrchestrator<LookupRequest, LookupResult>
+    SearchSymbolsUseCase searchSymbols) : IOrchestrator<LookupRequest, LookupResult>
 {
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {

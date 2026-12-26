@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace EditBear.Discovery.Symbols;
 
-public class ParseLookupUseCaseV2(List<string> references) : IUseCase<List<string>, LookupRequest>
+public class ParseLookupUseCase(List<string> references) : IUseCase<List<string>, LookupRequest>
 {
     private const string CountFlag = "--count";
     private const string ExcludeTestsFlag = "--exclude-tests";
@@ -120,9 +120,9 @@ public class ParseLookupUseCaseV2(List<string> references) : IUseCase<List<strin
                 continue;
             }
 
-            if (request.Verb == "find" || !selector.Contains('.'))
+            if (request.Verb == "find")
             {
-                return $"Use a bare name with {request.Verb}, for example {request.Verb} Load.";
+                return "Use a bare name with find, for example find Load. Use references or callers for 'Store.Load(int)'.";
             }
 
             var error = selector.ValidateQualifiedSelector(request.CountOnly);

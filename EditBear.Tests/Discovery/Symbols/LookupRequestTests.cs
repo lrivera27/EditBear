@@ -31,7 +31,7 @@ public class LookupRequestTests
     public void DefinitionScansTheCurrentCheckoutAndKeepsTheTargetFile()
     {
         // Arrange
-        var sut = new ParseLookupUseCase([]);
+        var sut = new ParseDefinitionUseCase([]);
 
         // Act
         var result = sut.Execute(["definition", "Store.cs", "1", "7"]);

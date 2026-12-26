@@ -5,7 +5,7 @@ using NUnit.Framework;
 namespace EditBear.Tests.Discovery.Symbols.DiscoverLookupFiles;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
-public class DiscoverLookupFilesUseCaseV2Tests
+public class DiscoverLookupFilesUseCaseTests
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-discover-lookup-");
 
@@ -15,17 +15,16 @@ public class DiscoverLookupFilesUseCaseV2Tests
         root.Delete(recursive: true);
     }
 
-    [TestCase("find", "Load", "Store.csproj")]
-    [TestCase("definition", "Load", null)]
-    public void RejectsOtherWorkflowsBeforeCheckingThePath(string verb, string selector, string? project)
+    [Test]
+    public void RejectsExplicitProjectsForSearchesBeforeCheckingThePath()
     {
         // Arrange
         var sut = CreateUseCase();
         var request = new LookupRequest
         {
-            Verb = verb,
-            Selectors = [selector],
-            Project = project,
+            Verb = "find",
+            Selectors = ["Load"],
+            Project = "Store.csproj",
             Path = Path.Combine(root.FullName, "Missing")
         };
 
@@ -34,7 +33,7 @@ public class DiscoverLookupFilesUseCaseV2Tests
 
         // Assert
         Assert.That(result, Is.TypeOf<Result<DiscoverLookupFilesResult>.Failure>());
-        Assert.That(result, Has.Property("Error").EqualTo("Expected a symbol search without an explicit project."));
+        Assert.That(result, Has.Property("Error").EqualTo("Only definition accepts an explicit project."));
     }
 
     [Test]
@@ -128,12 +127,13 @@ public class DiscoverLookupFilesUseCaseV2Tests
         Assert.That(result, Has.Property("Value").Property("Paths").EqualTo(new List<string> { path }));
     }
 
-    private DiscoverLookupFilesUseCaseV2 CreateUseCase()
+    private DiscoverLookupFilesUseCase CreateUseCase()
     {
         var testFileNames = new TestFileNames();
         var traversal = new FileTraversal(testFileNames);
         var settings = new ProjectSettings();
+        var projects = new ProjectDiscovery(settings);
 
-        return new DiscoverLookupFilesUseCaseV2(traversal, settings);
+        return new DiscoverLookupFilesUseCase(traversal, settings, projects);
     }
 }

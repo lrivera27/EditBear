@@ -4,7 +4,7 @@ public class DefinitionOrchestrator(
     DiscoverLookupFilesUseCase discoverFiles,
     ReadScopeUseCase readScope,
     CompileScopeUseCase compileScope,
-    DefinitionUseCase definition)
+    DefinitionUseCase definition) : IOrchestrator<LookupRequest, LookupResult>
 {
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {

@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace EditBear.Tests.Discovery.Symbols.ReadScope;
 
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
-public class ReadScopeUseCaseV2Tests
+public class ReadScopeUseCaseTests
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("editbear-read-scope-");
     private readonly LookupRequest request = new() { Verb = "find", Selectors = ["Store"] };
@@ -23,7 +23,7 @@ public class ReadScopeUseCaseV2Tests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCaseV2(decoder);
+        var sut = new ReadScopeUseCase(decoder);
         var path = Path.Combine(root.FullName, file);
         File.WriteAllText(path, text, Encoding.Unicode);
         var files = new DiscoverLookupFilesResult { Request = request, Paths = [path] };
@@ -42,7 +42,7 @@ public class ReadScopeUseCaseV2Tests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCaseV2(decoder);
+        var sut = new ReadScopeUseCase(decoder);
         var files = new DiscoverLookupFilesResult { Request = request };
 
         // Act
@@ -59,7 +59,7 @@ public class ReadScopeUseCaseV2Tests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCaseV2(decoder);
+        var sut = new ReadScopeUseCase(decoder);
         var missing = Path.Combine(root.FullName, "Missing.cs");
         var files = new DiscoverLookupFilesResult { Request = request, Paths = [missing] };
 
@@ -77,7 +77,7 @@ public class ReadScopeUseCaseV2Tests
     {
         // Arrange
         var decoder = new SourceDecoder();
-        var sut = new ReadScopeUseCaseV2(decoder);
+        var sut = new ReadScopeUseCase(decoder);
         var first = Path.Combine(root.FullName, "A.cs");
         var missing = Path.Combine(root.FullName, "B.cs");
         var last = Path.Combine(root.FullName, "C.cs");

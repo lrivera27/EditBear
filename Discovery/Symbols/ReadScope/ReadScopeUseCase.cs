@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.VisualBasic;
@@ -10,71 +9,102 @@ public class ReadScopeUseCase(SourceDecoder decoder)
 {
     public Result<ReadScopeResult> Execute(DiscoverLookupFilesResult files)
     {
+        // Read the referenced library before the calling project
+        var library = ReadSources(files.LibraryPaths, onlyCSharp: true);
+
+        if (library.Error != null)
+        {
+            return new Result<ReadScopeResult>.Failure(library.Error);
+        }
+
+        // Definitions resolve C# identifiers while name searches include VB
+        var sources = ReadSources(files.Paths, files.Request.IsDefinition);
+
+        // Explicit projects require a complete library and caller before binding
+        if (sources.Error != null && files.Request.Project != null)
+        {
+            return new Result<ReadScopeResult>.Failure(sources.Error);
+        }
+
+        // Search can still report matches from files read before the failure
+        if (sources.Error != null && sources.Trees.Count == 0)
+        {
+            return new Result<ReadScopeResult>.Failure($"Search incomplete. {sources.Error}");
+        }
+
         var scope = new ReadScopeResult
         {
             Request = files.Request,
+            Sources = sources.Trees,
+            Library = library.Trees,
             ImplicitUsings = files.ImplicitUsings,
-            LibraryUsings = files.LibraryUsings
+            LibraryUsings = files.LibraryUsings,
+            ReadFailure = sources.Error
         };
-
-        // Explicit projects require a complete library and caller before binding
-        if (files.Request.Project != null)
-        {
-            var error = Parse(files.LibraryPaths, scope.Library, true) ?? Parse(files.Paths, scope.Sources, true);
-
-            return error == null
-                ? new Result<ReadScopeResult>.Success(scope)
-                : new Result<ReadScopeResult>.Failure(error);
-        }
-
-        // A loose search can still report matches preceding a read failure
-        scope.ReadFailure = Parse(files.Paths, scope.Sources, files.Request.IsDefinition);
 
         return new Result<ReadScopeResult>.Success(scope);
     }
 
-    private string? Parse(List<string> paths, List<SyntaxTree> trees, bool onlyCSharp)
+    private ParsedSources ReadSources(List<string> files, bool onlyCSharp)
     {
-        var files = paths.Where(path => path.HasSourceFileExtension())
-            .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
-            .Order(StringComparer.Ordinal);
+        var sources = new ParsedSources();
 
-        foreach (var file in files)
+        if (files.Count == 0)
         {
-            var vb = file.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
+            return sources;
+        }
 
-            if (vb && onlyCSharp)
-            {
-                continue;
-            }
+        // Sort relative paths so the same file fails first on every run
+        var paths = OrderSourcePaths(files, onlyCSharp);
+
+        foreach (var path in paths)
+        {
+            byte[] bytes;
 
             try
             {
-                var bytes = File.ReadAllBytes(file);
-                var text = decoder.DecodeIfSupported(bytes);
-
-                if (text == null)
-                {
-                    var fullPath = Path.GetFullPath(file);
-
-                    return $"Unsupported encoding in '{fullPath}'.";
-                }
-
-                var tree = vb
-                    ? VisualBasicSyntaxTree.ParseText(text, path: file)
-                    : CSharpSyntaxTree.ParseText(text, path: file);
-                trees.Add(tree);
+                bytes = File.ReadAllBytes(path);
             }
-            catch (DecoderFallbackException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                return $"Unsupported encoding: {file}";
+                sources.Error = $"{path}: {error.Message}";
+
+                break;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+
+            var text = decoder.DecodeIfSupported(bytes);
+
+            if (text == null)
             {
-                return $"{file}: {exception.Message}";
+                var fullPath = Path.GetFullPath(path);
+                sources.Error = $"Unsupported encoding in '{fullPath}'.";
+
+                break;
             }
+
+            var source = ParseSource(path, text);
+            sources.Trees.Add(source);
         }
 
-        return null;
+        return sources;
+    }
+
+    private IEnumerable<string> OrderSourcePaths(List<string> files, bool onlyCSharp)
+    {
+        var root = Environment.CurrentDirectory;
+
+        return files
+            .Where(path => onlyCSharp ? path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) : path.HasSourceFileExtension())
+            .Select(path => Path.GetRelativePath(root, path))
+            .Order(StringComparer.Ordinal);
+    }
+
+    private SyntaxTree ParseSource(string path, string text)
+    {
+        var visualBasic = path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
+
+        return visualBasic
+            ? VisualBasicSyntaxTree.ParseText(text, path: path)
+            : CSharpSyntaxTree.ParseText(text, path: path);
     }
 }

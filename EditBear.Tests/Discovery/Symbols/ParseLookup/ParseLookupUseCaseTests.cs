@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace EditBear.Tests.Discovery.Symbols.ParseLookup;
 
-public class ParseLookupUseCaseV2Tests
+public class ParseLookupUseCaseTests
 {
     [TestCase("find", "Load")]
     [TestCase("references", "@class")]
@@ -11,7 +11,7 @@ public class ParseLookupUseCaseV2Tests
     public void BareNamesDefaultToTheCurrentDirectory(string verb, string name)
     {
         // Arrange
-        var sut = new ParseLookupUseCaseV2([]);
+        var sut = new ParseLookupUseCase([]);
 
         // Act
         var result = sut.Execute([verb, name]);
@@ -28,7 +28,7 @@ public class ParseLookupUseCaseV2Tests
     public void BatchPreservesNameOrderAndAppliesFlagsAndPathToEveryName()
     {
         // Arrange
-        var sut = new ParseLookupUseCaseV2([]);
+        var sut = new ParseLookupUseCase([]);
         var arguments = new List<string>
         {
             "find", "--count", "Load", "Example Folder/Store.cs", "--next", "Save", "--exclude-tests", "--next", "Load"
@@ -49,7 +49,7 @@ public class ParseLookupUseCaseV2Tests
     public void RepeatedNamesWithoutAPathLeaveTheOriginalArgumentsIntact()
     {
         // Arrange
-        var sut = new ParseLookupUseCaseV2([]);
+        var sut = new ParseLookupUseCase([]);
         var arguments = new List<string> { "callers", "Load", "--next", "Save", "--count" };
 
         // Act
@@ -76,11 +76,11 @@ public class ParseLookupUseCaseV2Tests
     [TestCase("bare name", "find", "Store.Load")]
     [TestCase("Invalid selector", "references", "Load", "--next", "Store..Save")]
     [TestCase("require --count", "callers", "Store.S*")]
-    [TestCase("bare name", "callers", " ")]
+    [TestCase("Invalid selector", "callers", " ")]
     public void RejectsInvalidLookups(string message, params string[] arguments)
     {
         // Arrange
-        var sut = new ParseLookupUseCaseV2([]);
+        var sut = new ParseLookupUseCase([]);
         var input = arguments.ToList();
 
         // Act
