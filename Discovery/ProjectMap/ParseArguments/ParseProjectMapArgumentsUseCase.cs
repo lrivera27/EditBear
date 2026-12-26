@@ -1,24 +1,25 @@
 namespace EditBear.Discovery;
 
-public class ParseProjectMapUseCase : IUseCase<List<string>, DiscoverFilesRequest>
+public class ParseProjectMapArgumentsUseCase : IUseCase<List<string>, DiscoverFilesRequest>
 {
     private const string Usage = "Usage: map [directory]";
 
     public Result<DiscoverFilesRequest> Execute(List<string> arguments)
     {
-        if (arguments is not (["map"] or ["map", _]))
+        // Default to the current directory when no workspace is specified
+        var path = arguments switch
         {
-            return new Result<DiscoverFilesRequest>.Failure(Usage);
-        }
-
-        // Use the current workspace when the directory is omitted
-        var path = arguments.Count == 2 ? arguments[1] : ".";
+            ["map"] => ".",
+            ["map", var directory] => directory,
+            _ => null
+        };
 
         if (!Directory.Exists(path))
         {
             return new Result<DiscoverFilesRequest>.Failure(Usage);
         }
 
+        // Allow a workspace outside a checkout to include sibling repositories
         var request = new DiscoverFilesRequest { Path = path, Scope = SourceScope.Workspace };
 
         return new Result<DiscoverFilesRequest>.Success(request);

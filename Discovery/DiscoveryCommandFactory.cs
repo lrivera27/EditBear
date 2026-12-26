@@ -50,9 +50,9 @@ public class DiscoveryCommandFactory
         var focus = new FocusUseCase(decoder, focusSource);
         var focusOrchestrator = new FocusOrchestrator(parseFocusArguments, parseFocusQuery, discoverFiles, focus);
 
-        var parseProjectMap = new ParseProjectMapUseCase();
-        var inspectProjects = new InspectProjectsUseCase();
-        var projectMapOrchestrator = new ProjectMapOrchestrator(parseProjectMap, discoverFiles, inspectProjects);
+        var parseProjectMapArguments = new ParseProjectMapArgumentsUseCase();
+        var readProjects = new ReadProjectsUseCase();
+        var projectMapOrchestrator = new ProjectMapOrchestrator(parseProjectMapArguments, discoverFiles, readProjects);
 
         var parseDefinitionsArguments = new ParseDefinitionsArgumentsUseCase();
         var prepareDefinitions = new PrepareDefinitionsUseCase();

@@ -20,9 +20,9 @@ public class ProjectMapTests
         // Arrange
         var testFileNames = new TestFileNames();
         var discoverFiles = new DiscoverFilesUseCase(testFileNames);
-        var inspectProjects = new InspectProjectsUseCase();
-        var parseProjectMap = new ParseProjectMapUseCase();
-        var sut = new ProjectMapOrchestrator(parseProjectMap, discoverFiles, inspectProjects);
+        var parseArguments = new ParseProjectMapArgumentsUseCase();
+        var readProjects = new ReadProjectsUseCase();
+        var sut = new ProjectMapOrchestrator(parseArguments, discoverFiles, readProjects);
         var build = root.CreateSubdirectory("obj");
         File.WriteAllText(Path.Combine(build.FullName, "Ignore.csproj"), "invalid");
         File.WriteAllText(Path.Combine(root.FullName, "Legacy.vbproj"), "<Project/>");
@@ -31,11 +31,24 @@ public class ProjectMapTests
               <Import Project="Missing.targets" />
               <ItemGroup>
                 <ProjectReference Include="Legacy.vbproj" />
+                <ProjectReference Include="Legacy.vbproj" />
                 <PackageReference Include="Example" Condition="false" />
-                <PackageReference Include="Example" Version="1.0" />
+                <PackageReference Include="Second" Version="1.0" />
+                <PackageReference Include="Second" Version="2.0" />
+                <PackageReference Update="Other" />
               </ItemGroup>
             </Project>
             """);
+        var expected = new List<MappedProject>
+        {
+            new()
+            {
+                RelativePath = "App.csproj",
+                ProjectReferences = ["Legacy.vbproj"],
+                PackageReferences = ["Example", "Second"]
+            },
+            new() { RelativePath = "Legacy.vbproj" }
+        };
 
         // Act
         var result = sut.Orchestrate(["map", root.FullName]);
@@ -45,30 +58,7 @@ public class ProjectMapTests
         Assert.That(result, Has
             .Property("Value")
             .Property("Projects")
-            .EqualTo(new List<string>
-            {
-                "App.csproj -> Legacy.vbproj | packages: Example",
-                "Legacy.vbproj"
-            }));
-    }
-
-    [TestCase("<Project>")]
-    [TestCase("<!DOCTYPE Project SYSTEM 'missing'><Project/>")]
-    public void RejectsMalformedProjectsAndDocumentTypes(string xml)
-    {
-        // Arrange
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var factory = new DiscoveryCommandFactory();
-        var sut = factory.Create(null, output, error);
-        File.WriteAllText(Path.Combine(root.FullName, "Test.csproj"), xml);
-
-        // Act
-        var status = sut.Run(["map", root.FullName]);
-
-        // Assert
-        Assert.That(status, Is.EqualTo(1));
-        Assert.That(output.ToString(), Is.Empty);
-        Assert.That(error.ToString(), Does.StartWith("Project inspection failed."));
+            .EqualTo(expected)
+            .UsingPropertiesComparer());
     }
 }

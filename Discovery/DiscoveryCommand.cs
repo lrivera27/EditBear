@@ -186,14 +186,27 @@ public class DiscoveryCommand(
             return ReportFailure(map);
         }
 
-        foreach (var line in result.Projects)
+        foreach (var project in result.Projects)
         {
+            var line = FormatProject(project);
             output.WriteLine(line);
         }
 
         output.WriteLine($"Projects: {result.Projects.Count} (declared references only)");
 
         return Success;
+    }
+
+    private string FormatProject(MappedProject project)
+    {
+        var references = project.ProjectReferences.Count == 0
+            ? string.Empty
+            : $" -> {string.Join(", ", project.ProjectReferences)}";
+        var packages = project.PackageReferences.Count == 0
+            ? string.Empty
+            : $" | packages: {string.Join(", ", project.PackageReferences)}";
+
+        return project.RelativePath + references + packages;
     }
 
     private int Focus(List<string> arguments)

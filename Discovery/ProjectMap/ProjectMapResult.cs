@@ -2,5 +2,5 @@ namespace EditBear.Discovery;
 
 public class ProjectMapResult
 {
-    public List<string> Projects { get; set; } = [];
+    public List<MappedProject> Projects { get; set; } = [];
 }
