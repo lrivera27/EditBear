@@ -6,7 +6,24 @@ namespace EditBear.Movement;
 
 public class MoveTypeUseCase(MovementFiles files, MovementCompiler compiler)
 {
-    public string? Execute(List<string> request, MovementPlan plan)
+    public Result<MovementPlan> Execute(List<string> request)
+    {
+        var plan = new MovementPlan();
+
+        try
+        {
+            var error = Plan(request, plan);
+
+            return Result<MovementPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or BadImageFormatException or System.Xml.XmlException)
+        {
+            return new Result<MovementPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> request, MovementPlan plan)
     {
         if (request.Count < 8 || request[3] != "--namespace" || request[5] != "--projects"
             || request[4].Split('.').Any(part => !SyntaxFacts.IsValidIdentifier(part) || SyntaxFacts.GetKeywordKind(part) != SyntaxKind.None))

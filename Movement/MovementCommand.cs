@@ -1,6 +1,5 @@
 using EditBear.Writing;
 using System.Diagnostics;
-using System.Xml;
 
 namespace EditBear.Movement;
 
@@ -9,10 +8,7 @@ public class MovementCommand(
     TextWriter output,
     TextWriter error,
     ChangeReport report,
-    MovementFiles files,
-    MoveMethodUseCase methods,
-    MoveTypeUseCase types,
-    ManageFilesUseCase manage)
+    MovementOrchestrator movementOrchestrator)
 {
     public int Run(List<string> arguments)
     {
@@ -24,35 +20,22 @@ public class MovementCommand(
 
         var preview = arguments[^1] == "--preview";
         var request = arguments[..^1];
-        var plan = new MovementPlan();
+
         try
         {
-            var failure = request[0] switch
-            {
-                "move-method" or "move-tests" => methods.Execute(request, plan),
-                "move-type" => types.Execute(request, plan),
-                "move-file" or "delete-files" => manage.Execute(request, plan),
-                _ => "Unknown movement command."
-            };
-            if (failure != null)
-            {
-                return Fail(failure);
-            }
+            var result = movementOrchestrator.Orchestrate(request, preview);
 
-            var problem = files.Commit(plan, preview);
-            if (problem != null)
+            if (result is not Result<MovementPlan>.Success { Value: var plan })
             {
-                return Fail(problem);
+                return Fail(((Result<MovementPlan>.Failure)result).Error);
             }
 
             Report(plan, preview, timer.Elapsed);
             return 0;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException or System.Security.SecurityException
-            or XmlException or BadImageFormatException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return Fail(exception.Message);
+            return CommandFailure.Unexpected(exception, error);
         }
     }
 
@@ -91,6 +74,3 @@ public class MovementCommand(
         output.WriteLine(result);
     }
 }
-
-
-

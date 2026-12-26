@@ -7,7 +7,24 @@ namespace EditBear.Movement;
 
 public class MoveMethodUseCase(MovementFiles files, MovementCompiler compiler)
 {
-    public string? Execute(List<string> request, MovementPlan plan)
+    public Result<MovementPlan> Execute(List<string> request)
+    {
+        var plan = new MovementPlan();
+
+        try
+        {
+            var error = Plan(request, plan);
+
+            return Result<MovementPlan>.FromValidation(plan, error);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or BadImageFormatException or System.Xml.XmlException)
+        {
+            return new Result<MovementPlan>.Failure(exception.Message);
+        }
+    }
+
+    private string? Plan(List<string> request, MovementPlan plan)
     {
         var tests = request[0] == "move-tests";
         var callers = !tests && request[^1] == "--update-callers";
