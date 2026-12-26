@@ -62,9 +62,10 @@ internal class Program
 
         if (arguments[0] == "setup")
         {
-            var setup = new SetupUseCase(new SourceWriter());
-            var command = new SetupCommand(setup, new ChangeReport(), Console.Out, Console.Error);
-            return command.Run(arguments, summary);
+            var factory = new SetupFactory();
+            var setup = factory.Create(Console.Out, Console.Error, summary);
+
+            return setup.Run(arguments);
         }
 
         if (arguments[0] == "diagnostics")

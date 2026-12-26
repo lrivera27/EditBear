@@ -4,16 +4,32 @@ using EditBear.Writing;
 namespace EditBear.Setup;
 
 public class SetupCommand(
-    SetupUseCase setupUseCase,
+    SetupOrchestrator setupOrchestrator,
     ChangeReport report,
     TextWriter output,
-    TextWriter error)
+    TextWriter error,
+    bool summary)
 {
-    public int Run(List<string> arguments, bool summary)
+    public int Run(List<string> arguments)
     {
+        var timer = Stopwatch.StartNew();
+
         try
         {
-            return Dispatch(arguments, summary);
+            // Resolve the project skill and install it only when requested
+            var result = setupOrchestrator.Orchestrate(arguments);
+
+            if (result is Result<InstallSkillResult>.Failure failure)
+            {
+                error.WriteLine(failure.Error);
+
+                return 1;
+            }
+
+            if (result is Result<InstallSkillResult>.Success success)
+                Report(success.Value, timer.Elapsed);
+
+            return 0;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -21,44 +37,21 @@ public class SetupCommand(
         }
     }
 
-    private int Dispatch(List<string> arguments, bool summary)
+    private void Report(InstallSkillResult result, TimeSpan elapsed)
     {
-        var timer = Stopwatch.StartNew();
-        if (arguments is not (["setup", _] or ["setup", _, _])
-            || arguments[^1] is not ("--preview" or "--apply"))
+        var message = result.Status switch
         {
-            error.WriteLine("Use setup [folder] --preview or setup [folder] --apply.");
-            return 1;
-        }
+            SkillInstallationStatus.Configured => $"EditBear already configured at {result.Path}",
+            SkillInstallationStatus.Preview => $"Would create {result.Path}",
+            SkillInstallationStatus.Installed => $"Verified 1 written file at {result.Path}",
+            _ => throw new UnreachableException()
+        };
+        output.WriteLine(message);
 
-        var directory = arguments.Count == 3 ? arguments[1] : ".";
-        var preview = arguments[^1] == "--preview";
-        var result = setupUseCase.Execute(directory, preview);
-        if (result.Error != null)
-        {
-            error.WriteLine(result.Error);
-            return 1;
-        }
+        if (!summary || result.Status != SkillInstallationStatus.Installed)
+            return;
 
-        if (result.Configured)
-        {
-            output.WriteLine($"EditBear already configured at {result.Path}");
-            return 0;
-        }
-
-        if (preview)
-        {
-            output.WriteLine($"Would create {result.Path}");
-            return 0;
-        }
-
-        output.WriteLine($"Verified 1 written file at {result.Path}");
-        if (summary)
-        {
-            var line = report.Summary("installed the project skill", 1, timer.Elapsed);
-            output.WriteLine(line);
-        }
-
-        return 0;
+        var line = report.Summary("installed the project skill", 1, elapsed);
+        output.WriteLine(line);
     }
 }
