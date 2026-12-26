@@ -59,4 +59,24 @@ public class DiscoveryCommandFactory
             output,
             error);
     }
+
+    public DiscoveryCommandV2 CreateV2(TextWriter output, TextWriter error)
+    {
+        var testFileNames = new TestFileNames();
+        var traversal = new FileTraversal(testFileNames);
+        var discoverFiles = new DiscoverLookupFilesUseCaseV2(traversal);
+
+        var decoder = new SourceDecoder();
+        var readScope = new ReadScopeUseCaseV2(decoder);
+
+        var binding = new SymbolBinding();
+        var classifier = new NameClassifier(binding);
+        var formatter = new LookupFormatter();
+        var search = new SearchUseCaseV2(classifier, formatter);
+
+        var parseNameLookup = new ParseNameLookupUseCaseV2();
+        var nameLookupOrchestratorV2 = new NameLookupOrchestratorV2(discoverFiles, readScope, search);
+
+        return new DiscoveryCommandV2(parseNameLookup, nameLookupOrchestratorV2, output, error);
+    }
 }
