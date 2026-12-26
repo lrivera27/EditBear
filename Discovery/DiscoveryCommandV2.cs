@@ -17,24 +17,12 @@ public class DiscoveryCommandV2(
         try
         {
             // Parse the names, search path and options
-            var parsed = parseNameLookup.Execute(arguments);
-
-            if (parsed is not Result<LookupRequest>.Success { Value: var request })
-            {
-                return ReportFailure(parsed);
-            }
+            var request = parseNameLookup.Execute(arguments);
 
             // Run the name lookup and report its matches
-            var outcome = nameLookupOrchestratorV2.Orchestrate(request);
+            var matches = nameLookupOrchestratorV2.Orchestrate(request);
 
-            if (outcome is not Result<LookupResult>.Success { Value: var report })
-            {
-                return ReportFailure(outcome);
-            }
-
-            output.Write(report.Text);
-
-            return Success;
+            return Report(matches);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -44,13 +32,25 @@ public class DiscoveryCommandV2(
         }
     }
 
-    private int ReportFailure<T>(Result<T> outcome) where T : notnull
+    private int Report(Result<LookupResult> matches)
     {
-        if (outcome is not Result<T>.Failure failure)
+        if (matches is Result<LookupResult>.Success success)
         {
-            throw new UnreachableException();
+            output.Write(success.Value.Text);
+
+            return Success;
         }
 
+        if (matches is Result<LookupResult>.Failure failure)
+        {
+            return ReportFailure(failure);
+        }
+
+        throw new UnreachableException();
+    }
+
+    private int ReportFailure(Result<LookupResult>.Failure failure)
+    {
         if (failure.PartialOutput != null)
         {
             output.Write(failure.PartialOutput);

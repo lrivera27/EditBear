@@ -3,7 +3,7 @@ namespace EditBear.Discovery.Symbols;
 public class NameLookupOrchestratorV2(
     DiscoverLookupFilesUseCaseV2 discoverFiles,
     ReadScopeUseCaseV2 readScope,
-    SearchUseCaseV2 search)
+    SearchUseCaseV2 search) : IOrchestrator<LookupRequest, LookupResult>
 {
     public Result<LookupResult> Orchestrate(LookupRequest request)
     {
