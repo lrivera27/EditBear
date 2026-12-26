@@ -7,32 +7,44 @@ namespace EditBear.Tests.Diagnostics;
 [NonParallelizable]
 public class DiagnosticsCommandTests
 {
+    private StringWriter? _log;
+    private TextWriterTraceListener? _listener;
+
+    [SetUp]
+    public void CaptureTrace()
+    {
+        _log = new StringWriter();
+        _listener = new TextWriterTraceListener(_log);
+        Trace.Listeners.Add(_listener);
+    }
+
+    [TearDown]
+    public void RestoreTrace()
+    {
+        if (_listener != null)
+            Trace.Listeners.Remove(_listener);
+
+        _listener?.Dispose();
+        _log?.Dispose();
+    }
+
     [Test]
     public void UnexpectedFailureIsLoggedOnceWithoutExposingInput()
     {
         // Arrange
-        using var log = new StringWriter();
-        using var listener = new TextWriterTraceListener(log);
         using var error = new StringWriter();
         using var input = new FailingReader(new InvalidOperationException("Sensitive value"));
-        var sut = new DiagnosticsCommand(input, TextWriter.Null, error, new ReportBuildUseCase(), new ReportTestsUseCase());
-        Trace.Listeners.Add(listener);
+        var sut = new DiagnosticsCommandFactory().Create(input, TextWriter.Null, error);
 
-        try
-        {
-            // Act
-            var status = sut.Run(["diagnostics"]);
+        // Act
+        var status = sut.Run(["diagnostics"]);
 
-            // Assert
-            Assert.That(status, Is.EqualTo(1));
-            Assert.That(error.ToString(), Does.StartWith("Unexpected EditBear failure").And.Not.Contain("Sensitive value"));
-            Assert.That(log.ToString().Split("InvalidOperationException"), Has.Length.EqualTo(2));
-            Assert.That(log.ToString(), Does.Not.Contain("Sensitive value"));
-        }
-        finally
-        {
-            Trace.Listeners.Remove(listener);
-        }
+        // Assert
+        var log = _log?.ToString();
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("Unexpected EditBear failure").And.Not.Contain("Sensitive value"));
+        Assert.That(log?.Split("InvalidOperationException"), Has.Length.EqualTo(2));
+        Assert.That(log, Does.Not.Contain("Sensitive value"));
     }
 
     [Test]
@@ -41,7 +53,7 @@ public class DiagnosticsCommandTests
         // Arrange
         using var error = new StringWriter();
         using var input = new FailingReader(new OperationCanceledException());
-        var sut = new DiagnosticsCommand(input, TextWriter.Null, error, new ReportBuildUseCase(), new ReportTestsUseCase());
+        var sut = new DiagnosticsCommandFactory().Create(input, TextWriter.Null, error);
 
         // Act
         var failure = Assert.Throws<OperationCanceledException>(() => sut.Run(["diagnostics"]));
@@ -49,5 +61,29 @@ public class DiagnosticsCommandTests
         // Assert
         Assert.That(failure, Is.Not.Null);
         Assert.That(error.ToString(), Is.Empty);
+    }
+
+    [TestCase("diagnostics --unknown", "Use diagnostics [--context] or diagnostics --test|--build [exit code].\n")]
+    [TestCase("diagnostics --context 0", "Use diagnostics [--context] or diagnostics --test|--build [exit code].\n")]
+    [TestCase("diagnostics --build abc", "--build requires an integer exit code.\n")]
+    [TestCase("diagnostics --test 1 2", "--test requires an integer exit code.\n")]
+    public void InvalidOptionsFailBeforeReadingInput(string command, string expected)
+    {
+        // Arrange
+        using var input = new FailingReader(new OperationCanceledException());
+        using var output = new StringWriter();
+        using var error = new StringWriter { NewLine = "\n" };
+        var arguments = command
+            .Split(' ')
+            .ToList();
+        var sut = new DiagnosticsCommandFactory().Create(input, output, error);
+
+        // Act
+        var status = sut.Run(arguments);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Is.EqualTo(expected));
     }
 }

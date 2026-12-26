@@ -70,9 +70,8 @@ internal class Program
 
         if (arguments[0] == "diagnostics")
         {
-            var build = new ReportBuildUseCase();
-            var tests = new ReportTestsUseCase();
-            var diagnostics = new DiagnosticsCommand(Console.In, Console.Out, Console.Error, build, tests);
+            var factory = new DiagnosticsCommandFactory();
+            var diagnostics = factory.Create(Console.In, Console.Out, Console.Error);
 
             return diagnostics.Run(arguments);
         }
