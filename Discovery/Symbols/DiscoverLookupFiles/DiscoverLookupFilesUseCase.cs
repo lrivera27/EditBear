@@ -62,7 +62,8 @@ public class DiscoverLookupFilesUseCase(
         var files = new DiscoverLookupFilesResult
         {
             Request = request,
-            Paths = paths.Where(path => path.HasSourceFileExtension())
+            Paths = paths
+                .Where(path => path.HasSourceFileExtension())
                 .ToList(),
             ImplicitUsings = implicitUsings
         };

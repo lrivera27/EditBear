@@ -63,7 +63,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
                 return fileName.StartsWith("System.") || fileName is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll";
             });
 
-        var referencePaths = framework.Concat(references)
+        var referencePaths = framework
+            .Concat(references)
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in referencePaths)
@@ -109,7 +110,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
         List<MetadataReference> metadata,
         bool implicitUsings)
     {
-        var files = sources.Where(source => source is CSharpSyntaxTree)
+        var files = sources
+            .Where(source => source is CSharpSyntaxTree)
             .ToList();
 
         if (implicitUsings)
@@ -125,7 +127,8 @@ public class CompileScopeUseCase(List<string> references) : IUseCase<ReadScopeRe
 
     private string? Validate(CSharpCompilation compilation)
     {
-        var diagnostic = compilation.GetDiagnostics()
+        var diagnostic = compilation
+            .GetDiagnostics()
             .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS0436");
 
         return diagnostic?.ToString();

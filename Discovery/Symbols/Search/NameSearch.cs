@@ -35,7 +35,8 @@ public class NameSearch(NameClassifier classifier, LookupFormatter formatter)
         var comparison = visualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var showSnippet = request.Verb == "callers" && !request.CountOnly;
 
-        var tokens = tree.GetRoot()
+        var tokens = tree
+            .GetRoot()
             .DescendantTokens();
 
         foreach (var token in tokens)
