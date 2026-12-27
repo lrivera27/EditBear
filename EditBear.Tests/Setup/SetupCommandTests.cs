@@ -57,6 +57,22 @@ public class SetupCommandTests
         Assert.That(output.ToString(), Does.StartWith("Verified 1 written file at ").And.Contain("installed the project skill"));
     }
 
+    [Test]
+    public void InstalledInstructionsGiveBatchExamplesWithoutRunningTheOverviewAtStartup()
+    {
+        // Arrange
+        var sut = factory.Create(output, error, true);
+
+        // Act
+        var status = sut.Run(["setup", project.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        var skill = File.ReadAllText(SkillPath);
+        Assert.That(skill, Does.Contain("--next Tests/TaxTests.cs").And.Contain("rename Color.Red Crimson --preview"));
+        Assert.That(skill, Does.Contain("--help edit rename").And.Not.Contain("dotnet $cli --help"));
+    }
+
     [TestCase("--apply")]
     [TestCase("--preview")]
     public void ExistingInstallationIsReportedWithoutAnotherWrite(string mode)

@@ -110,14 +110,17 @@ public class InstallSkillUseCase(SourceWriter writer) : IUseCase<InstallSkillReq
 
             ```powershell
             {{startup}}
-            {{command}} --help
             ```
 
-            Use ordinary tools for simple edits and custom logic. Use EditBear when it saves steps.
-            Group lookups with --next and resolve overloads by declared type. For example,
-            `{{command}} callers 'Store.Load(int)' --next Store.Save`.
-            Preview wildcards first. For explicit targets use --summary with --apply, for example
-            `{{command}} --summary edit A.cs --in Read --replace 25 50 --apply`.
+            Use ordinary tools for simple edits. For checked batches append one example to `{{command}}`.
+
+            - `callers 'Store.Load(int)' --next Store.Save` uses declared parameter types.
+            - `--summary edit Api/Tax.cs --replace 25 30 --next Tests/TaxTests.cs --replace 25 30 --apply` checks restored projects together.
+            - `rename Color.Red Crimson --preview` renames a C# member. Use `edit A.cs --in Read --rename x count --preview` for a local.
+            - `refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --replace 25 30 --preview` chains dependent changes.
+
+            Preview wildcards first. Apply explicit targets with --summary and --apply.
+            Get examples with `--help edit rename` or details with `edit --help in replace`.
             Check the exit code, paths and verified count. Build on success and run relevant tests.
             After verified writes, end the final reply with one combined 🐻 EditBear line giving
             the changes, verified count and measured time. Report builds and tests separately.

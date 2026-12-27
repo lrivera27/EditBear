@@ -278,7 +278,10 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
             operations.Add(operation);
         }
 
-        if (operations.Count == 0 || pending)
+        if (pending)
+            return new Result<List<EditOperation>>.Failure("Usage: edit File.cs --in Method --replace Old New --preview");
+
+        if (operations.Count == 0)
             return new Result<List<EditOperation>>.Failure("Usage: edit File --replace Old New --apply");
 
         return new Result<List<EditOperation>>.Success(operations);
@@ -297,11 +300,18 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
             _ => 0
         };
 
+        if (size == 0 && option == "--properties")
+            return new Result<List<string>>.Failure("Usage: --properties 'int Rank' 'string Name'");
+
         if (size == 0)
             return new Result<List<string>>.Failure($"Usage: pass each value for change {change} in group {group} as one argument.");
 
         if (values.Count < size)
-            return new Result<List<string>>.Failure("Usage: --replace Old New or --between Left Right Text.");
+        {
+            var example = OperandExample(option);
+
+            return new Result<List<string>>.Failure($"Usage: {example}");
+        }
 
         var operands = new List<string>();
 
@@ -312,6 +322,24 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
         }
 
         return new Result<List<string>>.Success(operands);
+    }
+
+    private string OperandExample(string option)
+    {
+        return option switch
+        {
+            "--in" => "--in Method --replace Old New",
+            "--rename" => "--in Method --rename oldName newName",
+            "--between" => "--between Left Right Text",
+            "--before" or "--after" => $"{option} Anchor Text",
+            "--body" => "--body Method Text",
+            "--extract-lines" => "--in Method --extract-lines 4-8 Helper",
+            "--extract" => "--in Method --extract Helper",
+            "--add-method" => "--add-method 'public int Read() => 1;'",
+            "--property" => "--property 'int Rank'",
+            "--inject" or "--add-dependency" => $"{option} IStore",
+            _ => $"{option} Old New"
+        };
     }
 
     private Result<List<int>> Counts(string option, string? text, int files)
@@ -348,6 +376,9 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
     private string? Validate(EditOperation operation, bool apply)
     {
         var option = operation.Option;
+
+        if (operation.Selector == null && option == "--rename")
+            return "Use --in Method --rename oldName newName for a local. For a C# member try rename Color.Red Crimson --preview.";
 
         if (operation.Selector == null && operation.Local)
             return "Use --in before a local operation.";

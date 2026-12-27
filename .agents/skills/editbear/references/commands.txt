@@ -310,8 +310,8 @@ edit Core/Rule.cs --replace 'Read()' 'Read(int n)' --next Tests/RuleTests.cs --r
 edit --project-references Tests/RuleTests.cs --replace 20 21 --preview
 
 Use ordinary edit for a batch across trusted, restored projects. Each
-caller sees the planned library sources in either order. EditBear checks
-for new compiler errors before writing. No intermediate build is needed.
+edited caller project sees the planned library sources in either order.
+EditBear checks for new errors before writing. No intermediate build is needed.
 
 Restore uses obj/project.assets.json and project.nuget.cache, the default
 cache or matching NUGET_PACKAGES, literal package versions and simple
