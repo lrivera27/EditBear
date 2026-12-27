@@ -137,34 +137,34 @@ public class ResolveExtractionSourcesUseCase(SourceWriter writer, GenerationRule
         FileScopedNamespaceDeclarationSyntax scope,
         IReadOnlySet<string> claimedPaths)
     {
-        var text = scope.SyntaxTree
-            .GetText()
-            .ToString();
-        var header = CopyHeader(scope, text);
-        var directory = Path.GetDirectoryName(source.Path) ?? "";
-        var folder = source.Enums ? Path.Combine(directory, "Types") : directory;
+        var document = scope.SyntaxTree.GetText();
+        var text = document.ToString();
+        var newline = source.Enums ? rules.Newline(text) : null;
+        var header = CopyHeader(scope, text, newline);
+        var folder = DestinationFolder(source);
+
+        if (folder == null)
+            return new Result<ExtractionSelection>.Failure($"Missing source folder for '{source.Path}'.");
+
         var targets = new List<ExtractionTarget>();
 
         foreach (var declaration in declarations)
         {
-            var destination = Path.Combine(folder, declaration.Identifier.ValueText + ".cs");
-            var span = ExtractionSpan(declaration, source.Enums);
+            var path = Path.Combine(folder, declaration.Identifier.ValueText + ".cs");
+            var selected = source.Enums ? EnumSpan(declaration, document.Lines) : declaration.FullSpan;
 
-            if (source.Enums || !File.Exists(destination))
-            {
-                targets.Add(new ExtractionTarget { Path = destination, Span = span });
+            if (selected is not TextSpan span)
+                return new Result<ExtractionSelection>.Failure($"Cannot safely move comments for {declaration.Identifier.ValueText}.");
 
-                continue;
-            }
-
-            var path = Path.GetFullPath(destination);
-            var expected = header + declaration.ToFullString();
-            var conflict = CheckReuse(path, expected, claimedPaths);
+            var content = text[span.Start..span.End];
+            var expected = newline == null ? header + content : header + content.TrimEnd() + newline;
+            var reuse = File.Exists(path);
+            var conflict = reuse ? CheckReuse(path, expected, claimedPaths) : null;
 
             if (conflict != null)
                 return new Result<ExtractionSelection>.Failure(conflict);
 
-            targets.Add(new ExtractionTarget { Path = path, Span = span, ExistingText = expected });
+            targets.Add(new ExtractionTarget { Path = path, Span = span, Text = expected, Reused = reuse });
         }
 
         // Retain text and spans so the syntax tree can be released before the next file
@@ -172,15 +172,28 @@ public class ResolveExtractionSourcesUseCase(SourceWriter writer, GenerationRule
         {
             Path = source.Path,
             Text = text,
-            Header = header,
-            Enums = source.Enums,
             Targets = targets
         };
 
         return new Result<ExtractionSelection>.Success(selection);
     }
 
-    private string CopyHeader(FileScopedNamespaceDeclarationSyntax scope, string text)
+    private string? DestinationFolder(ExtractionSource source)
+    {
+        var directory = Directory.GetParent(source.Path);
+
+        if (directory == null)
+            return null;
+
+        var inTypes = directory.Name.Equals("Types", StringComparison.OrdinalIgnoreCase);
+
+        if (!source.Enums || inTypes)
+            return directory.FullName;
+
+        return Path.Combine(directory.FullName, "Types");
+    }
+
+    private string CopyHeader(FileScopedNamespaceDeclarationSyntax scope, string text, string? newline)
     {
         var root = scope.SyntaxTree.GetCompilationUnitRoot();
         var header = text[..scope.Members[0].FullSpan.Start];
@@ -194,20 +207,38 @@ public class ResolveExtractionSourcesUseCase(SourceWriter writer, GenerationRule
             header = header.Remove(part.FullSpan.Start, part.FullSpan.Length);
         }
 
-        return header;
+        return newline == null ? header : header.TrimEnd() + newline + newline;
     }
 
-    private TextSpan ExtractionSpan(BaseTypeDeclarationSyntax declaration, bool enums)
+    private TextSpan? EnumSpan(BaseTypeDeclarationSyntax declaration, TextLineCollection lines)
     {
-        if (!enums)
-            return declaration.FullSpan;
-
-        // Keep blank lines preceding an enum in the original file
-        var leading = declaration
+        // Keep unrelated comments in the source and move only the attached block
+        var first = lines.GetLineFromPosition(declaration.SpanStart);
+        var comments = declaration
             .GetLeadingTrivia()
-            .TakeWhile(item => item.IsKind(SyntaxKind.EndOfLineTrivia))
-            .Sum(item => item.FullSpan.Length);
-        var start = declaration.FullSpan.Start + leading;
+            .Reverse()
+            .Where(item => !item.IsKind(SyntaxKind.WhitespaceTrivia) && !item.IsKind(SyntaxKind.EndOfLineTrivia));
+
+        foreach (var comment in comments)
+        {
+            var last = lines.GetLineFromPosition(comment.FullSpan.End - 1);
+            var separated = last.LineNumber + 1 < first.LineNumber;
+            var documentation = comment.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
+                || comment.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
+
+            var sharedLine = last.LineNumber == first.LineNumber;
+            var detachedDocumentation = separated && documentation;
+
+            if (sharedLine || detachedDocumentation)
+                return null;
+
+            if (separated)
+                continue;
+
+            first = lines.GetLineFromPosition(comment.FullSpan.Start);
+        }
+
+        var start = Math.Max(first.Start, declaration.FullSpan.Start);
 
         return TextSpan.FromBounds(start, declaration.FullSpan.End);
     }
@@ -221,6 +252,12 @@ public class ResolveExtractionSourcesUseCase(SourceWriter writer, GenerationRule
 
         try
         {
+            var permissions = new CheckPermissions();
+            var linkedParent = permissions.CheckParents(path);
+
+            if (linkedParent != null)
+                return linkedParent;
+
             if (new FileInfo(path).LinkTarget != null)
                 return conflict;
 

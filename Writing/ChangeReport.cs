@@ -7,6 +7,7 @@ public class ChangeReport
 {
     private const int MinimumGroup = 3;
     private const string NumberedName = @"^([^0-9]*)(0|[1-9][0-9]*)([^0-9]*)$";
+    private const string PaddedName = @"^([^0-9]*)0+([0-9]+)([^0-9]*)$";
 
     public string Summary(string action, int fileCount, TimeSpan elapsed)
     {
@@ -120,11 +121,39 @@ public class ChangeReport
 
     private string CompactNames(List<string> names)
     {
+        // Keep Order1 and Order01 in request order when both spellings are present
+        if (HasPaddedAlias(names))
+            return string.Join(" ", names);
+
         var groups = names
             .GroupBy(Series)
             .Select(FormatSeries);
 
         return string.Join(" ", groups);
+    }
+
+    private bool HasPaddedAlias(List<string> names)
+    {
+        HashSet<string>? exact = null;
+
+        foreach (var name in names)
+        {
+            if (!name.Contains('0'))
+                continue;
+
+            var match = Regex.Match(name, PaddedName);
+
+            if (!match.Success)
+                continue;
+
+            exact ??= names.ToHashSet(StringComparer.Ordinal);
+            var unpadded = match.Groups[1].Value + match.Groups[2].Value + match.Groups[3].Value;
+
+            if (exact.Contains(unpadded))
+                return true;
+        }
+
+        return false;
     }
 
     private string Series(string name)

@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using EditBear.Writing;
 
 namespace EditBear.Generation;
@@ -33,6 +34,10 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
                 if (error != null)
                     return new Result<GenerationPlan>.Failure(error);
             }
+
+            // Catch blocked replacements before creating any dependent files
+            if (request.Mode is GenerationMode.Apply or GenerationMode.ImplicitApply)
+                CheckReplacements(plan);
 
             // Require the current interface for both generation and verification
             if (plan.ContractPath != null && writer.Read(plan.ContractPath) != plan.OriginalContract)
@@ -86,6 +91,25 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
             return $"File already exists: {path}";
 
         return null;
+    }
+
+    private void CheckReplacements(GenerationPlan plan)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        foreach (var change in plan.Changes.Where(change => change.Original != null))
+        {
+            // Open the existing file with the access a rename needs, without modifying it
+            var file = new FileInfo(change.Path);
+            using var probe = file.Create(
+                FileMode.Open,
+                FileSystemRights.Delete,
+                FileShare.ReadWrite | FileShare.Delete,
+                1,
+                FileOptions.None,
+                null);
+        }
     }
 
     private string? CheckReusedFiles(GenerationPlan plan, HashSet<string> targets)

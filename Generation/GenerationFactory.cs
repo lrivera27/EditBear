@@ -18,7 +18,7 @@ public class GenerationFactory
 
         var parseExtraction = new ParseExtractTypesArgumentsUseCase();
         var resolveSources = new ResolveExtractionSourcesUseCase(writer, rules);
-        var planExtraction = new PlanExtractionUseCase(rules);
+        var planExtraction = new PlanExtractionUseCase();
         var extractTypesOrchestrator = new ExtractTypesOrchestrator(parseExtraction, resolveSources, planExtraction);
 
         var parseProperties = new ParseImplementPropertiesUseCase();

@@ -55,6 +55,7 @@ public class DiagnosticLogTests
         Assert.That(error.ToString(), Is.Empty);
     }
 
+    [TestCase("dotnet build exit code 0", "Unknown build result. Check the original output and exit code.\n", 1)]
     [TestCase("Build succeeded.\n0 Error(s)\n1> dotnet build exit code 0", "Build succeeded.\n", 0)]
     [TestCase("Build succeeded.\ndotnet build exit code 0", "Incomplete or unknown build result.\n", 1)]
     [TestCase("Build FAILED.\ndotnet build exit code 23", "Build FAILED.\n", 23)]
@@ -75,6 +76,24 @@ public class DiagnosticLogTests
         // Assert
         Assert.That(status, Is.EqualTo(code));
         Assert.That(output.ToString(), Is.EqualTo(expected));
+        Assert.That(error.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void SuccessfulExitWithoutBuildEvidenceIsUnknown()
+    {
+        // Arrange
+        using var input = new StringReader("Some unrelated output");
+        using var output = new StringWriter { NewLine = "\n" };
+        using var error = new StringWriter();
+        var sut = new DiagnosticsCommandFactory().Create(input, output, error);
+
+        // Act
+        var status = sut.Run(["diagnostics", "--build", "0"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(output.ToString(), Is.EqualTo("Unknown build result. Check the original output and exit code.\n"));
         Assert.That(error.ToString(), Is.Empty);
     }
 

@@ -3,7 +3,7 @@ using EditBear.Writing;
 
 namespace EditBear.Generation;
 
-public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<ExtractionSelection>, GenerationPlan>
+public class PlanExtractionUseCase : IUseCase<List<ExtractionSelection>, GenerationPlan>
 {
     public Result<GenerationPlan> Execute(List<ExtractionSelection> selections)
     {
@@ -14,13 +14,13 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
         foreach (var selection in selections)
         {
             var remaining = RewriteSource(selection);
-            var destinations = RenderDestinations(selection).ToList();
+            var destinations = RenderDestinations(selection);
             changes.AddRange(destinations);
             changes.Add(remaining);
 
             // Keep the source first in successful reports and previews
             display.Add(remaining.Path);
-            var paths = destinations.Select(file => file.Path);
+            var paths = selection.Targets.Select(target => target.Path);
             display.AddRange(paths);
         }
 
@@ -55,40 +55,18 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
 
     private IEnumerable<SourceChange> RenderDestinations(ExtractionSelection selection)
     {
-        var header = DestinationHeader(selection);
-
         foreach (var target in selection.Targets)
         {
-            if (target.ExistingText != null)
+            if (target.Reused)
                 continue;
 
-            yield return RenderDestination(selection, target, header);
+            yield return new SourceChange
+            {
+                Path = target.Path,
+                Text = target.Text,
+                EncodingSource = selection.Path
+            };
         }
-    }
-
-    private string DestinationHeader(ExtractionSelection selection)
-    {
-        if (!selection.Enums)
-            return selection.Header;
-
-        var newline = rules.Newline(selection.Text);
-
-        return selection.Header.TrimEnd() + newline + newline;
-    }
-
-    private SourceChange RenderDestination(ExtractionSelection selection, ExtractionTarget target, string header)
-    {
-        var declaration = selection.Text[target.Span.Start..target.Span.End];
-
-        if (selection.Enums)
-            declaration = declaration.TrimStart('\r', '\n');
-
-        return new SourceChange
-        {
-            Path = target.Path,
-            Text = header + declaration,
-            EncodingSource = selection.Path
-        };
     }
 
     private Dictionary<string, string> ReusedDestinations(ExtractionSelection selection)
@@ -97,8 +75,8 @@ public class PlanExtractionUseCase(GenerationRules rules) : IUseCase<List<Extrac
 
         foreach (var target in selection.Targets)
         {
-            if (target.ExistingText is string text)
-                reused.Add(target.Path, text);
+            if (target.Reused)
+                reused.Add(target.Path, target.Text);
         }
 
         return reused;

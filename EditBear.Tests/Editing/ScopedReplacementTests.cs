@@ -173,6 +173,25 @@ public class ScopedReplacementTests
     }
 
     [Test]
+    public void ExactMethodTotalCountsOnlyItsCodeAcrossUnevenFiles()
+    {
+        // Arrange
+        var second = Path.Combine(folder.FullName, "Second.cs");
+        File.WriteAllText(Source, "class Store { int Price() => 25; int Other() => 25; }");
+        File.WriteAllText(second, "class Second { int Price() => 25 + 25; }");
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", Source, second, "--in", "Price", "--replace-total=3", "25", "45", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText(Source), Is.EqualTo("class Store { int Price() => 45; int Other() => 25; }"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("class Second { int Price() => 45 + 45; }"));
+        Assert.That(output.ToString(), Does.Contain("made 3 replacements. Verified 2 files"));
+    }
+
+    [Test]
     public void UsesTheGroupTotalAcrossFilesAndPreservesTheNextScope()
     {
         // Arrange

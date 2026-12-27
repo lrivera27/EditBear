@@ -5,5 +5,6 @@ public enum BuildOutcome
     Incomplete,
     Failed,
     NonzeroExit,
-    Succeeded
+    Succeeded,
+    Unknown
 }

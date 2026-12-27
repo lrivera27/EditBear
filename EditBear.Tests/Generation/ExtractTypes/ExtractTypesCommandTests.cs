@@ -10,12 +10,17 @@ public class ExtractTypesCommandTests
     private readonly StringWriter output = new();
     private readonly StringWriter error = new() { NewLine = "\n" };
     private readonly GenerationFactory factory = new();
+    private string? linkedDirectory;
 
     [TearDown]
     public void TearDown()
     {
         output.Dispose();
         error.Dispose();
+
+        if (linkedDirectory != null)
+            Directory.Delete(linkedDirectory);
+
         root.Delete(recursive: true);
     }
 
@@ -86,7 +91,7 @@ public class ExtractTypesCommandTests
 
     [Test]
     [Platform("Win")]
-    public void ExtractionVerifiesEachDestinationBeforeRemovingItsDeclaration()
+    public void BlockedReplacementStopsTheEntireExtractionBeforeWriting()
     {
         // Arrange
         var sut = factory.Create(true, [], output, error);
@@ -101,19 +106,12 @@ public class ExtractTypesCommandTests
 
         // Assert
         Assert.That(status, Is.EqualTo(1));
-        Assert.That(error.ToString(), Is.Not.Empty);
-        var lines = output
-            .ToString()
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines, Has.Length.EqualTo(4));
-        Assert.That(lines[0], Does.StartWith("Verified ").And.EndWith("Apple.cs"));
-        Assert.That(lines[1], Does.StartWith("Verified ").And.EndWith("First.cs"));
-        Assert.That(lines[2], Does.StartWith("Verified ").And.EndWith("Pear.cs"));
-        Assert.That(lines[3], Does.StartWith("Write failed ").And.EndWith("Second.cs"));
-        Assert.That(File.ReadAllText(first), Does.Not.Contain("class Apple"));
-        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Apple.cs")), Does.Contain("class Apple"));
-        Assert.That(File.ReadAllText(second), Does.Contain("class Pear"));
-        Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Pear.cs")), Does.Contain("class Pear"));
+        Assert.That(error.ToString(), Does.Contain(second));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("namespace Demo;\nclass First { }\nclass Apple { }\n"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("namespace Demo;\nclass Second { }\nclass Pear { }\n"));
+        Assert.That(File.Exists(Path.Combine(root.FullName, "Apple.cs")), Is.False);
+        Assert.That(File.Exists(Path.Combine(root.FullName, "Pear.cs")), Is.False);
         Assert.That(root.GetFiles("*.tmp"), Is.Empty);
     }
 
@@ -249,6 +247,79 @@ public class ExtractTypesCommandTests
         Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Types", "A.cs")),
             Is.EqualTo("namespace App;\r\n\r\n/// One\r\nenum A {}\r\n"));
         Assert.That(File.ReadAllText(Path.Combine(root.FullName, "Types", "B.cs")), Is.EqualTo("namespace App;\n\nenum B {}\n"));
+    }
+
+    [TestCase("--apply")]
+    [TestCase("--preview")]
+    [Platform("Linux")]
+    public void LinkedTypesFolderCannotMakeAnEnumItsOwnDestination(string mode)
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var source = Path.Combine(root.FullName, "A.cs");
+        var types = Path.Combine(root.FullName, "Types");
+        File.WriteAllText(source, "namespace Demo;\n\nenum A {}\n");
+        Directory.CreateSymbolicLink(types, root.FullName);
+        linkedDirectory = types;
+
+        // Act
+        var status = sut.Run(["extract-enums", source, "A", mode]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("linked directory").And.Contain(types));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(source), Is.EqualTo("namespace Demo;\n\nenum A {}\n"));
+    }
+
+    [TestCase("Types")]
+    [TestCase("types")]
+    public void EnumAlreadyInItsDestinationCannotBeMovedIntoANestedTypesFolder(string folder)
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var types = root.CreateSubdirectory(folder);
+        var path = Path.Combine(types.FullName, "State.cs");
+        File.WriteAllText(path, "namespace App;\n\nenum State {}\n");
+
+        // Act
+        var status = sut.Run(["extract-enums", path, "State", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("conflicts with the requested extraction"));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("namespace App;\n\nenum State {}\n"));
+        Assert.That(types.GetDirectories(), Is.Empty);
+    }
+
+    [TestCase("namespace App;\nenum A {}\nenum B {}", "namespace App;\n\nenum B {}\n")]
+    [TestCase("namespace App;\r\nenum A {}\r\nenum B {}  \r\n", "namespace App;\r\n\r\nenum B {}\r\n")]
+    public void ResumedEnumExtractionListsEveryPathInOrderAndCountsOnlyWrites(string original, string reused)
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var types = root.CreateSubdirectory("Types");
+        var path = Path.Combine(types.FullName, "All.cs");
+        var first = Path.Combine(types.FullName, "B.cs");
+        var second = Path.Combine(types.FullName, "A.cs");
+        File.WriteAllText(path, original);
+        File.WriteAllText(first, reused);
+
+        // Act
+        var status = sut.Run(["extract-enums", path, "B", "A"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(error.ToString(), Is.Empty);
+        var lines = output
+            .ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(lines, Is.EqualTo(new List<string> { first, second, "Verified 2 written files against the plan." }));
+        Assert.That(File.ReadAllText(first), Is.EqualTo(reused));
+        Assert.That(File.ReadAllText(second), Does.Contain("enum A {}"));
+        Assert.That(File.ReadAllText(path), Does.Not.Contain("enum"));
+        Assert.That(types.GetDirectories(), Is.Empty);
     }
 
     [Test]

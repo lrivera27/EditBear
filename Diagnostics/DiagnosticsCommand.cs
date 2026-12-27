@@ -71,6 +71,7 @@ public class DiagnosticsCommand(
             BuildOutcome.Failed => "Build FAILED.",
             BuildOutcome.NonzeroExit => $"Build exit {log.ExitCode}.",
             BuildOutcome.Succeeded => "Build succeeded.",
+            BuildOutcome.Unknown => "Unknown build result. Check the original output and exit code.",
             _ => "Incomplete or unknown build result."
         };
         output.WriteLine(summary);

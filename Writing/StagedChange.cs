@@ -26,6 +26,11 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
         // A reused destination must still contain the text being removed elsewhere
         foreach (var required in requiredFiles)
         {
+            var linkedParent = permissions.CheckParents(required.Key);
+
+            if (linkedParent != null)
+                return linkedParent;
+
             var input = new FileInfo(required.Key);
 
             if (!input.Exists || input.Attributes.HasFlag(FileAttributes.ReparsePoint))

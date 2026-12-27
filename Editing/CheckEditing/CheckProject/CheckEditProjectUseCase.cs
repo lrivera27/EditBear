@@ -74,7 +74,12 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
                 .Descendants()
                 .Any(element => element.Name == "ProjectReference" || element.Name == "PackageReference");
 
-            if (directory == null || hasReferences || conditional || framework != inputs.Framework)
+            var unsupportedOutput = settings
+                .Descendants("OutputType")
+                .Select(element => element.Value.Trim())
+                .Any(kind => !kind.Equals("Library", StringComparison.OrdinalIgnoreCase));
+
+            if (directory == null || hasReferences || conditional || unsupportedOutput || framework != inputs.Framework)
                 return new Result<ProjectMetadata>.Failure(Invalid);
 
             var files = new ProjectFiles().ReadFiles(directory, changes);

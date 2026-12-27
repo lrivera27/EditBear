@@ -46,7 +46,6 @@ public class SourceWriter
     {
         var batch = new List<StagedChange>();
         using var locks = new FileLocks();
-        var paths = new HashSet<string>(SourcePaths.Comparer);
 
         try
         {
@@ -54,10 +53,6 @@ public class SourceWriter
             foreach (var change in changes)
             {
                 var path = Path.GetFullPath(change.Path);
-
-                if (!paths.Add(path))
-                    return new Result<List<WriteOutcome>>.Failure($"Duplicate target '{path}'.");
-
                 var busy = locks.Acquire(path);
 
                 if (busy != null)
@@ -79,10 +74,7 @@ public class SourceWriter
 
             foreach (var path in required)
             {
-                if (paths.Contains(path))
-                    return new Result<List<WriteOutcome>>.Failure($"A required file is also a write target: '{path}'.");
-
-                var busy = locks.Acquire(path);
+                var busy = locks.AcquireRequired(path);
 
                 if (busy != null)
                     return new Result<List<WriteOutcome>>.Failure(busy);

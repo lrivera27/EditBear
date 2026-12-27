@@ -118,7 +118,7 @@ public class GenerationCommand(
         if (request.Mode == GenerationMode.Verify)
             return ReportProperties(plan);
 
-        var ordered = plan.DisplayOrder ?? plan.Changes.Select(change => change.Path);
+        var ordered = DisplayPaths(plan, request.Mode);
         var paths = ordered
             .Select(path => Path.GetRelativePath(Environment.CurrentDirectory, path))
             .ToList();
@@ -141,15 +141,26 @@ public class GenerationCommand(
         return Success;
     }
 
+    private IEnumerable<string> DisplayPaths(GenerationPlan plan, GenerationMode mode)
+    {
+        var changes = plan.Changes.Select(change => change.Path);
+
+        if (plan.DisplayOrder == null)
+            return changes;
+
+        // The original single-source syntax reports every extracted enum, including reused files
+        if (mode == GenerationMode.ImplicitApply)
+            return plan.DisplayOrder.Skip(1);
+
+        var changed = changes.ToHashSet(SourcePaths.Comparer);
+
+        return plan.DisplayOrder.Where(changed.Contains);
+    }
+
     private IEnumerable<string> FormatPaths(List<string> paths, GenerationMode mode)
     {
         if (mode == GenerationMode.ImplicitApply)
-        {
-            // The legacy enum command lists only the new files
-            return paths
-                .Skip(1)
-                .Select(Path.GetFullPath);
-        }
+            return paths.Select(Path.GetFullPath);
 
         var preview = mode == GenerationMode.Preview;
 

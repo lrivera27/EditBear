@@ -6,5 +6,6 @@ public class ExtractionTarget
 {
     public required string Path { get; set; }
     public required TextSpan Span { get; set; }
-    public string? ExistingText { get; set; }
+    public required string Text { get; set; }
+    public bool Reused { get; set; }
 }

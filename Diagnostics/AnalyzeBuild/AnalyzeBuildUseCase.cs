@@ -22,9 +22,13 @@ public class AnalyzeBuildUseCase : IUseCase<DiagnosticLog, BuildOutcome>
         if (log.ExitCode is not (null or 0))
             return new Result<BuildOutcome>.Success(BuildOutcome.NonzeroExit);
 
-        // A saved build also needs an explicit zero error count
+        // An exit code alone cannot confirm that the build produced a summary
         if (!log.Lines.Contains("Build succeeded."))
-            return new Result<BuildOutcome>.Success(BuildOutcome.Incomplete);
+        {
+            var missing = log.ExitCode.HasValue ? BuildOutcome.Unknown : BuildOutcome.Incomplete;
+
+            return new Result<BuildOutcome>.Success(missing);
+        }
 
         if (log.ExitCode.HasValue && !log.Lines.Contains("0 Error(s)"))
             return new Result<BuildOutcome>.Success(BuildOutcome.Incomplete);

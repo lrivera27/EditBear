@@ -60,6 +60,29 @@ public class SourceWriterTests
 
     [Test]
     [Platform("Win")]
+    public void DeviceAndOrdinaryPathsCannotReplaceOneFileTwice()
+    {
+        // Arrange
+        var sut = new SourceWriter();
+        var path = Path.Combine(folder.FullName, "Shared.cs");
+        File.WriteAllText(path, "original");
+        var first = new SourceChange { Path = path, Original = "original", Text = "first" };
+        var second = new SourceChange { Path = @"\\?\" + path, Original = "original", Text = "second" };
+
+        // Act
+        var result = sut.ApplyIndependent([first, second]);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith("Duplicate target"));
+        Assert.That(result, Has.Property("HasPartialResult").False);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("original"));
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    [Platform("Win")]
     public void LateSharingViolationReportsEveryIndependentOutcomeInOrder()
     {
         // Arrange
@@ -136,6 +159,37 @@ public class SourceWriterTests
         Assert.That(written, Has.Property("HasPartialResult").False);
         Assert.That(File.ReadAllText(first), Is.EqualTo("original"));
         Assert.That(File.Exists(second), Is.False);
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    [Platform("Linux")]
+    public void ReusedFileMovedBehindALinkStopsTheBatch()
+    {
+        // Arrange
+        var sut = new SourceWriter();
+        var source = Path.Combine(folder.FullName, "Source.cs");
+        var types = Path.Combine(folder.FullName, "Types");
+        var other = Path.Combine(folder.FullName, "Other");
+        var reused = Path.Combine(types, "A.cs");
+        Directory.CreateDirectory(types);
+        File.WriteAllText(source, "enum A {}");
+        File.WriteAllText(reused, "enum A {}");
+        var required = new Dictionary<string, string> { [reused] = "enum A {}" };
+        var change = new SourceChange { Path = source, Original = "enum A {}", Text = "", RequiredFiles = required };
+        Directory.Move(types, other);
+        Directory.CreateSymbolicLink(types, other);
+
+        // Act
+        var result = sut.Apply([change]);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("linked directory"));
+        Assert.That(result, Has.Property("HasPartialResult").False);
+        Assert.That(File.ReadAllText(source), Is.EqualTo("enum A {}"));
+        Assert.That(File.ReadAllText(reused), Is.EqualTo("enum A {}"));
         Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
     }
 

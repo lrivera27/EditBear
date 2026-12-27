@@ -38,63 +38,16 @@ public class EditingCommand(
             if (request.MissingMode)
                 error.WriteLine(MissingMode);
 
-            var planning = new PlanEditingRequest
-            {
-                Groups = request.Groups,
-                Check = request.Check || request.ProjectReferences
-            };
+            var batch = RunBatch(request);
 
-            // Plan every group against the preceding edits before writing anything
-            var planned = plan.Execute(planning);
+            if (batch is not Result<EditingResult>.Success { Value: var completed })
+                return ReportBatchFailure(request, batch);
 
-            if (planned is not Result<EditingPlan>.Success { Value: var edits })
-                return ReportPlanningFailure(request, planned);
+            var paths = request.Apply
+                ? completed.Writes.ConvertAll(outcome => Relative(outcome.Path))
+                : completed.Plan.Changes.ConvertAll(change => Relative(change.Path));
 
-            var validation = new CheckEditingRequest
-            {
-                Formatting = new CheckFormattingRequest { Enabled = request.Format, Changes = edits.Changes },
-                Selection = new ResolveEditProjectsRequest
-                {
-                    Changes = edits.Changes,
-                    CheckedPaths = edits.CheckedPaths,
-                    ProjectReferences = request.ProjectReferences
-                }
-            };
-
-            // Check formatting and identify each affected compilation in first-use order
-            var prepared = prepareEditChecksOrchestrator.Orchestrate(validation);
-
-            if (prepared is not Result<List<EditProject>>.Success { Value: var projects })
-                return ReportCheckFailure(prepared);
-
-            // Share metadata only until this batch has been checked
-            var checkEditProjectOrchestrator = createProjectChecks();
-
-            foreach (var project in projects)
-            {
-                // Finish one project's checks before reading the next project's inputs
-                var checkedProject = checkEditProjectOrchestrator.Orchestrate(project);
-
-                if (checkedProject is Result<Unit>.Failure)
-                    return ReportCheckFailure(checkedProject);
-            }
-
-            if (!request.Apply)
-            {
-                var preview = edits.Changes.ConvertAll(change => Relative(change.Path));
-
-                return Report(request, edits, preview, timer.Elapsed);
-            }
-
-            // Commit independent files and retain each verification result on failure
-            var written = apply.Execute(edits.Changes);
-
-            if (written is not Result<List<WriteOutcome>>.Success { Value: var outcomes })
-                return ReportWriteFailure(request, written);
-
-            var verified = outcomes.ConvertAll(outcome => Relative(outcome.Path));
-
-            return Report(request, edits, verified, timer.Elapsed);
+            return Report(request, completed.Plan, paths, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -107,6 +60,78 @@ public class EditingCommand(
         }
     }
 
+    private Result<EditingResult> RunBatch(EditingRequest request)
+    {
+        // Claim the entire batch before opening the first source, including for previews
+        using var planningLocks = new FileLocks();
+        var targets = request.Groups.SelectMany(group => group.Paths);
+        var busy = planningLocks.ProtectPlanning(targets);
+
+        if (busy != null)
+            return new Result<EditingResult>.Failure(busy);
+
+        var planning = new PlanEditingRequest
+        {
+            Groups = request.Groups,
+            Check = request.Check || request.ProjectReferences
+        };
+
+        // Plan every group against the preceding edits before writing anything
+        var planned = plan.Execute(planning);
+
+        if (planned is not Result<EditingPlan>.Success { Value: var edits })
+            return PlanningFailure(request, planned);
+
+        var validation = new CheckEditingRequest
+        {
+            Formatting = new CheckFormattingRequest { Enabled = request.Format, Changes = edits.Changes },
+            Selection = new ResolveEditProjectsRequest
+            {
+                Changes = edits.Changes,
+                CheckedPaths = edits.CheckedPaths,
+                ProjectReferences = request.ProjectReferences
+            }
+        };
+
+        // Check formatting and identify each affected compilation in first-use order
+        var prepared = prepareEditChecksOrchestrator.Orchestrate(validation);
+
+        if (prepared is not Result<List<EditProject>>.Success { Value: var projects })
+            return CheckFailure(prepared);
+
+        // Share metadata only until this batch has been checked
+        var checkEditProjectOrchestrator = createProjectChecks();
+
+        foreach (var project in projects)
+        {
+            // Finish one project's checks before reading the next project's inputs
+            var checkedProject = checkEditProjectOrchestrator.Orchestrate(project);
+
+            if (checkedProject is Result<Unit>.Failure)
+                return CheckFailure(checkedProject);
+        }
+
+        var result = new EditingResult { Plan = edits };
+
+        if (!request.Apply)
+            return new Result<EditingResult>.Success(result);
+
+        // Commit independent files and retain each verification result on failure
+        var written = apply.Execute(edits.Changes);
+
+        if (written is not Result<List<WriteOutcome>>.Success { Value: var verified })
+        {
+            var failure = written.PropagateFailure<List<WriteOutcome>>();
+            result.Writes = failure.PartialResult ?? [];
+
+            return new Result<EditingResult>.Failure(failure.Error, result);
+        }
+
+        result.Writes = verified;
+
+        return new Result<EditingResult>.Success(result);
+    }
+
     private int ReportParseFailure(Result<EditingRequest> parsed)
     {
         var failure = parsed.PropagateFailure<EditingRequest>();
@@ -117,26 +142,26 @@ public class EditingCommand(
         return ReportFailure(failure.Error);
     }
 
-    private int ReportPlanningFailure(EditingRequest request, Result<EditingPlan> planned)
+    private Result<EditingResult> PlanningFailure(EditingRequest request, Result<EditingPlan> planned)
     {
         var failure = planned.PropagateFailure<EditingPlan>();
         var message = request.Groups.Count > 1 ? $"{failure.Error}{Environment.NewLine}No groups applied." : failure.Error;
 
-        return ReportFailure(message);
+        return new Result<EditingResult>.Failure(message);
     }
 
-    private int ReportCheckFailure<T>(Result<T> result) where T : notnull
+    private Result<EditingResult> CheckFailure<T>(Result<T> result) where T : notnull
     {
         var failure = result.PropagateFailure<Unit>();
 
-        return ReportFailure($"{failure.Error} No files written.");
+        return new Result<EditingResult>.Failure($"{failure.Error} No files written.");
     }
 
-    private int ReportWriteFailure(EditingRequest request, Result<List<WriteOutcome>> written)
+    private int ReportBatchFailure(EditingRequest request, Result<EditingResult> batch)
     {
-        var failure = written.PropagateFailure<List<WriteOutcome>>();
+        var failure = batch.PropagateFailure<EditingResult>();
 
-        foreach (var item in failure.PartialResult ?? [])
+        foreach (var item in failure.PartialResult?.Writes ?? [])
         {
             var path = Relative(item.Path);
             var status = report.WriteStatus(item);
