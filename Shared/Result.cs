@@ -16,9 +16,7 @@ public abstract partial class Result<T> : IResult<T> where T : notnull
     internal Result<TNext>.Failure PropagateFailure<TNext>() where TNext : notnull
     {
         if (this is Failure failure)
-        {
             return failure.Propagate<TNext>();
-        }
 
         throw new InvalidOperationException("Cannot propagate a successful result as a failure.");
     }

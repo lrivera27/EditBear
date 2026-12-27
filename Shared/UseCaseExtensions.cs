@@ -23,14 +23,10 @@ public static class UseCaseExtensions
         where TSecond : notnull
     {
         if (first is Result<TFirst>.Failure firstFailure)
-        {
             return firstFailure.Propagate<TResponse>();
-        }
 
         if (second is Result<TSecond>.Failure secondFailure)
-        {
             return secondFailure.Propagate<TResponse>();
-        }
 
         if (first is Result<TFirst>.Success left && second is Result<TSecond>.Success right)
         {
@@ -52,9 +48,7 @@ public static class UseCaseExtensions
         where TSecond : notnull
     {
         if (first is Result<TFirst>.Failure failure)
-        {
             return failure.Propagate<TResponse>();
-        }
 
         if (first is Result<TFirst>.Success success)
         {

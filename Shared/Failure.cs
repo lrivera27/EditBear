@@ -31,9 +31,7 @@ public abstract partial class Result<T>
         {
             // Partial data belongs to the operation that produced it
             if (this is Result<TNext>.Failure sameType)
-            {
                 return sameType;
-            }
 
             return new Result<TNext>.Failure(Error);
         }

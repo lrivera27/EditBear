@@ -10,9 +10,7 @@ internal class ReadMemberNameUseCase : IUseCase<string, string>
         var member = selector[(selector.LastIndexOf('.') + 1)..];
 
         if (member.Length == 0)
-        {
             return new Result<string>.Failure("Missing member name.");
-        }
 
         return new Result<string>.Success(member);
     }

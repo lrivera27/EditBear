@@ -14,7 +14,7 @@
 - [08] Return named results for multiple outputs. No tuples or ref/out/in parameters. Convert string arrays to List<string> at entry.
 - [42] End the railway at the command or processor. Its reporting methods consume the complete outcome, choose messages and write output. Have helpers return values or formatted lines. Keep accumulation local to the method that owns it and leave input objects and collections unchanged.
 - [47] Return partial work as the operation's own typed result on `Result<T>.Failure`. Consume it at the boundary before changing result types. A failed step skips dependent operations and only the error can pass to a different type. Keep display rules out of the operation so other callers can use the structured data.
-- [09] Default to public unsealed classes. One type per matching file. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
+- [09] Default to public unsealed classes. One type per matching file. A nested result variant may use a partial declaration of its owner around that single type, as in `Success.cs`. Enums in feature Types/. Group long inputs into request classes. DTOs use get/set, valid defaults and object initializers.
 - [10] Apply the Single Level of Abstraction Principle (SLAP) to every method. Keep sibling branches at the same level of detail. Extract cohesive private steps so readers can compare the alternatives without tracing their implementation. In private methods, comment only to explain non-obvious reasoning. Preserve useful comments and omit trailing periods on short comments.
 - [11] Keep LINQ fluent. Keep a single call inline with its source. For two or more chained calls, put the source on its own line and indent each call below it, including the first, so every step is easy to scan. Separate distinct checks, group related ones in block predicates. Preserve order, short-circuiting and laziness.
 
@@ -36,7 +36,7 @@
 | Complex, configurable object construction | Builder |
 | Predetermined creation that hides setup | Factory |
 
-- [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Implement `IUseCase<TRequest, TResponse>` with exactly one typed request and a `Result<TResponse>` return value. Group related inputs in the request so callers can propagate failures through `Execute`.
+- [13] Give each role one public method, `Processor.Process` (CLI `Command.Run`), `Orchestrator.Orchestrate` or `UseCase.Execute`. Use the matching role suffix and implement `IUseCase<TRequest, TResponse>` or `IOrchestrator<TRequest, TResponse>` with exactly one typed request and a `Result<TResponse>` return value. Group related inputs in the request so callers can propagate failures through `Execute` or `Orchestrate`.
 - [14] Processors call UseCases and sibling Orchestrators. Orchestrators call only UseCases. UseCases call none of these roles, even indirectly.
 - [15] Program.cs dispatches. Commands select the operation and report the outcome. An orchestrator may accept CLI arguments and pass them to a parsing use case. Keep parsing rules, validation and I/O inside the operations that perform them so the orchestrator only sequences and guards.
 - [46] Place each step at the lowest level that owns all consumers of its result. This includes CLI parsing. Move the parser into the orchestrator if only that section uses the request. Parse once in the command or processor when it also needs the result for routing, another workflow or reporting. Reuse is a benefit of an orchestrator, never a prerequisite.
@@ -66,6 +66,7 @@
 - [20] Share planning across standalone, grouped and project edits. Resolve each step against current in-memory sources. Scope semantic models to one compilation. Collect parallel results in source order.
 - [21] Check intermediate syntax only as needed. Validate combined replacements and reject new compiler errors in final refactor plans before writing. Previews never write.
 - [22] Refuse encrypted files, protected or explicit permissions and uncertain protection before staging. Stage beside target, recheck original bytes, atomically replace once without backups. Verify planned bytes on disk.
+- [49] Verify a destination before removing its source or declaration. Keep reused destinations locked and recheck them before replacement. On late failure, report the actual writes and removals once so the caller knows what remains on disk.
 - [23] Time and summarize verified results through one path. Report builds and tests separately.
 - [24] Honor requested declaration options. Default omissions only. Generate initializers only on request. Never impose repository style or overwrite target instructions.
 
