@@ -9,6 +9,10 @@ namespace EditBear.Refactoring;
 
 public class LoadRefactoringUseCase(SourceWriter writer, List<string> references) : IUseCase<string, LoadRefactoringResult>
 {
+    // Bound disk concurrency and avoid starting parallel workers for small source sets
+    private const int MaxReaders = 8;
+    private const int ParallelReadThreshold = 64;
+
     public Result<LoadRefactoringResult> Execute(string directory)
     {
         try
@@ -20,41 +24,35 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
             // Include implicit imports only when one project enables them unconditionally
             var trees = InitialTrees(root);
 
+            // Separate project boundaries from source paths in discovery order
+            var paths = Sources(root)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToLookup(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase));
+            var projects = paths[true].ToList();
+            var sources = paths[false].ToList();
+
+            // Read and parse each source once, limiting concurrent access to large batches
+            var inputs = ReadSources(sources);
+
+            // Preserve file order for errors, check results and writes
             var files = new List<SourceChange>();
             var visualBasic = new List<string>();
-            var projects = new List<string>();
 
-            // Read C# and VB in source order and stop at the first syntax error
-            var paths = Sources(root).Order(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var path in paths)
+            foreach (var input in inputs)
             {
-                if (path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                if (input is not Result<RefactoringSource>.Success { Value: var source })
+                    return input.PropagateFailure<LoadRefactoringResult>();
+
+                if (source.Tree == null)
                 {
-                    projects.Add(path);
+                    visualBasic.Add(source.Text);
 
                     continue;
                 }
 
-                var text = writer.Read(path);
-
-                if (path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase))
-                {
-                    visualBasic.Add(text);
-
-                    continue;
-                }
-
-                var tree = CSharpSyntaxTree.ParseText(text, path: path);
-                var syntaxError = tree
-                    .GetDiagnostics()
-                    .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-
-                if (syntaxError != null)
-                    return new Result<LoadRefactoringResult>.Failure($"Fix the C# syntax error first. {syntaxError}");
-
-                files.Add(new SourceChange { Path = path, Original = text, Text = text });
-                trees.Add(tree);
+                var path = source.Tree.FilePath;
+                files.Add(new SourceChange { Path = path, Original = source.Text, Text = source.Text });
+                trees.Add(source.Tree);
             }
 
             // Include SDK compiler metadata only for projects using Roslyn
@@ -82,6 +80,52 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
         foreach (var reference in references)
         {
             AssemblyName.GetAssemblyName(reference);
+        }
+    }
+
+    private IEnumerable<Result<RefactoringSource>> ReadSources(List<string> paths)
+    {
+        var smallBatch = paths.Count < ParallelReadThreshold;
+        var singleWorker = Environment.ProcessorCount == 1;
+
+        if (smallBatch || singleWorker)
+            return paths.Select(ReadSource);
+
+        var workers = Math.Min(MaxReaders, Environment.ProcessorCount);
+
+        return paths
+            .AsParallel()
+            .AsOrdered()
+            .WithDegreeOfParallelism(workers)
+            .Select(ReadSource);
+    }
+
+    private Result<RefactoringSource> ReadSource(string path)
+    {
+        try
+        {
+            var text = writer.Read(path);
+            var source = new RefactoringSource { Text = text };
+
+            if (path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase))
+                return new Result<RefactoringSource>.Success(source);
+
+            var tree = CSharpSyntaxTree.ParseText(text, path: path);
+            var syntaxError = tree
+                .GetDiagnostics()
+                .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+            if (syntaxError != null)
+                return new Result<RefactoringSource>.Failure($"Fix the C# syntax error first. {syntaxError}");
+
+            source.Tree = tree;
+
+            return new Result<RefactoringSource>.Success(source);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException)
+        {
+            return new Result<RefactoringSource>.Failure(exception.Message);
         }
     }
 

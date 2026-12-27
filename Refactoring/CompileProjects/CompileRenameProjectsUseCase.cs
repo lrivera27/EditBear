@@ -37,7 +37,7 @@ public class CompileRenameProjectsUseCase : IUseCase<CompileRenameProjectsReques
         try
         {
             // Compile each configuration with independent symbols and shared assembly metadata
-            var platform = new FrameworkReferences();
+            var platform = new FrameworkReferences(request.Source.Compilation.References);
             var configurations = new List<RefactoringProject>();
 
             for (var mask = 0; mask < 1 << symbols.Count; mask++)

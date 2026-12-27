@@ -17,7 +17,12 @@ public class SourceWriter
         {
             var content = bytes.AsSpan(encoding.Preamble.Length);
             var text = encoding.GetString(content);
-            originals.TryAdd(fullPath, bytes);
+
+            // Parallel readers share only the original byte snapshots
+            lock (originals)
+            {
+                originals.TryAdd(fullPath, bytes);
+            }
 
             return text;
         }

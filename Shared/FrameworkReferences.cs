@@ -12,6 +12,20 @@ internal class FrameworkReferences
     private readonly DotNetInstallation installation = new();
     private List<string>? targetingPack;
 
+    public FrameworkReferences()
+    {
+    }
+
+    public FrameworkReferences(IEnumerable<MetadataReference> loaded)
+    {
+        // Reuse immutable metadata only when the new compilation selects the same path
+        foreach (var reference in loaded.OfType<PortableExecutableReference>())
+        {
+            if (reference.FilePath is string path)
+                cache.TryAdd(path, reference);
+        }
+    }
+
     public bool UsesCompiler(SyntaxTree tree)
     {
         var source = tree
