@@ -32,12 +32,15 @@ public class ResolveEditProjectsUseCase(List<string> references)
         var projects = new List<EditProject>();
         var byScope = new Dictionary<string, EditProject>(SourcePaths.Comparer);
 
+        // Recheck project boundaries after planning, once per source directory
+        var scopes = new ProjectScope();
+
         foreach (var change in request.Changes)
         {
             if (!request.CheckedPaths.Contains(change.Path))
                 continue;
 
-            var project = ProjectScope.Find(change.Path);
+            var project = scopes.Find(change.Path);
             var directory = new FileInfo(project ?? change.Path).Directory;
 
             if (directory == null)

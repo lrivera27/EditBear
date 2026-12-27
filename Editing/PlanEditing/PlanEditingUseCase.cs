@@ -58,50 +58,69 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     {
         var changes = request.Sources?.ConvertAll(CopySource) ?? [];
         var byPath = changes.ToDictionary(file => Path.GetFullPath(file.Path), SourcePaths.Comparer);
-        var bindings = new EditCompilation();
+        var bindings = new BindingScope { Changes = changes, InMemory = request.Sources != null };
         var plan = new EditingPlan { Changes = changes };
         var steps = new Dictionary<string, int>(SourcePaths.Comparer);
 
         foreach (var group in request.Groups)
         {
-            var completed = new EditGroupResult();
+            var inputs = new List<PlanFileRequest>(group.Paths.Count);
+            Result<EditingPlan>.Failure? readFailure = null;
 
-            for (var index = 0; index < group.Paths.Count; index++)
+            foreach (var path in group.Paths)
             {
-                var path = group.Paths[index];
                 var key = Path.GetFullPath(path);
+                var existing = byPath.GetValueOrDefault(key);
+                var read = ReadSource(path, existing);
 
-                if (!byPath.TryGetValue(key, out var change))
+                if (read is not Result<SourceChange>.Success { Value: var change })
                 {
-                    var original = writer.Read(path);
-                    change = new SourceChange { Path = path, Original = original, Text = original };
+                    readFailure = read.PropagateFailure<EditingPlan>();
+
+                    break;
+                }
+
+                if (existing == null)
+                {
                     changes.Add(change);
                     byPath.Add(key, change);
                 }
 
-                var previous = steps.GetValueOrDefault(key);
-                var input = new PlanFileRequest
+                inputs.Add(new PlanFileRequest
                 {
                     File = change,
-                    Sources = changes,
-                    InMemory = request.Sources != null,
-                    FileIndex = index,
-                    PreviousSteps = previous,
+                    Scope = bindings,
+                    FileIndex = inputs.Count,
+                    PreviousSteps = steps.GetValueOrDefault(key),
                     Operations = group.Operations,
                     Check = request.Check
-                };
-                var edited = PlanFile(input, bindings);
+                });
+            }
+
+            var batch = TryPlanRenames(inputs);
+            var completed = new EditGroupResult();
+
+            foreach (var input in inputs)
+            {
+                var change = input.File;
+                var key = Path.GetFullPath(change.Path);
+                var edited = batch?[input.FileIndex] ?? PlanFile(input);
 
                 if (edited is not Result<FileEditResult>.Success { Value: var result })
                     return FileFailure(request.Groups, group, key, edited);
 
-                change.Text = result.Text;
-                steps[key] = previous + result.Steps.Count;
+                RecordSource(bindings, key, result.Updated);
+                change.Text = result.Updated.Text;
+                steps[key] = input.PreviousSteps + result.Steps.Count;
                 completed.Steps.AddRange(result.Steps);
 
                 if (result.Check)
                     plan.CheckedPaths.Add(change.Path);
             }
+
+            // An earlier file's planning error precedes a later read failure
+            if (readFailure != null)
+                return readFailure;
 
             var totals = CheckTotals(group.Operations, completed.Steps);
 
@@ -115,9 +134,277 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         return new Result<EditingPlan>.Success(plan);
     }
 
-    private Result<FileEditResult> PlanFile(PlanFileRequest request, EditCompilation bindings)
+    private Result<SourceChange> ReadSource(string path, SourceChange? existing)
     {
-        var source = EditSource.Parse(request.File.Path, request.File.Text);
+        if (existing != null)
+            return new Result<SourceChange>.Success(existing);
+
+        try
+        {
+            var original = writer.Read(path);
+            var change = new SourceChange { Path = path, Original = original, Text = original };
+
+            return new Result<SourceChange>.Success(change);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new Result<SourceChange>.Failure(exception.Message);
+        }
+    }
+
+    private List<Result<FileEditResult>>? TryPlanRenames(List<PlanFileRequest> files)
+    {
+        if (!CanShareBindings(files))
+            return null;
+
+        // Validate the first selection before loading any references
+        var first = PlanFile(files[0]);
+
+        if (first is not Result<FileEditResult>.Success { Value: var edited })
+            return [first];
+
+        var project = SharedCompilation(files);
+
+        if (project == null)
+            return null;
+
+        var original = CurrentSource(files[0]);
+
+        if (!IndependentBodyChange(original, edited.Updated))
+            return null;
+
+        var remaining = files[1..];
+        var plans = PlanRemaining(remaining, project);
+
+        if (plans == null)
+            return null;
+
+        return [first, .. plans];
+    }
+
+    private List<Result<FileEditResult>>? PlanRemaining(
+        List<PlanFileRequest> files,
+        CSharpCompilation project)
+    {
+        var sources = files.ConvertAll(CurrentSource);
+        var operations = files[0].Operations;
+        var steps = files.ConvertAll(file => new List<EditStep>(operations.Count));
+        Result<FileEditResult>.Failure? failure = null;
+
+        for (var index = 0; index < operations.Count && sources.Count > 0; index++)
+        {
+            var snapshot = operations[index].Local ? RefreshSources(project, sources, files[0].Scope) : project;
+
+            if (snapshot == null)
+                return null;
+
+            var changes = PlanTogether(files, sources, index, snapshot);
+
+            for (var file = 0; file < changes.Length; file++)
+            {
+                if (changes[file] is not Result<PlannedChange>.Success { Value: var change })
+                {
+                    // Only earlier files can still fail first on a later step
+                    failure = changes[file].PropagateFailure<FileEditResult>();
+                    sources.RemoveRange(file, sources.Count - file);
+
+                    break;
+                }
+
+                if (!IndependentBodyChange(sources[file], change.Updated))
+                    return null;
+
+                steps[file].Add(change.Step);
+                sources[file] = change.Updated;
+            }
+        }
+
+        var results = new List<Result<FileEditResult>>(files.Count);
+
+        for (var file = 0; file < sources.Count; file++)
+        {
+            var result = FinishFile(files[file], sources[file], steps[file]);
+            results.Add(result);
+        }
+
+        if (failure != null)
+            results.Add(failure);
+
+        return results;
+    }
+
+    private bool CanShareBindings(List<PlanFileRequest> files)
+    {
+        if (files.Count < MinimumBatch)
+            return false;
+
+        var operations = files[0].Operations;
+
+        if (!operations.Any(operation => operation.Option == "--rename"))
+            return false;
+
+        var fileWide = operations.Any(operation => operation.Selector == null);
+
+        if (fileWide)
+            return false;
+
+        var changesMembers = operations.Any(operation => operation.Extraction || operation.Member);
+
+        if (changesMembers)
+            return false;
+
+        return files.All(file => file.File.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private CSharpCompilation? SharedCompilation(List<PlanFileRequest> files)
+    {
+        try
+        {
+            var first = files[0];
+            var project = BindingRoot(first);
+
+            var separateProjects = files
+                .Skip(1)
+                .Select(BindingRoot)
+                .Any(root => !SourcePaths.Comparer.Equals(project, root));
+
+            if (separateProjects)
+                return null;
+
+            return ProjectFor(first);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            // Preserve the position of a read error relative to any earlier selector failure
+            return null;
+        }
+    }
+
+    private string? BindingRoot(PlanFileRequest request)
+    {
+        var path = request.File.Path;
+        var project = request.Scope.ProjectsByFolder.Find(path);
+
+        if (project != null)
+            return project;
+
+        var fullPath = Path.GetFullPath(path);
+
+        return Path.GetDirectoryName(fullPath);
+    }
+
+    private bool IndependentBodyChange(EditSource before, EditSource after)
+    {
+        // A struct method can capture a primary constructor parameter and change unmanaged constraints elsewhere
+        var hasStruct = before.Methods.Any(method =>
+            method.Node.Parent?.Kind() is SyntaxKind.StructDeclaration or SyntaxKind.RecordStructDeclaration);
+
+        if (hasStruct)
+            return false;
+
+        return before.Root.SyntaxTree.IsEquivalentTo(after.Root.SyntaxTree, topLevel: true);
+    }
+
+    private CSharpCompilation? RefreshSources(
+        CSharpCompilation project,
+        List<EditSource> sources,
+        BindingScope scope)
+    {
+        var updates = new Dictionary<SyntaxTree, SyntaxTree>();
+
+        foreach (var source in sources)
+        {
+            var tree = source.Root.SyntaxTree;
+
+            if (project.ContainsSyntaxTree(tree))
+                continue;
+
+            if (!scope.Sources.TryGetValue(tree.FilePath, out var previous))
+                return null;
+
+            var original = previous.Root.SyntaxTree;
+
+            if (!project.ContainsSyntaxTree(original))
+                return null;
+
+            updates.Add(original, tree);
+        }
+
+        return project.WithUpdatedTrees(updates);
+    }
+
+    private Result<PlannedChange>[] PlanTogether(
+        List<PlanFileRequest> files,
+        List<EditSource> sources,
+        int index,
+        CSharpCompilation project)
+    {
+        var results = new Result<PlannedChange>[sources.Count];
+        var needsBinding = files[0].Operations[index].Local;
+        var untouched = project.SyntaxTrees.Length - sources.Count;
+        var atLeastHalfSelected = sources.Count >= untouched;
+
+        // Prepare shared declarations once when most of the project will be bound
+        if (needsBinding && atLeastHalfSelected)
+            project.GetDeclarationDiagnostics();
+
+        // Each worker sees one immutable compilation. Consume results in file order
+        Parallel.For(0, sources.Count, file =>
+        {
+            results[file] = PlanChange(files[file], sources[file], index, project);
+        });
+
+        return results;
+    }
+
+    private void RecordSource(BindingScope scope, string path, EditSource updated)
+    {
+        if (updated is not CSharpEditSource source)
+            return;
+
+        if (!scope.Sources.TryGetValue(path, out var previous))
+            return;
+
+        // Several edits can precede the next bind. Keep the original tree and the latest source
+        scope.PreviousTrees.TryAdd(path, previous.Root.SyntaxTree);
+        scope.Sources[path] = source;
+    }
+
+    private void RefreshProjects(BindingScope scope)
+    {
+        if (scope.PreviousTrees.Count == 0)
+            return;
+
+        var updates = scope.PreviousTrees.ToDictionary(
+            pair => pair.Value,
+            pair => scope.Sources[pair.Key].Root.SyntaxTree);
+
+        foreach (var project in scope.Projects)
+        {
+            scope.Projects[project.Key] = project.Value.WithUpdatedTrees(updates);
+        }
+
+        scope.PreviousTrees.Clear();
+    }
+
+    private EditSource CurrentSource(PlanFileRequest request)
+    {
+        var file = request.File;
+        var path = Path.GetFullPath(file.Path);
+        var cached = request.Scope.Sources.GetValueOrDefault(path);
+
+        if (cached == null || cached.Text != file.Text)
+            return EditSource.Parse(file.Path, file.Text);
+
+        if (path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase))
+            return EditSource.Parse(file.Path, file.Text);
+
+        return cached;
+    }
+
+    private Result<FileEditResult> PlanFile(PlanFileRequest request)
+    {
+        var source = CurrentSource(request);
         var steps = new List<EditStep>();
         var batch = TryPlanIndependentPrefix(request, source);
 
@@ -128,30 +415,55 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         }
 
         // Resolve each dependent operation against the text left by its predecessor
-        foreach (var operation in request.Operations.Skip(steps.Count))
+        for (var index = steps.Count; index < request.Operations.Count; index++)
         {
-            var number = request.PreviousSteps + steps.Count + 1;
-            var selected = SelectMethods(source, operation, request.FileIndex);
+            var planned = PlanChange(request, source, index);
 
-            if (selected is not Result<MethodTarget[]>.Success { Value: var methods })
-                return ChangeFailure(number, selected);
+            if (planned is not Result<PlannedChange>.Success { Value: var change })
+                return planned.PropagateFailure<FileEditResult>();
 
-            var planned = Replacements(source, operation, methods, request, bindings);
-
-            if (planned is not Result<List<TextChange>>.Success { Value: var changes })
-                return ChangeFailure(number, planned);
-
-            var updated = source.WithChanges(changes);
-            var error = ValidateChanges(source, updated, operation, changes);
-
-            if (error != null)
-                return new Result<FileEditResult>.Failure($"Change {number} {error}");
-
-            var step = DescribeStep(source.Path, operation, methods, changes.Count, number);
-            steps.Add(step);
-            source = updated;
+            steps.Add(change.Step);
+            source = change.Updated;
         }
 
+        return FinishFile(request, source, steps);
+    }
+
+    private Result<PlannedChange> PlanChange(
+        PlanFileRequest request,
+        EditSource source,
+        int index,
+        CSharpCompilation? project = null)
+    {
+        var operation = request.Operations[index];
+        var number = request.PreviousSteps + index + 1;
+        var selected = SelectMethods(source, operation, request.FileIndex);
+
+        if (selected is not Result<MethodTarget[]>.Success { Value: var methods })
+            return ChangeFailure(number, selected);
+
+        var planned = Replacements(source, operation, methods, request, project);
+
+        if (planned is not Result<List<TextChange>>.Success { Value: var changes })
+            return ChangeFailure(number, planned);
+
+        var updated = source.WithChanges(changes);
+        var error = ValidateChanges(source, updated, operation, changes);
+
+        if (error != null)
+            return new Result<PlannedChange>.Failure($"Change {number} {error}");
+
+        var step = DescribeStep(request.File.Path, operation, methods, changes.Count, number);
+        var result = new PlannedChange { Step = step, Updated = updated };
+
+        return new Result<PlannedChange>.Success(result);
+    }
+
+    private Result<FileEditResult> FinishFile(
+        PlanFileRequest request,
+        EditSource source,
+        List<EditStep> steps)
+    {
         if (source.Text == request.File.Text)
             return new Result<FileEditResult>.Failure("No change to this file.");
 
@@ -160,7 +472,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         if (check && source.SyntaxError != null)
             return new Result<FileEditResult>.Failure($"Invalid C# edit. {source.SyntaxError}");
 
-        var result = new FileEditResult { Text = source.Text, Steps = steps, Check = check };
+        var result = new FileEditResult { Updated = source, Steps = steps, Check = check };
 
         return new Result<FileEditResult>.Success(result);
     }
@@ -194,7 +506,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
 
             changes.AddRange(replacements);
             var number = request.PreviousSteps + steps.Count + 1;
-            var step = DescribeStep(source.Path, operation, methods, replacements.Count, number);
+            var step = DescribeStep(request.File.Path, operation, methods, replacements.Count, number);
             steps.Add(step);
         }
 
@@ -270,7 +582,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         EditOperation operation,
         MethodTarget[] methods,
         PlanFileRequest request,
-        EditCompilation bindings)
+        CSharpCompilation? project)
     {
         if (operation.Member)
             return AddMembers(source, operation);
@@ -283,7 +595,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         if (needsBinding && !ValidIdentifier(operation.Values[^1]))
             return MethodFailure(operation, methods[0], "Expected a valid C# identifier.");
 
-        var model = needsBinding ? bindings.Bind(source, request.Sources, references ?? [], request.InMemory) : null;
+        var model = needsBinding ? Bind(source, request, project) : null;
         var changes = new List<TextChange>();
 
         foreach (var method in methods)
@@ -306,6 +618,106 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         }
 
         return new Result<List<TextChange>>.Success(changes);
+    }
+
+    private SemanticModel? Bind(
+        EditSource source,
+        PlanFileRequest request,
+        CSharpCompilation? prepared)
+    {
+        var tree = source.Root.SyntaxTree;
+
+        if (prepared != null)
+            return prepared.GetSemanticModel(tree);
+
+        // The first selector has already parsed this file. Reuse its tree when the text still matches
+        if (source is CSharpEditSource current && current.Text == request.File.Text)
+            request.Scope.Sources.TryAdd(tree.FilePath, current);
+
+        var compilation = ProjectFor(request);
+
+        if (compilation == null)
+            return null;
+
+        if (compilation.ContainsSyntaxTree(tree))
+            return compilation.GetSemanticModel(tree);
+
+        if (!request.Scope.Sources.TryGetValue(tree.FilePath, out var previous))
+            return null;
+
+        var original = previous.Root.SyntaxTree;
+
+        if (!compilation.ContainsSyntaxTree(original))
+            return null;
+
+        // A later operation in this file needs the latest text without disturbing other files
+        var updated = compilation.ReplaceSyntaxTree(original, tree);
+
+        return updated.GetSemanticModel(tree);
+    }
+
+    private CSharpCompilation? ProjectFor(PlanFileRequest request)
+    {
+        var bindings = request.Scope;
+        RefreshProjects(bindings);
+
+        var path = request.File.Path;
+        var project = bindings.ProjectsByFolder.Find(path);
+        var directory = new FileInfo(project ?? path).Directory;
+
+        if (directory == null)
+            return null;
+
+        if (bindings.Projects.TryGetValue(directory.FullName, out var cached))
+            return cached;
+
+        var compilation = Compile(directory, project, bindings);
+
+        if (compilation != null)
+            bindings.Projects.Add(directory.FullName, compilation);
+
+        return compilation;
+    }
+
+    private CSharpCompilation? Compile(
+        DirectoryInfo directory,
+        string? project,
+        BindingScope bindings)
+    {
+        // Refactoring supplies the complete scope, including files that do not exist on disk yet
+        var files = bindings.InMemory ? bindings.Changes : new ProjectFiles().ReadFiles(directory, bindings.Changes);
+        var trees = new List<SyntaxTree>(files.Count);
+
+        foreach (var file in files)
+        {
+            var path = Path.GetFullPath(file.Path);
+
+            if (!bindings.Sources.TryGetValue(path, out var source))
+            {
+                source = new CSharpEditSource(file.Path, file.Text);
+                bindings.Sources.Add(path, source);
+            }
+
+            if (source.Conditional)
+                return null;
+
+            trees.Add(source.Root.SyntaxTree);
+        }
+
+        var settings = project == null ? "" : File.ReadAllText(project);
+        var imports = ProjectFiles.ImplicitUsings(settings);
+
+        if (imports != null)
+        {
+            var generated = CSharpSyntaxTree.ParseText(imports.Text);
+            trees.Add(generated);
+        }
+
+        var inputs = new ProjectLibraries { Libraries = references ?? [] };
+        var resolved = bindings.Metadata.Resolve(files, inputs);
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+
+        return CSharpCompilation.Create("Binding", trees, resolved, options);
     }
 
     private bool ValidIdentifier(string name)
@@ -684,14 +1096,14 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
 
         var editsCode = request.Operations.Any(operation => !operation.Comment);
 
-        return editsCode && ProjectScope.Find(request.File.Path) != null;
+        return editsCode && request.Scope.ProjectsByFolder.Find(request.File.Path) != null;
     }
 
-    private Result<FileEditResult> ChangeFailure<T>(int number, Result<T> result) where T : notnull
+    private Result<PlannedChange> ChangeFailure<T>(int number, Result<T> result) where T : notnull
     {
-        var failure = result.PropagateFailure<FileEditResult>();
+        var failure = result.PropagateFailure<PlannedChange>();
 
-        return new Result<FileEditResult>.Failure($"Change {number} {failure.Error}");
+        return new Result<PlannedChange>.Failure($"Change {number} {failure.Error}");
     }
 
     private Result<EditingPlan> FileFailure(List<EditingGroup> groups, EditingGroup group, string key, Result<FileEditResult> edited)

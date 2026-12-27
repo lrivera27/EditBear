@@ -134,7 +134,7 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
 
         foreach (var project in projects)
         {
-            var compilation = ReplaceSources(project, updated);
+            var compilation = project.WithUpdatedTrees(updated);
 
             if (created.Count != 0)
                 compilation = compilation.AddSyntaxTrees(created);
@@ -153,23 +153,6 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
         }
 
         return result;
-    }
-
-    private CSharpCompilation ReplaceSources(
-        CSharpCompilation compilation,
-        Dictionary<SyntaxTree, SyntaxTree> updated)
-    {
-        var current = compilation;
-
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            var next = updated[tree];
-
-            if (tree != next)
-                current = current.ReplaceSyntaxTree(tree, next);
-        }
-
-        return current;
     }
 
     private List<SourceChange> OrderFiles(IEnumerable<SourceChange> files, List<string> first)

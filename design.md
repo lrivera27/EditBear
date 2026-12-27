@@ -77,7 +77,7 @@ dotnet "$eb/EditBear.dll" --summary edit --each Pricing/Policy.cs Api Jobs Web -
 
 `--each` expands the shared source path under each explicitly named folder, preserving argument order for counts and errors. It accepts a relative C# or VB path without parent traversal or wildcards. Use `--next` to mix these groups with ordinary paths. When each folder contributes one file, the summary can group consecutive verified paths with a common filename. For example, `--each Pricing/Policy.cs Api Jobs Web` followed by `--next Rules/Limit.cs` can show `Pricing/Policy.cs` under the three named folders and list `Rules/Limit.cs` separately. Use `--details` or an ordinary preview for separate paths.
 
-The command reads the host framework metadata once for each distinct reference set, distinguishing projects that use compiler APIs. Each project keeps its own sources, package references, compilation and semantic models. No cache survives the command.
+Planning looks up the nearest project once per source directory. Validation repeats that lookup with a fresh directory cache. Keep project files and worktree boundaries stable during a command. Each project has its own sources, package references, compilation and semantic models. The command can share framework metadata across projects. No cache survives the command.
 
 [LoadEditGraphUseCase](Editing/CheckEditing/LoadGraph/LoadEditGraphUseCase.cs) reads the proposed sources, imports and assembly references for each project. When at least 64 references are missing from the command cache, up to eight workers can read them. Cache updates and failures follow reference order.
 
@@ -423,7 +423,7 @@ Use `inspect File.cs` or `inspect File.vb` for a compact outline. Add a method s
 
 Put file-wide changes first. Use `--properties 'int Rank' 'string Title'` across both languages or `--property 'Rank As Integer'` in VB. Add an initializer explicitly when needed, such as `'string Title = ""'`. `--add-method` takes a complete method. `--add-dependency IClock` adds a field and an assignment and creates or extends a constructor. Review constructor callers. `--in Method` limits subsequent literal edits to the body until the next scope or file group. Each step uses the prior step's result.
 
-Within a C# scope, `--rename old new` resolves one local and follows bound uses through loops and lambdas. It refuses ambiguous locals, inferred projection names and `nameof` uses. Use `--extract-lines 6-10 Helper` for complete sibling statements on one-based file lines. Data-flow analysis supplies the inputs and at most one output. Use a synchronous method and avoid escaping jumps, captured values and multiline string data. The shorter `--extract Helper` forwards plain arguments for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename.
+Within a C# scope, `--rename size limit` resolves one local and follows bound uses through loops and lambdas. It refuses ambiguous locals, inferred projection names and `nameof` uses. Use `--extract-lines 6-10 Helper` for complete sibling statements on one-based file lines. Data-flow analysis supplies the inputs and at most one output. Use a synchronous method and avoid escaping jumps, captured values and multiline string data. The shorter `--extract Helper` forwards plain arguments for a single return expression. VB supports numeric functions with explicit numeric parameters and a single Return, preceded by one Dim for rename.
 
 The `diagnostics` command reads plain English build output from stdin, prints distinct errors and warnings, and returns nonzero on a reported failure or unknown outcome. Keep the build process exit code separately. No build tool is launched by EditBear.
 
@@ -460,7 +460,11 @@ For a rename and a value change in the same C# method, give both files and one s
 & "$eb/fix.ps1" Tests -c Release A.cs B.cs --in Get --rename pageSize maxRows --replace 25 30 --apply
 ~~~
 
-Within each file, the planner follows command order. A later replacement can refer to a newly renamed local, and a later rename can bind a local introduced by a replacement. Across independent files, the [planner](Editing/PlanEditing/PlanEditingUseCase.cs) can check a group of local renames together. It can also group `--in` edits using `--replace`, `--before`, `--after` or `--between` when declarations stay equivalent. A repeated path or a file-wide change can affect a later step, so those requests keep their original order.
+Within a file, changes follow command order. A replacement can refer to a renamed local, and a later rename can bind a local introduced by that replacement.
+
+For method-scoped C# renames in one project, the [planner](Editing/PlanEditing/PlanEditingUseCase.cs) checks the first file in order. Independent files can then share one compilation per rename step. Before another name lookup, EditBear installs the changed syntax trees in source order and keeps the untouched trees. Each semantic model belongs to the compilation that produced it.
+
+File-wide edits, extractions and edits that can affect another file's declarations run in file order. This includes struct methods, where capturing a primary constructor parameter can introduce a field and change whether the type satisfies an `unmanaged` constraint. Each `--next` group sees the completed edits from earlier groups.
 
 If two files have errors, the first file in the request takes priority even if its problem occurs at a later step. No files are written on a planning failure.
 
