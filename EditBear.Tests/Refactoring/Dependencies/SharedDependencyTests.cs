@@ -83,6 +83,51 @@ public class SharedDependencyTests
         Assert.That(File.Exists(FixturePath), Is.False);
     }
 
+    [Test]
+    public void ContextShowsTheOriginalCallerOnceBetweenTheFactoryAndCount()
+    {
+        // Arrange
+        var sut = CreateCommandWithCaller();
+
+        // Act
+        var exit = sut.Run(["add-dependency", "Reader", "Writer", "--shared", "Config", "--create",
+            "--context", "--root", folder.FullName, "--preview"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString(), Does.Match(
+            @"Source\.cs:10  return new Writer\(config\);\r?\nSelected caller lines Display\.cs\r?\nreturn reader\.Read\(\);\r?\nPlanned constructors: 2, call sites: 2"));
+        Assert.That(output
+            .ToString()
+            .Split("return reader.Read();"), Has.Length.EqualTo(2));
+    }
+
+    [Test]
+    public void PreviewWithoutContextOmitsTheOriginalCaller()
+    {
+        // Arrange
+        var sut = CreateCommandWithCaller();
+
+        // Act
+        var exit = sut.Run(["add-dependency", "Reader", "Writer", "--shared", "Config", "--create",
+            "--root", folder.FullName, "--preview"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString(), Does.StartWith("Planned constructors: 2, call sites: 2"));
+        Assert.That(output.ToString(), Does.Not.Contain("Display.cs").And.Not.Contain("return reader.Read();"));
+    }
+
+    private RefactoringCommand CreateCommandWithCaller()
+    {
+        var reader = Source.Replace("class Reader() { }", "class Reader() { public int Read() => 9; }");
+        var caller = "namespace App; public class Display { public int Value(Reader reader) { return reader.Read(); } }";
+        File.WriteAllText(SourcePath, reader);
+        File.WriteAllText(Path.Combine(folder.FullName, "Display.cs"), caller);
+
+        return CreateCommand();
+    }
+
     [TestCase("missing", "ConfigTests", "All inputs must resolve to one helper.")]
     [TestCase("write", "Config", "Destination already exists:")]
     public void FailedFixtureLeavesTheSharedDependencyUnwritten(string secondInput, string fixture, string reason)

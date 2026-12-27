@@ -104,6 +104,30 @@ public class MemberChangeTests
         Assert.That(File.ReadAllText(Source), Is.EqualTo("class Item { int Read(int y, int x) => x - y; int Go(int i) => Read(x: i++, y: i++); }"));
     }
 
+    [TestCase("Item.Read(int,int,int)", "int x, int y, int z", "1, 2, 3", "x", "class Item { int Read(int y, int z) => 4; int Go() => Read(2, 3); }")]
+    [TestCase("Item.Read(int,int,int)", "int x, int y, int z", "1, 2, 3", "y", "class Item { int Read(int x, int z) => 4; int Go() => Read(1, 3); }")]
+    [TestCase("Item.Read(int,int,int)", "int x, int y, int z", "1, 2, 3", "z", "class Item { int Read(int x, int y) => 4; int Go() => Read(1, 2); }")]
+    [TestCase("Item.Read(int)", "int x", "1", "x", "class Item { int Read() => 4; int Go() => Read(); }")]
+    public void RemovingAParameterKeepsTheOtherParametersAndArguments(
+        string selector,
+        string parameters,
+        string arguments,
+        string removed,
+        string expected)
+    {
+        // Arrange
+        var source = $"class Item {{ int Read({parameters}) => 4; int Go() => Read({arguments}); }}";
+        File.WriteAllText(Source, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["change-signature", selector, "--remove", removed, "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText(Source), Is.EqualTo(expected));
+    }
+
     [Test]
     public void RemovingASideEffectingArgumentLeavesTheDeclarationAndAllCallsUnchanged()
     {

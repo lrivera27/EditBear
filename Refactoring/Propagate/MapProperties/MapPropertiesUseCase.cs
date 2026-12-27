@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Refactoring;
 
-public class MapPropertiesUseCase(PropagationLayout layout, ProjectionExpression expression)
+public class MapPropertiesUseCase(PropagationLayout layout)
     : IUseCase<MapPropertiesRequest, List<RefactoringEdit>>
 {
     public Result<List<RefactoringEdit>> Execute(MapPropertiesRequest request)
@@ -137,7 +137,7 @@ public class MapPropertiesUseCase(PropagationLayout layout, ProjectionExpression
             var input = parameter + "." + assignment.Left;
             var right = assignment.Right.ToString();
 
-            if (!expression.IsDirect(right, input, request.Multiple))
+            if (!IsDirectProjection(right, input, request.Multiple))
                 return $"Expected direct projection in {symbol}.";
         }
 
@@ -160,7 +160,7 @@ public class MapPropertiesUseCase(PropagationLayout layout, ProjectionExpression
                 continue;
             }
 
-            var value = expression.Transform(transform, input);
+            var value = Transform(transform, input);
 
             if (value == null)
                 return new Result<ProjectionAssignments>.Failure($"Unsupported transformation for {key}.");
@@ -212,5 +212,65 @@ public class MapPropertiesUseCase(PropagationLayout layout, ProjectionExpression
             return [insertion];
 
         return [RefactoringEdit.Insert(initializer, end, ","), insertion];
+    }
+
+    private bool IsDirectProjection(string expression, string input, bool allowTransform)
+    {
+        if (expression == input)
+            return true;
+
+        if (!allowTransform)
+            return false;
+
+        var form = expression.Replace(input, "value");
+
+        return expression != form && Transform(form, input) == expression;
+    }
+
+    private string? Transform(string expression, string input)
+    {
+        var syntax = SyntaxFactory.ParseExpression(expression);
+
+        if (syntax.ContainsDiagnostics || syntax.ContainsDirectives)
+            return null;
+
+        var nonWhitespace = syntax
+            .DescendantTrivia()
+            .Any(trivia => !trivia.IsKind(SyntaxKind.WhitespaceTrivia));
+
+        if (nonWhitespace)
+            return null;
+
+        var supported = syntax
+            .DescendantNodesAndSelf()
+            .All(SupportedExpression);
+
+        if (!supported)
+            return null;
+
+        var names = syntax
+            .DescendantNodesAndSelf()
+            .OfType<IdentifierNameSyntax>()
+            .Where(name => name.Parent is not MemberAccessExpressionSyntax access || access.Name != name)
+            .ToList();
+
+        if (names.Count == 0 || names.Any(name => name.Identifier.ValueText != "value"))
+            return null;
+
+        var replacement = SyntaxFactory.ParseExpression(input);
+
+        return syntax
+            .ReplaceNodes(names, (name, _) => replacement.WithTriviaFrom(name))
+            .ToString();
+    }
+
+    private bool SupportedExpression(SyntaxNode node)
+    {
+        if (node.IsKind(SyntaxKind.PreDecrementExpression) || node.IsKind(SyntaxKind.PreIncrementExpression))
+            return false;
+
+        return node is ConditionalExpressionSyntax or IdentifierNameSyntax or BinaryExpressionSyntax
+            or ParenthesizedExpressionSyntax or LiteralExpressionSyntax or MemberAccessExpressionSyntax
+            or InvocationExpressionSyntax or ArgumentListSyntax or ArgumentSyntax or PrefixUnaryExpressionSyntax;
     }
 }

@@ -86,6 +86,84 @@ public class EditingCommandTests
     }
 
     [Test]
+    public void EarlierCompilerFailureWinsOverUnreadableRestoreDataInALaterProject()
+    {
+        // Arrange
+        var firstProject = folder.CreateSubdirectory("First");
+        var secondProject = folder.CreateSubdirectory("Second");
+        var obj = secondProject.CreateSubdirectory("obj");
+        File.WriteAllText(Path.Combine(firstProject.FullName, "First.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(secondProject.FullName, "Second.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(obj.FullName, "project.assets.json"), "{");
+        File.WriteAllText(Path.Combine(obj.FullName, "project.nuget.cache"), "{}");
+        var first = Path.Combine(firstProject.FullName, "First.cs");
+        var second = Path.Combine(secondProject.FullName, "Second.cs");
+        File.WriteAllText(first, "class First { int Value = 1; }");
+        File.WriteAllText(second, "class Second { int Value = 2; }");
+        var factory = new EditingFactory();
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", "--check", first, "--replace", "1", "Missing",
+            "--next", second, "--replace", "2", "3", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("CS0103").And.Contain("Missing").And.Contain("No files written."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("class First { int Value = 1; }"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("class Second { int Value = 2; }"));
+    }
+
+    [Test]
+    public void InvalidBuildSnapshotStopsWithoutFallingBackToRestore()
+    {
+        // Arrange
+        var obj = folder.CreateSubdirectory("obj");
+        File.WriteAllText(Path.Combine(folder.FullName, "Item.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(obj.FullName, "EditBear.references.json"), "{}");
+        var path = Path.Combine(folder.FullName, "Item.cs");
+        File.WriteAllText(path, "class Item { int Value = 1; }");
+        var factory = new EditingFactory();
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", "--project-references", path, "--replace", "1", "2", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("Refresh obj/EditBear.references.json using a successful build. No files written."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("class Item { int Value = 1; }"));
+    }
+
+    [TestCase("{\"version\":\"3\",\"project\":{\"restore\":{}}}")]
+    [TestCase("{\"version\":3,\"project\":[]}")]
+    [TestCase("{\"version\":3,\"project\":{\"restore\":false}}")]
+    public void InvalidRestoreFieldsProduceAnInputFailure(string assets)
+    {
+        // Arrange
+        var obj = folder.CreateSubdirectory("obj");
+        var project = Path.Combine(folder.FullName, "Item.csproj");
+        File.WriteAllText(project, "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        File.WriteAllText(Path.Combine(obj.FullName, "project.assets.json"), assets);
+        File.WriteAllText(Path.Combine(obj.FullName, "project.nuget.cache"), "{}");
+        var path = Path.Combine(folder.FullName, "Item.cs");
+        File.WriteAllText(path, "class Item { int Value = 1; }");
+        var factory = new EditingFactory();
+        var sut = factory.Create(output, error, [], true);
+
+        // Act
+        var exit = sut.Run(["edit", "--project-references", path, "--replace", "1", "2", "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("Could not verify restored inputs.").And.Contain("No files written."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("class Item { int Value = 1; }"));
+    }
+
+    [Test]
     public void DetailedMatchLinesUseTheSelectedMethodNamesAndSourcePositions()
     {
         // Arrange

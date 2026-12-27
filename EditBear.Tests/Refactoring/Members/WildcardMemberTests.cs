@@ -61,6 +61,25 @@ public class WildcardMemberTests
         Assert.That(File.ReadAllText(Source), Is.EqualTo(Original));
     }
 
+    [Test]
+    public void FirstUnsafeCallStopsBeforeValidatingTheNextSignature()
+    {
+        // Arrange
+        var source = "class Item { int ReadA(int x) => 1; int ReadB(int x = 0) => 2; int Use() => ReadA(ReadB()); }";
+        File.WriteAllText(Source, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["change-signature", "Item.Read*(int)", "--remove", "x",
+            "--expect", "2", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("Item.ReadA(int): Cannot remove an argument with possible side effects. No files written."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(File.ReadAllText(Source), Is.EqualTo(source));
+    }
+
     [TestCase("Item.Read*(int)")]
     [TestCase("Item.Read?(int)")]
     public void PreviewReportsAllMatchesWithoutRequiringAnExpectedCount(string selector)

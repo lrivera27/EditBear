@@ -59,6 +59,54 @@ public class MoveTypeCommandTests
         Assert.That(output.ToString(), Does.Contain("moved 1 class. Verified 4 files"));
     }
 
+    [TestCase("A/A.csproj", "B/B.csproj")]
+    [TestCase("B/B.csproj", "A/A.csproj")]
+    public void DestinationRetainsTheReferenceRequiredByTheMovedClass(string first, string second)
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        File.WriteAllText("A/A.cs", "namespace Found;\npublic class A { public Keep Read() => new Keep(); }");
+        File.WriteAllText("A/Keep.cs", "namespace Found;\npublic class Keep { }");
+        File.WriteAllText("B/B.csproj", ConsumerProject);
+        File.WriteAllText("B/Show.cs", "using Found;\npublic class Show { public A Get() => new A(); }");
+
+        // Act
+        var status = sut.Run(["move-type", "A/A.cs", "B/New/A.cs", "--namespace", "Other", "--projects",
+            first, second, "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(File.Exists("A/A.cs"), Is.False);
+        Assert.That(File.ReadAllText("B/New/A.cs"), Does.Contain("using Found;").And.Contain("namespace Other;"));
+        Assert.That(File.ReadAllText("B/Show.cs"), Does.Contain("using Other;"));
+        Assert.That(File.ReadAllText("B/B.csproj"), Is.EqualTo(ConsumerProject));
+        Assert.That(output.ToString(), Does.Not.Contain("B.csproj"));
+    }
+
+    [TestCase("A/A.csproj", "B/B.csproj")]
+    [TestCase("B/B.csproj", "A/A.csproj")]
+    public void NestedTypesMoveWithTheirClassWithoutIntroducingAProjectCycle(string first, string second)
+    {
+        // Arrange
+        var sut = factory.Create(true, [], output, error);
+        File.WriteAllText("A/A.cs", "namespace Found;\npublic class A { public class Inner { } public Inner Get() => new Inner(); }");
+        File.WriteAllText("A/Keep.cs", "namespace Found;\npublic class Keep { public A.Inner Get() => new A.Inner(); }");
+        File.WriteAllText("B/B.csproj", ConsumerProject);
+        File.WriteAllText("B/Show.cs", "namespace Found;\npublic class Show { public A Get() => new A(); }");
+
+        // Act
+        var status = sut.Run(["move-type", "A/A.cs", "B/New/A.cs", "--namespace", "Other", "--projects",
+            first, second, "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(File.Exists("A/A.cs"), Is.False);
+        Assert.That(File.ReadAllText("B/New/A.cs"), Does.StartWith("namespace Other;").And.Contain("class Inner"));
+        Assert.That(File.ReadAllText("A/Keep.cs"), Does.Contain("using Other;").And.Contain("new A.Inner()"));
+        Assert.That(File.ReadAllText("A/A.csproj"), Does.Contain("B.csproj"));
+        Assert.That(File.ReadAllText("B/B.csproj"), Does.Not.Contain("A.csproj"));
+    }
+
     [TestCase("--preview")]
     [TestCase("--apply")]
     public void RejectsCycleCreatedByTheMove(string mode)

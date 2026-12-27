@@ -7,9 +7,11 @@ public class EditingCommand(
     TextWriter output,
     TextWriter error,
     bool includeSummary,
+    SourceWriter writer,
     ParseEditingUseCase parse,
     PlanEditingUseCase plan,
-    CheckEditingOrchestrator checkEditingOrchestrator,
+    PrepareEditChecksOrchestrator prepareEditChecksOrchestrator,
+    Func<CheckEditProjectOrchestrator> createProjectChecks,
     ApplyEditingUseCase apply,
     ChangeReport report,
     EditSummary summary)
@@ -59,11 +61,23 @@ public class EditingCommand(
                 }
             };
 
-            // Validate the combined replacements for all affected projects
-            var checkedPlan = checkEditingOrchestrator.Orchestrate(validation);
+            // Check formatting and identify each affected compilation in first-use order
+            var prepared = prepareEditChecksOrchestrator.Orchestrate(validation);
 
-            if (checkedPlan is Result<Unit>.Failure invalid)
-                return ReportFailure($"{invalid.Error} No files written.");
+            if (prepared is not Result<List<EditProject>>.Success { Value: var projects })
+                return ReportCheckFailure(prepared);
+
+            // Share metadata only until this batch has been checked
+            var checkEditProjectOrchestrator = createProjectChecks();
+
+            foreach (var project in projects)
+            {
+                // Finish one project's checks before reading the next project's inputs
+                var checkedProject = checkEditProjectOrchestrator.Orchestrate(project);
+
+                if (checkedProject is Result<Unit>.Failure)
+                    return ReportCheckFailure(checkedProject);
+            }
 
             if (!request.Apply)
             {
@@ -86,6 +100,11 @@ public class EditingCommand(
         {
             return CommandFailure.Unexpected(exception, error);
         }
+        finally
+        {
+            // Previews and rejected plans never reach the writer's commit cleanup
+            writer.DiscardReadSnapshots();
+        }
     }
 
     private int ReportParseFailure(Result<EditingRequest> parsed)
@@ -104,6 +123,13 @@ public class EditingCommand(
         var message = request.Groups.Count > 1 ? $"{failure.Error}{Environment.NewLine}No groups applied." : failure.Error;
 
         return ReportFailure(message);
+    }
+
+    private int ReportCheckFailure<T>(Result<T> result) where T : notnull
+    {
+        var failure = result.PropagateFailure<Unit>();
+
+        return ReportFailure($"{failure.Error} No files written.");
     }
 
     private int ReportWriteFailure(EditingRequest request, Result<List<WriteOutcome>> written)

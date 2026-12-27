@@ -27,6 +27,11 @@ public class SourceWriter
         }
     }
 
+    internal void DiscardReadSnapshots()
+    {
+        originals.Clear();
+    }
+
     public Result<List<WriteOutcome>> Apply(List<SourceChange> changes)
     {
         return WriteBatch(changes, independent: false);
@@ -105,7 +110,7 @@ public class SourceWriter
         }
         finally
         {
-            originals.Clear();
+            DiscardReadSnapshots();
 
             foreach (var item in batch)
             {

@@ -11,8 +11,7 @@ public class EditingFactory
         var plan = new PlanEditingUseCase(writer, references);
         var format = new CheckFormattingUseCase();
         var resolve = new ResolveEditProjectsUseCase(references);
-        var check = new CheckEditProjectsUseCase(references);
-        var checkEditingOrchestrator = new CheckEditingOrchestrator(format, resolve, check);
+        var prepareEditChecksOrchestrator = new PrepareEditChecksOrchestrator(format, resolve);
         var apply = new ApplyEditingUseCase(writer);
         var report = new ChangeReport();
         var summary = new EditSummary();
@@ -21,11 +20,24 @@ public class EditingFactory
             output,
             error,
             includeSummary,
+            writer,
             parse,
             plan,
-            checkEditingOrchestrator,
+            prepareEditChecksOrchestrator,
+            () => CreateProjectChecks(references),
             apply,
             report,
             summary);
+    }
+
+    private CheckEditProjectOrchestrator CreateProjectChecks(List<string> references)
+    {
+        var readProject = new ReadEditProjectUseCase();
+        var readSnapshot = new ReadSnapshotReferencesUseCase();
+        var readRestored = new ReadRestoredReferencesUseCase(references);
+        var metadata = new EditCompilation();
+        var check = new CheckEditProjectUseCase(metadata);
+
+        return new CheckEditProjectOrchestrator(readProject, readSnapshot, readRestored, check);
     }
 }

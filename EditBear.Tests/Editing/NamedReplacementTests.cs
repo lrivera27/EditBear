@@ -38,15 +38,16 @@ public class NamedReplacementTests
         Assert.That(output.ToString(), Does.Contain("made 3 replacements. Verified 1 file"));
     }
 
-    [Test]
-    public void RepeatedSelectorsSeeThePrecedingReplacement()
+    [TestCase("First")]
+    [TestCase(@"F\irst")]
+    public void RepeatedSelectorsSeeThePrecedingReplacement(string first)
     {
         // Arrange
         File.WriteAllText(Source, Original);
         var sut = factory.Create(output, error, [], true);
 
         // Act
-        var exit = sut.Run(["edit", Source, "--in", "First", "--replace", "25", "32",
+        var exit = sut.Run(["edit", Source, "--in", first, "--replace", "25", "32",
             "--in", "A.First()", "--replace", "32", "100", "--apply"]);
 
         // Assert

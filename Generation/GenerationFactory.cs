@@ -24,9 +24,7 @@ public class GenerationFactory
         var parseProperties = new ParseImplementPropertiesUseCase();
         var readContract = new ReadPropertyContractUseCase(writer);
         var resolveTargets = new ResolvePropertyTargetsUseCase(rules);
-        var csharp = new CSharpPropertyRenderer(rules);
-        var visualBasic = new VisualBasicPropertyRenderer(rules);
-        var generateProperties = new GeneratePropertyImplementationsUseCase(csharp, visualBasic);
+        var generateProperties = new GeneratePropertyImplementationsUseCase(rules);
         var implementPropertiesOrchestrator = new ImplementPropertiesOrchestrator(
             parseProperties,
             readContract,

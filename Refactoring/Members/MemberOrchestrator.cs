@@ -7,7 +7,8 @@ public class MemberOrchestrator(
     GroupParametersUseCase groupParameters,
     ResolveThreadParameterUseCase resolveParameter,
     ThreadParameterUseCase threadParameter,
-    ChangeMembersUseCase changeMembers) : IOrchestrator<RefactoringStepRequest, RefactoringStepResult>
+    ChangeMembersUseCase changeMembers,
+    DescribeMemberChangesUseCase describeChanges) : IOrchestrator<RefactoringStepRequest, RefactoringStepResult>
 {
     public Result<RefactoringStepResult> Orchestrate(RefactoringStepRequest request)
     {
@@ -39,6 +40,9 @@ public class MemberOrchestrator(
         }
 
         // Plan declarations and bound uses in selector order
-        return changeMembers.Execute(selected, options);
+        var changes = changeMembers.Execute(selected, options);
+
+        // Describe the full selection only after every member has a valid plan
+        return describeChanges.Execute(changes, options);
     }
 }

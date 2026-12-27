@@ -9,7 +9,9 @@ public class EditOperation
     public List<int> MethodCounts { get; set; } = [];
     public string? Position { get; set; }
     public bool Member => Option is "--add-method" or "--add-dependency" or "--inject" or "--properties" or "--property";
-    public bool Local => Option is "--rename" or "--extract" or "--extract-lines";
+    public bool Comment => Option == "--replace-comment";
+    public bool Extraction => Option is "--extract" or "--extract-lines";
+    public bool Local => Option == "--rename" || Extraction;
     public bool Pattern => Selector?.Split('(')[0].IndexOfAny(['?', '*']) >= 0;
 
     public int? ExpectedMethods(int index) => Expected(MethodCounts, index);

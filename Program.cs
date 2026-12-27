@@ -52,10 +52,9 @@ internal class Program
 
         if (helpCommandLine || helpOption)
         {
-            var commands = new CommandHelp();
-            var edits = new EditHelp();
-            var resolveHelp = new ResolveHelpUseCase(commands, edits);
-            var helpCommand = new HelpCommand(resolveHelp, Console.Out, Console.Error);
+            var commands = new ResolveCommandHelpUseCase();
+            var edits = new ResolveEditHelpUseCase();
+            var helpCommand = new HelpCommand(commands, edits, Console.Out, Console.Error);
 
             return helpCommand.Run(arguments);
         }

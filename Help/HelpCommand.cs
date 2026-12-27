@@ -1,33 +1,52 @@
 namespace EditBear.Help;
 
-public class HelpCommand(ResolveHelpUseCase resolveHelp, TextWriter output, TextWriter error)
+public class HelpCommand(
+    ResolveCommandHelpUseCase resolveCommandHelp,
+    ResolveEditHelpUseCase resolveEditHelp,
+    TextWriter output,
+    TextWriter error)
 {
     public int Run(List<string> arguments)
     {
         try
         {
-            // Resolve all requested topics before printing any sections
-            var result = resolveHelp.Execute(arguments);
+            // Resolve the entire list of commands or identify the requested edit options
+            var resolved = resolveCommandHelp.Execute(arguments);
 
-            if (result is Result<string>.Failure failure)
-            {
-                var message = failure.Error.ReplaceLineEndings();
-                error.WriteLine(message);
+            if (resolved is not Result<ResolveCommandHelpResult>.Success { Value: var help })
+                return ReportFailure(resolved);
 
-                return 1;
-            }
+            if (help.EditOptions.Count == 0)
+                return Print(help.Text);
 
-            if (result is Result<string>.Success success)
-            {
-                var text = success.Value.ReplaceLineEndings();
-                output.WriteLine(text);
-            }
+            // Check every option before printing any section
+            var options = resolveEditHelp.Execute(help.EditOptions);
 
-            return 0;
+            if (options is Result<string>.Success success)
+                return Print(success.Value);
+
+            return ReportFailure(options);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return CommandFailure.Unexpected(exception, error);
         }
+    }
+
+    private int Print(string text)
+    {
+        var message = text.ReplaceLineEndings();
+        output.WriteLine(message);
+
+        return 0;
+    }
+
+    private int ReportFailure<T>(Result<T> result) where T : notnull
+    {
+        var failure = result.PropagateFailure<T>();
+        var message = failure.Error.ReplaceLineEndings();
+        error.WriteLine(message);
+
+        return 1;
     }
 }

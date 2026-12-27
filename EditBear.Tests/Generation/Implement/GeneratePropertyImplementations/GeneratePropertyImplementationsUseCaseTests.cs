@@ -10,9 +10,7 @@ public class GeneratePropertyImplementationsUseCaseTests
     {
         // Arrange
         var rules = new GenerationRules();
-        var csharp = new CSharpPropertyRenderer(rules);
-        var visualBasic = new VisualBasicPropertyRenderer(rules);
-        var sut = new GeneratePropertyImplementationsUseCase(csharp, visualBasic);
+        var sut = new GeneratePropertyImplementationsUseCase(rules);
         var contract = new ReadPropertyContractResult
         {
             Path = "I.cs",

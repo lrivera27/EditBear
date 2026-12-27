@@ -77,12 +77,8 @@ public class RefactoringFactory
         var group = new GroupParametersUseCase(relations);
         var resolveParameter = new ResolveThreadParameterUseCase();
         var thread = new ThreadParameterUseCase(relations);
-        var rules = new MemberChangeRules();
-        var declarations = new MemberDeclarations();
-        var arguments = new CallArguments();
-        var uses = new MemberUses(relations, arguments);
-        var summary = new MemberSummary();
-        var change = new ChangeMembersUseCase(relations, rules, declarations, uses, summary);
+        var change = new ChangeMembersUseCase(relations);
+        var describe = new DescribeMemberChangesUseCase();
 
         return new MemberOrchestrator(
             parseMembers,
@@ -91,7 +87,8 @@ public class RefactoringFactory
             group,
             resolveParameter,
             thread,
-            change);
+            change,
+            describe);
     }
 
     private DependencyOrchestrator CreateDependencies()
@@ -102,10 +99,9 @@ public class RefactoringFactory
         var constructors = new PlanDependencyConstructorsUseCase();
         var calls = new PlanDependencyCallsUseCase();
         var plan = new PlanDependencyUseCase();
-        var examples = new DependencyExamples();
+        var readContext = new ReadDependencyContextUseCase();
         var readUsage = new ReadTestUsageUseCase();
-        var context = new DependencyContextFormatter(examples);
-        var prepareReport = new PrepareDependencyReportUseCase(context);
+        var prepareReport = new PrepareDependencyReportUseCase();
         var describeTests = new DescribeDependencyTestsUseCase();
         var generateFixture = new GenerateFixtureUseCase();
         var complete = new CompleteDependencyUseCase();
@@ -118,6 +114,7 @@ public class RefactoringFactory
             calls,
             plan,
             readUsage,
+            readContext,
             prepareReport,
             describeTests,
             generateFixture,
@@ -127,11 +124,10 @@ public class RefactoringFactory
     private PropagateOrchestrator CreatePropagation()
     {
         var layout = new PropagationLayout();
-        var expression = new ProjectionExpression();
         var parse = new ParsePropagationUseCase();
         var resolve = new ResolvePropagationUseCase();
         var declare = new DeclarePropertiesUseCase(layout);
-        var map = new MapPropertiesUseCase(layout, expression);
+        var map = new MapPropertiesUseCase(layout);
         var plan = new PlanPropagationUseCase();
 
         return new PropagateOrchestrator(parse, resolve, declare, map, plan);

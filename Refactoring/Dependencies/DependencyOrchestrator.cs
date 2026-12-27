@@ -8,6 +8,7 @@ public class DependencyOrchestrator(
     PlanDependencyCallsUseCase planCalls,
     PlanDependencyUseCase planDependency,
     ReadTestUsageUseCase readUsage,
+    ReadDependencyContextUseCase readContext,
     PrepareDependencyReportUseCase prepareReport,
     DescribeDependencyTestsUseCase describeTests,
     GenerateFixtureUseCase generateFixture,
@@ -45,8 +46,14 @@ public class DependencyOrchestrator(
         if (usage is not Result<DescribeDependencyTestsRequest>.Success { })
             return usage.PropagateFailure<RefactoringStepResult>();
 
-        // Render only the requested source excerpts and the planned counts
-        var description = prepareReport.Execute(plan, options);
+        // Collect the requested examples from the original sources
+        var context = readContext.Execute(targets, options);
+
+        // Render the planned source excerpts followed by the original callers and counts
+        var description = prepareReport.Execute(plan, context);
+
+        if (description is not Result<PrepareDependencyReportResult>.Success { })
+            return description.PropagateFailure<RefactoringStepResult>();
 
         if (options.Fixture is not { } fixtureOptions)
         {

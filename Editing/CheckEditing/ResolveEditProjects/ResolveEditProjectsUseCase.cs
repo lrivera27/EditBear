@@ -49,9 +49,9 @@ public class ResolveEditProjectsUseCase(List<string> references)
             {
                 target = new EditProject
                 {
-                    Project = project,
+                    Changes = request.Changes,
                     Directory = directory,
-                    RequireRestoredReferences = request.ProjectReferences
+                    References = new ReadRestoredReferencesRequest { Project = project, Required = request.ProjectReferences }
                 };
                 byScope.Add(scope, target);
                 projects.Add(target);

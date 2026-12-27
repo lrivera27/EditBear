@@ -26,8 +26,8 @@ public class CheckFormattingUseCase : IUseCase<CheckFormattingRequest, Unit>
 
     private string? FirstNewIssue(SourceChange change)
     {
-        var original = new EditSource(change.Path, change.Original ?? "");
-        var current = new EditSource(change.Path, change.Text);
+        var original = EditSource.Parse(change.Path, change.Original ?? "");
+        var current = EditSource.Parse(change.Path, change.Text);
         var issues = Issues(original)
             .Select(Description)
             .ToList();
@@ -52,7 +52,7 @@ public class CheckFormattingUseCase : IUseCase<CheckFormattingRequest, Unit>
 
     private IEnumerable<string> Issues(EditSource source)
     {
-        var marker = source.Basic ? "'''" : "///";
+        var marker = source.DocumentationMarker;
         var docs = source.Comments
             .Where(c => c
                 .ToFullString()
