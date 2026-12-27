@@ -15,6 +15,9 @@ public class RefactoringFactory
     {
         var parseArguments = new ParseRefactoringArgumentsUseCase();
         var load = new LoadRefactoringUseCase(writer, references);
+        var resolveScope = new ResolveRefactoringScopeUseCase();
+        var readRestored = new ReadRestoredReferencesUseCase(references);
+        var compileProjects = new CompileRenameProjectsUseCase();
         var report = new ChangeReport();
         var relations = new MemberRelations();
 
@@ -47,6 +50,9 @@ public class RefactoringFactory
             includeSummary,
             parseArguments,
             load,
+            resolveScope,
+            readRestored,
+            compileProjects,
             editRefactoringOrchestrator,
             memberOrchestrator,
             dependencyOrchestrator,

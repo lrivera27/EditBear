@@ -145,6 +145,74 @@ public class EnumRenameTests
         Assert.That(File.ReadAllText(Caller), Is.EqualTo("enum Operation { GetEnumerator }"));
     }
 
+    [Test]
+    public void AnUnrelatedMissingBaseDoesNotBlockAQualifiedEnumUse()
+    {
+        // Arrange
+        var source = "class Other : Missing { } class Swatch { Paint.Color Value => Paint.Color.Red; }";
+        File.WriteAllText(Caller, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Color.Red", "Crimson", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText(Caller), Does.Contain("Paint.Color.Crimson"));
+    }
+
+    [Test]
+    public void ATypeNameCouldBeInheritedFromAnUnresolvedBase()
+    {
+        // Arrange
+        var source = "using Paint; class Swatch : Missing { int Value => (int)Color.Red; }";
+        File.WriteAllText(Caller, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Paint.Color.Red", "Crimson", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("unresolved").And.Contain("No files written."));
+        Assert.That(File.ReadAllText(Caller), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(Declaration), Is.EqualTo(Colors));
+    }
+
+    [Test]
+    public void GlobalQualificationBypassesInheritedTypeNames()
+    {
+        // Arrange
+        var source = "class Swatch : Missing { int Value => (int)global::Paint.Color.Red; }";
+        File.WriteAllText(Caller, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Paint.Color.Red", "Crimson", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(File.ReadAllText(Caller), Does.Contain("global::Paint.Color.Crimson"));
+    }
+
+    [Test]
+    public void AnUnqualifiedUseCannotBypassAnUnknownBase()
+    {
+        // Arrange
+        var source = "using static Paint.Color; class Swatch : Missing { Paint.Color Value => Red; }";
+        File.WriteAllText(Caller, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Color.Red", "Crimson", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("unresolved").And.Contain("No files written."));
+        Assert.That(File.ReadAllText(Caller), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(Declaration), Is.EqualTo(Colors));
+    }
+
     private RefactoringCommand CreateCommand()
     {
         var factory = new RefactoringFactory();

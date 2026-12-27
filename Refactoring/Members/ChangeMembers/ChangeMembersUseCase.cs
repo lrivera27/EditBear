@@ -146,13 +146,17 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
 
     private string? ValidateContracts(MemberTarget target)
     {
-        var unsafeDeclaration = target.Project.Compilation
-            .GetDeclarationDiagnostics()
+        var unsafeDeclaration = target.Project.Compilations
+            .SelectMany(compilation => compilation.GetDeclarationDiagnostics())
             .FirstOrDefault(d =>
                 d.Severity == DiagnosticSeverity.Error && d.Id is "CS0101" or "CS0260" or "CS0263" or "CS0262");
 
         if (unsafeDeclaration != null)
             return unsafeDeclaration.ToString();
+
+        // Enum constants cannot participate in an override or interface contract
+        if (IsEnumMember(target.Member))
+            return null;
 
         var unresolved = target.Project
             .Types()
@@ -501,6 +505,9 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
             if (!target.Family.Contains(symbol))
                 continue;
 
+            if (IsEnumMember(target.Member) && IncompleteLookup(model, name))
+                return new Result<UsageChanges>.Failure("An unresolved base class could hide this enum use. Include its declaration under --root.");
+
             if (target.Destination != null && InferredProjection(name))
                 return new Result<UsageChanges>.Failure("Choose explicit names before renaming inferred projections.");
 
@@ -538,6 +545,49 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
             return new Result<UsageChanges>.Failure("No call sites matched.");
 
         return new Result<UsageChanges>.Success(changes);
+    }
+
+    private bool IncompleteLookup(SemanticModel model, SimpleNameSyntax name)
+    {
+        // A missing base can supply the type name itself, even in a qualified access
+        if (name.Parent is MemberAccessExpressionSyntax access && GloballyQualified(access))
+            return false;
+
+        var scope = model.GetEnclosingSymbol(name.SpanStart);
+        var enclosing = scope as INamedTypeSymbol ?? scope?.ContainingType;
+
+        while (enclosing != null)
+        {
+            if (HasMissingBase(enclosing))
+                return true;
+
+            enclosing = enclosing.ContainingType;
+        }
+
+        return false;
+    }
+
+    private bool GloballyQualified(MemberAccessExpressionSyntax access)
+    {
+        var first = access.Expression.GetFirstToken();
+        var separator = first.GetNextToken();
+
+        return first.Text == "global" && separator.IsKind(SyntaxKind.ColonColonToken);
+    }
+
+    private bool HasMissingBase(INamedTypeSymbol type)
+    {
+        var current = type.BaseType;
+
+        while (current != null)
+        {
+            if (current.TypeKind == TypeKind.Error)
+                return true;
+
+            current = current.BaseType;
+        }
+
+        return false;
     }
 
     private bool IsAlias(SimpleNameSyntax name, SemanticModel model)

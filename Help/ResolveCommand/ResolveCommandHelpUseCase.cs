@@ -436,7 +436,7 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
             rename 'Service.Load(int)' Fetch --apply  # Run once on the class. Includes its direct interface and callers.
             """,
             Details = """
-            rename Color.Red Crimson --preview
+            rename Paint.Color.Red Crimson --root src --preview
             rename 'Service.Get*' 'Fetch*' --preview
             rename 'Service.Get*' 'Fetch*' --expect 8 --apply
 
@@ -458,12 +458,15 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
             Renaming one implementation can change the interface, other implementations
             and overrides. Check the counts and paths before applying.
 
-            Include all callers in the current directory or put --root Directory before
-            --preview or --apply. The folder is one in-memory C# compilation. EditBear
-            uses local framework metadata without running MSBuild or loading packages.
-            Unresolved uses, conditional branches, possible VB references and external
-            contracts can block writes. Check implicit, generated and external callers
-            separately. Build and test after applying.
+            Include all callers under the current directory or --root Directory.
+            For enum member renames, use the common root of the library and its tests.
+            Simple SDK projects with literal C# project references bind separately.
+            Use one net8.0 or net10.0 target and restore packages before renaming.
+            Each checked configuration must produce identical edits.
+
+            Other refactors use one folder compilation. Unresolved uses, possible VB
+            references and external contracts can block writes. Check generated and
+            external callers separately. Build and test after applying.
             """,
         },
         "change-calls" => new HelpTopic

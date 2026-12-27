@@ -4,13 +4,12 @@ using System.Xml.Linq;
 using EditBear.Writing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Refactoring;
 
-public class LoadRefactoringUseCase(SourceWriter writer, List<string> references) : IUseCase<string, RefactoringProject>
+public class LoadRefactoringUseCase(SourceWriter writer, List<string> references) : IUseCase<string, LoadRefactoringResult>
 {
-    public Result<RefactoringProject> Execute(string directory)
+    public Result<LoadRefactoringResult> Execute(string directory)
     {
         try
         {
@@ -23,12 +22,20 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
 
             var files = new List<SourceChange>();
             var visualBasic = new List<string>();
+            var projects = new List<string>();
 
             // Read C# and VB in source order and stop at the first syntax error
             var paths = Sources(root).Order(StringComparer.OrdinalIgnoreCase);
 
             foreach (var path in paths)
             {
+                if (path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    projects.Add(path);
+
+                    continue;
+                }
+
                 var text = writer.Read(path);
 
                 if (path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase))
@@ -44,15 +51,11 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
                     .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
                 if (syntaxError != null)
-                    return new Result<RefactoringProject>.Failure($"Fix the C# syntax error first. {syntaxError}");
+                    return new Result<LoadRefactoringResult>.Failure($"Fix the C# syntax error first. {syntaxError}");
 
                 files.Add(new SourceChange { Path = path, Original = text, Text = text });
                 trees.Add(tree);
             }
-
-            // A single compilation cannot safely represent all conditional branches
-            if (trees.Any(HasConditionalCode))
-                return new Result<RefactoringProject>.Failure("Review conditional compilation before refactoring. No files written.");
 
             // Include SDK compiler metadata only for projects using Roslyn
             var compilation = CreateCompilation(trees);
@@ -61,15 +64,16 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
                 Root = root,
                 Files = files,
                 VisualBasic = visualBasic,
-                Compilation = compilation
+                Compilations = [compilation]
             };
+            var result = new LoadRefactoringResult { Project = project, ProjectPaths = projects };
 
-            return new Result<RefactoringProject>.Success(project);
+            return new Result<LoadRefactoringResult>.Success(result);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or ArgumentException or BadImageFormatException or NotSupportedException)
         {
-            return new Result<RefactoringProject>.Failure(exception.Message);
+            return new Result<LoadRefactoringResult>.Failure(exception.Message);
         }
     }
 
@@ -168,7 +172,7 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
             .GetExtension(path)
             .ToLowerInvariant();
 
-        return extension is ".cs" or ".vb";
+        return extension is ".cs" or ".vb" or ".csproj";
     }
 
     private bool SkipDirectory(string path)
@@ -181,10 +185,4 @@ public class LoadRefactoringUseCase(SourceWriter writer, List<string> references
 
         return excluded || Path.Exists(marker);
     }
-
-    private bool HasConditionalCode(SyntaxTree tree) =>
-        tree
-            .GetRoot()
-            .DescendantTrivia()
-            .Any(trivia => trivia.GetStructure() is IfDirectiveTriviaSyntax);
 }

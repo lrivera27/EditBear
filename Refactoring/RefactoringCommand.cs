@@ -10,6 +10,9 @@ public class RefactoringCommand(
     bool includeSummary,
     ParseRefactoringArgumentsUseCase parseArguments,
     LoadRefactoringUseCase load,
+    ResolveRefactoringScopeUseCase resolveScope,
+    ReadRestoredReferencesUseCase readRestored,
+    CompileRenameProjectsUseCase compileProjects,
     EditRefactoringOrchestrator editRefactoringOrchestrator,
     MemberOrchestrator memberOrchestrator,
     DependencyOrchestrator dependencyOrchestrator,
@@ -36,74 +39,173 @@ public class RefactoringCommand(
             if (parsed is not Result<ParseRefactoringArgumentsResult>.Success { Value: var request })
                 return ReportFailure(parsed);
 
-            // Retain the initial compilation for the final diagnostic comparison
-            var loaded = load.Execute(request.Root);
+            // Resolve the scope and compiler inputs before planning any writes
+            var loaded = LoadProjects(request);
 
-            if (loaded is not Result<RefactoringProject>.Success { Value: var original })
-                return ReportFailure(loaded);
+            if (loaded is not Result<List<RefactoringProject>>.Success { Value: var configurations })
+                return ReportPlanningFailure(loaded);
 
-            var project = original;
-            var messages = new List<string>();
-            var summary = new List<string>();
-            var formatPaths = new HashSet<string>(SourcePaths.Comparer);
+            var planned = PlanConfigurations(configurations, request);
 
-            foreach (var operation in request.Steps)
-            {
-                var input = new RefactoringStepRequest
-                {
-                    Project = project,
-                    Arguments = operation,
-                    Apply = request.Apply
-                };
-
-                // Resolve each operation against the preceding step's project
-                var planned = PlanStep(input);
-
-                if (planned is not Result<RefactoringStepResult>.Success { Value: var step })
-                    return ReportPlanningFailure(planned);
-
-                var advance = new AdvanceRefactoringRequest { Project = project, Step = step };
-
-                // Check updated bindings before advancing to the next step
-                var advanced = advanceRefactoringOrchestrator.Orchestrate(advance);
-
-                if (advanced is not Result<RefactoringProject>.Success { Value: var next })
-                    return ReportPlanningFailure(advanced);
-
-                project = next;
-                messages.AddRange(step.Messages);
-                summary.AddRange(step.Summary);
-                formatPaths.UnionWith(step.FormatPaths);
-            }
-
-            var validation = new CheckRefactoringRequest
-            {
-                Original = original.Compilation,
-                Project = project,
-                FormatPaths = formatPaths
-            };
-
-            // Check the combined replacements before touching the filesystem
-            var checkedPlan = checkRefactoringOrchestrator.Orchestrate(validation);
-
-            if (checkedPlan is not Result<CheckRefactoringResult>.Success { Value: var plan })
-                return ReportPlanningFailure(checkedPlan);
+            if (planned is not Result<RefactoringPlan>.Success { Value: var plan })
+                return ReportPlanningFailure(planned);
 
             if (!request.Apply)
-                return Preview(project.Root, messages, plan.Changes);
+                return Preview(request.Root, plan.Messages, plan.Changes);
 
             // Write each changed file once and verify its planned bytes
             var written = applyRefactoring.Execute(plan.Changes);
 
             if (written is Result<List<WriteOutcome>>.Failure failure)
-                return ReportWriteFailure(project.Root, failure);
+                return ReportWriteFailure(request.Root, failure);
 
-            return Report(project.Root, messages, summary, plan.Changes, timer.Elapsed);
+            return Report(request.Root, plan.Messages, plan.Summary, plan.Changes, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return CommandFailure.Unexpected(exception, error);
         }
+    }
+
+    private Result<List<RefactoringProject>> LoadProjects(ParseRefactoringArgumentsResult request)
+    {
+        // Read one immutable source snapshot for the complete operation
+        var loaded = load.Execute(request.Root);
+
+        if (loaded is not Result<LoadRefactoringResult>.Success { Value: var sources })
+            return loaded.PropagateFailure<List<RefactoringProject>>();
+
+        var scope = new ResolveRefactoringScopeRequest { Sources = sources, Steps = request.Steps };
+
+        // Identify project boundaries for enum renames with callers in other assemblies
+        var resolved = resolveScope.Execute(scope);
+
+        if (resolved is not Result<List<RenameProject>>.Success { Value: var projects })
+            return resolved.PropagateFailure<List<RefactoringProject>>();
+
+        if (projects.Count == 0)
+            return new Result<List<RefactoringProject>>.Success([sources.Project]);
+
+        var libraries = new Dictionary<string, ProjectLibraries>(SourcePaths.Comparer);
+
+        var callersFirst = projects
+            .AsEnumerable()
+            .Reverse();
+
+        foreach (var project in callersFirst)
+        {
+            if (libraries.ContainsKey(project.Path))
+                continue;
+
+            var input = new ReadRestoredReferencesRequest { Project = project.Path, Required = project.RequiresPackages };
+
+            // Verify the local restore before accepting each project's package references
+            var restored = readRestored.Execute(input);
+
+            if (restored is not Result<ProjectLibraries>.Success { Value: var references })
+            {
+                var failure = restored.PropagateFailure<List<RefactoringProject>>();
+
+                return new Result<List<RefactoringProject>>.Failure($"{project.Path}: {failure.Error}");
+            }
+
+            libraries.Add(project.Path, references);
+
+            foreach (var dependency in references.RestoredProjects)
+            {
+                libraries.TryAdd(dependency.Key, dependency.Value);
+            }
+        }
+
+        var compilation = new CompileRenameProjectsRequest
+        {
+            Source = sources.Project,
+            Projects = projects,
+            Libraries = libraries
+        };
+
+        // Bind project sources in dependency order
+        return compileProjects.Execute(compilation);
+    }
+
+    private Result<RefactoringPlan> PlanConfigurations(
+        List<RefactoringProject> configurations,
+        ParseRefactoringArgumentsResult request)
+    {
+        RefactoringPlan? first = null;
+
+        foreach (var project in configurations)
+        {
+            var planned = PlanOperations(project, request, first?.Changes);
+
+            if (planned is not Result<RefactoringPlan>.Success { Value: var plan })
+                return planned;
+
+            first ??= plan;
+        }
+
+        if (first == null)
+            return new Result<RefactoringPlan>.Failure("No project configuration to check.");
+
+        return new Result<RefactoringPlan>.Success(first);
+    }
+
+    private Result<RefactoringPlan> PlanOperations(
+        RefactoringProject original,
+        ParseRefactoringArgumentsResult request,
+        List<SourceChange>? expected)
+    {
+        var project = original;
+        var messages = new List<string>();
+        var summary = new List<string>();
+        var formatPaths = new HashSet<string>(SourcePaths.Comparer);
+
+        foreach (var operation in request.Steps)
+        {
+            var input = new RefactoringStepRequest
+            {
+                Project = project,
+                Arguments = operation,
+                Apply = request.Apply
+            };
+
+            // Resolve each operation against the preceding step's project
+            var planned = PlanStep(input);
+
+            if (planned is not Result<RefactoringStepResult>.Success { Value: var step })
+                return planned.PropagateFailure<RefactoringPlan>();
+
+            var advance = new AdvanceRefactoringRequest { Project = project, Step = step };
+
+            // Check updated bindings before advancing to the next step
+            var advanced = advanceRefactoringOrchestrator.Orchestrate(advance);
+
+            if (advanced is not Result<RefactoringProject>.Success { Value: var next })
+                return advanced.PropagateFailure<RefactoringPlan>();
+
+            project = next;
+            messages.AddRange(step.Messages);
+            summary.AddRange(step.Summary);
+            formatPaths.UnionWith(step.FormatPaths);
+        }
+
+        var validation = new CheckRefactoringRequest
+        {
+            Original = original.Compilations,
+            Project = project,
+            Expected = expected,
+            FormatPaths = formatPaths
+        };
+
+        // Check the combined replacements before touching the filesystem
+        var checkedPlan = checkRefactoringOrchestrator.Orchestrate(validation);
+
+        if (checkedPlan is not Result<CheckRefactoringResult>.Success { Value: var plan })
+            return checkedPlan.PropagateFailure<RefactoringPlan>();
+
+        var result = new RefactoringPlan { Messages = messages, Summary = summary, Changes = plan.Changes };
+
+        return new Result<RefactoringPlan>.Success(result);
     }
 
     private Result<RefactoringStepResult> PlanStep(RefactoringStepRequest request)

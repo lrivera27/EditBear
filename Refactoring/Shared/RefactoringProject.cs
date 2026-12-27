@@ -13,7 +13,9 @@ public class RefactoringProject
     private Dictionary<string, SyntaxTree>? filesByPath;
     private List<INamedTypeSymbol>? declaredTypes;
 
-    public required CSharpCompilation Compilation { get; init; }
+    public required List<CSharpCompilation> Compilations { get; init; }
+    public CSharpCompilation Compilation => Compilations.Single();
+    public IEnumerable<SyntaxTree> Trees => Compilations.SelectMany(project => project.SyntaxTrees);
     public required string Root { get; init; }
     public required List<SourceChange> Files { get; init; }
     public required List<string> VisualBasic { get; init; }
@@ -23,7 +25,8 @@ public class RefactoringProject
         if (models.TryGetValue(tree, out var existing))
             return existing;
 
-        var model = Compilation.GetSemanticModel(tree);
+        var owner = Compilations.First(project => project.ContainsSyntaxTree(tree));
+        var model = owner.GetSemanticModel(tree);
         models.Add(tree, model);
 
         return model;
@@ -31,7 +34,7 @@ public class RefactoringProject
 
     public IEnumerable<INamedTypeSymbol> Types()
     {
-        return declaredTypes ??= Compilation.SyntaxTrees
+        return declaredTypes ??= Trees
             .SelectMany(Declarations)
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
             .ToList();
@@ -96,7 +99,7 @@ public class RefactoringProject
         var path = Path.GetFullPath(file, Root);
 
         // Whole-file edit batches share a lookup for this compilation only
-        filesByPath ??= Compilation.SyntaxTrees
+        filesByPath ??= Trees
             .Where(tree => tree.FilePath.Length > 0)
             .ToDictionary(tree => tree.FilePath, SourcePaths.Comparer);
 

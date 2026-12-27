@@ -17,7 +17,6 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
             .ToDictionary(group => group.Key, OrderedChanges);
         var updated = new Dictionary<SyntaxTree, SyntaxTree>();
         var files = project.Files.ToDictionary(file => file.Path, SourcePaths.Comparer);
-        var compilation = project.Compilation;
 
         // Translate whole-file edits using the current snapshot, including newly created files
         foreach (var pair in step.Replacements)
@@ -36,7 +35,7 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
         }
 
         // Keep the original file snapshots for the final write
-        foreach (var tree in project.Compilation.SyntaxTrees)
+        foreach (var tree in project.Trees)
         {
             if (!edits.TryGetValue(tree, out var changes))
             {
@@ -56,7 +55,6 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
             var replacement = text.WithChanges(changes);
             var next = tree.WithChangedText(replacement);
             updated.Add(tree, next);
-            compilation = compilation.ReplaceSyntaxTree(tree, next);
             files[original.Path] = new SourceChange
             {
                 Path = original.Path,
@@ -70,23 +68,31 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
             return new Result<UpdateCompilationResult>.Failure("An edit must stay within the current source scope.");
 
         // Make new types available to later steps before writing any files
+        if (project.Compilations.Count > 1 && step.Created.Count > 0)
+            return new Result<UpdateCompilationResult>.Failure("Select one project when creating files.");
+
+        var created = new List<SyntaxTree>();
+
         foreach (var file in step.Created)
         {
             if (!files.TryAdd(file.Path, file))
                 return new Result<UpdateCompilationResult>.Failure($"Destination already exists: {file.Path}");
 
             var tree = CSharpSyntaxTree.ParseText(file.Text, path: file.Path);
-            compilation = compilation.AddSyntaxTrees(tree);
+            created.Add(tree);
         }
 
-        // Give the new compilation its own semantic model cache
+        // Rebind callers to the updated library compilations
+        var compilations = Rebuild(project.Compilations, updated, created);
+
+        // Give the new snapshot its own semantic model cache
         var sources = project.Files
             .Select(source => files[source.Path])
             .Concat(step.Created);
         var ordered = OrderFiles(sources, step.PreferredOrder);
         var snapshot = new RefactoringProject
         {
-            Compilation = compilation,
+            Compilations = compilations,
             Root = project.Root,
             VisualBasic = project.VisualBasic,
             Files = ordered
@@ -116,6 +122,54 @@ public class UpdateCompilationUseCase : IUseCase<AdvanceRefactoringRequest, Upda
         }
 
         return false;
+    }
+
+    private List<CSharpCompilation> Rebuild(
+        List<CSharpCompilation> projects,
+        Dictionary<SyntaxTree, SyntaxTree> updated,
+        List<SyntaxTree> created)
+    {
+        var result = new List<CSharpCompilation>();
+        var references = new Dictionary<Compilation, CompilationReference>();
+
+        foreach (var project in projects)
+        {
+            var compilation = ReplaceSources(project, updated);
+
+            if (created.Count != 0)
+                compilation = compilation.AddSyntaxTrees(created);
+
+            if (projects.Count > 1)
+            {
+                var inputs = project.References.Select(reference => reference is CompilationReference library
+                    ? references[library.Compilation]
+                    : reference);
+                compilation = compilation.WithReferences(inputs);
+                var reference = compilation.ToMetadataReference();
+                references.Add(project, reference);
+            }
+
+            result.Add(compilation);
+        }
+
+        return result;
+    }
+
+    private CSharpCompilation ReplaceSources(
+        CSharpCompilation compilation,
+        Dictionary<SyntaxTree, SyntaxTree> updated)
+    {
+        var current = compilation;
+
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var next = updated[tree];
+
+            if (tree != next)
+                current = current.ReplaceSyntaxTree(tree, next);
+        }
+
+        return current;
     }
 
     private List<SourceChange> OrderFiles(IEnumerable<SourceChange> files, List<string> first)

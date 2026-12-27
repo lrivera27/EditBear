@@ -23,7 +23,7 @@ public class MemberRelations
 
     public IEnumerable<SimpleNameSyntax> Names(RefactoringProject project)
     {
-        return project.Compilation.SyntaxTrees.SelectMany(tree => tree
+        return project.Trees.SelectMany(tree => tree
             .GetRoot()
             .DescendantNodes()
             .OfType<SimpleNameSyntax>());

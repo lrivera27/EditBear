@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using EditBear.Writing;
 
 namespace EditBear.Editing;
@@ -13,6 +14,32 @@ public class ProjectFiles
             return null;
 
         return new SourceChange { Path = "ImplicitUsings.g.cs", Original = Imports, Text = Imports };
+    }
+
+    public static List<string>? NamespaceImports(XDocument settings)
+    {
+        var imports = new List<string>();
+        var declarations = settings
+            .Descendants()
+            .Where(element => element.Name.LocalName.Equals("Using", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var declaration in declarations)
+        {
+            var count = declaration
+                .Attributes()
+                .Count();
+            var name = (string?)declaration.Attribute("Include");
+
+            if (count != 1 || declaration.HasElements || name == null)
+                return null;
+
+            if (!Regex.IsMatch(name, @"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*\z"))
+                return null;
+
+            imports.Add($"global using global::{name};");
+        }
+
+        return imports;
     }
 
     public List<SourceChange> ReadFiles(

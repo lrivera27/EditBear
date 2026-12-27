@@ -531,17 +531,10 @@ public class ReadRestoredReferencesUseCase(List<string> references) : IUseCase<R
         if (customVisibility)
             return new Result<ProjectLibraries>.Failure(Invalid);
 
-        var imports = new List<string>();
+        var imports = ProjectFiles.NamespaceImports(settings);
 
-        foreach (var import in settings.Descendants("Using"))
-        {
-            var name = (string?)import.Attribute("Include");
-
-            if (name == null || !Regex.IsMatch(name, @"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$"))
-                return new Result<ProjectLibraries>.Failure(Invalid);
-
-            imports.Add($"global using {name};");
-        }
+        if (imports == null)
+            return new Result<ProjectLibraries>.Failure(Invalid);
 
         var inputs = new ProjectLibraries
         {
@@ -571,7 +564,7 @@ public class ReadRestoredReferencesUseCase(List<string> references) : IUseCase<R
             if (Text(definition, "type") != "project" || path == null || path != Text(definition, "msbuildProject"))
                 return new Result<Dictionary<string, RecordedProject>>.Failure(Invalid);
 
-            var full = ProjectPath(path, directory);
+            var full = SourcePaths.ProjectPath(path, directory);
             var record = ReadProjectRecord(item.Key, entry);
 
             if (full == null || record == null || !paths.TryAdd(full, record))
@@ -632,7 +625,7 @@ public class ReadRestoredReferencesUseCase(List<string> references) : IUseCase<R
                 return new Result<List<string>>.Failure(Invalid);
 
             var include = (string?)reference.Attribute("Include");
-            var path = ProjectPath(include, directory);
+            var path = SourcePaths.ProjectPath(include, directory);
 
             if (path == null || !recorded.ContainsKey(path) || !seen.Add(path))
                 return new Result<List<string>>.Failure(Invalid);
@@ -650,21 +643,5 @@ public class ReadRestoredReferencesUseCase(List<string> references) : IUseCase<R
         }
 
         return new Result<List<string>>.Success(projects);
-    }
-
-    private string? ProjectPath(string? include, string directory)
-    {
-        if (include == null || !include.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        var normalized = include.Replace('\\', Path.DirectorySeparatorChar);
-
-        var network = normalized.StartsWith("//") || normalized.StartsWith(@"\\");
-        var expression = normalized.IndexOfAny(['\0', '*', '?', '$', ';']) >= 0;
-
-        if (network || expression)
-            return null;
-
-        return Path.GetFullPath(normalized, directory);
     }
 }
