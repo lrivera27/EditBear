@@ -18,6 +18,8 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
             RenamedMethod = request.Options.Verb == "rename" && members is [IMethodSymbol method] ? method : null
         };
 
+        ILookup<string, SimpleNameSyntax>? index = null;
+
         // Finish each member before inspecting the next so the first error wins
         foreach (var member in members)
         {
@@ -34,8 +36,12 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
             if (declared is not Result<DeclarationChanges>.Success { Value: var definitions })
                 return Failure(member, declared);
 
+            // Share one syntax walk after the first declaration passes validation
+            index ??= IndexNames(request);
+            var names = index?[member.Name] ?? relations.Names(target.Project, member.Name, target.Destination);
+
             // Match bound callers and retain the names that must be checked after editing
-            var used = PlanUses(target);
+            var used = PlanUses(target, names);
 
             if (used is not Result<UsageChanges>.Success { Value: var references })
                 return Failure(member, used);
@@ -52,6 +58,35 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
         }
 
         return new Result<ChangeMembersResult>.Success(changes);
+    }
+
+    private ILookup<string, SimpleNameSyntax>? IndexNames(MemberChangeRequest request)
+    {
+        var selection = request.Selection;
+
+        if (selection.Members.Count <= 1)
+            return null;
+
+        var options = request.Options;
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var member in selection.Members)
+        {
+            if (!owners.TryAdd(member.Name, member.Name))
+                return null;
+
+            var destination = Destination(options.Selector.Pattern, options.Rename, member.Name);
+
+            // Overlapping names need separate walks to preserve the first conflicting member
+            if (destination != null && !owners.TryAdd(destination, member.Name))
+                return null;
+        }
+
+        var names = relations.Names(selection.Project);
+
+        return names
+            .Where(name => owners.ContainsKey(name.Identifier.ValueText))
+            .ToLookup(name => owners[name.Identifier.ValueText], StringComparer.Ordinal);
     }
 
     private MemberTarget Target(MemberChangeRequest request, ISymbol member)
@@ -437,10 +472,9 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
         return RefactoringEdit.Replace(list[index].SyntaxTree, span, "");
     }
 
-    private Result<UsageChanges> PlanUses(MemberTarget target)
+    private Result<UsageChanges> PlanUses(MemberTarget target, IEnumerable<SimpleNameSyntax> names)
     {
         var changes = new UsageChanges();
-        var names = relations.Names(target.Project, target.Member.Name, target.Destination);
 
         foreach (var name in names)
         {

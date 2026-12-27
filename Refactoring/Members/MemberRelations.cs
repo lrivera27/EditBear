@@ -16,12 +16,17 @@ public class MemberRelations
 
     public IEnumerable<SimpleNameSyntax> Names(RefactoringProject project, string source, string? destination = null)
     {
-        return project.Compilation.SyntaxTrees
-            .SelectMany(tree => tree
-                .GetRoot()
-                .DescendantNodes()
-                .OfType<SimpleNameSyntax>())
-            .Where(name => name.Identifier.ValueText == source || name.Identifier.ValueText == destination);
+        var names = Names(project);
+
+        return names.Where(name => name.Identifier.ValueText == source || name.Identifier.ValueText == destination);
+    }
+
+    public IEnumerable<SimpleNameSyntax> Names(RefactoringProject project)
+    {
+        return project.Compilation.SyntaxTrees.SelectMany(tree => tree
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<SimpleNameSyntax>());
     }
 
     public ISymbol? Resolve(SemanticModel model, SimpleNameSyntax name)

@@ -115,6 +115,48 @@ public class WildcardMemberTests
         Assert.That(File.ReadAllText(Source), Is.EqualTo(Original));
     }
 
+    [Test]
+    public void RejectsAPatternThatWouldRedirectAnExistingDestinationUse()
+    {
+        // Arrange
+        var source = """
+            class Base { public int LoadB() => 0; }
+            class Item : Base
+            {
+                int ReadA() => 1;
+                int ReadB() => 2;
+                int Use() => ReadA() + LoadB() + ReadB();
+            }
+            """;
+        File.WriteAllText(Source, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Item.Read*", "Load*", "--expect", "2", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("change binding").And.Contain("for LoadB. No files written."));
+        Assert.That(File.ReadAllText(Source), Is.EqualTo(source));
+    }
+
+    [Test]
+    public void OverlappingSourceAndDestinationNamesReportTheFirstConflict()
+    {
+        // Arrange
+        var source = "enum Mode { View, ViewAll, ViewAllAll }";
+        File.WriteAllText(Source, source);
+        var sut = CreateCommand();
+
+        // Act
+        var exit = sut.Run(["rename", "Mode.View*", "ViewAll*", "--expect", "3", "--root", folder.FullName, "--apply"]);
+
+        // Assert
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.StartWith("Mode.View: Conflict with an existing identifier."));
+        Assert.That(File.ReadAllText(Source), Is.EqualTo(source));
+    }
+
     private RefactoringCommand CreateCommand(bool summary = false)
     {
         var factory = new RefactoringFactory();
