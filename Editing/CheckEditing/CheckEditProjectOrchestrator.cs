@@ -4,6 +4,7 @@ public class CheckEditProjectOrchestrator(
     ReadEditProjectUseCase readProject,
     ReadSnapshotReferencesUseCase readSnapshot,
     ReadRestoredReferencesUseCase readRestored,
+    LoadEditGraphUseCase loadGraph,
     CheckEditProjectUseCase checkProject) : IOrchestrator<EditProject, Unit>
 {
     public Result<Unit> Orchestrate(EditProject request)
@@ -19,14 +20,20 @@ public class CheckEditProjectOrchestrator(
             // Verify the references captured by the last successful project build
             var snapshot = readSnapshot.Execute(snapshotProject);
 
-            // Check the project using only the verified snapshot
-            return checkProject.Execute(project, snapshot);
+            // Load the graph using only the verified snapshot
+            var captured = loadGraph.Execute(project, snapshot);
+
+            // Check the proposed project against the captured compiler inputs
+            return checkProject.Execute(captured);
         }
 
         // Resolve explicit references or the packages recorded by restore
         var restored = readRestored.Execute(request.References);
 
-        // Check the complete project against its resolved references
-        return checkProject.Execute(project, restored);
+        // Load each restored dependency with its own sources and references
+        var graph = loadGraph.Execute(project, restored);
+
+        // Check the caller and its dependencies in each compilation configuration
+        return checkProject.Execute(graph);
     }
 }

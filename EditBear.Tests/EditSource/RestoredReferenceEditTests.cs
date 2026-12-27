@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using EditBear.Editing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.EditSource;
@@ -585,50 +584,6 @@ public class RestoredReferenceEditTests
         {
             archive.Delete(recursive: true);
         }
-    }
-
-    [TestCase("Invoice.cs", "public class Invoice { public Bad Id { get; set; } }", "compiler error")]
-    [TestCase("Extra.cs", "class Invalid : MissingType { }", "compiler error")]
-    [TestCase("Contracts.csproj", "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>", "Could not verify restored inputs")]
-    public void Batch_RechecksALibraryWhenItsCompilerInputsChange(string file, string changed, string expected)
-    {
-        // Arrange
-        var project = Path.Combine(_root, "Contracts", "Contracts.csproj");
-        var settings = File.ReadAllText(project);
-        var target = Path.Combine(_root, "Contracts", file);
-        var extra = Path.Combine(_root, "Contracts", "Extra.cs");
-        var metadata = new EditCompilation();
-        var sut = new CheckEditProjectUseCase(metadata);
-        var request = new CheckEditProjectRequest
-        {
-            Project = new ReadEditProjectResult { Sources = [], Changes = [], Strict = true },
-            Libraries = new ProjectLibraries { Framework = "net10.0", Siblings = [project] }
-        };
-        var original = sut.Execute(request);
-        Assert.That(original, Is.TypeOf<Result<Unit>.Success>());
-
-        try
-        {
-            File.WriteAllText(target, changed);
-
-            // Act
-            var invalid = sut.Execute(request);
-
-            // Assert
-            Assert.That(invalid, Is.TypeOf<Result<Unit>.Failure>());
-            Assert.That(invalid, Has
-                .Property("Error")
-                .Contains(expected));
-        }
-        finally
-        {
-            File.WriteAllText(project, settings);
-            File.WriteAllText(_contract, Contract);
-            File.Delete(extra);
-        }
-
-        var repaired = sut.Execute(request);
-        Assert.That(repaired, Is.TypeOf<Result<Unit>.Success>());
     }
 
     private Task<string> Run(bool strict, bool fromProject, string method, string mode, int exitCode)

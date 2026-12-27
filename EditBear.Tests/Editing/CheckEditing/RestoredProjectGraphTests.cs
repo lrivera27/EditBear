@@ -193,8 +193,9 @@ public class RestoredProjectGraphTests
         var readProject = new ReadEditProjectUseCase();
         var readSnapshot = new ReadSnapshotReferencesUseCase();
         var readRestored = new ReadRestoredReferencesUseCase([]);
-        var check = new CheckEditProjectUseCase(metadata);
-        var sut = new CheckEditProjectOrchestrator(readProject, readSnapshot, readRestored, check);
+        var loadGraph = new LoadEditGraphUseCase(metadata);
+        var check = new CheckEditProjectUseCase();
+        var sut = new CheckEditProjectOrchestrator(readProject, readSnapshot, readRestored, loadGraph, check);
         var request = new EditProject
         {
             Directory = root.CreateSubdirectory("Specs"),

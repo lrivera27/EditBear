@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -8,6 +9,9 @@ namespace EditBear;
 
 internal class FrameworkReferences
 {
+    // Limit simultaneous file opens and avoid starting workers for small reference sets
+    private const int MaxReaders = 8;
+    private const int ParallelReadThreshold = 64;
     private readonly Dictionary<string, PortableExecutableReference> cache = new(SourcePaths.Comparer);
     private readonly DotNetInstallation installation = new();
     private List<string>? targetingPack;
@@ -128,6 +132,10 @@ internal class FrameworkReferences
         paths.AddRange(explicitPaths);
 
         var loaded = ReadFiles(paths);
+
+        if (result.Count == 0)
+            return loaded;
+
         result.AddRange(loaded);
 
         return result;
@@ -135,20 +143,64 @@ internal class FrameworkReferences
 
     public List<MetadataReference> ReadFiles(IEnumerable<string> paths)
     {
-        var result = new List<MetadataReference>();
+        var selected = paths
+            .Distinct(SourcePaths.Comparer)
+            .ToList();
 
-        foreach (var path in paths.Distinct(SourcePaths.Comparer))
+        var largeBatch = selected.Count >= ParallelReadThreshold;
+        var multipleWorkers = Environment.ProcessorCount > 1;
+
+        if (largeBatch && multipleWorkers)
+            PreloadReferences(selected);
+
+        return selected.ConvertAll(ReadReference);
+    }
+
+    private void PreloadReferences(List<string> selected)
+    {
+        var paths = selected
+            .Where(path => !cache.ContainsKey(path))
+            .ToList();
+
+        if (paths.Count < ParallelReadThreshold)
+            return;
+
+        // Keep cache updates and failures in reference order, regardless of I/O completion order
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(MaxReaders, Environment.ProcessorCount) };
+        var references = new PortableExecutableReference[paths.Count];
+        var failures = new Exception?[paths.Count];
+        Parallel.For(0, paths.Count, options, (index, loop) =>
         {
-            if (!cache.TryGetValue(path, out var reference))
+            try
             {
-                reference = MetadataReference.CreateFromFile(path);
-                cache.Add(path, reference);
+                references[index] = MetadataReference.CreateFromFile(paths[index]);
             }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                or ArgumentException or NotSupportedException or BadImageFormatException)
+            {
+                failures[index] = error;
+                loop.Break();
+            }
+        });
 
-            result.Add(reference);
+        for (var index = 0; index < paths.Count; index++)
+        {
+            if (failures[index] is { } failure)
+                ExceptionDispatchInfo.Throw(failure);
+
+            cache.Add(paths[index], references[index]);
         }
+    }
 
-        return result;
+    private MetadataReference ReadReference(string path)
+    {
+        if (cache.TryGetValue(path, out var loaded))
+            return loaded;
+
+        var reference = MetadataReference.CreateFromFile(path);
+        cache.Add(path, reference);
+
+        return reference;
     }
 
     private IEnumerable<string> Managed(bool coreOnly, bool includeCompiler, bool netEight)

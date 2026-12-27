@@ -36,8 +36,9 @@ public class EditingFactory
         var readSnapshot = new ReadSnapshotReferencesUseCase();
         var readRestored = new ReadRestoredReferencesUseCase(references);
         var metadata = new EditCompilation();
-        var check = new CheckEditProjectUseCase(metadata);
+        var loadGraph = new LoadEditGraphUseCase(metadata);
+        var check = new CheckEditProjectUseCase();
 
-        return new CheckEditProjectOrchestrator(readProject, readSnapshot, readRestored, check);
+        return new CheckEditProjectOrchestrator(readProject, readSnapshot, readRestored, loadGraph, check);
     }
 }

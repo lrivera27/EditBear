@@ -1,4 +1,3 @@
-using System.Xml.Linq;
 using EditBear.Writing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -6,393 +5,475 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EditBear.Editing;
 
-public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckEditProjectRequest, Unit>
+public class CheckEditProjectUseCase : IUseCase<EditProjectGraph, Unit>
 {
     private const int MaxSymbols = 4;
-    private const string Invalid = "Could not verify restored inputs. Use --reference Library.dll or see edit --help project-references.";
-    private readonly Dictionary<string, CompiledLibrary> verifiedLibraries = new(SourcePaths.Comparer);
+    // For small projects the cost of starting parallel workers can exceed the parsing and binding work
+    private const int ParallelSourceCharacters = 40_000;
+    private readonly Dictionary<string, CompilationReference> previousSiblings = new(StringComparer.Ordinal);
 
-    public Result<Unit> Execute(CheckEditProjectRequest request)
+    public Result<Unit> Execute(EditProjectGraph graph)
     {
+        // Parse proposed sources once in project order
+        var defaults = ParseGraph(graph);
+
+        // Identify the symbols that can change binding anywhere in the graph
+        var directives = FindBranches(defaults).ToList();
+        var symbols = ConditionalSymbols(directives);
+
+        if (symbols.Count > MaxSymbols)
+            return new Result<Unit>.Failure("Cannot verify conditional compilation with more than four symbols.");
+
         try
         {
-            // Resolve the project's imports and compiler references
-            var project = PrepareSources(request.Project.Sources, request.Libraries);
+            // Validate every configuration and require each edited branch to be reachable
+            var issue = Verify(graph, defaults, directives, symbols);
 
-            // Read each dependency once, including proposed edits from every group
-            var loaded = ReadDependencies(request.Libraries, request.Project.Changes);
-
-            if (loaded is not Result<Dictionary<string, ProjectSources>>.Success { Value: var dependencies })
-                return loaded.PropagateFailure<Unit>();
-
-            // Check the entire graph under each reachable combination of symbols
-            var error = Verify(project, dependencies, request.Project.Strict);
-
-            return Result<Unit>.FromValidation(Unit.Value, error);
+            return Result<Unit>.FromValidation(Unit.Value, issue);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or BadImageFormatException or System.Xml.XmlException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or BadImageFormatException)
         {
             return new Result<Unit>.Failure(exception.Message);
         }
     }
 
-    private ProjectSources PrepareSources(List<SourceChange> files, ProjectLibraries inputs)
+    private ProjectTrees ParseGraph(EditProjectGraph graph)
     {
-        var sources = SourcesWithImports(files, inputs.Imports);
-        var assemblies = metadata.Resolve(sources, inputs);
+        var root = ParseDefaults(graph.Root.Files);
+        var libraries = new Dictionary<string, SyntaxTree[]>(SourcePaths.Comparer);
 
-        return new ProjectSources { Files = sources, Assemblies = assemblies, Dependencies = inputs.Siblings };
-    }
-
-    private List<SourceChange> SourcesWithImports(List<SourceChange> sources, List<string> imports)
-    {
-        if (imports.Count == 0)
-            return sources;
-
-        var text = string.Join(Environment.NewLine, imports);
-        var generated = new SourceChange { Path = "Imports.g.cs", Original = text, Text = text };
-
-        return [.. sources, generated];
-    }
-
-    private Result<Dictionary<string, ProjectSources>> ReadDependencies(ProjectLibraries inputs, List<SourceChange> changes)
-    {
-        var dependencies = new Dictionary<string, ProjectSources>(SourcePaths.Comparer);
-
-        foreach (var path in inputs.Siblings)
+        foreach (var path in graph.Root.Dependencies)
         {
-            var restored = inputs.RestoredProjects.GetValueOrDefault(path);
-            var sources = ReadLibrary(path, inputs.Framework, restored, changes);
-
-            if (sources is not Result<ProjectSources>.Success { Value: var library })
-                return sources.PropagateFailure<Dictionary<string, ProjectSources>>();
-
-            dependencies.Add(path, library);
+            var sources = graph.Libraries[path];
+            var previous = previousSiblings.GetValueOrDefault(path);
+            var trees = ParseDefaults(sources.Files, previous);
+            libraries.Add(path, trees);
         }
 
-        return new Result<Dictionary<string, ProjectSources>>.Success(dependencies);
+        return new ProjectTrees { Root = root, Libraries = libraries };
     }
 
-    private Result<ProjectSources> ReadLibrary(
-        string path,
-        string? framework,
-        ProjectLibraries? libraries,
-        List<SourceChange> changes)
-    {
-        var settings = File.ReadAllText(path);
-        var project = XDocument.Parse(settings);
-        var directory = new FileInfo(path).Directory;
-
-        if (directory == null)
-            return new Result<ProjectSources>.Failure($"{path}: {Invalid}");
-
-        var checkedInputs = LibraryInputs(project, framework, libraries);
-
-        if (checkedInputs == null)
-            return new Result<ProjectSources>.Failure($"{path}: {Invalid}");
-
-        var files = new ProjectFiles().ReadFiles(directory, changes);
-        var imports = ProjectFiles.ImplicitUsings(settings);
-
-        if (imports != null)
-            files.Add(imports);
-
-        var sources = PrepareSources(files, checkedInputs);
-
-        return new Result<ProjectSources>.Success(sources);
-    }
-
-    private ProjectLibraries? LibraryInputs(XDocument project, string? framework, ProjectLibraries? restored)
-    {
-        var target = project
-            .Descendants("TargetFramework")
-            .FirstOrDefault()?.Value;
-
-        if (target == null || target != framework)
-            return null;
-
-        var conditional = project
-            .Descendants()
-            .Attributes("Condition")
-            .Any();
-
-        if (conditional)
-            return null;
-
-        var output = project
-            .Descendants("OutputType")
-            .Select(element => element.Value.Trim());
-
-        if (output.Any(kind => !kind.Equals("Library", StringComparison.OrdinalIgnoreCase)))
-            return null;
-
-        if (restored != null)
-            return restored;
-
-        // Only a framework-only library can be checked without a restore
-        var needsRestore = project
-            .Descendants()
-            .Any(element => element.Name == "ProjectReference" || element.Name == "PackageReference");
-
-        return needsRestore ? null : new ProjectLibraries { Framework = framework };
-    }
-
-    private string? Verify(ProjectSources project, Dictionary<string, ProjectSources> dependencies, bool strict)
-    {
-        var files = dependencies.Values
-            .SelectMany(library => library.Files)
-            .Concat(project.Files);
-        var conditional = files
-            .Where(f => f.Text.Contains('#'))
-            .Select(f => CSharpSyntaxTree.ParseText(f.Text, path: f.Path))
-            .ToList();
-        var directives = conditional
-            .SelectMany(Branches)
-            .ToList();
-        var symbols = directives
-            .OfType<ConditionalDirectiveTriviaSyntax>()
-            .SelectMany(d => d.Condition
-                    .DescendantNodesAndSelf()
-                    .OfType<IdentifierNameSyntax>())
-            .Select(i => i.Identifier.ValueText)
-            .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ToList();
-
-        if (symbols.Count > MaxSymbols)
-            return "Cannot verify conditional compilation with more than four symbols.";
-
-        var changed = files
-            .Where(f => f.Text != f.Original)
-            .Select(f => f.Path)
-            .ToHashSet();
-        var pending = directives
-            .Where(d => changed.Contains(d.SyntaxTree.FilePath))
-            .Select(Key)
-            .ToHashSet();
-
-        for (var mask = 0; mask < 1 << symbols.Count; mask++)
-        {
-            var active = symbols
-                .Where((s, i) => (mask & 1 << i) != 0)
-                .ToList();
-            var options = new CSharpParseOptions(preprocessorSymbols: active);
-            var checkedLibraries = CompileDependencies(project, dependencies, options);
-
-            if (checkedLibraries is not Result<ProjectMetadata>.Success { Value: var references })
-            {
-                var failure = checkedLibraries.PropagateFailure<Unit>();
-
-                return ConfigurationError(symbols, active, failure.Error);
-            }
-
-            var trees = project.Files
-                .Select(f => CSharpSyntaxTree.ParseText(f.Text, options, f.Path))
-                .ToList();
-
-            if (pending.Count > 0)
-            {
-                var taken = TakenBranches(trees, references.Current);
-                pending.ExceptWith(taken);
-            }
-
-            var issue = Compare(project.Files, trees, references, strict);
-
-            if (issue != null)
-                return ConfigurationError(symbols, active, issue);
-        }
-
-        return pending.Count == 0 ? null : "Cannot verify conditional compilation. An edited branch is unreachable.";
-    }
-
-    private string ConfigurationError(List<string> symbols, List<string> active, string issue)
-    {
-        if (symbols.Count == 0)
-            return issue;
-
-        return $"Failed compiler check during conditional compilation with {string.Join(", ", active)} defined. {issue}";
-    }
-
-    private IEnumerable<string> TakenBranches(List<SyntaxTree> trees, List<MetadataReference> references)
-    {
-        return references
-            .OfType<CompilationReference>()
-            .SelectMany(reference => reference.Compilation.SyntaxTrees)
-            .Concat(trees)
-            .SelectMany(Branches)
-            .Where(branch => branch.BranchTaken)
-            .Select(Key);
-    }
-
-    private Result<ProjectMetadata> CompileDependencies(
-        ProjectSources project,
-        Dictionary<string, ProjectSources> dependencies,
-        CSharpParseOptions options)
-    {
-        foreach (var path in project.Dependencies)
-        {
-            var sources = dependencies[path];
-            var references = References(sources);
-            var library = CompileLibrary(path, sources.Files, references, options);
-
-            if (library is not Result<CompiledLibrary>.Success { Value: var verified })
-                return library.PropagateFailure<ProjectMetadata>();
-
-            verifiedLibraries[path] = verified;
-        }
-
-        var resolved = References(project);
-
-        return new Result<ProjectMetadata>.Success(resolved);
-    }
-
-    private ProjectMetadata References(ProjectSources sources)
-    {
-        var references = new ProjectMetadata { Current = [.. sources.Assemblies], Original = [.. sources.Assemblies] };
-
-        foreach (var project in sources.Dependencies)
-        {
-            var library = verifiedLibraries[project];
-            references.Current.Add(library.Current);
-            references.Original.Add(library.Original);
-        }
-
-        return references;
-    }
-
-    private Result<CompiledLibrary> CompileLibrary(
-        string path,
+    private SyntaxTree[] ParseDefaults(
         List<SourceChange> files,
-        ProjectMetadata dependencies,
-        CSharpParseOptions parseOptions)
+        CompilationReference? previous = null)
     {
-        var name = Path.GetFileNameWithoutExtension(path);
+        if (previous?.Compilation is CSharpCompilation cached && SameSources(cached, files))
+            return cached.SyntaxTrees.ToArray();
 
-        if (verifiedLibraries.TryGetValue(path, out var previousBuild) && Unchanged(previousBuild, files, dependencies, parseOptions))
-            return new Result<CompiledLibrary>.Success(previousBuild);
+        var parallel = UseParallelBuild(files);
 
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
-        var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path));
-        var current = CSharpCompilation.Create(name, trees, dependencies.Current, options);
-        var diagnostics = new CompilerErrors();
-        var error = diagnostics
-            .Ordered(current)
-            .FirstOrDefault();
-
-        if (error != null)
-            return new Result<CompiledLibrary>.Failure($"compiler error {error}");
-
-        var original = OriginalCompilation(current, files, dependencies);
-        var proposed = current.ToMetadataReference();
-        var previous = original == current ? proposed : original.ToMetadataReference();
-        var result = new CompiledLibrary { Current = proposed, Original = previous };
-
-        return new Result<CompiledLibrary>.Success(result);
+        return ParseInOrder(files, parallel, file => CSharpSyntaxTree.ParseText(file.Text, path: file.Path));
     }
 
-    private bool Unchanged(
-        CompiledLibrary library,
-        List<SourceChange> files,
-        ProjectMetadata dependencies,
-        CSharpParseOptions options)
+    private bool SameSources(CSharpCompilation cached, List<SourceChange> files)
     {
-        var current = library.Current.Compilation;
-        var original = library.Original.Compilation;
+        var trees = cached.SyntaxTrees;
 
-        if (!current.References.SequenceEqual(dependencies.Current))
+        if (trees.Length != files.Count)
             return false;
-
-        if (!original.References.SequenceEqual(dependencies.Original))
-            return false;
-
-        if (current.SyntaxTrees.Any(tree => !tree.Options.Equals(options)))
-            return false;
-
-        var paths = files.Select(file => file.Path);
-        var previousPaths = current.SyntaxTrees.Select(tree => tree.FilePath);
-
-        if (!previousPaths.SequenceEqual(paths))
-            return false;
-
-        var proposed = files.Select(file => file.Text);
-        var baseline = files.Select(file => file.Original ?? file.Text);
-        var currentText = current.SyntaxTrees.Select(SourceText);
-        var originalText = original.SyntaxTrees.Select(SourceText);
-
-        return currentText.SequenceEqual(proposed) && originalText.SequenceEqual(baseline);
-    }
-
-    private string SourceText(SyntaxTree tree)
-    {
-        return tree
-            .GetText()
-            .ToString();
-    }
-
-    private CSharpCompilation OriginalCompilation(
-        CSharpCompilation compilation,
-        List<SourceChange> files,
-        ProjectMetadata dependencies)
-    {
-        var previous = dependencies.Current.SequenceEqual(dependencies.Original)
-            ? compilation
-            : compilation.WithReferences(dependencies.Original);
-        var trees = compilation.SyntaxTrees;
 
         for (var index = 0; index < files.Count; index++)
         {
+            var tree = trees[index];
             var file = files[index];
 
-            if (file.Original == null || file.Original == file.Text)
-                continue;
+            if (tree.FilePath != file.Path)
+                return false;
 
-            var tree = trees[index];
-            var original = CSharpSyntaxTree.ParseText(file.Original, (CSharpParseOptions)tree.Options, tree.FilePath);
-            previous = previous.ReplaceSyntaxTree(tree, original);
+            if (!tree.Options.Equals(CSharpParseOptions.Default))
+                return false;
+
+            var text = tree
+                .GetText()
+                .ToString();
+
+            if (text != file.Text)
+                return false;
         }
 
-        return previous;
+        return true;
+    }
+
+    private bool UseParallelBuild(List<SourceChange> files)
+    {
+        if (Environment.ProcessorCount == 1)
+            return false;
+
+        var characters = files.Sum(file => (long)file.Text.Length);
+
+        return characters >= ParallelSourceCharacters;
+    }
+
+    private SyntaxTree[] ParseInOrder<T>(
+        IReadOnlyList<T> sources,
+        bool parallel,
+        Func<T, SyntaxTree> parse)
+    {
+        if (sources is [var only])
+            return [parse(only)];
+
+        if (!parallel)
+        {
+            return sources
+                .Select(parse)
+                .ToArray();
+        }
+
+        // Keep source order even when a later file finishes parsing first
+        var trees = new SyntaxTree[sources.Count];
+        Parallel.For(0, sources.Count, index =>
+        {
+            trees[index] = parse(sources[index]);
+        });
+
+        return trees;
+    }
+
+    private IEnumerable<BranchingDirectiveTriviaSyntax> FindBranches(ProjectTrees trees)
+    {
+        var libraries = trees.Libraries.Values.SelectMany(library => library);
+
+        return trees.Root
+            .Concat(libraries)
+            .SelectMany(Branches);
     }
 
     private IEnumerable<BranchingDirectiveTriviaSyntax> Branches(SyntaxTree tree)
     {
-        return tree
-            .GetRoot()
-            .DescendantTrivia()
+        var root = tree.GetRoot();
+
+        if (!root.ContainsDirectives)
+            return [];
+
+        return root
+            .DescendantTrivia(node => node.ContainsDirectives)
             .Where(t => t.IsDirective)
             .Select(t => t.GetStructure())
             .OfType<BranchingDirectiveTriviaSyntax>();
     }
 
-    private string Key(SyntaxNode node) => $"{node.SyntaxTree.FilePath}:{node.SpanStart}";
+    private List<string> ConditionalSymbols(List<BranchingDirectiveTriviaSyntax> directives)
+    {
+        return directives
+            .OfType<ConditionalDirectiveTriviaSyntax>()
+            .SelectMany(d => d.Condition
+                .DescendantNodesAndSelf()
+                .OfType<IdentifierNameSyntax>())
+            .Select(i => i.Identifier.ValueText)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
 
-    private string? Compare(
-        List<SourceChange> files,
-        List<SyntaxTree> trees,
-        ProjectMetadata metadata,
-        bool strict)
+    private string? Verify(
+        EditProjectGraph graph,
+        ProjectTrees defaults,
+        List<BranchingDirectiveTriviaSyntax> directives,
+        List<string> symbols)
+    {
+        var pending = ChangedBranches(graph, directives);
+        var conditional = directives
+            .Select(directive => directive.SyntaxTree)
+            .ToHashSet();
+        var multipleChecks = symbols.Count > 0;
+        var template = ProjectTemplate(graph.Root, multipleChecks);
+
+        // Check dependencies first and keep the earliest failure in symbol order
+        foreach (var options in Configurations(symbols))
+        {
+            var trees = Configure(defaults, options, conditional);
+            var resolved = CompileDependencies(graph, trees);
+
+            if (resolved is not Result<Dictionary<string, CompilationReference>>.Success { Value: var libraries })
+            {
+                var failure = resolved.PropagateFailure<Unit>();
+
+                return ConfigurationError(multipleChecks, options, failure.Error);
+            }
+
+            if (pending.Count > 0)
+            {
+                var branches = trees == defaults ? directives : FindBranches(trees);
+                var taken = branches
+                    .Where(branch => branch.BranchTaken)
+                    .Select(BranchKey);
+                pending.ExceptWith(taken);
+            }
+
+            var issue = CheckProject(graph, template, trees.Root, libraries);
+
+            if (issue != null)
+                return ConfigurationError(multipleChecks, options, issue);
+        }
+
+        return pending.Count == 0 ? null : "Cannot verify conditional compilation. An edited branch is unreachable.";
+    }
+
+    private HashSet<string> ChangedBranches(EditProjectGraph graph, List<BranchingDirectiveTriviaSyntax> directives)
+    {
+        if (directives.Count == 0)
+            return [];
+
+        var changed = graph.Libraries.Values
+            .SelectMany(library => library.Files)
+            .Concat(graph.Root.Files)
+            .Where(file => file.Text != file.Original)
+            .Select(file => file.Path)
+            .ToHashSet();
+
+        return directives
+            .Where(directive => changed.Contains(directive.SyntaxTree.FilePath))
+            .Select(BranchKey)
+            .ToHashSet();
+    }
+
+    private string BranchKey(SyntaxNode node) => $"{node.SyntaxTree.FilePath}:{node.SpanStart}";
+
+    private CSharpCompilation ProjectTemplate(ProjectSources project, bool multipleChecks)
+    {
+        // Each configuration starts with the same external references and its own syntax trees
+        var parallel = multipleChecks || UseParallelBuild(project.Files);
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, concurrentBuild: parallel);
+
+        return CSharpCompilation.Create("EditCheck", references: project.Assemblies, options: options);
+    }
+
+    private IEnumerable<CSharpParseOptions> Configurations(List<string> symbols)
+    {
+        yield return CSharpParseOptions.Default;
+
+        for (var mask = 1; mask < 1 << symbols.Count; mask++)
+        {
+            var active = symbols
+                .Where((symbol, index) => (mask & 1 << index) != 0)
+                .ToList();
+
+            yield return new CSharpParseOptions(preprocessorSymbols: active);
+        }
+    }
+
+    private ProjectTrees Configure(
+        ProjectTrees defaults,
+        CSharpParseOptions options,
+        HashSet<SyntaxTree> conditional)
+    {
+        if (options == CSharpParseOptions.Default)
+            return defaults;
+
+        var root = ApplySymbols(defaults.Root, options, conditional);
+        var libraries = defaults.Libraries.ToDictionary(
+            pair => pair.Key,
+            pair => ApplySymbols(pair.Value, options, conditional),
+            SourcePaths.Comparer);
+
+        return new ProjectTrees { Root = root, Libraries = libraries };
+    }
+
+    private SyntaxTree[] ApplySymbols(
+        SyntaxTree[] defaults,
+        CSharpParseOptions options,
+        HashSet<SyntaxTree> conditional)
+    {
+        var characters = defaults.Sum(tree => (long)tree.Length);
+        var parallel = characters >= ParallelSourceCharacters;
+
+        return ParseInOrder(defaults, parallel, tree =>
+        {
+            // ConditionalAttribute can change binding even when the syntax stays the same
+            if (!conditional.Contains(tree))
+            {
+                var root = tree.GetRoot();
+
+                return tree.WithRootAndOptions(root, options);
+            }
+
+            var text = tree.GetText();
+
+            return CSharpSyntaxTree.ParseText(text, options, tree.FilePath);
+        });
+    }
+
+    private Result<Dictionary<string, CompilationReference>> CompileDependencies(
+        EditProjectGraph graph,
+        ProjectTrees trees)
+    {
+        var libraries = new Dictionary<string, CompilationReference>(SourcePaths.Comparer);
+
+        foreach (var path in graph.Root.Dependencies)
+        {
+            var sources = graph.Libraries[path];
+            var references = References(sources, libraries);
+            var result = CheckSibling(path, trees.Libraries[path], references);
+
+            if (result is not Result<CompilationReference>.Success { Value: var verified })
+                return result.PropagateFailure<Dictionary<string, CompilationReference>>();
+
+            libraries.Add(path, verified);
+        }
+
+        // Only the previous caller's successful compilations may be reused, with exact project paths
+        previousSiblings.Clear();
+
+        foreach (var library in libraries)
+        {
+            previousSiblings.Add(library.Key, library.Value);
+        }
+
+        return new Result<Dictionary<string, CompilationReference>>.Success(libraries);
+    }
+
+    private List<MetadataReference> References(ProjectSources project, Dictionary<string, CompilationReference> libraries)
+    {
+        if (project.Dependencies.Count == 0)
+            return project.Assemblies;
+
+        var references = new List<MetadataReference>(project.Assemblies);
+
+        foreach (var dependency in project.Dependencies)
+        {
+            references.Add(libraries[dependency]);
+        }
+
+        return references;
+    }
+
+    private Result<CompilationReference> CheckSibling(
+        string project,
+        SyntaxTree[] trees,
+        List<MetadataReference> libraries)
+    {
+        var cached = previousSiblings.GetValueOrDefault(project);
+
+        if (cached != null && MatchesInputs(cached.Compilation, trees, libraries))
+            return new Result<CompilationReference>.Success(cached);
+
+        var name = Path.GetFileNameWithoutExtension(project);
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        var compilation = CSharpCompilation.Create(name, trees, libraries, options);
+        var diagnostics = new CompilerErrors();
+        var error = diagnostics
+            .Ordered(compilation)
+            .FirstOrDefault();
+
+        if (error != null)
+            return new Result<CompilationReference>.Failure($"compiler error {error}");
+
+        var reference = compilation.ToMetadataReference();
+
+        return new Result<CompilationReference>.Success(reference);
+    }
+
+    private bool MatchesInputs(Compilation previous, SyntaxTree[] trees, List<MetadataReference> references)
+    {
+        if (!previous.References.SequenceEqual(references))
+            return false;
+
+        // ParseDefaults reuses a tree only for identical paths, contents and options
+        return previous.SyntaxTrees.SequenceEqual(trees);
+    }
+
+    private string? CheckProject(
+        EditProjectGraph graph,
+        CSharpCompilation template,
+        SyntaxTree[] trees,
+        Dictionary<string, CompilationReference> libraries)
     {
         var syntax = trees
-            .SelectMany(t => t.GetDiagnostics())
-            .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+            .SelectMany(tree => tree.GetDiagnostics())
+            .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
         if (syntax != null)
             return $"Invalid C# edit. syntax error {syntax}";
 
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true);
-        var compilation = CSharpCompilation.Create("EditCheck", trees, metadata.Current, options);
+        var project = template.AddSyntaxTrees(trees);
+
+        if (libraries.Count != 0)
+        {
+            var dependencies = graph.Root.Dependencies.Select(path => libraries[path]);
+            project = project.AddReferences(dependencies);
+        }
+
         var diagnostics = new CompilerErrors();
-        var errors = diagnostics.Ordered(compilation);
+        var errors = diagnostics.Ordered(project);
 
         if (errors.Count == 0)
             return null;
 
-        if (strict)
+        if (graph.Strict)
             return $"compiler error {errors[0]}";
 
-        var previous = OriginalCompilation(compilation, files, metadata);
+        // Only an ordinary edit with compiler errors needs the original graph
+        var previous = OriginalProject(graph, project, libraries);
 
         return diagnostics.Compare(previous, errors);
+    }
+
+    private CSharpCompilation OriginalProject(
+        EditProjectGraph graph,
+        CSharpCompilation project,
+        Dictionary<string, CompilationReference> libraries)
+    {
+        if (libraries.Count == 0)
+            return OriginalCompilation(project, graph.Root.Files);
+
+        var originals = new Dictionary<string, CompilationReference>(SourcePaths.Comparer);
+
+        foreach (var path in graph.Root.Dependencies)
+        {
+            var reference = libraries[path];
+            var current = (CSharpCompilation)reference.Compilation;
+            var sources = graph.Libraries[path];
+            var original = RestoreInputs(current, sources, originals);
+            originals.Add(path, original == current ? reference : original.ToMetadataReference());
+        }
+
+        return RestoreInputs(project, graph.Root, originals);
+    }
+
+    private CSharpCompilation RestoreInputs(
+        CSharpCompilation current,
+        ProjectSources project,
+        Dictionary<string, CompilationReference> originals)
+    {
+        var references = References(project, originals);
+        var baseline = current.References.SequenceEqual(references) ? current : current.WithReferences(references);
+
+        return OriginalCompilation(baseline, project.Files);
+    }
+
+    private CSharpCompilation OriginalCompilation(CSharpCompilation compilation, List<SourceChange> files)
+    {
+        var trees = compilation.SyntaxTrees;
+        SyntaxTree[]? originals = null;
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+
+            if (file.Text == file.Original || file.Original == null)
+                continue;
+
+            originals ??= trees.ToArray();
+            var options = (CSharpParseOptions)trees[i].Options;
+            originals[i] = CSharpSyntaxTree.ParseText(file.Original, options, file.Path);
+        }
+
+        if (originals == null)
+            return compilation;
+
+        // Rebuild the baseline once, even for a batch that changed every file
+        var empty = compilation.RemoveAllSyntaxTrees();
+
+        return empty.AddSyntaxTrees(originals);
+    }
+
+    private string ConfigurationError(bool multipleChecks, CSharpParseOptions options, string issue)
+    {
+        if (!multipleChecks)
+            return issue;
+
+        var active = string.Join(", ", options.PreprocessorSymbolNames);
+
+        return $"Failed compiler check during conditional compilation with {active} defined. {issue}";
     }
 }
