@@ -1,9 +1,10 @@
 namespace EditBear.Help;
 
-public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHelpResult>
+public class ResolveCommandHelpUseCase(EditHelp editHelp) : IUseCase<List<string>, ResolveCommandHelpResult>
 {
     private const string Overview = """
         Use --help COMMAND ... for examples or COMMAND --help for details.
+        Mix commands and edit flags in one lookup with --help rename --rename --next --diff.
         Prefix a write command with --summary for a timed, shareable result.
         Add --reference Library.dll before a semantic command for local metadata.
         Inspect    map, find, definition, definitions, references, callers, focus, inspect, diagnostics
@@ -42,33 +43,72 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
 
     private Result<ResolveCommandHelpResult> LeadingHelp(List<string> topics, bool details)
     {
-        if (topics is ["edit", var second, ..] && Find(second) == null)
-            return EditOptions(topics[1..]);
+        if (topics is not ["edit", var second, ..])
+            return Commands(topics, details);
 
-        return Commands(topics, details);
+        if (Find(second) != null)
+            return Commands(topics, details);
+
+        // Retain detailed edit-only requests unless a later command needs mixed examples
+        var options = topics[1..];
+
+        if (options.Any(IsCommandOnly))
+            return Commands(topics, details);
+
+        return EditOptions(options);
+    }
+
+    private bool IsCommandOnly(string name)
+    {
+        if (name == "--then")
+            return true;
+
+        if (Find(name) == null)
+            return false;
+
+        return editHelp.Resolve(name) == null;
     }
 
     private Result<ResolveCommandHelpResult> Commands(List<string> names, bool details)
     {
         var sections = new List<string>();
+        var allowBareOptions = names[0] == "edit";
 
-        foreach (var name in names.Distinct())
+        foreach (var name in names)
         {
-            var topic = Find(name);
+            var topic = ResolveTopic(name, allowBareOptions);
 
             if (topic == null)
                 return new Result<ResolveCommandHelpResult>.Failure($"Unknown command '{name}'. Use --help.");
 
-            sections.Add(topic.Examples);
-
-            if (details && topic.Details.Length > 0)
-                sections.Add(topic.Details);
+            var includeDetails = details && topic.Details.Length > 0;
+            var section = includeDetails
+                ? string.Join(Environment.NewLine + Environment.NewLine, topic.Examples, topic.Details)
+                : topic.Examples;
+            sections.Add(section);
         }
 
         var separator = details ? Environment.NewLine + Environment.NewLine : Environment.NewLine;
-        var text = string.Join(separator, sections);
+        var distinct = sections.Distinct();
+        var text = string.Join(separator, distinct);
 
         return Resolved(text);
+    }
+
+    private HelpTopic? ResolveTopic(string name, bool allowBareOptions)
+    {
+        var command = Find(name);
+
+        if (command != null)
+            return command;
+
+        if (!allowBareOptions && !name.StartsWith("--", StringComparison.Ordinal))
+            return null;
+
+        if (name == "--then")
+            return Find("refactor");
+
+        return editHelp.Resolve(name);
     }
 
     private Result<ResolveCommandHelpResult> Resolved(string text)

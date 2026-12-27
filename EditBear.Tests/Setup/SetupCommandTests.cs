@@ -71,6 +71,7 @@ public class SetupCommandTests
         var skill = File.ReadAllText(SkillPath);
         Assert.That(skill, Does.Contain("--next Tests/TaxTests.cs").And.Contain("rename Color.Red Crimson --preview"));
         Assert.That(skill, Does.Contain("--help edit rename").And.Not.Contain("dotnet $cli --help"));
+        Assert.That(skill, Does.Contain("--help rename --rename --next --diff").And.Contain("--argument false --diff"));
     }
 
     [TestCase("--apply")]

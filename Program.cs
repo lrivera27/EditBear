@@ -52,8 +52,9 @@ internal class Program
 
         if (helpCommandLine || helpOption)
         {
-            var commands = new ResolveCommandHelpUseCase();
-            var edits = new ResolveEditHelpUseCase();
+            var editHelp = new EditHelp();
+            var commands = new ResolveCommandHelpUseCase(editHelp);
+            var edits = new ResolveEditHelpUseCase(editHelp);
             var helpCommand = new HelpCommand(commands, edits, Console.Out, Console.Error);
 
             return helpCommand.Run(arguments);

@@ -106,7 +106,7 @@ public class InstallSkillUseCase(SourceWriter writer) : IUseCase<InstallSkillReq
             description: Inspect and edit C# and VB.NET source with the offline EditBear CLI.
             ---
 
-            Run in PowerShell from the target project.
+            Run in PowerShell from the common root of the code and tests.
 
             ```powershell
             {{startup}}
@@ -116,11 +116,12 @@ public class InstallSkillUseCase(SourceWriter writer) : IUseCase<InstallSkillReq
 
             - `callers 'Store.Load(int)' --next Store.Save` uses declared parameter types.
             - `--summary edit Api/Tax.cs --replace 25 30 --next Tests/TaxTests.cs --replace 25 30 --apply` checks restored projects together.
-            - `rename Color.Red Crimson --preview` renames a C# member. Use `edit A.cs --in Read --rename x count --preview` for a local.
-            - `refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --replace 25 30 --preview` chains dependent changes.
+            - `rename Color.Red Crimson --preview` renames a C# member. Use `edit A.cs --in Read --rename x count --diff` for a local.
+            - `change-signature 'Store.Load(int)' --add 'bool log' --argument false --diff` updates callers. Chain steps with `refactor ... --then ...` and one mode.
 
-            Preview wildcards first. Apply explicit targets with --summary and --apply.
-            Get examples with `--help edit rename` or details with `edit --help in replace`.
+            Preview wildcards first. Use --preview for paths or --diff for edit or refactor lines.
+            Use --in for code inside method bodies. Apply explicit targets with --summary and --apply.
+            Batch examples with `--help edit rename` or `--help rename --rename --next --diff`. Get details with `edit --help in replace`.
             Check the exit code, paths and verified count. Build on success and run relevant tests.
             After verified writes, end the final reply with one combined 🐻 EditBear line giving
             the changes, verified count and measured time. Report builds and tests separately.

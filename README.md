@@ -38,6 +38,8 @@ The skill uses `${CLAUDE_SKILL_DIR}` to find the DLL. [Claude Code 2.1.69](https
 | Update comments across C# and VB.NET | `edit A.cs B.vb --in 'Get*' --replace-comment v25 v26 --preview` |
 | Change C# signatures and bound calls | `change-signature 'Store.Get*(int)' --add 'bool trace' --argument false --preview` |
 
+For examples in one lookup, run `dotnet $cli --help rename --rename --next --diff`. The command `rename` targets a C# member or type. The edit option `--rename` targets a local. Use `edit --help in replace` for details or jump to a section in the [command index](.agents/skills/editbear/references/commands.txt).
+
 Review the paths and counts. For a line preview of an edit or C# refactoring, end with `--diff`. It preserves indentation and marks trailing spaces with ␠ and trailing tabs with ⇥. Use `--preview` to keep source text out of the output.
 
 A [compact preview](design.md#compact-previews) groups exact paths, so `Client{1..12}` means every client from 1 through 12. Each range ends at the first gap. Remove `--compact` before applying. On apply, prefix the command with `--summary` and use `--in=N` for a method pattern in a file or `--expect N` for a C# API pattern. Check the build and tests separately from write verification. Use the editor directly for simple patches, custom logic and new tests.

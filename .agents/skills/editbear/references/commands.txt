@@ -1,12 +1,26 @@
 EditBear for the .NET 10 SDK
 
-Use the invocation from SKILL.md followed by a command below.
-Use UTF-8 for pipes, including standard input, output and errors.
-Get examples with --help change-calls rename. For details use COMMAND --help
-or edit --help in replace for just those edit options. Counted forms like
---in=8 work in help. Each section appears once, in request order. The form
---help edit replace also works. For an option with a standalone command,
-use edit --help rename or --help edit --rename.
+Use the invocation from SKILL.md and UTF-8 for redirected streams.
+Get examples in one call with --help rename --rename --next --diff.
+For details use COMMAND --help or edit --help in replace. Counted flags
+such as --in=8 work too. Use --help edit rename for two commands and
+--help edit --rename for the local rename option.
+
+Line index. Commands have ## headings. The ### entries are edit topics.
+  25 --summary | 41 --reference | 50 install | 62 setup
+  73 map | 87 definition | 105 find definitions references callers
+  147 focus | 170 inspect | 211 add-using
+  227 refactor | 241 edit
+  248 ### apply preview next | 263 ### diff | 274 ### each | 282 ### compact | 292 ### details
+  302 ### check | 321 ### check-format | 332 ### project-references | 354 ### snapshot
+  380 ### replace | 394 ### replace-total | 413 ### replace-comment comments
+  423 ### before after | 434 ### between | 440 ### in | 460 ### body
+  470 ### rename | 477 ### extract extract-lines | 485 ### add-method
+  490 ### property properties | 496 ### add-dependency inject
+  502 delete-files | 511 move-file | 520 move-type | 535 move-tests | 551 move-method
+  564 rename | 600 change-calls | 614 change-signature
+  671 add-dependency inject | 751 propagate | 781 extract-interface | 791 implement
+  813 diagnostics | 880 extract-types | 889 extract-enums | 897 create-service | 937 create-classes
 
 ## --summary
 --summary rename 'Service.Load(int)' Fetch --apply
@@ -232,6 +246,7 @@ edit A.cs B.vb --in=2,3 'Read*' --replace-comment old new --preview
 edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
 
 ### apply preview next
+edit A.cs --replace 1 2 --next B.cs --replace 3 4 --preview  # Use --summary and --apply to write.
 List files before edits. Absolute paths and ../ paths can span checkouts.
 Repeat the path after --next even for the same file.
 Pass each value as one argument. In PowerShell arrays, wrap concatenated
@@ -258,7 +273,6 @@ Replace the final mode with --apply to write.
 
 ### each
 edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
-
 Put a shared relative .cs or .vb path after --each, followed by explicit
 directories. This selects Api/Pricing/Policy.cs, Jobs/Pricing/Policy.cs
 and Web/Pricing/Policy.cs in that order. No directory search or wildcards.
@@ -267,7 +281,6 @@ directory order. Use --each at the start of any group after --next too.
 
 ### compact
 edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --preview
-
 For a large preview, put --compact immediately before the first file or
 --each. Read Client{1..12} as Client1 through Client12 inclusive. A range
 stops at a gap. Client{1..3}Tests means Client1Tests through Client3Tests.
@@ -278,7 +291,6 @@ keep individual paths. Remove --compact before --apply. Patterns expand again.
 
 ### details
 edit --check-format --details A.cs --replace 1 2 --next B.cs --replace 3 4 --preview
-
 Put --details immediately before the first file. See one line per file in
 first-request order, with change counts and contributing group numbers.
 Change numbers in errors count operations on that file across groups.
@@ -318,8 +330,8 @@ Indentation checks skip uncertain cases. This option does not reformat,
 enable compiler checks or run a build. Verified refers to written bytes.
 
 ### project-references
-edit Core/Rule.cs --replace 'Read()' 'Read(int n)' --next Tests/RuleTests.cs --replace 'Read()' 'Read(2)' --preview
 edit --project-references Tests/RuleTests.cs --replace 20 21 --preview
+edit Core/Rule.cs --replace 'Read()' 'Read(int n)' --next Tests/RuleTests.cs --replace 'Read()' 'Read(2)' --preview
 
 Use ordinary edit for a batch across trusted, restored projects. Each
 edited caller project sees the planned library sources in either order.
@@ -340,6 +352,7 @@ use --reference Library.dll before edit for each trusted assembly. This
 replaces automatic resolution and cannot accompany --project-references.
 
 ### snapshot
+edit --project-references Specs.cs --replace OLD NEW --preview
 To capture a snapshot, run this in the trusted project directory.
 It requires a successful build with the .NET 10 SDK.
 dotnet msbuild Specs.csproj -t:Build -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath -getResultOutputFile:obj/EditBear.references.json
@@ -371,7 +384,7 @@ or --replace=1,2 in expanded path order. With --in, match whole numbers
 (25 skips 125 and 25.5) and quote strings, e.g. --replace '"old"' '"new"'.
 With a method pattern, require the count in every selected method.
 See edit --help in for --in=8 'Get*' and --details.
-For uneven counts across files see edit --help replace-total.
+For uneven counts across methods or files see edit --help replace-total.
 Use --replace-comment for comments. At a line's first token use relative
 indentation for new blocks. File-wide edits are literal.
 Old must contain non-whitespace text. To remove a blank line, keep
@@ -381,7 +394,6 @@ in PowerShell.
 ### replace-total
 edit 'Item?.cs' --replace-total Old New --preview
 edit 'Item?.cs' --replace-total=12 Old New --apply
-
 Use a file-wide literal when match counts differ across a group of files.
 Preview reports the total for each option, in order. Apply requires a
 positive count after = and checks it again. Each --next starts a group.
@@ -409,6 +421,7 @@ Keep delimiters intact and escape XML special characters. Matching uses
 active branches. Each batch verifies the text outside comments.
 
 ### before after
+edit Store.cs --in Save --before 'Write();' 'Open();' --after 'Write();' 'Close();' --diff
 --before Anchor Text and --after Anchor Text copy the first or last
 nonblank line's indent. Supply one unique, case-sensitive literal anchor.
 One trailing line break ends the inserted text. Each additional break
@@ -425,6 +438,7 @@ everything inside. Preserve line breaks after line comments. Include
 indentation. Use --replace to check old text.
 
 ### in
+edit Cart.cs --in 'Total(int)' --replace 25 30 --diff  # Body only.
 --in Method scopes code edits to the body until another --in or --next.
 edit --details Client.cs --in 'Client.Get*(int)' --replace 25 50 --preview
 edit Client.cs --in=8 'Client.Get*(int)' --replace 25 50 --apply
@@ -435,9 +449,10 @@ ignores case. A pattern selects all matching methods, including overloads.
 Preview first. Add --details before the files for names and line numbers.
 On apply use --in=N for N methods per file, or --in=2,3 for two in the
 first file and three in the second. Counts follow expanded path order.
-Required for --replace-comment, --before, --after, --between and C# local
---rename patterns. Each selected method must satisfy the operation.
---replace=N counts code matches per method. Apply rechecks the selection.
+Required for --replace-total, --replace-comment, --before, --after,
+--between and C# local --rename patterns. Apply rechecks the selection.
+--replace=N requires N code matches in each method. --replace-total=N
+requires N across the group and allows methods with no matches.
 For one exact method keep using --in without a count. Repeat --in for
 different overloads or owners.
 edit Store.cs --in 'Read(int)' --replace 25 30 --in 'Read(string)' --replace 4 6 --apply
@@ -451,6 +466,7 @@ C# body edits preserve #region, #nullable and #pragma warning. Use --in
 with --replace to edit code inside regions. Files with #if are refused.
 VB body edits check syntax. Keep statements on separate lines and avoid
 VB directives. For multiline literal data use --in with --replace.
+
 ### rename
 --summary edit A.cs B.cs --in Get --rename size limit --rename ok valid --apply
 edit A.cs --in 'Get*(int)' --rename size limit --preview
@@ -459,6 +475,8 @@ C# follows captures. Select one unambiguous local per method per step.
 VB needs an exact method and simple arithmetic.
 
 ### extract extract-lines
+edit Cart.cs --in Total --extract ComputeTotal --preview
+edit Cart.cs --in Total --extract-lines 8-14 ComputeTotal --diff
 For simple calculations use --in Total --extract ComputeTotal.
 For C# select whole sibling statements
 with --in Total --extract-lines 8-14 ComputeTotal (one-based file lines).
@@ -470,11 +488,13 @@ Supply one complete method. Add it before inserting calls to its name
 in the same edit. Spacing follows nearby methods.
 
 ### property properties
+edit Row.cs --properties 'int Rank' 'string Name' --preview
 Use --property or --properties in one class. Initializers are optional.
 C# accepts a single expression. VB accepts quoted strings, integers, True,
 False, Nothing, String.Empty or New Object(). Check nullable settings.
 
 ### add-dependency inject
+edit Store.cs --add-dependency IClock --preview  # Updates one class. Use add-dependency for callers.
 --add-dependency updates one class only. Update callers separately.
 For C# use --add-dependency IClock --position 1 to insert first and check
 the project. Use the standalone command to update callers in the same plan.

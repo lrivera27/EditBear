@@ -10,6 +10,7 @@ public class HelpCommandTests
 
     private const string Overview = """
         Use --help COMMAND ... for examples or COMMAND --help for details.
+        Mix commands and edit flags in one lookup with --help rename --rename --next --diff.
         Prefix a write command with --summary for a timed, shareable result.
         Add --reference Library.dll before a semantic command for local metadata.
         Inspect    map, find, definition, definitions, references, callers, focus, inspect, diagnostics
@@ -85,6 +86,9 @@ public class HelpCommandTests
     }
 
     [TestCase("help rename unknown", "Unknown command 'unknown'.")]
+    [TestCase("--help rename --in= --apply", "Unknown command '--in='.")]
+    [TestCase("--help --replace=2 --body=3", "Unknown command '--body=3'.")]
+    [TestCase("--help --diff --apply missing", "Unknown command 'missing'.")]
     [TestCase("help edit replace --wrong", "Unknown edit operation '--wrong'.")]
     [TestCase("edit --help --in=1 --replace=", "Unknown edit operation '--replace='.")]
     [TestCase("install", "Use install --help")]
@@ -100,6 +104,85 @@ public class HelpCommandTests
         Assert.That(result.ExitCode, Is.EqualTo(1));
         Assert.That(result.Output, Is.Empty);
         Assert.That(result.Error, Does.StartWith(message));
+    }
+
+    [Test]
+    public async Task OneLookupDistinguishesMemberAndLocalRenames()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} --help rename --rename --diff";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        var lines = result.Output
+            .ReplaceLineEndings("\n")
+            .TrimEnd()
+            .Split('\n');
+        Assert.That(lines, Has.Length.EqualTo(4));
+        Assert.That(lines[0], Does.StartWith("rename 'Service.Load(int)'"));
+        Assert.That(lines[1], Does.StartWith("--summary edit ").And.Contain("--in Get --rename"));
+        Assert.That(lines[2], Does.StartWith("edit ").And.EndWith("--diff"));
+        Assert.That(lines[3], Does.StartWith("rename ").And.EndWith("--root src --diff"));
+    }
+
+    [Test]
+    public async Task ExamplesCollapseAliasesAndCountedFlagsInFirstRequestedOrder()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} --help --replace=1,2 --next --in=8 --replace --apply --then refactor --in";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        var lines = result.Output
+            .ReplaceLineEndings("\n")
+            .TrimEnd()
+            .Split('\n');
+        Assert.That(lines, Has.Length.EqualTo(4));
+        Assert.That(lines[0], Does.Contain("--replace=2"));
+        Assert.That(lines[1], Does.Contain("--next").And.Contain("--apply"));
+        Assert.That(lines[2], Does.Contain("--in 'Total(int)'"));
+        Assert.That(lines[3], Does.StartWith("refactor ").And.Contain("--then"));
+    }
+
+    [Test]
+    public async Task EditAndThenShowBothKindsOfGrouping()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} --help edit --then";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        Assert.That(result.Output, Does.StartWith("edit ").And.Contain("--next").And.Contain("refactor ").And.Contain("--then"));
+    }
+
+    [TestCase("edit --diff callers", "edit ")]
+    [TestCase("callers edit --diff", "callers ")]
+    [TestCase("edit diff callers", "edit ")]
+    public async Task MixedHelpKeepsCommandOrderWhenEditHasOptions(string arguments, string first)
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} --help {arguments}";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        Assert.That(result.Output, Does.StartWith(first).And.Contain("callers ").And.Contain("--root src --diff"));
+        Assert.That(result.Output, Does.Not.Contain("Hunk ranges").And.Not.Contain("edit --help OPTION"));
     }
 
     [Test]
