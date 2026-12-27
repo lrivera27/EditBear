@@ -64,6 +64,43 @@ public class RefactoringCommandTests
     }
 
     [Test]
+    public void PreviewConfirmsCountsForTheRenamedMethods()
+    {
+        // Arrange
+        var sut = CreateCommand(summary: true);
+        List<string> arguments = ["refactor", "rename", "Item.Read", "Load",
+            "--then", "edit", "Item.cs", "--in", "Load*", "--replace-total", "5", "8",
+            "--root", folder.FullName, "--preview"];
+
+        // Act
+        var exit = sut.Run(arguments);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString(), Does.Contain("--in=1 'Load*' --replace-total=1"));
+        Assert.That(File.ReadAllText(Path.Combine(folder.FullName, "Item.cs")), Is.EqualTo(Original));
+    }
+
+    [Test]
+    public void ScopedTotalUsesTheRenamedMethodInTheCurrentPlan()
+    {
+        // Arrange
+        var sut = CreateCommand(summary: true);
+        List<string> arguments = ["refactor", "rename", "Item.Read", "Load",
+            "--then", "edit", "Item.cs", "--in=1", "Load*", "--replace-total=1", "5", "8",
+            "--root", folder.FullName, "--apply"];
+
+        // Act
+        var exit = sut.Run(arguments);
+
+        // Assert
+        Assert.That(exit, Is.Zero, error.ToString());
+        Assert.That(output.ToString(), Does.Contain("made 1 replacement. Verified 1 file in"));
+        Assert.That(output.ToString(), Does.Not.Contain("--replace-total"));
+        Assert.That(File.ReadAllText(Path.Combine(folder.FullName, "Item.cs")), Is.EqualTo("class Item { int Load() => 8; }"));
+    }
+
+    [Test]
     public void InvalidSourceIsAReadFailureBeforePlanning()
     {
         // Arrange

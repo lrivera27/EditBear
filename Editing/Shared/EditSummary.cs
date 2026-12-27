@@ -66,9 +66,32 @@ public class EditSummary
 
     public List<string> Messages(EditingRequest request, EditingPlan plan)
     {
+        // Apply already requires both counts, so only preview needs the confirmation flags
+        if (!request.Details && IsSingleScopedTotal(request))
+            return request.Apply ? [] : [Confirmation(plan.Groups[0])];
+
         return plan.Groups
             .SelectMany(group => GroupMessages(group, request.Details))
             .ToList();
+    }
+
+    private bool IsSingleScopedTotal(EditingRequest request)
+    {
+        if (request.Groups.Count != 1)
+            return false;
+
+        return request.Groups[0].Operations is [{ Option: "--replace-total", Pattern: true }];
+    }
+
+    private string Confirmation(EditGroupResult group)
+    {
+        var operation = group.Steps[0].Operation;
+        var counts = group.Steps.ConvertAll(step => step.Methods.Count);
+        var uniform = counts.All(count => count == counts[0]);
+        var methods = uniform ? counts[0].ToString() : string.Join(",", counts);
+        var total = group.ReplacementTotals.Values.Single();
+
+        return $"--in={methods} '{operation.Selector}' --replace-total={total}";
     }
 
     private IEnumerable<string> GroupMessages(EditGroupResult group, bool details)

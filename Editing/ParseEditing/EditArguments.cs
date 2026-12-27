@@ -283,7 +283,7 @@ public class EditArguments(IEnumerable<string> arguments, List<string> plannedPa
         if (operation.Selector == null && operation.Local)
             return "Use --in before a local operation.";
 
-        if (operation.Selector != null && option is not ("--replace" or "--replace-comment" or "--before" or "--after" or "--between" or "--rename" or "--extract" or "--extract-lines"))
+        if (operation.Selector != null && option is not ("--replace" or "--replace-total" or "--replace-comment" or "--before" or "--after" or "--between" or "--rename" or "--extract" or "--extract-lines"))
             return "Unsupported operation after --in.";
 
         if (!operation.Pattern && operation.MethodCounts.Count != 0)

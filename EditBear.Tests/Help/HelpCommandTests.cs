@@ -118,6 +118,22 @@ public class HelpCommandTests
         Assert.That(result.Output.Split("List files before edits."), Has.Length.EqualTo(2));
     }
 
+    [Test]
+    public async Task ScopedTotalHelpShowsBothCountGuards()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} edit --help replace-total";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Error, Is.Empty);
+        Assert.That(result.Output, Does.Contain("--in 'Fetch*' --replace-total 25 100 --preview"));
+        Assert.That(result.Output, Does.Contain("--in=8 'Fetch*' --replace-total=12 25 100 --apply"));
+    }
+
     private async Task<CliResult> RunCli()
     {
         sut.Start();

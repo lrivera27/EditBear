@@ -154,7 +154,7 @@ public class EditHelp
             (25 skips 125 and 25.5) and quote strings, e.g. --replace '"old"' '"new"'.
             With a method pattern, require the count in every selected method.
             See edit --help in for --in=8 'Get*' and --details.
-            For uneven counts across files see edit --help replace-total.
+            For uneven counts across methods or files see edit --help replace-total.
             Use --replace-comment for comments. At a line's first token use relative
             indentation for new blocks. File-wide edits are literal.
             Old must contain non-whitespace text. To remove a blank line, keep
@@ -172,7 +172,14 @@ public class EditHelp
             one of the literals if the batch changes that file another way.
             Use --details to see per-file counts. A total cannot detect matches
             moving between files. To enforce a distribution use --replace=1,2.
-            Do not use --replace-total after --in.
+
+            edit Client.cs --in 'Fetch*' --replace-total 25 100 --preview
+            edit Client.cs --in=8 'Fetch*' --replace-total=12 25 100 --apply
+            After --in count code matches across the selected method bodies.
+            A method can have zero, one or several matches. For patterns confirm
+            the selected method count per file with --in=N and the total across
+            the group with --replace-total=N. Every file still needs a change.
+            Totals cannot detect matches moving between methods.
             """,
         "replace-comment" or "comments" => """
             edit ../App/Store.cs --in 'Read(int)' --replace-comment 'old wording' 'new wording' --preview
@@ -211,9 +218,10 @@ public class EditHelp
             Preview first. Add --details before the files for names and line numbers.
             On apply use --in=N for N methods per file, or --in=2,3 for two in the
             first file and three in the second. Counts follow expanded path order.
-            Required for --replace-comment, --before, --after, --between and C# local
-            --rename patterns. Each selected method must satisfy the operation.
-            --replace=N counts code matches per method. Apply rechecks the selection.
+            Required for --replace-total, --replace-comment, --before, --after,
+            --between and C# local --rename patterns. Apply rechecks the selection.
+            --replace=N requires N code matches in each method. --replace-total=N
+            requires N across the group and allows methods with no matches.
             For one exact method keep using --in without a count. Repeat --in for
             different overloads or owners.
             edit Store.cs --in 'Read(int)' --replace 25 30 --in 'Read(string)' --replace 4 6 --apply

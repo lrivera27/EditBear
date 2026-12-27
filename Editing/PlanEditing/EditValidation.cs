@@ -4,45 +4,99 @@ namespace EditBear.Editing;
 
 public class EditValidation
 {
+    private const string DirectiveChange = "Cannot change preprocessor directives or conditional compilation.";
+
     public string? Validate(EditSource before, EditSource after, EditOperation op, List<TextChange> changes)
     {
         var comment = op.Option == "--replace-comment";
         var scoped = op.Selector != null;
 
-        if (!before.Directives.SequenceEqual(after.Directives) && (scoped || !before.Basic))
-            return "Cannot change preprocessor directives or conditional compilation.";
+        if (scoped && !comment)
+        {
+            var extraction = op.Option is "--extract" or "--extract-lines";
+            var ordered = changes
+                .OrderBy(change => change.Span.Start)
+                .ToList();
+
+            return ValidateMethods(before, after, ordered, extraction);
+        }
+
+        if ((scoped || !before.Basic) && !before.Directives.SequenceEqual(after.Directives))
+            return DirectiveChange;
 
         if (comment)
             return ValidateComments(before, after);
 
-        if (!scoped)
-            return op.Member ? after.SyntaxError : null;
+        return op.Member ? after.SyntaxError : null;
+    }
+
+    public string? ValidateMethods(EditSource before, EditSource after, List<TextChange> orderedChanges, bool extraction = false)
+    {
+        if (!before.Directives.SequenceEqual(after.Directives))
+            return DirectiveChange;
 
         if (after.SyntaxError != null)
             return $"syntax error: {after.SyntaxError}";
 
-        if (op.Option is "--extract" or "--extract-lines")
+        if (extraction)
             return null;
 
-        var originalMethods = before.Methods.Select(method => method.Signature);
-        var updatedMethods = after.Methods.Select(method => method.Signature);
+        return PreservesMethods(before.Methods, after.Methods, orderedChanges) ? null : "crosses a method boundary.";
+    }
 
-        if (!originalMethods.SequenceEqual(updatedMethods))
-            return "crosses a method boundary.";
+    private bool PreservesMethods(List<MethodTarget> before, List<MethodTarget> after, List<TextChange> ordered)
+    {
+        if (before.Count != after.Count)
+            return false;
 
-        for (var i = 0; i < before.Methods.Count; i++)
+        // Methods are in source order, so earlier edits never need another scan
+        var first = 0;
+
+        for (var index = 0; index < before.Count; index++)
         {
-            var prior = before.Methods[i];
-            var current = after.Methods[i];
-            var delta = changes
-                .Where(c => prior.Node.Span.Contains(c.Span))
-                .Sum(c => (c.NewText?.Length ?? 0) - c.Span.Length);
+            var prior = before[index];
+            var current = after[index];
 
-            if (current.Node.Span.Length != prior.Node.Span.Length + delta)
-                return "crosses a method boundary.";
+            if (prior.Signature != current.Signature)
+                return false;
+
+            var span = prior.Node.Span;
+            first = FirstChangeAtOrAfter(ordered, first, span.Start);
+            var expected = UpdatedLength(span, ordered, first);
+
+            if (current.Node.Span.Length != expected)
+                return false;
         }
 
-        return null;
+        return true;
+    }
+
+    private int FirstChangeAtOrAfter(List<TextChange> changes, int index, int start)
+    {
+        while (index < changes.Count && changes[index].Span.Start < start)
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    private int UpdatedLength(TextSpan method, List<TextChange> changes, int first)
+    {
+        var length = method.Length;
+
+        for (var index = first; index < changes.Count; index++)
+        {
+            var change = changes[index];
+
+            if (change.Span.Start > method.End)
+                break;
+
+            if (method.Contains(change.Span))
+                length += (change.NewText?.Length ?? 0) - change.Span.Length;
+        }
+
+        return length;
     }
 
     private string? ValidateComments(EditSource before, EditSource after)

@@ -10,11 +10,11 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
     public Result<List<TextChange>> Plan(MethodTarget? method)
     {
         var comments = operation.Option == "--replace-comment";
-        var scope = comments ? method?.Node.FullSpan : method?.Body;
-        var range = scope ?? source.Root.FullSpan;
+        var scope = method?.Node ?? source.Root;
+        var range = comments ? scope.FullSpan : method?.Body ?? scope.FullSpan;
         var old = operation.Values[0].ReplaceLineEndings(source.Newline);
         var value = operation.Values[^1].ReplaceLineEndings(source.Newline);
-        var found = Find(range, old, false);
+        var found = Find(scope, range, old, false);
 
         if (found is not Result<List<TextSpan>>.Success { Value: var matches })
             return found.PropagateFailure<List<TextChange>>();
@@ -25,7 +25,7 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
             case "--after":
                 return Insert(range, matches[0], value);
             case "--between":
-                return Between(range, matches[0], value);
+                return Between(scope, range, matches[0], value);
         }
 
         var changes = new List<TextChange>();
@@ -44,7 +44,7 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
         return new Result<List<TextChange>>.Success(changes);
     }
 
-    private Result<List<TextSpan>> Find(TextSpan range, string literal, bool end)
+    private Result<List<TextSpan>> Find(SyntaxNode scope, TextSpan range, string literal, bool end)
     {
         var anchor = end ? "end anchor" : "anchor";
 
@@ -66,7 +66,7 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
             position = start + 1;
             var match = new TextSpan(start, literal.Length);
 
-            if (Allowed(match))
+            if (Allowed(scope, match))
                 matches.Add(match);
         }
 
@@ -117,35 +117,40 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
         return $"{line.LineNumber + 1}:{offset - line.Start + 1}";
     }
 
-    private bool Allowed(TextSpan span)
+    private bool Allowed(SyntaxNode scope, TextSpan span)
     {
         if (operation.Option == "--replace-comment")
-            return source.Comments.Any(c => c.FullSpan.Contains(span));
+        {
+            var comment = scope.FindTrivia(span.Start);
+
+            return source.IsComment(comment) && comment.FullSpan.Contains(span);
+        }
 
         if (operation.Selector == null)
             return true;
 
-        foreach (var comment in source.Comments.Where(c => c.FullSpan.OverlapsWith(span)))
+        // Query only the enclosing method and the exact candidate span
+        foreach (var trivia in scope.DescendantTrivia(span))
         {
-            if (operation.Option == "--between" && comment.FullSpan == span)
-                return true;
+            if (!trivia.FullSpan.OverlapsWith(span))
+                continue;
 
-            var prefix = source.Text[span.Start..Math.Max(span.Start, comment.FullSpan.Start)];
-
-            if (!span.Contains(comment.FullSpan) || string.IsNullOrWhiteSpace(prefix))
+            if (trivia.IsDirective)
                 return false;
 
-            if (operation.Option == "--replace" && !operation.Values[1].StartsWith(operation.Values[0] + "\n", StringComparison.Ordinal)
-                && !operation.Values[1].StartsWith(operation.Values[0] + "\r", StringComparison.Ordinal))
+            if (source.IsComment(trivia) && !KeepsComment(span, trivia.FullSpan))
                 return false;
         }
 
-        foreach (var token in source.Root.DescendantTokens(span))
+        foreach (var token in scope.DescendantTokens(span))
         {
             if (!token.Span.OverlapsWith(span))
                 continue;
 
-            if (token.Parent is CS.InterpolatedStringTextSyntax or VB.InterpolatedStringTextSyntax or VB.XmlNodeSyntax)
+            var interpolationText = token.Parent is CS.InterpolatedStringTextSyntax or VB.InterpolatedStringTextSyntax;
+            var format = token.Parent is CS.InterpolationFormatClauseSyntax or VB.InterpolationFormatClauseSyntax;
+
+            if (interpolationText || format || token.Parent is VB.XmlNodeSyntax)
                 return false;
 
             if (!span.Contains(token.Span) && (token.Parent is CS.LiteralExpressionSyntax or VB.LiteralExpressionSyntax
@@ -153,9 +158,30 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
                 return false;
         }
 
-        return !source.Root
-            .DescendantTrivia(span)
-            .Any(t => t.IsDirective && t.FullSpan.OverlapsWith(span));
+        return true;
+    }
+
+    private bool KeepsComment(TextSpan match, TextSpan comment)
+    {
+        if (operation.Option == "--between" && comment == match)
+            return true;
+
+        if (!match.Contains(comment))
+            return false;
+
+        var prefix = source.Text[match.Start..comment.Start];
+
+        if (string.IsNullOrWhiteSpace(prefix))
+            return false;
+
+        if (operation.Option is not ("--replace" or "--replace-total"))
+            return true;
+
+        var anchor = operation.Values[0];
+        var replacement = operation.Values[1];
+
+        return replacement.StartsWith(anchor + "\n", StringComparison.Ordinal)
+            || replacement.StartsWith(anchor + "\r", StringComparison.Ordinal);
     }
 
     private string Rebase(TextSpan match, string value)
@@ -203,10 +229,10 @@ public class LiteralEdit(EditSource source, EditOperation operation, int fileInd
         return new Result<List<TextChange>>.Success([change]);
     }
 
-    private Result<List<TextChange>> Between(TextSpan range, TextSpan left, string value)
+    private Result<List<TextChange>> Between(SyntaxNode scope, TextSpan range, TextSpan left, string value)
     {
         var end = operation.Values[1].ReplaceLineEndings(source.Newline);
-        var found = Find(range, end, true);
+        var found = Find(scope, range, end, true);
 
         if (found is not Result<List<TextSpan>>.Success { Value: var right })
             return found.PropagateFailure<List<TextChange>>();

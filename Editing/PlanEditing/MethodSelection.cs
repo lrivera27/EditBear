@@ -2,9 +2,11 @@ using System.IO.Enumeration;
 
 namespace EditBear.Editing;
 
-public class MethodSelection
+public class MethodSelection(EditSource source, bool indexNames = false)
 {
-    public Result<List<MethodTarget>> Select(EditSource source, EditOperation operation, int index)
+    private ILookup<string, MethodTarget>? methodsByName;
+
+    public Result<List<MethodTarget>> Select(EditOperation operation, int index)
     {
         var selector = operation.Selector;
 
@@ -28,7 +30,8 @@ public class MethodSelection
         var name = parts[0]
             .Trim()
             .Split('.');
-        var candidates = source.Methods
+        var methods = Candidates(name[^1], operation.Pattern);
+        var candidates = methods
             .Where(method =>
             {
                 var owner = name.Length == 1 || name.Length == 2 && method.Owner.Equals(name[0], comparison);
@@ -74,5 +77,16 @@ public class MethodSelection
             return new Result<List<MethodTarget>>.Failure($"Method '{selector}' has no body.");
 
         return new Result<List<MethodTarget>>.Success(targets);
+    }
+
+    private IEnumerable<MethodTarget> Candidates(string name, bool pattern)
+    {
+        if (!indexNames || pattern)
+            return source.Methods;
+
+        var comparer = source.Basic ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        methodsByName ??= source.Methods.ToLookup(method => method.Name, comparer);
+
+        return methodsByName[name];
     }
 }

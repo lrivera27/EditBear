@@ -56,6 +56,15 @@ public class EditSource
             : [];
     }
 
+    public EditSource WithChanges(List<TextChange> changes)
+    {
+        var updated = Source
+            .WithChanges(changes)
+            .ToString();
+
+        return new EditSource(Path, updated);
+    }
+
     public TextLine Line(int position) => Source.Lines.GetLineFromPosition(position);
 
     public string Indent(int position)
@@ -105,7 +114,7 @@ public class EditSource
             || value.Contains("@\"") && value.Contains("#if");
     }
 
-    private bool IsComment(SyntaxTrivia trivia)
+    public bool IsComment(SyntaxTrivia trivia)
     {
         return Basic
             ? (V.SyntaxKind)trivia.RawKind is V.SyntaxKind.CommentTrivia or V.SyntaxKind.DocumentationCommentTrivia

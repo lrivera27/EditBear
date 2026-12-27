@@ -7,14 +7,23 @@ public class FileEdit(string path, LocalBindings bindings, bool check)
     public Result<FileEditResult> Plan(string original, List<EditOperation> operations, int index, int previous)
     {
         var source = new EditSource(path, original);
-        var steps = new List<EditStep>();
         var validation = new EditValidation();
+        var independent = new IndependentReplacements(source, validation);
+        var batch = independent.PlanPrefix(operations, index, previous);
+        var steps = new List<EditStep>();
 
-        foreach (var operation in operations)
+        if (batch != null)
+        {
+            source = batch.Updated;
+            steps.AddRange(batch.Steps);
+        }
+
+        // Resume ordered planning at the first dependent or uncertain operation
+        foreach (var operation in operations.Skip(steps.Count))
         {
             var number = previous + steps.Count + 1;
-            var selection = new MethodSelection();
-            var selected = selection.Select(source, operation, index);
+            var selection = new MethodSelection(source);
+            var selected = selection.Select(operation, index);
 
             if (selected is not Result<List<MethodTarget>>.Success { Value: var methods })
                 return Failure(number, selected.PropagateFailure<FileEditResult>().Error);
@@ -24,10 +33,7 @@ public class FileEdit(string path, LocalBindings bindings, bool check)
             if (planned is not Result<List<TextChange>>.Success { Value: var changes })
                 return Failure(number, planned.PropagateFailure<FileEditResult>().Error);
 
-            var text = source.Source
-                .WithChanges(changes)
-                .ToString();
-            var updated = new EditSource(path, text);
+            var updated = source.WithChanges(changes);
             var error = validation.Validate(source, updated, operation, changes);
 
             if (error != null)
