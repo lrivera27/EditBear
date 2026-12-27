@@ -80,12 +80,16 @@ public class SourceWriter
                     return new Result<List<WriteOutcome>>.Failure(busy);
             }
 
-            // No replacement starts until every staged file has passed preflight
-            foreach (var item in batch)
+            // Dependent writes require every destination to be staged before the first change
+            if (!independent)
             {
-                item.Stage();
+                foreach (var item in batch)
+                {
+                    item.Stage();
+                }
             }
 
+            // A stale source invalidates the entire plan, including independent edits
             foreach (var item in batch)
             {
                 var failure = item.CheckOriginal();
@@ -175,7 +179,7 @@ public class SourceWriter
 
         foreach (var item in batch)
         {
-            var outcome = Write(item);
+            var outcome = Write(item, independent);
             outcomes.Add(outcome);
             firstError ??= outcome.Error;
 
@@ -190,12 +194,16 @@ public class SourceWriter
         return new Result<List<WriteOutcome>>.Success(outcomes);
     }
 
-    private WriteOutcome Write(StagedChange item)
+    private WriteOutcome Write(StagedChange item, bool independent)
     {
         string? failure;
 
         try
         {
+            // A staging error belongs to this file when its neighbors can complete independently
+            if (independent)
+                item.Stage();
+
             failure = item.Commit();
         }
         catch (Exception error) when (IsWriteFailure(error))

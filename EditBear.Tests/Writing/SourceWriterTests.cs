@@ -59,6 +59,32 @@ public class SourceWriterTests
     }
 
     [Test]
+    public void StaleIndependentTargetStopsTheBatchBeforeAnyFileIsStaged()
+    {
+        // Arrange
+        var sut = new SourceWriter();
+        var first = Path.Combine(folder.FullName, "First.cs");
+        var second = Path.Combine(folder.FullName, "Second.cs");
+        File.WriteAllText(first, "unchanged");
+        File.WriteAllText(second, "before");
+        var update = new SourceChange { Path = first, Original = sut.Read(first), Text = "updated" };
+        var stale = new SourceChange { Path = second, Original = sut.Read(second), Text = "proposed" };
+        File.WriteAllText(second, "intervening save");
+
+        // Act
+        var result = sut.ApplyIndependent([update, stale]);
+
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .StartsWith("Source changed since planning"));
+        Assert.That(result, Has.Property("HasPartialResult").False);
+        Assert.That(File.ReadAllText(first), Is.EqualTo("unchanged"));
+        Assert.That(File.ReadAllText(second), Is.EqualTo("intervening save"));
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
     [Platform("Win")]
     public void DeviceAndOrdinaryPathsCannotReplaceOneFileTwice()
     {

@@ -69,6 +69,9 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
             if (name.Length > MaximumComponentLength)
                 return "Exceeded Windows directory-name limit.";
 
+            if (OperatingSystem.IsWindows() && rules.Reserved(name))
+                return $"Windows reserved directory name: {name}";
+
             if (File.Exists(directory) || new DirectoryInfo(directory).LinkTarget != null)
                 return $"'{directory}' must be a folder.";
 
@@ -82,7 +85,7 @@ public class ValidateGenerationUseCase(SourceWriter writer, GenerationRules rule
 
         var stem = Path.GetFileNameWithoutExtension(path);
 
-        if (rules.Reserved(stem))
+        if (OperatingSystem.IsWindows() && rules.Reserved(stem))
             return $"Windows reserved filename: {stem}";
 
         var requiresNewFile = !verify && change.Original == null;

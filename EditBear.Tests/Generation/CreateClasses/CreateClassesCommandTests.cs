@@ -93,11 +93,49 @@ public class CreateClassesCommandTests
         Assert.That(root.GetFileSystemInfos(), Is.Empty);
     }
 
+    [TestCase("CON")]
+    [TestCase("LPT1")]
+    [Platform("Linux")]
+    public void WindowsDeviceNamesAreOrdinaryClassFilesOnLinux(string name)
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var file = Path.Combine(root.FullName, name + ".cs");
+
+        // Act
+        var status = sut.Run(["create-classes", root.FullName, "Models", name, "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.Zero, error.ToString());
+        Assert.That(File.Exists(file), Is.True);
+        Assert.That(output.ToString(), Does.Contain("Verified 1 written file"));
+    }
+
+    [TestCase("CON")]
+    [TestCase("LPT1.data")]
+    [Platform("Win")]
+    public void WindowsDeviceFoldersStopTheBatchBeforeWriting(string name)
+    {
+        // Arrange
+        var sut = factory.Create(false, [], output, error);
+        var path = Path.Combine(root.FullName, name);
+
+        // Act
+        var status = sut.Run(["create-classes", root.FullName, "Models", "First",
+            "--next", path, "Other", "Second", "--apply"]);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("Windows reserved directory name"));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(root.GetFileSystemInfos(), Is.Empty);
+    }
+
     [TestCase("--next", "Usage: create-classes")]
     [TestCase("--unknown", "Unknown class option.")]
     [TestCase("--preview", "Usage: specify just one mode.")]
     [TestCase("Repeat", "Multiple class names refer to the same file.")]
-    [TestCase("CON", "Windows reserved filename: CON")]
+    [TestCase("CON", "Windows reserved filename: CON", IncludePlatform = "Win")]
     public void RejectsTheWholeBatchWhenTheLastGroupIsInvalid(string token, string expected)
     {
         // Arrange

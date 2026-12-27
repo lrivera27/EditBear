@@ -20,7 +20,9 @@ public class GenerationRules
 
     public bool Reserved(string name)
     {
-        var upper = name.ToUpperInvariant();
+        var extension = name.IndexOf('.');
+        var stem = extension < 0 ? name : name[..extension];
+        var upper = stem.ToUpperInvariant();
         var device = upper is "CON" or "PRN" or "AUX" or "NUL";
         var port = upper.Length == 4 && upper[..3] is "COM" or "LPT" && "123456789¹²³".Contains(upper[3]);
 
