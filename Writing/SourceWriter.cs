@@ -94,7 +94,7 @@ public class SourceWriter
             if (failure != null)
                 return new Result<List<WriteOutcome>>.Failure(failure);
 
-            return Commit(batch, independent);
+            return Commit(batch, independent, readers);
         }
         catch (Exception error) when (IsWriteFailure(error))
         {
@@ -306,46 +306,133 @@ public class SourceWriter
         return null;
     }
 
-    private Result<List<WriteOutcome>> Commit(List<StagedChange> batch, bool independent)
+    private Result<List<WriteOutcome>> Commit(
+        List<StagedChange> batch,
+        bool independent,
+        ParallelOptions? readers)
     {
-        var outcomes = new List<WriteOutcome>();
-        string? firstError = null;
+        var outcomes = readers == null
+            ? WriteInOrder(batch, independent)
+            : WriteIndependent(batch, readers.MaxDegreeOfParallelism);
+        var failed = outcomes.FirstOrDefault(item => item.Error != null);
 
-        foreach (var item in batch)
-        {
-            var outcome = Write(item, independent);
-            outcomes.Add(outcome);
-            firstError ??= outcome.Error;
-
-            // Stop dependent work while retaining every attempted write in order
-            if (!independent && outcome.Error != null)
-                break;
-        }
-
-        if (firstError != null)
-            return new Result<List<WriteOutcome>>.Failure(firstError, outcomes);
+        if (failed?.Error is string error)
+            return new Result<List<WriteOutcome>>.Failure(error, outcomes);
 
         return new Result<List<WriteOutcome>>.Success(outcomes);
     }
 
-    private WriteOutcome Write(StagedChange item, bool independent)
+    private List<WriteOutcome> WriteInOrder(List<StagedChange> batch, bool independent)
     {
-        string? failure;
+        var outcomes = new List<WriteOutcome>(batch.Count);
 
+        foreach (var item in batch)
+        {
+            var failure = Replace(item, independent);
+            var read = failure == null ? ReadBack(item.Path) : new Result<byte[]>.Failure(failure);
+            var outcome = Verify(item, read);
+            outcomes.Add(outcome);
+
+            // Dependent writes must finish verification before the next replacement
+            if (!independent && outcome.Error != null)
+                break;
+        }
+
+        return outcomes;
+    }
+
+    private List<WriteOutcome> WriteIndependent(List<StagedChange> batch, int maxReaders)
+    {
+        var outcomes = new List<WriteOutcome>(batch.Count);
+
+        foreach (var window in batch.Chunk(maxReaders))
+        {
+            var reads = ReplaceAndRead(window);
+
+            for (var index = 0; index < window.Length; index++)
+            {
+                var outcome = Verify(window[index], reads[index]);
+                outcomes.Add(outcome);
+            }
+        }
+
+        return outcomes;
+    }
+
+    private Result<byte[]>[] ReplaceAndRead(StagedChange[] window)
+    {
+        var reads = new List<Task<Result<byte[]>>>(window.Length);
+        Result<byte[]>[] results;
+
+        try
+        {
+            foreach (var item in window)
+            {
+                // Only the reread can overlap the next ordered replacement
+                var failure = Replace(item, independent: true);
+
+                if (failure != null)
+                {
+                    var rejected = new Result<byte[]>.Failure(failure);
+                    var completed = Task.FromResult<Result<byte[]>>(rejected);
+                    reads.Add(completed);
+
+                    continue;
+                }
+
+                var read = Task.Run(() => ReadBack(item.Path));
+                reads.Add(read);
+            }
+        }
+        finally
+        {
+            // Join every started read before releasing the locks, even on an unexpected failure
+            results = Task
+                .WhenAll(reads)
+                .GetAwaiter()
+                .GetResult();
+        }
+
+        return results;
+    }
+
+    private string? Replace(StagedChange item, bool independent)
+    {
         try
         {
             // A staging error belongs to this file when its neighbors can complete independently
             if (independent)
                 item.Stage();
 
-            failure = item.Commit();
+            return item.Replace();
         }
         catch (Exception error) when (IsWriteFailure(error))
         {
-            failure = error.Message;
+            return error.Message;
         }
+    }
 
-        return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = failure };
+    private Result<byte[]> ReadBack(string path)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+
+            return new Result<byte[]>.Success(bytes);
+        }
+        catch (Exception error) when (IsWriteFailure(error))
+        {
+            return new Result<byte[]>.Failure(error.Message);
+        }
+    }
+
+    private WriteOutcome Verify(StagedChange item, Result<byte[]> read)
+    {
+        var error = read is Result<byte[]>.Success { Value: var bytes }
+            ? item.Verify(bytes)
+            : read.PropagateFailure<WriteOutcome>().Error;
+
+        return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = error };
     }
 
     private bool IsWriteFailure(Exception error) =>

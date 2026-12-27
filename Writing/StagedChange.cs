@@ -60,7 +60,7 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
             .SequenceEqual(Original) ? null : $"Source changed since planning: '{Path}'.";
     }
 
-    public string? Commit()
+    public string? Replace()
     {
         // The target can change between batch preflight and its own replacement
         var failure = CheckOriginal();
@@ -76,8 +76,12 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
         File.Move(temporary, Path, overwrite: Original != null);
         temporaryPath = null;
         Replaced = true;
-        var bytes = File.ReadAllBytes(Path);
 
+        return null;
+    }
+
+    public string? Verify(byte[] bytes)
+    {
         return bytes
             .AsSpan()
             .SequenceEqual(Planned) ? null : $"Verification failed for '{Path}'.";

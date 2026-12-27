@@ -91,7 +91,9 @@ All commands that write files reread each final path and compare its bytes with 
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
-For batches of at least 64 independent replacements, EditBear can run the permission and original-byte checks with up to eight readers. Locks stay on the calling thread. The earliest failing input wins, even if a later file finishes first. All checks must pass before staging begins. Replacements and final verification stay in request order. New files and dependent edits use the sequential checks.
+For batches of at least 64 independent replacements, EditBear can run the permission and original-byte checks with up to eight readers. Locks stay on the calling thread. The earliest failing input wins, even if a later file finishes first. All checks must pass before staging begins. New files and dependent edits use the sequential checks.
+
+For the same independent batches, the writer starts rereading each replaced file while it prepares the next one. It waits for all reads in a group of up to eight files, compares each result with that file’s planned bytes in request order, then starts the next group. All locks stay held through verification. If a reread fails, the report identifies the file as replaced but unverified. Dependent edits still verify each replacement before proceeding.
 
 On Windows even a short read can block the final rename. The `edit` command claims its explicit targets before planning, including during a preview. An overlapping request can stop with a busy path before reading any source. The writer still checks each source and destination under its write lock. External tools and unrelated project scans can still cause I/O failures. Use separate worktrees when possible.
 

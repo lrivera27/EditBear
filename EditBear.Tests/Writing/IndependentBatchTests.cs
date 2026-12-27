@@ -52,6 +52,27 @@ public class IndependentBatchTests
     }
 
     [Test]
+    public void LastReplacementKeepsItsOwnEncodingAndByteCount()
+    {
+        // Arrange
+        var path = Path.Combine(root.FullName, "Last.cs");
+        File.WriteAllText(path, "first", Encoding.BigEndianUnicode);
+        var original = sut.Read(path);
+        changes.Add(new SourceChange { Path = path, Original = original, Text = "OK" });
+
+        // Act
+        var result = sut.ApplyIndependent(changes);
+
+        // Assert
+        var success = result as Result<List<WriteOutcome>>.Success;
+        Assert.That(success?.Value, Has.Count.EqualTo(81));
+        Assert.That(success?.Value[^1].Replaced, Is.True);
+        Assert.That(success?.Value[^1].Error, Is.Null);
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(new byte[] { 0xfe, 0xff, 0, 79, 0, 75 }));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
     public void EarlierByteChangeWinsOverLaterReadErrors()
     {
         // Arrange
@@ -129,6 +150,32 @@ public class IndependentBatchTests
         Assert.That(File.ReadAllText(changes[29].Path), Is.EqualTo("edited 29"));
         Assert.That(File.ReadAllText(changes[30].Path), Is.EqualTo("original"));
         Assert.That(File.ReadAllText(changes[31].Path), Is.EqualTo("edited 31"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    [Platform("Win")]
+    public void FailuresInSeparateGroupsLeaveAnOrderedReceiptForEveryFile()
+    {
+        // Arrange
+        using var first = File.Open(changes[7].Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var second = File.Open(changes[8].Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var third = File.Open(changes[72].Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var result = sut.ApplyIndependent(changes);
+
+        // Assert
+        var failure = result as Result<List<WriteOutcome>>.Failure;
+        var failedWrites = failure?.PartialResult?.Where(outcome => outcome.Error != null);
+        var errors = failedWrites?.Select(outcome => Path.GetFileName(outcome.Path));
+        Assert.That(failure?.PartialResult, Has.Count.EqualTo(FileCount));
+        Assert.That(errors, Is.EqualTo(new[] { "File7.cs", "File8.cs", "File72.cs" }));
+        Assert.That(failure?.PartialResult?[^1].Replaced, Is.True);
+        Assert.That(File.ReadAllText(changes[7].Path), Is.EqualTo("original"));
+        Assert.That(File.ReadAllText(changes[8].Path), Is.EqualTo("original"));
+        Assert.That(File.ReadAllText(changes[72].Path), Is.EqualTo("original"));
+        Assert.That(File.ReadAllText(changes[^1].Path), Is.EqualTo("edited 79"));
         Assert.That(root.GetFiles("*.tmp"), Is.Empty);
     }
 
