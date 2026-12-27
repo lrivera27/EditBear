@@ -96,7 +96,7 @@ public class ResolveEditHelpUseCase : IUseCase<List<string>, string>
             to include loose C# files and comment-only edits. Local renames and
             statement extractions always check C#. For loose files outside the
             working tree, checks use their containing folder. VB is not compiled.
-            Restored projects can resolve packages and simple C# siblings automatically.
+            Restored projects resolve packages and C# library dependencies automatically.
             See edit --help project-references. To select assemblies yourself, put
             --reference Library.dll before edit for each trusted dependency.
 
@@ -120,26 +120,29 @@ public class ResolveEditHelpUseCase : IUseCase<List<string>, string>
             enable compiler checks or run a build. Verified refers to written bytes.
             """,
         "project-references" => """
-            edit Specs/PricingTests.cs --replace 'Post()' 'Post(2)' --apply
-            edit --project-references Specs/PricingTests.cs --replace 20 21 --preview
+            edit Core/Rule.cs --replace 'Read()' 'Read(int n)' --next Tests/RuleTests.cs --replace 'Read()' 'Read(2)' --preview
+            edit --project-references Tests/RuleTests.cs --replace 20 21 --preview
 
-            Start with ordinary edit on a trusted, restored C# project. It can use
-            obj/project.assets.json and project.nuget.cache before the project builds.
-            It checks the final batch for new compiler errors. Use --project-references
-            for one project when the edited source must compile without any errors.
-            That option requires a valid obj/EditBear.references.json if present.
-            With no snapshot it accepts a verified local restore.
+            Use ordinary edit for a batch across trusted, restored projects. Each
+            caller sees the planned library sources in either order. EditBear checks
+            for new compiler errors before writing. No intermediate build is needed.
 
-            Restore support covers simple net10.0 or net8.0 SDK projects, literal
-            PackageReference versions, namespace imports and direct C# project
-            references without dependencies. Use the default cache or set NUGET_PACKAGES
-            to the same absolute local folder used for restore. For net8.0 the SDK
-            must have one matching .NET 8 targeting pack. No aliases, linked paths,
-            inherited build settings, conditions or generators are evaluated.
-            For other projects pass trusted --reference DLLs before edit or use
-            a snapshot. Do not combine --reference with --project-references.
+            Restore uses obj/project.assets.json and project.nuget.cache, the default
+            cache or matching NUGET_PACKAGES, literal package versions and simple
+            namespace imports. Direct and transitive C# library references must share
+            one net10.0 or net8.0 target. The net8.0 check requires one installed
+            matching targeting pack. Keep project references unconditional and unaliased.
+            Custom MSBuild logic, generated sources and linked items need separate
+            verification. Build and test afterward.
 
-            To capture a snapshot, run this yourself in the trusted project directory.
+            For one error-free project use --project-references. It requires a valid
+            obj/EditBear.references.json when present, or a verified restore otherwise.
+            For a build snapshot see edit --help snapshot. For explicit references
+            use --reference Library.dll before edit for each trusted assembly. This
+            replaces automatic resolution and cannot accompany --project-references.
+            """,
+        "snapshot" => """
+            To capture a snapshot, run this in the trusted project directory.
             It requires a successful build with the .NET 10 SDK.
             dotnet msbuild Specs.csproj -t:Build -getItem:ReferencePath -getProperty:MSBuildProjectFullPath,TargetPath -getResultOutputFile:obj/EditBear.references.json
 

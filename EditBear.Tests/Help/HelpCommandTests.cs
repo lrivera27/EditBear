@@ -102,6 +102,36 @@ public class HelpCommandTests
         Assert.That(result.Error, Does.StartWith(message));
     }
 
+    [Test]
+    public async Task ProjectHelpShowsAnEditBatchWithoutBuildSnapshotCommands()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} edit --help project-references";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Output, Does.Contain("--next Tests/RuleTests.cs").And.Contain("edit --help snapshot"));
+        Assert.That(result.Output, Does.Not.Contain("dotnet msbuild"));
+    }
+
+    [Test]
+    public async Task SnapshotHelpIncludesBothSupportedCaptureCommands()
+    {
+        // Arrange
+        sut.StartInfo.Arguments = $"{SutPath} edit --help snapshot";
+
+        // Act
+        var result = await RunCli();
+
+        // Assert
+        Assert.That(result.ExitCode, Is.Zero);
+        Assert.That(result.Output, Does.Contain("dotnet msbuild Specs.csproj -t:Build -getItem:ReferencePath"));
+        Assert.That(result.Output, Does.Contain("dotnet msbuild Specs.csproj -t:Build -p:PreserveCompilationContext=true"));
+    }
+
     [TestCase("edit --help apply preview next")]
     [TestCase("help edit --apply --preview --next")]
     public async Task AliasesShareOneEditSection(string arguments)

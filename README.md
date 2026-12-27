@@ -30,7 +30,9 @@ The skill uses `${CLAUDE_SKILL_DIR}` to find the DLL. [Claude Code 2.1.69](https
 | Find code and nearby tests | `focus SaveOrder OrderStore` |
 | Preview an edit across many files | `edit --compact 'Shop/Client*.cs' --in Read --replace 25 30 --preview` |
 | Edit the same path in three projects | `--summary edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply` |
+| [Check a library and its tests together](design.md#editing-a-restored-test-project) | `edit Core/Rule.cs --replace 'Read()' 'Read(int n)' --next Tests/RuleTests.cs --replace 'Read()' 'Read(2)' --preview` |
 | Check the number of bound C# calls | `callers 'Store.Get*(int)' --count` |
+| Rename a C# enum member and its bound uses | `rename Color.Red Crimson --preview` |
 | Rename C# locals, including captured references | `edit Client.cs --in 'Get*' --rename pageSize maxRows --preview` |
 | Update comments across C# and VB.NET | `edit A.cs B.vb --in 'Get*' --replace-comment v25 v26 --preview` |
 | Change C# signatures and bound calls | `change-signature 'Store.Get*(int)' --add 'bool trace' --argument false --preview` |

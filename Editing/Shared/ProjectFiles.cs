@@ -1,9 +1,20 @@
+using System.Text.RegularExpressions;
 using EditBear.Writing;
 
 namespace EditBear.Editing;
 
 public class ProjectFiles
 {
+    private const string Imports = "global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
+
+    public static SourceChange? ImplicitUsings(string options)
+    {
+        if (!Regex.IsMatch(options, @"<ImplicitUsings>\s*(?:enable|true)\s*</ImplicitUsings>", RegexOptions.IgnoreCase))
+            return null;
+
+        return new SourceChange { Path = "ImplicitUsings.g.cs", Original = Imports, Text = Imports };
+    }
+
     public List<SourceChange> ReadFiles(
         DirectoryInfo folder,
         List<SourceChange> changes,

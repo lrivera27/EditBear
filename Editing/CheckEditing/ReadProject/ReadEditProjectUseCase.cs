@@ -1,12 +1,7 @@
-using System.Text.RegularExpressions;
-using EditBear.Writing;
-
 namespace EditBear.Editing;
 
 public class ReadEditProjectUseCase : IUseCase<EditProject, ReadEditProjectResult>
 {
-    private const string Imports = "global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
-
     public Result<ReadEditProjectResult> Execute(EditProject request)
     {
         try
@@ -18,8 +13,10 @@ public class ReadEditProjectUseCase : IUseCase<EditProject, ReadEditProjectResul
             var project = request.References.Project;
             var options = project == null ? "" : File.ReadAllText(project);
 
-            if (Regex.IsMatch(options, @"<ImplicitUsings>\s*(?:enable|true)\s*</ImplicitUsings>", RegexOptions.IgnoreCase))
-                sources.Add(new SourceChange { Path = "ImplicitUsings.g.cs", Original = Imports, Text = Imports });
+            var imports = ProjectFiles.ImplicitUsings(options);
+
+            if (imports != null)
+                sources.Add(imports);
 
             // Prefer a captured build only for explicit project reference checks
             var snapshot = SnapshotProject(request);

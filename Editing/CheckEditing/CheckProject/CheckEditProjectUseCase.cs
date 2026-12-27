@@ -10,26 +10,23 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
 {
     private const int MaxSymbols = 4;
     private const string Invalid = "Could not verify restored inputs. Use --reference Library.dll or see edit --help project-references.";
+    private readonly Dictionary<string, CompiledLibrary> verifiedLibraries = new(SourcePaths.Comparer);
 
     public Result<Unit> Execute(CheckEditProjectRequest request)
     {
         try
         {
-            // Add explicit imports to a private compilation input list
-            var inputs = request.Libraries;
-            var sources = SourcesWithImports(request.Project.Sources, inputs.Imports);
+            // Resolve the project's imports and compiler references
+            var project = PrepareSources(request.Project.Sources, request.Libraries);
 
-            // Reuse assembly references across the projects in this command
-            var resolved = metadata.Resolve(sources, inputs);
+            // Read each dependency once, including proposed edits from every group
+            var loaded = ReadDependencies(request.Libraries, request.Project.Changes);
 
-            // Preserve original and proposed references for sibling projects
-            var included = IncludeSiblings(inputs, resolved, request.Project.Changes);
+            if (loaded is not Result<Dictionary<string, ProjectSources>>.Success { Value: var dependencies })
+                return loaded.PropagateFailure<Unit>();
 
-            if (included is not Result<ProjectMetadata>.Success { Value: var libraries })
-                return included.PropagateFailure<Unit>();
-
-            // Check all reachable compilation branches against the same source snapshot
-            var error = Verify(sources, libraries, request.Project.Strict);
+            // Check the entire graph under each reachable combination of symbols
+            var error = Verify(project, dependencies, request.Project.Strict);
 
             return Result<Unit>.FromValidation(Unit.Value, error);
         }
@@ -38,6 +35,14 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
         {
             return new Result<Unit>.Failure(exception.Message);
         }
+    }
+
+    private ProjectSources PrepareSources(List<SourceChange> files, ProjectLibraries inputs)
+    {
+        var sources = SourcesWithImports(files, inputs.Imports);
+        var assemblies = metadata.Resolve(sources, inputs);
+
+        return new ProjectSources { Files = sources, Assemblies = assemblies, Dependencies = inputs.Siblings };
     }
 
     private List<SourceChange> SourcesWithImports(List<SourceChange> sources, List<string> imports)
@@ -51,63 +56,93 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
         return [.. sources, generated];
     }
 
-    private Result<ProjectMetadata> IncludeSiblings(
-        ProjectLibraries inputs,
-        List<MetadataReference> resolved,
-        List<SourceChange> changes)
+    private Result<Dictionary<string, ProjectSources>> ReadDependencies(ProjectLibraries inputs, List<SourceChange> changes)
     {
-        var result = new ProjectMetadata { Current = [.. resolved], Original = [.. resolved] };
-        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        var dependencies = new Dictionary<string, ProjectSources>(SourcePaths.Comparer);
 
-        foreach (var project in inputs.Siblings)
+        foreach (var path in inputs.Siblings)
         {
-            var settings = XDocument.Load(project);
-            var directory = new FileInfo(project).Directory;
-            var framework = settings
-                .Descendants("TargetFramework")
-                .FirstOrDefault()?.Value;
-            var conditional = settings
-                .Descendants()
-                .Attributes("Condition")
-                .Any();
-            var hasReferences = settings
-                .Descendants()
-                .Any(element => element.Name == "ProjectReference" || element.Name == "PackageReference");
+            var restored = inputs.RestoredProjects.GetValueOrDefault(path);
+            var sources = ReadLibrary(path, inputs.Framework, restored, changes);
 
-            var unsupportedOutput = settings
-                .Descendants("OutputType")
-                .Select(element => element.Value.Trim())
-                .Any(kind => !kind.Equals("Library", StringComparison.OrdinalIgnoreCase));
+            if (sources is not Result<ProjectSources>.Success { Value: var library })
+                return sources.PropagateFailure<Dictionary<string, ProjectSources>>();
 
-            if (directory == null || hasReferences || conditional || unsupportedOutput || framework != inputs.Framework)
-                return new Result<ProjectMetadata>.Failure(Invalid);
-
-            var files = new ProjectFiles().ReadFiles(directory, changes);
-            var trees = files.Select(f => CSharpSyntaxTree.ParseText(f.Text, path: f.Path));
-            var old = files.Select(f => CSharpSyntaxTree.ParseText(f.Original ?? f.Text, path: f.Path));
-            var name = Path.GetFileNameWithoutExtension(project);
-            var frameworkOnly = new ProjectLibraries { Framework = inputs.Framework };
-            var libraries = metadata.Resolve(files, frameworkOnly);
-            var compilation = CSharpCompilation.Create(name, trees, libraries, options);
-            var original = CSharpCompilation.Create(name, old, libraries, options);
-            var error = compilation
-                .GetDiagnostics()
-                .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
-
-            if (error != null)
-                return new Result<ProjectMetadata>.Failure($"compiler error {error}");
-
-            var currentReference = compilation.ToMetadataReference();
-            var originalReference = original.ToMetadataReference();
-            result.Current.Add(currentReference);
-            result.Original.Add(originalReference);
+            dependencies.Add(path, library);
         }
 
-        return new Result<ProjectMetadata>.Success(result);
+        return new Result<Dictionary<string, ProjectSources>>.Success(dependencies);
     }
 
-    private string? Verify(List<SourceChange> files, ProjectMetadata metadata, bool strict)
+    private Result<ProjectSources> ReadLibrary(
+        string path,
+        string? framework,
+        ProjectLibraries? libraries,
+        List<SourceChange> changes)
     {
+        var settings = File.ReadAllText(path);
+        var project = XDocument.Parse(settings);
+        var directory = new FileInfo(path).Directory;
+
+        if (directory == null)
+            return new Result<ProjectSources>.Failure($"{path}: {Invalid}");
+
+        var checkedInputs = LibraryInputs(project, framework, libraries);
+
+        if (checkedInputs == null)
+            return new Result<ProjectSources>.Failure($"{path}: {Invalid}");
+
+        var files = new ProjectFiles().ReadFiles(directory, changes);
+        var imports = ProjectFiles.ImplicitUsings(settings);
+
+        if (imports != null)
+            files.Add(imports);
+
+        var sources = PrepareSources(files, checkedInputs);
+
+        return new Result<ProjectSources>.Success(sources);
+    }
+
+    private ProjectLibraries? LibraryInputs(XDocument project, string? framework, ProjectLibraries? restored)
+    {
+        var target = project
+            .Descendants("TargetFramework")
+            .FirstOrDefault()?.Value;
+
+        if (target == null || target != framework)
+            return null;
+
+        var conditional = project
+            .Descendants()
+            .Attributes("Condition")
+            .Any();
+
+        if (conditional)
+            return null;
+
+        var output = project
+            .Descendants("OutputType")
+            .Select(element => element.Value.Trim());
+
+        if (output.Any(kind => !kind.Equals("Library", StringComparison.OrdinalIgnoreCase)))
+            return null;
+
+        if (restored != null)
+            return restored;
+
+        // Only a framework-only library can be checked without a restore
+        var needsRestore = project
+            .Descendants()
+            .Any(element => element.Name == "ProjectReference" || element.Name == "PackageReference");
+
+        return needsRestore ? null : new ProjectLibraries { Framework = framework };
+    }
+
+    private string? Verify(ProjectSources project, Dictionary<string, ProjectSources> dependencies, bool strict)
+    {
+        var files = dependencies.Values
+            .SelectMany(library => library.Files)
+            .Concat(project.Files);
         var conditional = files
             .Where(f => f.Text.Contains('#'))
             .Select(f => CSharpSyntaxTree.ParseText(f.Text, path: f.Path))
@@ -143,21 +178,181 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
                 .Where((s, i) => (mask & 1 << i) != 0)
                 .ToList();
             var options = new CSharpParseOptions(preprocessorSymbols: active);
-            var trees = files
+            var checkedLibraries = CompileDependencies(project, dependencies, options);
+
+            if (checkedLibraries is not Result<ProjectMetadata>.Success { Value: var references })
+            {
+                var failure = checkedLibraries.PropagateFailure<Unit>();
+
+                return ConfigurationError(symbols, active, failure.Error);
+            }
+
+            var trees = project.Files
                 .Select(f => CSharpSyntaxTree.ParseText(f.Text, options, f.Path))
                 .ToList();
-            var taken = trees
-                .SelectMany(Branches)
-                .Where(b => b.BranchTaken)
-                .Select(Key);
-            pending.ExceptWith(taken);
-            var issue = Compare(files, trees, options, metadata, strict);
+
+            if (pending.Count > 0)
+            {
+                var taken = TakenBranches(trees, references.Current);
+                pending.ExceptWith(taken);
+            }
+
+            var issue = Compare(project.Files, trees, references, strict);
 
             if (issue != null)
-                return symbols.Count == 0 ? issue : $"Failed compiler check during conditional compilation with {string.Join(", ", active)} defined. {issue}";
+                return ConfigurationError(symbols, active, issue);
         }
 
         return pending.Count == 0 ? null : "Cannot verify conditional compilation. An edited branch is unreachable.";
+    }
+
+    private string ConfigurationError(List<string> symbols, List<string> active, string issue)
+    {
+        if (symbols.Count == 0)
+            return issue;
+
+        return $"Failed compiler check during conditional compilation with {string.Join(", ", active)} defined. {issue}";
+    }
+
+    private IEnumerable<string> TakenBranches(List<SyntaxTree> trees, List<MetadataReference> references)
+    {
+        return references
+            .OfType<CompilationReference>()
+            .SelectMany(reference => reference.Compilation.SyntaxTrees)
+            .Concat(trees)
+            .SelectMany(Branches)
+            .Where(branch => branch.BranchTaken)
+            .Select(Key);
+    }
+
+    private Result<ProjectMetadata> CompileDependencies(
+        ProjectSources project,
+        Dictionary<string, ProjectSources> dependencies,
+        CSharpParseOptions options)
+    {
+        foreach (var path in project.Dependencies)
+        {
+            var sources = dependencies[path];
+            var references = References(sources);
+            var library = CompileLibrary(path, sources.Files, references, options);
+
+            if (library is not Result<CompiledLibrary>.Success { Value: var verified })
+                return library.PropagateFailure<ProjectMetadata>();
+
+            verifiedLibraries[path] = verified;
+        }
+
+        var resolved = References(project);
+
+        return new Result<ProjectMetadata>.Success(resolved);
+    }
+
+    private ProjectMetadata References(ProjectSources sources)
+    {
+        var references = new ProjectMetadata { Current = [.. sources.Assemblies], Original = [.. sources.Assemblies] };
+
+        foreach (var project in sources.Dependencies)
+        {
+            var library = verifiedLibraries[project];
+            references.Current.Add(library.Current);
+            references.Original.Add(library.Original);
+        }
+
+        return references;
+    }
+
+    private Result<CompiledLibrary> CompileLibrary(
+        string path,
+        List<SourceChange> files,
+        ProjectMetadata dependencies,
+        CSharpParseOptions parseOptions)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+
+        if (verifiedLibraries.TryGetValue(path, out var previousBuild) && Unchanged(previousBuild, files, dependencies, parseOptions))
+            return new Result<CompiledLibrary>.Success(previousBuild);
+
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.Text, parseOptions, file.Path));
+        var current = CSharpCompilation.Create(name, trees, dependencies.Current, options);
+        var diagnostics = new CompilerErrors();
+        var error = diagnostics
+            .Ordered(current)
+            .FirstOrDefault();
+
+        if (error != null)
+            return new Result<CompiledLibrary>.Failure($"compiler error {error}");
+
+        var original = OriginalCompilation(current, files, dependencies);
+        var proposed = current.ToMetadataReference();
+        var previous = original == current ? proposed : original.ToMetadataReference();
+        var result = new CompiledLibrary { Current = proposed, Original = previous };
+
+        return new Result<CompiledLibrary>.Success(result);
+    }
+
+    private bool Unchanged(
+        CompiledLibrary library,
+        List<SourceChange> files,
+        ProjectMetadata dependencies,
+        CSharpParseOptions options)
+    {
+        var current = library.Current.Compilation;
+        var original = library.Original.Compilation;
+
+        if (!current.References.SequenceEqual(dependencies.Current))
+            return false;
+
+        if (!original.References.SequenceEqual(dependencies.Original))
+            return false;
+
+        if (current.SyntaxTrees.Any(tree => !tree.Options.Equals(options)))
+            return false;
+
+        var paths = files.Select(file => file.Path);
+        var previousPaths = current.SyntaxTrees.Select(tree => tree.FilePath);
+
+        if (!previousPaths.SequenceEqual(paths))
+            return false;
+
+        var proposed = files.Select(file => file.Text);
+        var baseline = files.Select(file => file.Original ?? file.Text);
+        var currentText = current.SyntaxTrees.Select(SourceText);
+        var originalText = original.SyntaxTrees.Select(SourceText);
+
+        return currentText.SequenceEqual(proposed) && originalText.SequenceEqual(baseline);
+    }
+
+    private string SourceText(SyntaxTree tree)
+    {
+        return tree
+            .GetText()
+            .ToString();
+    }
+
+    private CSharpCompilation OriginalCompilation(
+        CSharpCompilation compilation,
+        List<SourceChange> files,
+        ProjectMetadata dependencies)
+    {
+        var previous = dependencies.Current.SequenceEqual(dependencies.Original)
+            ? compilation
+            : compilation.WithReferences(dependencies.Original);
+        var trees = compilation.SyntaxTrees;
+
+        for (var index = 0; index < files.Count; index++)
+        {
+            var file = files[index];
+
+            if (file.Original == null || file.Original == file.Text)
+                continue;
+
+            var tree = trees[index];
+            var original = CSharpSyntaxTree.ParseText(file.Original, (CSharpParseOptions)tree.Options, tree.FilePath);
+            previous = previous.ReplaceSyntaxTree(tree, original);
+        }
+
+        return previous;
     }
 
     private IEnumerable<BranchingDirectiveTriviaSyntax> Branches(SyntaxTree tree)
@@ -175,7 +370,6 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
     private string? Compare(
         List<SourceChange> files,
         List<SyntaxTree> trees,
-        CSharpParseOptions parseOptions,
         ProjectMetadata metadata,
         bool strict)
     {
@@ -197,18 +391,7 @@ public class CheckEditProjectUseCase(EditCompilation metadata) : IUseCase<CheckE
         if (strict)
             return $"compiler error {errors[0]}";
 
-        var previous = compilation.WithReferences(metadata.Original);
-
-        for (var i = 0; i < files.Count; i++)
-        {
-            var file = files[i];
-
-            if (file.Text == file.Original || file.Original == null)
-                continue;
-
-            var old = CSharpSyntaxTree.ParseText(file.Original, parseOptions, file.Path);
-            previous = previous.ReplaceSyntaxTree(trees[i], old);
-        }
+        var previous = OriginalCompilation(compilation, files, metadata);
 
         return diagnostics.Compare(previous, errors);
     }
