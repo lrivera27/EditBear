@@ -1,11 +1,10 @@
 using System.Text;
-using EditBear.ExtractEnums;
-using EditBear.FileEdits;
+using EditBear.Generation;
 using NUnit.Framework;
 
 namespace EditBear.Tests.ExtractEnums;
 
-[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class ExtractEnumsTests
 {
     private const string Source = """
@@ -59,6 +58,8 @@ public class ExtractEnumsTests
         }
         """;
 
+    private readonly StringWriter output = new();
+    private readonly StringWriter error = new();
     private string _directory = string.Empty;
     private string SourcePath => Path.Combine(_directory, "ClassDefinition.cs");
     private string TypesDirectory => Path.Combine(_directory, "Types");
@@ -73,6 +74,9 @@ public class ExtractEnumsTests
     [TearDown]
     public void TearDown()
     {
+        output.Dispose();
+        error.Dispose();
+
         if (_directory.Length > 0 && Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
@@ -86,7 +90,7 @@ public class ExtractEnumsTests
         var original = Source.ReplaceLineEndings(lineBreak) + lineBreak;
         File.WriteAllText(SourcePath, original, new UTF8Encoding(emitBom));
 
-        var result = Execute(new List<string>
+        var status = Execute(new List<string>
         {
             "ClassAccessibility",
             "ClassModifier",
@@ -99,8 +103,11 @@ public class ExtractEnumsTests
         var modifier = File.ReadAllText(modifierPath);
         var beginsWithBom = File.ReadAllBytes(SourcePath).AsSpan().StartsWith(Encoding.UTF8.GetPreamble());
 
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
-        Assert.That(result.FilePaths, Is.EqualTo(new List<string> { accessibilityPath, modifierPath }));
+        Assert.That(status, Is.Zero, error.ToString());
+        var paths = output
+            .ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.That(paths, Is.EqualTo(new List<string> { accessibilityPath, modifierPath, "Verified 3 written files against the plan." }));
         Assert.That(accessibility, Is.EqualTo(AccessibilitySource.ReplaceLineEndings(lineBreak) + lineBreak));
         Assert.That(modifier, Does.Contain("namespace EditBear.Sample;" + lineBreak));
         Assert.That(modifier, Does.Contain("internal enum ClassModifier"));
@@ -119,13 +126,13 @@ public class ExtractEnumsTests
     public void Execute_WithAnUnextractableName_LeavesTheEntireBatchUntouched(string name)
     {
         var original = File.ReadAllText(SourcePath);
-        var result = Execute(new List<string>
+        var status = Execute(new List<string>
         {
             "ClassAccessibility",
             name,
         });
 
-        Assert.That(result.Succeeded, Is.False);
+        Assert.That(status, Is.EqualTo(1));
         Assert.That(File.ReadAllText(SourcePath), Is.EqualTo(original));
         Assert.That(Directory.Exists(TypesDirectory), Is.False);
     }
@@ -139,13 +146,13 @@ public class ExtractEnumsTests
         Directory.CreateDirectory(TypesDirectory);
         File.WriteAllText(conflict, conflictingSource);
 
-        var result = Execute(new List<string>
+        var status = Execute(new List<string>
         {
             "ClassAccessibility",
             "ClassModifier",
         });
 
-        Assert.That(result.Succeeded, Is.False);
+        Assert.That(status, Is.EqualTo(1));
         Assert.That(File.ReadAllText(SourcePath), Is.EqualTo(original));
         Assert.That(File.ReadAllText(conflict), Is.EqualTo(conflictingSource));
         Assert.That(File.Exists(Path.Combine(TypesDirectory, "ClassAccessibility.cs")), Is.False);
@@ -165,11 +172,11 @@ public class ExtractEnumsTests
             "ClassModifier",
         };
 
-        var result = Execute(names);
+        var status = Execute(names);
         var remaining = File.ReadAllText(SourcePath);
         Execute(names);
 
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
+        Assert.That(status, Is.Zero, error.ToString());
         Assert.That(File.ReadAllText(existing), Is.EqualTo(existingSource));
         Assert.That(File.Exists(Path.Combine(TypesDirectory, "ClassModifier.cs")), Is.True);
         Assert.That(remaining, Does.Not.Contain("enum ClassAccessibility"));
@@ -184,9 +191,9 @@ public class ExtractEnumsTests
     public void Execute_WithUnsupportedContext_LeavesSourceUntouched(string source)
     {
         File.WriteAllText(SourcePath, source);
-        var result = Execute(new List<string> { "Status" });
+        var status = Execute(new List<string> { "Status" });
 
-        Assert.That(result.Succeeded, Is.False);
+        Assert.That(status, Is.EqualTo(1));
         Assert.That(File.ReadAllText(SourcePath), Is.EqualTo(source));
         Assert.That(Directory.Exists(TypesDirectory), Is.False);
     }
@@ -199,9 +206,9 @@ public class ExtractEnumsTests
             + "\npublic enum Status\n{\n    Active,\n}\n\npublic class Unrelated\n{\n}\n";
         File.WriteAllText(SourcePath, source);
 
-        var result = Execute(new List<string> { "Status" });
+        var status = Execute(new List<string> { "Status" });
 
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
+        Assert.That(status, Is.Zero, error.ToString());
         Assert.That(File.ReadAllText(SourcePath), Does.Not.Contain("Status description."));
         var destination = Path.Combine(TypesDirectory, "Status.cs");
         Assert.That(File.ReadAllText(destination), Does.Contain(documentation));
@@ -221,9 +228,9 @@ public class ExtractEnumsTests
         original.AddRange(encoding.GetBytes("\n\npublic enum Status\n{\n    Active,\n}\n"));
         File.WriteAllBytes(SourcePath, original.ToArray());
 
-        var result = Execute(new List<string> { "Status" });
+        var status = Execute(new List<string> { "Status" });
 
-        Assert.That(result.Succeeded, Is.False);
+        Assert.That(status, Is.EqualTo(1));
         Assert.That(File.ReadAllBytes(SourcePath), Is.EqualTo(original));
         Assert.That(Directory.Exists(TypesDirectory), Is.False);
     }
@@ -234,22 +241,18 @@ public class ExtractEnumsTests
         var sibling = SourcePath + ".editbear-backup";
         File.WriteAllText(sibling, "unrelated");
 
-        var result = Execute(["ClassAccessibility"]);
+        var status = Execute(["ClassAccessibility"]);
 
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
+        Assert.That(status, Is.Zero, error.ToString());
         Assert.That(File.ReadAllText(sibling), Is.EqualTo("unrelated"));
         Assert.That(Directory.GetFiles(_directory), Is.EquivalentTo(new[] { SourcePath, sibling }));
     }
 
     [TestCase(false)]
     [TestCase(true)]
+    [Platform("Win")]
     public void Execute_WhenReplacementIsBlocked_LeavesOnlyOriginalFiles(bool existingOutput)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Ignore("Windows file sharing controls replacement.");
-        }
-
         if (existingOutput)
         {
             Directory.CreateDirectory(TypesDirectory);
@@ -260,29 +263,19 @@ public class ExtractEnumsTests
         var files = Directory.GetFiles(_directory, "*", SearchOption.AllDirectories);
         using var reader = File.OpenRead(SourcePath);
 
-        var result = Execute(["ClassAccessibility", "ClassModifier"]);
+        var status = Execute(["ClassAccessibility", "ClassModifier"]);
 
-        Assert.That(result.Succeeded, Is.False);
-        Assert.That(result.Error, Does.Contain(SourcePath));
+        Assert.That(status, Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain(SourcePath));
         Assert.That(File.ReadAllBytes(SourcePath), Is.EqualTo(original));
         Assert.That(Directory.GetFiles(_directory, "*", SearchOption.AllDirectories), Is.EquivalentTo(files));
     }
 
-    private FileEditResult Execute(List<string> names)
+    private int Execute(List<string> names)
     {
-        var request = new FileExtractionRequest
-        {
-            SourcePath = SourcePath,
-            Names = names,
-            DeclarationKind = "enum",
-            DestinationSubdirectory = "Types",
-        };
+        var factory = new GenerationFactory();
+        var sut = factory.Create(false, [], output, error);
 
-        var source = new SourceEditPlanner();
-        var planExtraction = new PlanFileExtractionUseCase(source);
-        var extractor = new CSharpEnumExtractor();
-        var applyEdits = ApplyFileEditsUseCase.Create();
-        var orchestrator = new ExtractEnumsOrchestrator(planExtraction, extractor, applyEdits);
-        return orchestrator.Orchestrate([request], preview: false);
+        return sut.Run(["extract-enums", SourcePath, .. names]);
     }
 }

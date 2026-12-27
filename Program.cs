@@ -1,125 +1,119 @@
-using EditBear.AddUsing;
-using EditBear.CreateClasses;
-using EditBear.CreateService;
-using EditBear.BuildDiagnostics;
-using EditBear.EditSource;
-using EditBear.ExtractEnums;
-using EditBear.ExtractTypes;
-using EditBear.FindSymbol;
-using EditBear.Focus;
-using EditBear.Help;
-using EditBear.ImplementInterface;
-using EditBear.InspectSource;
-using EditBear.ManageFiles;
-using EditBear.MoveMethod;
-using EditBear.MoveType;
-using EditBear.ProjectMap;
-using EditBear.Propagate;
-using EditBear.Refactor;
-using EditBear.Reporting;
-using EditBear.ResolveSymbol;
+using System.Text;
 using EditBear.Setup;
+using EditBear.Diagnostics;
+using EditBear.Editing;
+using EditBear.Movement;
+using EditBear.Discovery;
+using EditBear.Help;
+using EditBear.Generation;
+using EditBear.Refactoring;
+using EditBear.Writing;
 
-var arguments = args.ToList();
-var includeSummary = arguments is ["--summary", ..];
-ConsoleStreams.Configure(includeSummary);
-if (includeSummary)
+namespace EditBear;
+
+internal class Program
 {
-    if (arguments.Count == 1 || arguments is [_, "--help"])
+    private const string SummaryFlag = "--summary";
+    private const string ReferenceFlag = "--reference";
+
+    public static int Main(string[] args)
     {
-        return new HelpCommand().Run(["--summary"]);
+        // Match piped input and output to the CLI's UTF-8 file conventions
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        if (Console.IsInputRedirected)
+            Console.InputEncoding = utf8;
+
+        if (Console.IsOutputRedirected || Console.IsErrorRedirected)
+            Console.OutputEncoding = utf8;
+
+        // Consume global flags before selecting the command
+        var arguments = args.ToList();
+
+        if (arguments is [SummaryFlag] or [SummaryFlag, "--help"])
+            arguments = ["help", SummaryFlag];
+
+        var summary = arguments is [SummaryFlag, ..];
+
+        if (summary)
+            arguments.RemoveAt(0);
+
+        var references = new List<string>();
+
+        while (arguments is [ReferenceFlag, var path, _, ..])
+        {
+            references.Add(path);
+            arguments.RemoveRange(0, 2);
+        }
+
+        // Edit and inspect may use a literal --help as an argument
+        var helpCommandLine = arguments is [] or ["help" or "--help" or "install", ..] or [_, "--help", ..];
+        var helpOption = arguments is [not ("inspect" or "edit"), ..] && arguments.Contains("--help");
+
+        if (helpCommandLine || helpOption)
+        {
+            var commands = new ResolveCommandHelpUseCase();
+            var edits = new ResolveEditHelpUseCase();
+            var helpCommand = new HelpCommand(commands, edits, Console.Out, Console.Error);
+
+            return helpCommand.Run(arguments);
+        }
+
+        if (arguments[0] == "setup")
+        {
+            var factory = new SetupFactory();
+            var setup = factory.Create(Console.Out, Console.Error, summary);
+
+            return setup.Run(arguments);
+        }
+
+        if (arguments[0] == "diagnostics")
+        {
+            var factory = new DiagnosticsCommandFactory();
+            var diagnostics = factory.Create(Console.In, Console.Out, Console.Error);
+
+            return diagnostics.Run(arguments);
+        }
+
+        if (arguments[0] == "edit")
+        {
+            var factory = new EditingFactory();
+            var editing = factory.Create(Console.Out, Console.Error, references, summary);
+
+            return editing.Run(arguments);
+        }
+
+        if (arguments[0] is "move-type" or "move-method" or "move-tests" or "move-file" or "delete-files")
+        {
+            var factory = new MovementFactory();
+            var movement = factory.Create(summary, references, Console.Out, Console.Error);
+
+            return movement.Run(arguments);
+        }
+
+        if (arguments[0] is "inspect" or DiscoveryCommand.CallersName or DiscoveryCommand.ReferencesName or DiscoveryCommand.DefinitionName
+            or DiscoveryCommand.DefinitionsName or DiscoveryCommand.FindName or DiscoveryCommand.FocusName or DiscoveryCommand.MapName)
+        {
+            var input = Console.IsInputRedirected ? Console.In : null;
+            var factory = new DiscoveryCommandFactory();
+            var discoveryCommand = factory.Create(input, Console.Out, Console.Error, references);
+
+            return discoveryCommand.Run(arguments);
+        }
+
+        if (arguments[0] is "rename" or "add-using" or "refactor" or "change-signature" or "change-calls"
+            or "propagate" or "add-dependency" or "inject" or "extract-interface")
+        {
+            var writer = new SourceWriter();
+            var factory = new RefactoringFactory();
+            var refactoring = factory.Create(Console.In, Console.Out, Console.Error, references, summary, writer);
+
+            return refactoring.Run(arguments);
+        }
+
+        var generationFactory = new GenerationFactory();
+        var generation = generationFactory.Create(summary, references, Console.Out, Console.Error);
+
+        return generation.Run(arguments);
     }
-
-    arguments.RemoveAt(0);
-}
-
-var references = new List<string>();
-while (arguments is ["--reference", var path, _, ..])
-{
-    references.Add(path);
-    arguments.RemoveRange(0, 2);
-}
-
-if (arguments is ["edit", "--help", _, ..])
-{
-    return new HelpCommand().Run(["edit", .. arguments[2..]]);
-}
-
-if (arguments is ["help", "--help"] or ["help"] or ["--help"] || arguments.Count == 0)
-{
-    return new HelpCommand().Overview(missingCommand: arguments.Count == 0);
-}
-
-if (arguments is ["help", var command])
-{
-    return new HelpCommand().Run([command]);
-}
-
-if (arguments is ["--help", _, ..])
-{
-    return new HelpCommand().Run(arguments[1..], examplesOnly: true);
-}
-
-// Edit operands and inspect search text can literally be "--help"
-if (arguments is [var topic, .., "--help"] &&
-    (arguments.Count == 2 || topic is not ("edit" or "inspect")))
-{
-    return new HelpCommand().Run([topic]);
-}
-
-if (arguments is ["install", ..])
-{
-    Console.Error.WriteLine("Use install --help for Claude Code build instructions. No files installed.");
-    return 1;
-}
-
-var summary = includeSummary && arguments[^1] != "--preview" ? new WriteSummary() : null;
-switch (arguments[0])
-{
-    case "map":
-        var inspectProjects = new InspectProjectsUseCase();
-        return new ProjectMapCommand(inspectProjects).Run(arguments);
-    case "setup":
-        var setup = new SetupProjectUseCase();
-        return new SetupCommand(setup).Run(arguments, summary);
-    case "refactor" or "rename" or "change-signature" or "change-calls" or "add-dependency" or "inject" or "extract-interface":
-        return RefactorCommand.Create().Run(arguments, summary, references);
-    case "definition":
-        var definition = new DefinitionUseCase();
-        return new DefinitionCommand(definition).Run(arguments, references);
-    case "find" or "definitions" or "references" or "callers":
-        return FindSymbolCommand.Create().Run(arguments, references);
-    case "focus":
-        var focus = new FocusUseCase();
-        return new FocusCommand(focus).Run(arguments);
-    case "inspect":
-        var inspect = new InspectSourceUseCase();
-        return new InspectMethodCommand(inspect).Run(arguments);
-    case "diagnostics":
-        return DiagnosticsCommand.Create().Run(arguments);
-    case "add-using":
-        return AddUsingCommand.Create().Run(arguments, summary, references);
-    case "edit":
-        return EditSourceCommand.Create().Run(arguments, summary, references);
-    case "delete-files" or "move-file":
-        return SourceFileCommand.Create().Run(arguments, summary);
-    case "move-type":
-        return MoveTypeCommand.Create().Run(arguments, summary, references);
-    case "move-method" or "move-tests":
-        return MoveMethodCommand.Create().Run(arguments, summary);
-    case "propagate":
-        return PropagateCommand.Create().Run(arguments, summary, references);
-    case "implement":
-        return ImplementInterfaceCommand.Create().Run(arguments, summary);
-    case "create-service":
-        return CreateServiceCommand.Create().Run(arguments, summary, references);
-    case "create-classes":
-        return CreateClassFilesCommand.Create().Run(arguments, summary);
-    case "extract-enums":
-        return ExtractEnumsCommand.Create().Run(arguments, summary);
-    case "extract-types":
-        return ExtractTypesCommand.Create().Run(arguments, summary);
-    default:
-        var createClasses = new CreateClassesUseCase();
-        return new CreateClassesCommand(createClasses).Run(arguments);
 }

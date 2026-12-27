@@ -2,9 +2,20 @@
 
 EditBear is an offline CLI for coding agents that edit C# and VB.NET. Give it a method pattern or a C# signature and it can update a whole set of methods or their callers. It checks the plan before writing and verifies the bytes of every file it writes.
 
+## Build and run
+
+Download the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) or use a checkout. From the source directory, build with the installed .NET 10 SDK on Windows or Linux.
+
+~~~sh
+dotnet build EditBear.csproj -c Release
+dotnet bin/Release/net10.0/EditBear.dll --help
+~~~
+
+The CLI uses the SDK’s Roslyn assemblies and builds offline. Keep the output directory together. The [developer tests](design.md#developer-verification) use separate NUnit packages. The [architecture guide](design.md#architecture) follows a command from dispatch to reporting.
+
 ## Use EditBear in Claude Code
 
-Build from the checkout or the [source ZIP from main](https://github.com/lrivera27/EditBear/archive/refs/heads/main.zip) with the .NET 10 SDK. Choose a fresh skill directory. For a personal skill, run this from the source root.
+Choose a fresh skill directory. For a personal skill, run this from the source root.
 
 ~~~powershell
 dotnet build -c Release -o "$HOME/.claude/skills/editbear"
@@ -53,3 +64,11 @@ dotnet $cli --summary edit Client.cs --in=8 'Get*' --replace 25 100 --apply
 ~~~
 
 Use `--in GetOrders` for a single method. C# and VB.NET support the same patterns. For C# project-wide changes, `callers 'Api.Get*' --count` gives a total and `rename 'Api.Get*' 'Fetch*' --preview` checks a rename across declarations, interfaces and callers.
+
+When counts vary, preview with `--in 'Get*' --replace-total 25 100`. On apply, confirm the method count with `--in=N` and the total across those methods with `--replace-total=N`. [See how the counts work](design.md#uneven-literal-counts-across-files).
+
+## File safety
+
+Preview wildcards and check the paths, counts and exit status. EditBear stages replacements alongside the source and verifies each write. A late failure can leave earlier writes in place. Review the reported paths before retrying and run the project’s build and tests separately.
+
+Windows refuses encrypted files and files with custom or protected access rules. Linux supports ordinary single-link files owned by the current user when EditBear can preserve ownership, group and permissions. It refuses special modes, extended attributes and unverifiable protection. New Linux files start private.

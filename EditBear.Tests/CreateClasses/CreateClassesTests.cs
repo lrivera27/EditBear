@@ -1,101 +1,81 @@
-using EditBear.CreateClasses;
+using EditBear.Generation;
 using NUnit.Framework;
 
 namespace EditBear.Tests.CreateClasses;
 
-[TestFixture]
 public class CreateClassesTests
 {
     [Test]
-    public void Execute_WithValidDefinitions_ReturnsClassesInRequestOrder()
+    public void DeclarationsKeepRequestOrder()
     {
-        var useCase = new CreateClassesUseCase();
-        var definitions = new List<ClassDefinition>
+        // Arrange
+        var sut = new CreateClassesUseCase();
+        var first = new CreateClassesRequest
         {
-            new ClassDefinition
-            {
-                Name = "OrderService",
-            },
-            new ClassDefinition
-            {
-                Name = "RefundOrderUseCase",
-                Accessibility = ClassAccessibility.Public,
-                Modifier = ClassModifier.Abstract,
-            },
+            Directory = ".",
+            Names = ["OrderService"],
+            Visibility = "public"
+        };
+        var second = new CreateClassesRequest
+        {
+            Directory = ".",
+            Names = ["RefundOrderUseCase"],
+            Visibility = "public",
+            Modifier = "abstract"
         };
 
-        var result = useCase.Execute(definitions);
+        // Act
+        var result = sut.Execute([first, second]);
 
-        var expectedClasses = new List<string>
+        // Assert
+        Assert.That(result is Result<GenerationPlan>.Success
         {
-            "public class OrderService\n{\n}",
-            "public abstract class RefundOrderUseCase\n{\n}",
-        };
-
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
-        Assert.That(result.Error, Is.Empty);
-        Assert.That(result.Classes.Select(source => source.ReplaceLineEndings("\n")), Is.EqualTo(expectedClasses));
+            Value.Changes: [{ Text: "public class OrderService\n{\n}\n" }, { Text: "public abstract class RefundOrderUseCase\n{\n}\n" }]
+        }, Is.True);
     }
 
-    [TestCase(ClassAccessibility.Public, ClassModifier.None, "public class OrderService")]
-    [TestCase(ClassAccessibility.Internal, ClassModifier.Sealed, "internal sealed class OrderService")]
-    [TestCase(ClassAccessibility.Public, ClassModifier.Abstract, "public abstract class OrderService")]
-    [TestCase(ClassAccessibility.Internal, ClassModifier.Static, "internal static class OrderService")]
-    public void Execute_WithDeclarationOptions_RendersRequestedClass(
-        ClassAccessibility accessibility,
-        ClassModifier modifier,
-        string expectedDeclaration)
+    [TestCase("public", null, "public class OrderService\n{\n}\n")]
+    [TestCase("internal", "sealed", "internal sealed class OrderService\n{\n}\n")]
+    [TestCase("public", "abstract", "public abstract class OrderService\n{\n}\n")]
+    [TestCase("internal", "static", "internal static class OrderService\n{\n}\n")]
+    public void RenderRequestedClass(string visibility, string? modifier, string expected)
     {
-        var useCase = new CreateClassesUseCase();
-        var definition = new ClassDefinition
+        // Arrange
+        var sut = new CreateClassesUseCase();
+        var request = new CreateClassesRequest
         {
-            Name = "OrderService",
-            Accessibility = accessibility,
-            Modifier = modifier,
+            Directory = ".",
+            Names = ["OrderService"],
+            Visibility = visibility,
+            Modifier = modifier
         };
 
-        var definitions = new List<ClassDefinition>
-        {
-            definition,
-        };
+        // Act
+        var result = sut.Execute([request]);
 
-        var result = useCase.Execute(definitions);
-
-        Assert.That(result.Succeeded, Is.True, () => result.Error);
-        Assert.That(result.Classes.Single().ReplaceLineEndings("\n"), Is.EqualTo(expectedDeclaration + "\n{\n}"));
+        // Assert
+        Assert.That(result is Result<GenerationPlan>.Success { Value.Changes: [{ Text: var text }] } && text == expected, Is.True);
     }
 
-    [TestCaseSource(nameof(RejectedBatches))]
-    public void Execute_WithRejectedBatch_ReturnsNoClasses(IReadOnlyList<string> names)
+    [TestCase("")]
+    [TestCase("OrderService refund-order")]
+    [TestCase("OrderService OrderService")]
+    public void RejectInvalidBatchesBeforeProducingDeclarations(string names)
     {
-        var useCase = new CreateClassesUseCase();
-        var definitions = names.Select(name => new ClassDefinition
-        {
-            Name = name,
-        }).ToList();
+        // Arrange
+        var rules = new GenerationRules();
+        var parse = new ParseCreateClassesArgumentsUseCase(rules);
+        var create = new CreateClassesUseCase();
+        var sut = new CreateClassesOrchestrator(parse, create);
+        var arguments = names
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .ToList();
+        var input = new CreateClassesArguments { Arguments = arguments, Print = true };
 
-        var result = useCase.Execute(definitions);
+        // Act
+        var result = sut.Orchestrate(input);
 
-        Assert.That(result.Succeeded, Is.False);
-        Assert.That(result.Classes, Is.Empty);
-        Assert.That(result.Error, Is.Not.Empty);
-    }
-
-    private static IEnumerable<TestCaseData> RejectedBatches()
-    {
-        yield return new TestCaseData(new List<string>())
-            .SetName("Execute_WithEmptyBatch_ReturnsNoClasses");
-
-        yield return new TestCaseData(new List<string>
-        {
-            "OrderService",
-            "refund-order",
-        }).SetName("Execute_WithInvalidName_ReturnsNoClasses");
-
-        yield return new TestCaseData(new List<string>
-        {
-            "OrderService",
-            "OrderService",
-        }).SetName("Execute_WithDuplicateName_ReturnsNoClasses");
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<GenerationPlan>.Failure>());
     }
 }

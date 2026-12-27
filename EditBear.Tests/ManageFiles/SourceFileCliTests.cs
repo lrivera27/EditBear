@@ -1,6 +1,6 @@
 using System.Text;
-using EditBear.FileEdits;
-using EditBear.ManageFiles;
+using EditBear.Movement;
+using EditBear.Writing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.ManageFiles;
@@ -81,33 +81,50 @@ public class SourceFileCliTests
     }
 
     [Test]
-    public void DeleteFiles_FailedBatchReturnsFirstErrorWithoutPartialEdits()
+    public void DeleteFilesRejectsTheFirstMissingFileWithoutPartialEdits()
     {
+        // Arrange
         var first = Write("A.cs");
         var missing = Path.Combine(_directory, "Missing.cs");
-        var planner = new PlanFileRemovalUseCase();
+        var paths = new MovementPaths();
+        var sut = new PlanDeletionsUseCase(paths);
 
-        var plans = planner.Execute([first, missing, "Invalid.txt"]);
+        // Act
+        var plans = sut.Execute([first, missing, "Invalid.txt"]);
 
-        Assert.That(plans.Error, Does.Contain(missing));
-        Assert.That(plans.Edits, Is.Empty);
+        // Assert
+        Assert.That(plans, Has
+            .Property("Error")
+            .Contains(missing));
+        Assert.That(plans is Result<MovementPlan>.Failure { HasPartialResult: false }, Is.True);
         Assert.That(File.ReadAllText(first), Is.EqualTo("A.cs"));
     }
 
     [Test]
-    public void DeleteFiles_InterveningSaveStopsTheGroup()
+    public void DeleteFilesRejectsInterveningSaves()
     {
+        // Arrange
         var first = Write("A.cs");
         var second = Write("B.vb");
-        var planner = new PlanFileRemovalUseCase();
-        var plans = planner.Execute([first, second]);
-        Assert.That(plans.Error, Is.Null);
+        var plan = new MovementPlan
+        {
+            Removals =
+            [
+                new Removal { Path = first, Original = File.ReadAllBytes(first) },
+                new Removal { Path = second, Original = File.ReadAllBytes(second) }
+            ]
+        };
+        var request = new CommitMovementRequest { Plan = plan };
+        var paths = new MovementPaths();
+        var writer = new SourceWriter();
+        var sut = new CommitMovementUseCase(writer, paths);
         File.WriteAllText(second, "C.vb");
 
-        var result = ApplyFileEditsUseCase.Create().Execute(plans.Edits, preview: false);
+        // Act
+        var result = sut.Execute(request);
 
-        Assert.That(result.Succeeded, Is.False);
-        Assert.That(result.ChangedFilePaths, Is.Empty);
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<CommitMovementResult>.Failure>());
         Assert.That(File.ReadAllText(first), Is.EqualTo("A.cs"));
         Assert.That(File.ReadAllText(second), Is.EqualTo("C.vb"));
     }

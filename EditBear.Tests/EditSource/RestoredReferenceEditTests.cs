@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using EditBear.EditSource;
+using EditBear.Editing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.EditSource;
@@ -587,37 +587,38 @@ public class RestoredReferenceEditTests
         }
     }
 
-    [TestCase("content")]
-    [TestCase("inventory")]
-    [TestCase("project")]
-    public void Batch_RechecksALibraryWhenItsCompilerInputsChange(string changed)
+    [TestCase("Invoice.cs", "public class Invoice { public Bad Id { get; set; } }", "compiler error")]
+    [TestCase("Extra.cs", "class Invalid : MissingType { }", "compiler error")]
+    [TestCase("Contracts.csproj", "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>", "Could not verify restored inputs")]
+    public void Batch_RechecksALibraryWhenItsCompilerInputsChange(string file, string changed, string expected)
     {
+        // Arrange
         var project = Path.Combine(_root, "Contracts", "Contracts.csproj");
         var settings = File.ReadAllText(project);
+        var target = Path.Combine(_root, "Contracts", file);
         var extra = Path.Combine(_root, "Contracts", "Extra.cs");
-        var sources = new EditProjectSources();
-        var load = new LoadEditProjectUseCase();
-        var original = load.Execute(_specs, [], true, sources);
-        Assert.That(original.Project, Is.Not.Null, original.Error);
+        var metadata = new EditCompilation();
+        var sut = new CheckEditProjectUseCase(metadata);
+        var request = new CheckEditProjectRequest
+        {
+            Project = new ReadEditProjectResult { Sources = [], Changes = [], Strict = true },
+            Libraries = new ProjectLibraries { Framework = "net10.0", Siblings = [project] }
+        };
+        var original = sut.Execute(request);
+        Assert.That(original, Is.TypeOf<Result<Unit>.Success>());
 
         try
         {
-            switch (changed)
-            {
-                case "content":
-                    File.WriteAllText(_contract, Contract.Replace("int Id", "Bad Id"));
-                    break;
-                case "inventory":
-                    File.WriteAllText(extra, "class Invalid : MissingType { }");
-                    break;
-                case "project":
-                    File.WriteAllText(project, settings.Replace("</PropertyGroup>", "<OutputType>Exe</OutputType></PropertyGroup>"));
-                    break;
-            }
+            File.WriteAllText(target, changed);
 
-            var invalid = load.Execute(_specs, [], true, sources);
-            Assert.That(invalid.Project, Is.Null);
-            Assert.That(invalid.Error, Does.Contain("No verified restore"));
+            // Act
+            var invalid = sut.Execute(request);
+
+            // Assert
+            Assert.That(invalid, Is.TypeOf<Result<Unit>.Failure>());
+            Assert.That(invalid, Has
+                .Property("Error")
+                .Contains(expected));
         }
         finally
         {
@@ -626,8 +627,8 @@ public class RestoredReferenceEditTests
             File.Delete(extra);
         }
 
-        var repaired = load.Execute(_specs, [], true, sources);
-        Assert.That(repaired.Project, Is.Not.Null, repaired.Error);
+        var repaired = sut.Execute(request);
+        Assert.That(repaired, Is.TypeOf<Result<Unit>.Success>());
     }
 
     private Task<string> Run(bool strict, bool fromProject, string method, string mode, int exitCode)

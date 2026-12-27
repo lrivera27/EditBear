@@ -1,4 +1,4 @@
-using EditBear.Reporting;
+using EditBear.Writing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.Reporting;
@@ -108,10 +108,18 @@ public class BatchReportCliTests
         }
     }
 
-    [TestCase(true, true, "Written but unverified")]
-    [TestCase(false, false, "No confirmed write")]
-    public void UnconfirmedResults_NeverClaimVerification(bool replaced, bool failed, string expected)
+    [TestCase(true, "Unverified")]
+    [TestCase(false, "Write failed")]
+    public void UnconfirmedResultsNeverClaimVerification(bool replaced, string expected)
     {
-        Assert.That(FileEditReport.EditStatus(false, replaced, failed), Is.EqualTo(expected));
+        // Arrange
+        var sut = new ChangeReport();
+        var outcome = new WriteOutcome { Path = _first, Replaced = replaced, Error = "Not verified" };
+
+        // Act
+        var status = sut.WriteStatus(outcome);
+
+        // Assert
+        Assert.That(status, Is.EqualTo(expected));
     }
 }

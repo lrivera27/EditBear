@@ -5,10 +5,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ResolveAssemblyReferencesFindRelatedSatellites>false</ResolveAssemblyReferencesFindRelatedSatellites>
-    <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;eng/**;**/bin/**;**/obj/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);EditBear.Tests/**;eng/**;work/**;Benchmarks/**;BenchmarkMoveFixture/**;**/bin/**;**/obj/**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup Condition="'$(PublishProfile)' != 'Native'">
     <UseAppHost>false</UseAppHost>
@@ -24,14 +24,12 @@
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
     <Reference Include="Microsoft.CodeAnalysis.VisualBasic" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.VisualBasic.dll" />
-    <EmbeddedResource Include=".agents/skills/editbear/SKILL.md" LogicalName="SKILL.md" />
-    <!-- Detailed help stays in the CLI. The skill carries its own command catalog. -->
-    <EmbeddedResource Include=".agents/skills/editbear/references/commands.txt" LogicalName="commands.txt" />
     <Content Include=".agents/skills/editbear/test.ps1" TargetPath="test.ps1" CopyToOutputDirectory="PreserveNewest" />
     <Content Include=".agents/skills/editbear/fix.ps1" TargetPath="fix.ps1" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishProfile)' != 'Native'">
     <Content Include=".agents/skills/editbear/SKILL.md" TargetPath="SKILL.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include=".agents/skills/editbear/references/commands.txt" TargetPath="references/commands.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include=".agents/skills/editbear/test.sh" TargetPath="test.sh" CopyToOutputDirectory="PreserveNewest" />
     <Content Include=".agents/skills/editbear/fix.sh" TargetPath="fix.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

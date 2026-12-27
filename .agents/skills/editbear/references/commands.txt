@@ -374,7 +374,14 @@ Each --replace-total must match somewhere in its group. A file can lack
 one of the literals if the batch changes that file another way.
 Use --details to see per-file counts. A total cannot detect matches
 moving between files. To enforce a distribution use --replace=1,2.
-Do not use --replace-total after --in.
+
+edit Client.cs --in 'Fetch*' --replace-total 25 100 --preview
+edit Client.cs --in=8 'Fetch*' --replace-total=12 25 100 --apply
+After --in count code matches across the selected method bodies.
+A method can have zero, one or several matches. For patterns confirm
+the selected method count per file with --in=N and the total across
+the group with --replace-total=N. Every file still needs a change.
+Totals cannot detect matches moving between methods.
 
 ### replace-comment comments
 edit ../App/Store.cs --in 'Read(int)' --replace-comment 'old wording' 'new wording' --preview

@@ -1,4 +1,6 @@
-using EditBear.FileEdits;
+using System.Security.Cryptography;
+using System.Text;
+using EditBear.Writing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.FileEdits;
@@ -7,16 +9,26 @@ namespace EditBear.Tests.FileEdits;
 public class ConcurrentEditTests
 {
     [Test]
-    public void FileWriter_PreservesAnExistingDestinationAndRemovesTheStagedFile()
+    public void SourceWriter_PreservesAnExistingDestinationAndRemovesTheStagedFile()
     {
         var root = Directory.CreateTempSubdirectory("editbear-create-");
         try
         {
+            // Arrange
             var path = Path.Combine(root.FullName, "Item.cs");
             File.WriteAllText(path, "class Original {}");
-            var contents = "class New {}"u8.ToArray();
+            var sut = new SourceWriter();
+            var create = new SourceChange { Path = path, Text = "class New {}" };
 
-            Assert.Throws<IOException>(() => FileWriter.Write(path, contents));
+            // Act
+            var result = sut.Apply([create]);
+
+            // Assert
+            Assert.That(result, Is.TypeOf<Result<List<WriteOutcome>>.Failure>());
+            Assert.That(result, Has.Property("HasPartialResult").False);
+            Assert.That(result, Has
+                .Property("Error")
+                .Contains("already exists"));
             Assert.That(File.ReadAllText(path), Is.EqualTo("class Original {}"));
             Assert.That(Directory.GetFiles(root.FullName), Is.EqualTo(new[] { path }));
         }
@@ -27,19 +39,27 @@ public class ConcurrentEditTests
     }
 
     [Test]
-    public void FileWriter_RejectsAnInterveningSaveOfTheSameLength()
+    public void SourceWriter_RejectsAnInterveningSaveOfTheSameLength()
     {
         var root = Directory.CreateTempSubdirectory("editbear-stale-");
         try
         {
+            // Arrange
             var path = Path.Combine(root.FullName, "Item.cs");
             File.WriteAllText(path, "class A {}");
-            var original = File.ReadAllBytes(path);
+            var sut = new SourceWriter();
+            var replace = new SourceChange { Path = path, Original = sut.Read(path), Text = "class C {}" };
             File.WriteAllText(path, "class B {}");
 
-            var replaced = FileWriter.TryReplace(path, original, "class C {}"u8.ToArray());
+            // Act
+            var result = sut.Apply([replace]);
 
-            Assert.That(replaced, Is.False);
+            // Assert
+            Assert.That(result, Is.TypeOf<Result<List<WriteOutcome>>.Failure>());
+            Assert.That(result, Has.Property("HasPartialResult").False);
+            Assert.That(result, Has
+                .Property("Error")
+                .Contains("changed"));
             Assert.That(File.ReadAllText(path), Is.EqualTo("class B {}"));
             Assert.That(Directory.GetFiles(root.FullName), Has.Length.EqualTo(1));
         }
@@ -64,17 +84,28 @@ public class ConcurrentEditTests
             File.WriteAllText(shared, original);
 
             // A reader of First.cs would block a Windows rename. The other target is already claimed
-            using var locks = new SourceEditLocks();
-            var busy = new PlannedSourceEdit { SourcePath = shared };
-            Assert.That(locks.Acquire([busy]), Is.Empty);
-            using (File.Open(first, FileMode.Open, FileAccess.Read, FileShare.None))
+            var key = Encoding.UTF8.GetBytes(shared.ToUpperInvariant());
+            var digest = SHA256.HashData(key);
+            var name = "EditBear.FileExtraction." + Convert.ToHexString(digest);
+            using var gate = new Mutex(true, name);
+            string message;
+
+            try
             {
+                using var reader = File.Open(first, FileMode.Open, FileAccess.Read, FileShare.None);
+
                 // Keep mutex ownership on this thread until the competing command exits
                 var run = TestCli.Run(root.FullName, ["edit", "First.cs", "Shared.cs", "--replace", "Pending", "Next", mode], 1);
-                var message = run.GetAwaiter().GetResult();
-                Assert.That(message, Does.Contain("Another edit").And.Contain("Shared.cs").And.Not.Contain("First.cs"));
+                message = run
+                    .GetAwaiter()
+                    .GetResult();
+            }
+            finally
+            {
+                gate.ReleaseMutex();
             }
 
+            Assert.That(message, Does.Contain("Another edit").And.Contain("Shared.cs").And.Not.Contain("First.cs"));
             Assert.That(File.ReadAllText(first), Is.EqualTo(original));
             Assert.That(File.ReadAllText(shared), Is.EqualTo(original));
             Assert.That(root.GetFiles(), Has.Length.EqualTo(2));

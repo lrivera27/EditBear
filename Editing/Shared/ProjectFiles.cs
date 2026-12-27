@@ -1,0 +1,79 @@
+using EditBear.Writing;
+
+namespace EditBear.Editing;
+
+public class ProjectFiles
+{
+    public List<SourceChange> ReadFiles(
+        DirectoryInfo folder,
+        List<SourceChange> changes,
+        List<SourceChange>? targets = null)
+    {
+        var planned = changes.ToDictionary(c => Path.GetFullPath(c.Path), SourcePaths.Comparer);
+        var files = new List<SourceChange>();
+        var reader = new SourceWriter();
+
+        foreach (var path in Paths(folder))
+        {
+            if (planned.Remove(path, out var item))
+            {
+                files.Add(item);
+
+                continue;
+            }
+
+            var text = reader.Read(path);
+            files.Add(new SourceChange { Path = path, Original = text, Text = text });
+        }
+
+        if (targets == null || planned.Count == 0)
+            return files;
+
+        // Include explicit targets inside excluded directories without scanning their siblings
+        foreach (var target in targets)
+        {
+            var path = Path.GetFullPath(target.Path);
+
+            if (planned.Remove(path, out var missing))
+                files.Add(missing);
+        }
+
+        return files;
+    }
+
+    private IEnumerable<string> Paths(DirectoryInfo folder)
+    {
+        foreach (var file in folder
+            .EnumerateFiles("*.cs")
+            .OrderBy(f => f.Name))
+        {
+            yield return file.FullName;
+        }
+
+        var children = folder
+            .EnumerateDirectories()
+            .OrderBy(child => child.Name)
+            .Where(IsSourceDirectory)
+            .SelectMany(Paths);
+
+        foreach (var path in children)
+        {
+            yield return path;
+        }
+    }
+
+    private bool IsSourceDirectory(DirectoryInfo child)
+    {
+        if (child.Name is "bin" or "obj" or ".git" or ".claude" || child.LinkTarget != null)
+            return false;
+
+        var boundary = Path.Combine(child.FullName, ".git");
+
+        if (Path.Exists(boundary))
+            return false;
+
+        return !child
+            .EnumerateFiles("*.csproj")
+            .Any();
+    }
+}

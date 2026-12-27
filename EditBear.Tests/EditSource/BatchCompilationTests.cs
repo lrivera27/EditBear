@@ -40,6 +40,25 @@ public class BatchCompilationTests
         Assert.That(Read("Tool"), Is.EqualTo(Compiler.Replace("25", replacement)));
     }
 
+    [TestCase("#if EXTRA\nusing Microsoft.CodeAnalysis;\n#endif\nclass Store {\n#if EXTRA\nint Read() => 25;\n#endif\n}")]
+    [TestCase("using Trees = Microsoft.CodeAnalysis.SyntaxTree; class Store { int Read() => 25; }")]
+    [TestCase("class Store { global::Microsoft.CodeAnalysis.SyntaxTree Tree; int Read() => 25; }")]
+    public async Task Edit_RecognizesCompilerReferencesInTheOriginalCode(string original)
+    {
+        // Arrange
+        var path = Path.Combine(_root, "Tool", "Store.cs");
+        File.WriteAllText(path, original);
+        List<string> arguments = ["edit", "--check", "Tool/Store.cs", "--replace", "25",
+            "typeof(Microsoft.CodeAnalysis.SyntaxNode).Name.Length", "--preview"];
+
+        // Act
+        var result = await TestCli.Run(_root, arguments, 0);
+
+        // Assert
+        Assert.That(result, Does.Contain("Would change"));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(original));
+    }
+
     [Test]
     public async Task Edit_OneProjectCannotLendItsPrivateReferencesToTheNext()
     {

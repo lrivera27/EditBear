@@ -1,5 +1,5 @@
 using System.Text;
-using EditBear.FileEdits;
+using EditBear.Writing;
 using NUnit.Framework;
 
 namespace EditBear.Tests.MoveMethod;
@@ -32,23 +32,40 @@ public class MoveTestsCliTests
         Directory.Delete(_directory, recursive: true);
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public void OrderedMove_InterveningSaveStopsBothWrites(bool sourceChanged)
+    [TestCase("A.cs", "class Saved {}", Target)]
+    [TestCase("B.cs", Original, "class Saved {}")]
+    public void OrderedMoveRejectsInterveningSaves(string name, string source, string destination)
     {
-        var planner = new SourceEditPlanner();
-        var insertion = planner.Plan(_destination, text => new SourceEditContent { RemainingSource = text.Insert(text.LastIndexOf('}'), First) });
-        var removal = planner.Plan(_source, text => new SourceEditContent { RemainingSource = text.Replace(First, "") });
-        List<FileEditPlan> ordered = [insertion, removal];
-        var changed = sourceChanged ? _source : _destination;
+        // Arrange
+        var sut = new SourceWriter();
+        var insert = new SourceChange
+        {
+            Path = _destination,
+            Original = sut.Read(_destination),
+            Text = Target.Insert(Target.LastIndexOf('}'), First)
+        };
+        var remove = new SourceChange
+        {
+            Path = _source,
+            Original = sut.Read(_source),
+            Text = Original.Replace(First, "")
+        };
+        var changed = Path.Combine(_directory, name);
         File.WriteAllText(changed, "class Saved {}");
 
-        var result = ApplyFileEditsUseCase.Create().Execute(ordered, preview: false);
+        // Act
+        var result = sut.Apply([insert, remove]);
 
-        Assert.That(result.Error, Does.Contain(changed).And.Contain("changed"));
-        Assert.That(result.ChangedFilePaths, Is.Empty);
-        Assert.That(File.ReadAllText(_source), Is.EqualTo(sourceChanged ? "class Saved {}" : Original));
-        Assert.That(File.ReadAllText(_destination), Is.EqualTo(sourceChanged ? Target : "class Saved {}"));
+        // Assert
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains(changed));
+        Assert.That(result, Has
+            .Property("Error")
+            .Contains("changed"));
+        Assert.That(result is Result<List<WriteOutcome>>.Failure { HasPartialResult: false }, Is.True);
+        Assert.That(File.ReadAllText(_source), Is.EqualTo(source));
+        Assert.That(File.ReadAllText(_destination), Is.EqualTo(destination));
     }
 
     [TestCase("--preview", "--before")]

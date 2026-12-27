@@ -10,7 +10,7 @@ The CLI uses the SDK's Roslyn assemblies. Its default build reads only local sou
 
 Agents should send and read UTF-8 on all three standard streams. A windowless Windows process can otherwise lose characters in a source excerpt or diagnostic path. EditBear sets the encoding of redirected streams independently. Source files keep their own supported encoding.
 
-The optional Native profile runs [PackReferences](eng/PackReferences.cs) at publish time. It embeds the metadata Roslyn needs for binding and omits the method bodies. This reduced the Windows x64 executable from 36.2 MB to 25.1 MB here. The executable works by itself. To exercise a particular local build in the CLI tests, set `EDITBEAR_TEST_CLI` to its absolute path before running `dotnet test EditBear.Tests/EditBear.Tests.csproj`. Leave it unset to test the managed project build.
+The optional Native profile runs [PackReferences](eng/PackReferences.cs) at publish time. It embeds the metadata Roslyn needs for binding and omits the method bodies. The Windows executable uses that embedded metadata when it runs without a shared runtime. Service generation and checks against a specific targeting pack still require those installed references. To exercise a particular local build in the CLI tests, set `EDITBEAR_TEST_CLI` to its absolute path before running `dotnet test EditBear.Tests/EditBear.Tests.csproj`. Leave it unset to test the managed project build.
 
 Each `.cs` argument starts a new group. When the paths and names are known, request the moves together, check the reported paths, then run the project's usual build. Inspect the affected declarations if a name or scope is uncertain. There is no need to reproduce their bodies in a prompt or patch.
 
@@ -21,7 +21,7 @@ Each `.cs` argument starts a new group. When the paths and names are known, requ
 
 `--all` selects top-level classes and records except those matching the filename, ignoring case. Other declarations stay put. Moving every declaration can leave a header-only file. A file with nothing to move or an unsupported selection fails validation for the whole request.
 
-Multiple sources are planned in parallel. The command locks the affected files and checks all paths before applying independent edits in parallel. Results follow argument order. An I/O failure can leave completed edits in place.
+EditBear plans the sources in argument order and checks the batch before writing. It verifies the destination before removing a declaration from the original file. An I/O failure can leave completed edits in place.
 
 ## Validation for a quick C# change
 
@@ -199,7 +199,7 @@ if ($LASTEXITCODE -eq 0) { dotnet test Specs/Specs.csproj --no-restore }
 
 For supported C# projects, EditBear reads the existing `obj/project.assets.json` and successful `project.nuget.cache`. It checks the project path, framework, declared references and package versions against the project file. Package locations come from the user's default cache or an absolute `NUGET_PACKAGES` path. Each compile DLL must match its local package. Identical copies across packages are shared. No restore, build target, analyzer or generator runs inside EditBear.
 
-The project must use the standard SDK and a single literal `net10.0` or `net8.0` target. The .NET 8 path requires a single verified .NET 8 targeting pack under the current installation, or the machine installation for native Windows. One edit command can reuse the verified framework metadata for several projects. EditBear reads up to four installed assemblies in parallel and checks the results in manifest order. Each project still has its own package, source and compiler checks. The reader supports unconditional package references, simple namespace imports and direct C# project references to dependency-free siblings targeting the same framework. It compiles each sibling from current source in memory.
+The project must use the standard SDK and a single literal `net10.0` or `net8.0` target. The .NET 8 path requires a single verified .NET 8 targeting pack under the current installation, or the machine installation for native Windows. One edit command can reuse the verified framework metadata for several projects. EditBear checks the .NET 8 pack against its assembly manifest in order. Each project still has its own package, source and compiler checks. The reader supports unconditional package references, simple namespace imports and direct C# project references to dependency-free siblings targeting the same framework. It compiles each sibling from current source in memory.
 
 When several callers depend on the same library, each still has to verify its own restore record, resolve its own references and pass its own compiler check. EditBear enumerates and rereads the library sources for each caller. It can reuse a parsed file with the same path, text and parser options. To reuse a successful library compilation, the absolute project path, assembly name, compiler options, ordered source files and framework references must all match.
 
@@ -220,7 +220,14 @@ dotnet $cli --summary edit 'Item?.cs' --replace-total=12 'amount = 25' 'amount =
 
 Use a separate total for each replacement. Each `--next` begins another group and later replacements see earlier edits. Every total must be positive. An individual file can have zero matches for a particular literal if the full batch still changes that file. Overlapping matches, an incorrect total or a failed project check stop planning before writes.
 
-A group total cannot detect matches moving between files. Use `--replace=1,2` to enforce one occurrence in the first file and two in the second. Use `--replace` with a method selector for scoped code, since file-wide literals can also match comments and strings.
+A group total cannot detect matches moving between files. Use `--replace=1,2` to enforce one occurrence in the first file and two in the second. To count code matches inside selected method bodies, combine `--in` and `--replace-total`. File-wide literals can also match comments and strings.
+
+~~~powershell
+dotnet $cli edit Client.cs --in 'Fetch*' --replace-total 25 100 --preview
+dotnet $cli --summary edit Client.cs --in=8 'Fetch*' --replace-total=12 25 100 --apply
+~~~
+
+The second command expects eight selected methods in the file and twelve matches across those methods. A method may contribute zero or several matches. Use `--replace=N` when every method must contain exactly N matches.
 
 ### Checked edits in projects with conditional code
 
@@ -423,7 +430,7 @@ Consecutive C# body edits for distinct targets can share a parse and a check of 
 
 For methods that share a name, include the same parts of each selector. For example, `--in 'Read(int)' --rename size limit --in 'Read(string)' --rename count length` can use one C# compilation for both lookups. The same applies to different owners such as `Current.Read` and `Archive.Read`. Repeated targets and selectors that might identify the same declaration are processed sequentially. The compiler still checks the final bindings before writing.
 
-Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files are planned and written in parallel. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
+Put each group's paths before its changes. Use `--next` to refine a selection or start a new one. Repeated paths across groups accumulate changes in order, with one write per file. Each group starts at file scope. Independent files retain their own write outcomes. An empty search, unexpected match count, overlapping matches or duplicate path within one group prevents writes across the request. End with one `--preview` or `--apply`.
 
 In a C# project, repeat `--rename` after one `--in` to change more than one local in a method. Each step sees the names from earlier steps. To swap `low` and `high`, use an unused temporary name in between. Each file is written once.
 
@@ -437,7 +444,7 @@ For a rename and a value change in the same C# method, give both files and one s
 & "$eb/fix.ps1" Tests -c Release A.cs B.cs --in Get --rename pageSize maxRows --replace 25 30 --apply
 ~~~
 
-Within each file, the planner follows command order. A later replacement can refer to a newly renamed local, and a later rename can bind a local introduced by a replacement. Across independent files, the [planner](EditSource/PlanSourceChanges/MethodEditSequence.cs) can check a group of local renames together. It can also group `--in` edits using `--replace`, `--before`, `--after` or `--between` when declarations stay equivalent. A repeated path or a file-wide change can affect a later step, so those requests keep their original order.
+Within each file, the planner follows command order. A later replacement can refer to a newly renamed local, and a later rename can bind a local introduced by a replacement. Across independent files, the [planner](Editing/PlanEditing/PlanEditingUseCase.cs) can check a group of local renames together. It can also group `--in` edits using `--replace`, `--before`, `--after` or `--between` when declarations stay equivalent. A repeated path or a file-wide change can affect a later step, so those requests keep their original order.
 
 If two files have errors, the first file in the request takes priority even if its problem occurs at a later step. No files are written on a planning failure.
 
@@ -495,7 +502,7 @@ Use `inspect` to check an outline or method before editing. For a type split, `e
 
 Replace the final `--preview` with `--apply` to write. Each command validates all its groups and rejects overlapping paths before writing. Run different commands separately and check the exit code after each. A failure in a later command leaves earlier commands' writes in place.
 
-With `extract-enums`, each C# path starts a new group of enum names. Enums move into a sibling `Types` folder. Multiple sources require a mode. The original single-source form `extract-enums Orders.cs Status` still writes immediately.
+With `extract-enums`, each C# path starts a new group of enum names. Enums move into the source directory’s `Types` folder. Sources already in `Types` keep their destinations there. A retry can reuse an identical destination while counting only new writes. Multiple sources require a mode. The original single-source form `extract-enums Orders.cs Status` still writes immediately.
 
 `create-classes` takes a directory, a namespace and class names. It creates missing folders and one `Name.cs` per class. Use a dot-separated ASCII namespace. Each `--next` starts a fresh group with its own directory and namespace. Options are `--public` (default) or `--internal`, and `--plain` (default), `--sealed`, `--abstract` or `--static`. To print declarations only, pass the names and class options without the command or a file mode.
 
@@ -512,37 +519,22 @@ Resolve paths from the working directory. On Windows, use drive-letter or UNC pa
 
 ## Architecture
 
-Folders describe the work. Class names identify each role. For example, [Refactor/AddDependency](Refactor/AddDependency/) keeps the command parser, request and use case together. [RefactorOrchestrator](Refactor/RefactorOrchestrator.cs) coordinates symbol resolution, planning, compiler checks and verified writes for both standalone and multi-step refactorings.
-
-- **Use cases** perform one operation. A command or session can call one directly. For example, `map` calls `InspectProjectsUseCase`.
-- **Orchestrators** coordinate operations when their results or order matter. `PropagateOrchestrator` passes the planned properties to the mapping planner. A mapping failure prevents every write. `MoveMethodOrchestrator` orders the writes so a failed insertion cannot remove the original method.
-- **Sessions** hold state only when it must survive across requests. Ordinary CLI commands finish in one invocation.
-
-[EditSource](EditSource/) owns the [property rules](EditSource/PropertyTypes.cs) shared by VB editing, interface generation and propagation. [FileEdits](FileEdits/) handles path checks and writes. [Reporting](Reporting/) formats verified results and prints changed paths. [Help](Help/) owns the CLI overview, examples and command reference lookup.
-
-[ResolveSymbol/Compilation](ResolveSymbol/Compilation/) loads source and creates compilation snapshots. [Refactor/ProjectChanges](Refactor/ProjectChanges/) tracks edits and checks the updated project. Keep types shared across refactoring operations, such as [SignaturePlan](Refactor/SignaturePlan.cs), at the feature root. See [AGENTS.md](AGENTS.md) for code conventions.
+[Program.cs](Program.cs) selects the command and its factory. The command owns the user operation, including exit codes, messages and verified write counts. The factory wires concrete dependencies for the selected command. Each invocation owns its locks, timers and compilation state.
 
 ### Wiring a command
 
-[Program.cs](Program.cs) builds only the selected command. For `map` it passes an `InspectProjectsUseCase` directly to the command. For a larger workflow, [PropagateCommand.Create](Propagate/PropagateCommand.cs) passes the same source planner to the property and mapping planners. The orchestrator can then focus on ordering the work and stopping on failure.
+Follow [DiscoveryCommandFactory](Discovery/DiscoveryCommandFactory.cs) to see how `map` and symbol lookups share file discovery. [ProjectMapOrchestrator](Discovery/ProjectMap/ProjectMapOrchestrator.cs) parses the workspace, discovers files and reads the projects. The command calls one orchestrator for that whole section of work.
 
-Use concrete constructors and keep setup in the feature. Share stateless operations within a command. The source writer acquires locks and rechecks the files on each apply. Keep the CLI free of a dependency injection container and process-wide service state.
+[LookupOrchestrator](Discovery/Symbols/LookupOrchestrator.cs) takes a different route when the selector needs binding. Bare names can search the selected files directly. A qualified selector needs syntax trees, a compilation and matching declarations first. The guard that selects the route stays in the orchestrator. Each use case owns the rules for its own operation.
 
 ### Reading a workflow from the top down
 
-Keep each method at one level of detail. A session shows when work happens, an orchestrator shows which operations depend on each other, and `Execute` shows the steps of one operation. Keep guards and simple expressions visible. Give a substantial step a private method when its name makes the caller easier to read.
+- A command can call a single use case or coordinate several orchestrators. Keep a parsed request at the lowest level that needs it for all its consumers.
+- An orchestrator calls use cases through `Execute`. Each named result makes a step visible in the debugger. Use a short comment above each call to explain its purpose.
+- An [IUseCase](Shared/IUseCase.cs) accepts one typed request and returns a [Result](Shared/Result.cs). A success carries the output. A failure skips dependent work. If a write partly completed, the command reports the verified changes before the error.
+- When a step needs two earlier results, pass both to `Execute`. The request joins the successful values. See [CheckEditProjectOrchestrator](Editing/CheckEditing/CheckEditProjectOrchestrator.cs) for the choice between a captured build and restored packages.
 
-When several private methods implement one distinct set of rules, give them a class beside their caller. For example, [PlanSourceChangesUseCase](EditSource/PlanSourceChanges/PlanSourceChangesUseCase.cs) applies changes in order and reports which change failed. [LiteralEdits](EditSource/PlanSourceChanges/LiteralEdits.cs) checks anchors, counts matches and preserves indentation. Changing how an anchor matches should only require reading `LiteralEdits`. Keep methods together when a split would make readers follow the same decision across files.
-
-Name the value you are passing. In `ImplementInterfaceOrchestrator`, assigning `PlanFiles(plan)` to `files` before passing it to the writer makes the plans visible and preserves lazy enumeration. Apply the same rule to framework calls such as `File.ReadAllBytes`. Simple formatting such as `string.Join(", ", names)` can stay inline.
-
-For example, [CreateClassesUseCase](CreateClasses/CreateClassesUseCase.cs) calls `ValidateDefinitions`, returns early on failure, then uses `GenerateClass` for each definition. Its caller receives one [CreateClassesResult](CreateClasses/CreateClassesResult.cs) with `Succeeded`, `Error` and `Classes`.
-
-Return a single value directly. Group related outputs in a named result and keep tuples out of the code. Prefer ordinary parameters over by-reference parameters in our own methods. Calls to framework APIs such as `TryGetValue` can use `out` directly without a wrapper.
-
-Use a nullable return when the caller only needs to know whether a value exists. For example, `ReadClass` returns `ClassDeclarationSyntax?`. The mapping planner checks for absence and supplies a diagnostic through `ProjectionError`. Keep missing and empty values distinct when they have different meanings. Both EditBear projects treat nullable warnings as errors.
-
-Before adding `Succeeded`, ask whether a required item can still carry an error when the flag is true. In that case, name the specific check the result covers. For example, [PropertyMappingPlan](Propagate/PlanPropertyMappings/PropertyMappingPlan.cs) exposes `ProjectionError` for incompatible model and DTO classes. Individual edits can still fail. [ApplyFileEditsUseCase](FileEdits/ApplyFileEdits/ApplyFileEditsUseCase.cs) checks each edit and its path in request order, so an earlier duplicate path takes precedence over a later missing file.
+Put a single operation’s details in its private methods. Keep its request and result alongside it. Share rules at the narrowest common owner. For example, [SourceWriter](Writing/SourceWriter.cs) checks paths and original bytes, stages replacements and verifies the files on disk. [ChangeReport](Writing/ChangeReport.cs) formats the result without rereading the source. See [AGENTS.md](AGENTS.md) for the contributor rules.
 
 ### Keeping EditBear small
 

@@ -102,7 +102,7 @@ public class ReplacementTotalTests
     {
         await TestCli.Run(_root, ["edit", "Item?.cs", "--replace", "25", "45", "--apply"], 1);
         await TestCli.Run(_root, ["edit", "Item?.cs", "--replace-total=1", "First", "Order", "--apply"], 1);
-        await TestCli.Run(_root, ["edit", "Item?.cs", "--in", "Price", "--replace-total=3", "25", "45", "--apply"], 1);
+        await TestCli.Run(_root, ["edit", "Item?.cs", "--in", "Price", "--replace-total=4", "25", "45", "--apply"], 1);
 
         AssertUnchanged();
     }
