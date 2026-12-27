@@ -15,16 +15,20 @@ public class IndexInspectionSourceUseCase : IUseCase<IndexInspectionSourceReques
             return new Result<IndexInspectionSourceResult>.Failure("Expected a parsed source file.");
 
         // Collect declaration ranges only when the outline was requested
-        var outline = request.Outline ? Outline(source.Root) : [];
+        var outline = request.Outline
+            ? Outline(source.Root).ToArray()
+            : Array.Empty<InspectionSection>();
 
         // Limit the index to the requested kind of member
-        var members = request.Names.Count > 0 ? ReadMembers(source.Root, request) : [];
+        var members = request.Names.Count > 0
+            ? ReadMembers(source.Root, request).ToArray()
+            : Array.Empty<InspectionMember>();
         var index = new IndexInspectionSourceResult
         {
             Text = source.Text,
             Root = source.Root,
-            Outline = outline.ToList(),
-            Members = members.ToList()
+            Outline = outline,
+            Members = members
         };
 
         return new Result<IndexInspectionSourceResult>.Success(index);
@@ -35,9 +39,9 @@ public class IndexInspectionSourceUseCase : IUseCase<IndexInspectionSourceReques
         var statements = root
             .ChildNodes()
             .OfType<CS.GlobalStatementSyntax>()
-            .ToList();
+            .ToArray();
 
-        if (statements.Count > 0)
+        if (statements.Length > 0)
         {
             yield return new InspectionSection
             {

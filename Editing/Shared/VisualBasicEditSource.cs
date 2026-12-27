@@ -225,16 +225,16 @@ public class VisualBasicEditSource(string path, string text) : EditSource(path, 
         return new Result<List<TextChange>>.Success(changes);
     }
 
-    private List<string> ParameterNames(VB.MethodBlockSyntax block)
+    private IReadOnlyList<string> ParameterNames(VB.MethodBlockSyntax block)
     {
         return block.SubOrFunctionStatement.ParameterList?.Parameters
             .Select(p => p.Identifier.Identifier.ValueText)
-            .ToList() ?? [];
+            .ToArray() ?? Array.Empty<string>();
     }
 
     private Result<Dictionary<string, SyntaxToken>> ResolveLocals(
         VB.MethodBlockSyntax block,
-        List<string> names,
+        IEnumerable<string> names,
         string name)
     {
         var available = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);

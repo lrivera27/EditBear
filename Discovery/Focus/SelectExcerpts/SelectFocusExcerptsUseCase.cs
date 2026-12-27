@@ -31,12 +31,15 @@ public class SelectFocusExcerptsUseCase : IUseCase<FindFocusCandidatesResult, Fo
         return new Result<FocusResult>.Success(result);
     }
 
-    private List<FocusExcerpt> Select(
+    private IReadOnlyList<FocusExcerpt> Select(
         List<FocusCandidate> candidates,
         bool fromDescription,
         int remaining,
         int maximumSections)
     {
+        if (candidates.Count == 0)
+            return Array.Empty<FocusExcerpt>();
+
         var selected = new List<FocusExcerpt>();
         var seen = new HashSet<string>();
         var weights = fromDescription ? TermWeights(candidates) : null;

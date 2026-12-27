@@ -2,5 +2,5 @@ namespace EditBear.Discovery;
 
 public class ProjectMapResult
 {
-    public List<MappedProject> Projects { get; set; } = [];
+    public IReadOnlyList<MappedProject> Projects { get; set; } = Array.Empty<MappedProject>();
 }

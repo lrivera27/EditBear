@@ -6,7 +6,7 @@ public class FocusRequest
     public const int MaximumTaskLength = 8192;
 
     public required DirectoryInfo Directory { get; set; }
-    public List<string> Terms { get; set; } = [];
+    public IReadOnlyList<string> Terms { get; set; } = Array.Empty<string>();
     public string? Description { get; set; }
 
     public DiscoverFilesRequest FileSearch => new()

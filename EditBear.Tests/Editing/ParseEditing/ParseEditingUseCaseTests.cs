@@ -37,6 +37,27 @@ public class ParseEditingUseCaseTests
     }
 
     [Test]
+    public void NullableParameterDoesNotTurnAnExactMethodIntoAWildcard()
+    {
+        // Arrange
+        var path = Path.Combine(folder.FullName, "Item.cs");
+        var input = new ParseEditingRequest
+        {
+            Arguments = ["edit", path, "--in", "Read(int?)", "--rename", "old", "current", "--apply"]
+        };
+        var sut = new ParseEditingUseCase();
+
+        // Act
+        var result = sut.Execute(input);
+
+        // Assert
+        Assert.That(result is Result<EditingRequest>.Success
+        {
+            Value.Groups: [{ Operations: [{ Pattern: false, MethodCounts.Count: 0, Counts.Count: 0 }] }]
+        }, Is.True);
+    }
+
+    [Test]
     public void AnUnscopedRenameShowsHowToChooseBetweenALocalAndAMember()
     {
         // Arrange

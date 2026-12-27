@@ -7,6 +7,6 @@ public class IndexInspectionSourceResult
 {
     public required SourceText Text { get; set; }
     public required SyntaxNode Root { get; set; }
-    public List<InspectionMember> Members { get; set; } = [];
-    public List<InspectionSection> Outline { get; set; } = [];
+    public IReadOnlyList<InspectionMember> Members { get; set; } = Array.Empty<InspectionMember>();
+    public IReadOnlyList<InspectionSection> Outline { get; set; } = Array.Empty<InspectionSection>();
 }

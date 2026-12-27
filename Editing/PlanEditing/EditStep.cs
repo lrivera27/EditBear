@@ -6,5 +6,5 @@ public class EditStep
     public required string Path { get; set; }
     public int Number { get; set; }
     public int Count { get; set; }
-    public List<MethodMatch> Methods { get; set; } = [];
+    public IReadOnlyList<MethodMatch> Methods { get; set; } = Array.Empty<MethodMatch>();
 }

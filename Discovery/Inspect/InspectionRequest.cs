@@ -3,7 +3,7 @@ namespace EditBear.Discovery.Inspect;
 public class InspectionRequest
 {
     public string Path { get; set; } = "";
-    public List<string> Names { get; set; } = [];
+    public IReadOnlyList<string> Names { get; set; } = Array.Empty<string>();
     public string? Around { get; set; }
     public bool Comments { get; set; }
     public bool Outline { get; set; }

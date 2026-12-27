@@ -88,8 +88,8 @@ public class PlanDependencyConstructorsUseCase : IUseCase<PlanDependencyConstruc
         var newline = request.Project.Newline(node);
         var documentation = Documentation(request, constructor, position, newline);
 
-        if (documentation is not Result<List<RefactoringEdit>>.Success { Value: var comments })
-            return documentation;
+        if (documentation is not Result<RefactoringEdit[]>.Success { Value: var comments })
+            return documentation.PropagateFailure<List<RefactoringEdit>>();
 
         var indent = constructor.Indentation();
         var fieldLine = indent.Length == 0 ? fieldText + " " : indent + fieldText + newline;
@@ -121,7 +121,7 @@ public class PlanDependencyConstructorsUseCase : IUseCase<PlanDependencyConstruc
         return new Result<List<RefactoringEdit>>.Success([insertion]);
     }
 
-    private Result<List<RefactoringEdit>> Documentation(
+    private Result<RefactoringEdit[]> Documentation(
         PlanDependencyConstructorsRequest request,
         ConstructorDeclarationSyntax constructor,
         int position,
@@ -132,20 +132,20 @@ public class PlanDependencyConstructorsUseCase : IUseCase<PlanDependencyConstruc
             .ToFullString();
 
         if (!prefix.Contains("<param") && request.Documentation == null)
-            return new Result<List<RefactoringEdit>>.Success([]);
+            return new Result<RefactoringEdit[]>.Success([]);
 
         var matches = Regex.Matches(prefix, ParameterLine);
         var names = constructor.ParameterList.Parameters.Select(parameter => parameter.Identifier.ValueText);
         var documented = matches.Select(match => match.Groups[2].Value);
 
         if (matches.Count == 0 || !names.SequenceEqual(documented) || Regex.Matches(prefix, "<param").Count != matches.Count)
-            return new Result<List<RefactoringEdit>>.Failure("Expected ordered parameter documentation.");
+            return new Result<RefactoringEdit[]>.Failure("Expected ordered parameter documentation.");
 
         var offset = position == matches.Count ? matches[^1].Index + matches[^1].Length : matches[position].Index;
         var escaped = SecurityElement.Escape(request.Documentation);
         var text = $"{matches[0].Groups[1].Value}/// <param name=\"{request.Dependency.Name}\">{escaped}</param>{newline}";
         var insertion = RefactoringEdit.Insert(constructor, constructor.FullSpan.Start + offset, text);
 
-        return new Result<List<RefactoringEdit>>.Success([insertion]);
+        return new Result<RefactoringEdit[]>.Success([insertion]);
     }
 }

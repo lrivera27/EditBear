@@ -28,7 +28,7 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         var scans = ScanSources(request, names);
 
         // Combine matches in source order up to the first failure
-        return CombineScans(names, scans);
+        return CombineScans(names, scans, request.CountOnly);
     }
 
     private IEnumerable<Result<ScanDefinitionsResult>> ScanSources(ScanDefinitionsRequest request, List<string> names)
@@ -39,7 +39,11 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         var workers = Math.Min(Environment.ProcessorCount, MaxWorkers);
         var sources = request.Files.Where(file => file.FullName.HasSourceFileExtension());
 
-        Result<ScanDefinitionsResult> Scan(FileInfo file) => ScanFile(file, candidates, selectors, request.CountOnly);
+        // Workers only read this empty result. Each file with declarations owns its matches
+        var empty = new ScanDefinitionsResult { Matches = [] };
+        var noMatches = new Result<ScanDefinitionsResult>.Success(empty);
+
+        Result<ScanDefinitionsResult> Scan(FileInfo file) => ScanFile(file, candidates, selectors, request.CountOnly, noMatches);
 
         foreach (var batch in sources.Chunk(workers * FilesPerWorker))
         {
@@ -60,7 +64,8 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
 
     private Result<ScanDefinitionsResult> CombineScans(
         List<string> names,
-        IEnumerable<Result<ScanDefinitionsResult>> scans)
+        IEnumerable<Result<ScanDefinitionsResult>> scans,
+        bool countOnly)
     {
         // Names without declarations still need a zero count
         var result = new ScanDefinitionsResult
@@ -83,7 +88,9 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
                 {
                     var combined = result.Matches[matches.Key];
                     combined.Count += matches.Value.Count;
-                    combined.Locations.AddRange(matches.Value.Locations);
+
+                    if (!countOnly)
+                        combined.Locations.AddRange(matches.Value.Locations);
                 }
             }
         }
@@ -100,7 +107,8 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         FileInfo file,
         SearchValues<string> candidates,
         ILookup<string, string> names,
-        bool countOnly)
+        bool countOnly,
+        Result<ScanDefinitionsResult>.Success noMatches)
     {
         byte[] bytes;
 
@@ -125,14 +133,16 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
             .ContainsAny(candidates);
 
         var needsSyntax = containsCandidate || source.Contains('\\') || !Ascii.IsValid(source);
-        var result = needsSyntax
-            ? FindDeclarations(file, source, names, countOnly)
-            : new ScanDefinitionsResult { Matches = [] };
 
-        return new Result<ScanDefinitionsResult>.Success(result);
+        if (!needsSyntax)
+            return noMatches;
+
+        var result = FindDeclarations(file, source, names, countOnly);
+
+        return result == null ? noMatches : new Result<ScanDefinitionsResult>.Success(result);
     }
 
-    private ScanDefinitionsResult FindDeclarations(
+    private ScanDefinitionsResult? FindDeclarations(
         FileInfo file,
         string source,
         ILookup<string, string> names,
@@ -142,7 +152,7 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
         var tree = isVB ? VisualBasicSyntaxTree.ParseText(source) : CSharpSyntaxTree.ParseText(source);
         var root = tree.GetRoot();
         var path = countOnly ? string.Empty : Path.GetRelativePath(Environment.CurrentDirectory, file.FullName);
-        var result = new ScanDefinitionsResult { Matches = [] };
+        Dictionary<string, DefinitionMatches>? byName = null;
 
         foreach (var node in root.DescendantNodes())
         {
@@ -158,10 +168,12 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
                 if (!isVB && name != identifier.ValueText)
                     continue;
 
-                if (!result.Matches.TryGetValue(name, out var matches))
+                byName ??= [];
+
+                if (!byName.TryGetValue(name, out var matches))
                 {
                     matches = new DefinitionMatches();
-                    result.Matches[name] = matches;
+                    byName[name] = matches;
                 }
 
                 matches.Count++;
@@ -171,7 +183,7 @@ public class ScanDefinitionsUseCase(SourceDecoder decoder)
             }
         }
 
-        return result;
+        return byName == null ? null : new ScanDefinitionsResult { Matches = byName };
     }
 
     private SourceMatch GetLocation(string path, SyntaxNode node, SyntaxToken identifier)

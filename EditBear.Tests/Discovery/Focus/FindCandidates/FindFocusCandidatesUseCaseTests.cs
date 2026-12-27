@@ -47,6 +47,36 @@ public class FindFocusCandidatesUseCaseTests
     }
 
     [Test]
+    public void OnlyUndecodableFilesAreSkippedWhenSearchTermsAreAbsent()
+    {
+        // Arrange
+        var decoder = new SourceDecoder();
+        var sut = new FindFocusCandidatesUseCase(decoder);
+        var unrelated = new FocusFile { Path = Path.Combine(root.FullName, "Other.cs") };
+        var unreadable = new FocusFile { Path = Path.Combine(root.FullName, "Broken.vb") };
+        var related = new FocusFile { Path = Path.Combine(root.FullName, "Store.cs") };
+        File.WriteAllText(unrelated.Path, "class Other { }");
+        File.WriteAllBytes(unreadable.Path, [0xFF]);
+        File.WriteAllText(related.Path, "class Store { void Load() { } }");
+        var request = new FindFocusCandidatesRequest
+        {
+            Query = new ParseFocusQueryResult { Names = ["Load"] },
+            Files = [unrelated, unreadable, related]
+        };
+
+        // Act
+        var result = sut.Execute(request);
+
+        // Assert
+        Assert.That(result, Is.TypeOf<Result<FindFocusCandidatesResult>.Success>());
+        var completed = result as Result<FindFocusCandidatesResult>.Success;
+        Assert.That(completed?.Value.SkippedCount, Is.EqualTo(1));
+        Assert.That(completed?.Value.FirstSkippedFile, Does.EndWith("Broken.vb"));
+        Assert.That(completed?.Value.Implementation, Has.Count.EqualTo(1));
+        Assert.That(completed?.Value.Implementation[0].Matches, Is.EqualTo(new[] { "Load" }));
+    }
+
+    [Test]
     public void ReportsTheFirstReadFailureInRequestOrder()
     {
         // Arrange

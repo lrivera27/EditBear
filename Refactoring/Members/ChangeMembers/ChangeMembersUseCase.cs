@@ -529,6 +529,14 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
                 continue;
             }
 
+            // The identifier edit already covers a plain rename
+            if (target.Options.Verb == "rename")
+            {
+                changes.Calls++;
+
+                continue;
+            }
+
             var planned = RewriteArguments(call, selected, bound, target.Options, model);
 
             if (planned is not Result<ArgumentChanges>.Success { Value: var result })
@@ -640,9 +648,6 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
         SemanticModel model)
     {
         var changes = new ArgumentChanges();
-
-        if (options.Verb == "rename")
-            return new Result<ArgumentChanges>.Success(changes);
 
         var arguments = call.ArgumentList.Arguments;
 

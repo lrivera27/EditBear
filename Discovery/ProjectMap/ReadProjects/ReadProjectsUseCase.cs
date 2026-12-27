@@ -20,7 +20,7 @@ public class ReadProjectsUseCase : IUseCase<ReadProjectsRequest, ProjectMapResul
             // Read all declared references before returning a complete map
             var projects = files
                 .Select(file => ReadProject(request.WorkspacePath, file))
-                .ToList();
+                .ToArray();
             var map = new ProjectMapResult { Projects = projects };
 
             return new Result<ProjectMapResult>.Success(map);
@@ -50,8 +50,8 @@ public class ReadProjectsUseCase : IUseCase<ReadProjectsRequest, ProjectMapResul
 
     private MappedProject ReadDeclarations(XmlReader reader, string relativePath)
     {
-        var projects = new List<string>();
-        var packages = new List<string>();
+        List<string>? projects = null;
+        List<string>? packages = null;
 
         while (reader.Read())
         {
@@ -63,24 +63,40 @@ public class ReadProjectsUseCase : IUseCase<ReadProjectsRequest, ProjectMapResul
 
             if (reader.LocalName.Equals(ProjectReference, StringComparison.OrdinalIgnoreCase))
             {
+                projects ??= [];
                 projects.Add(name);
 
                 continue;
             }
 
-            if (reader.LocalName.Equals(PackageReference, StringComparison.OrdinalIgnoreCase))
-                packages.Add(name);
+            if (!reader.LocalName.Equals(PackageReference, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            packages ??= [];
+            packages.Add(name);
         }
+
+        var projectReferences = DistinctReferences(projects);
+        var packageReferences = DistinctReferences(packages);
 
         return new MappedProject
         {
             RelativePath = relativePath,
-            ProjectReferences = projects
-                .Distinct()
-                .ToList(),
-            PackageReferences = packages
-                .Distinct()
-                .ToList()
+            ProjectReferences = projectReferences,
+            PackageReferences = packageReferences
         };
+    }
+
+    private IReadOnlyList<string> DistinctReferences(List<string>? references)
+    {
+        if (references == null)
+            return Array.Empty<string>();
+
+        if (references.Count == 1)
+            return references;
+
+        return references
+            .Distinct()
+            .ToArray();
     }
 }

@@ -197,7 +197,7 @@ public class ParseFocusQueryUseCase : IUseCase<FocusRequest, ParseFocusQueryResu
         return null;
     }
 
-    private ParseFocusQueryResult? ParseExplicitTerms(List<string> terms)
+    private ParseFocusQueryResult? ParseExplicitTerms(IReadOnlyList<string> terms)
     {
         var names = terms
             .Distinct(StringComparer.OrdinalIgnoreCase)

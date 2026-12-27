@@ -176,15 +176,15 @@ public class CSharpEditSource(string path, string text) : EditSource(path, text)
         changes.Add(initialization);
         var docs = ParameterDocumentation(constructor, indent, number, name);
 
-        if (docs is not Result<List<TextChange>>.Success { Value: var comments })
-            return docs;
+        if (docs is not Result<TextChange[]>.Success { Value: var comments })
+            return docs.PropagateFailure<List<TextChange>>();
 
         changes.AddRange(comments);
 
         return new Result<List<TextChange>>.Success(changes);
     }
 
-    private Result<List<TextChange>> ParameterDocumentation(
+    private Result<TextChange[]> ParameterDocumentation(
         ConstructorDeclarationSyntax constructor,
         string indent,
         int position,
@@ -195,19 +195,19 @@ public class CSharpEditSource(string path, string text) : EditSource(path, text)
         var lines = Regex.Matches(leading, @"(?m)^[ \t]*///\s*<param\s+name=""([^""]+)"".*$");
 
         if (lines.Count == 0)
-            return new Result<List<TextChange>>.Success([]);
+            return new Result<TextChange[]>.Success([]);
 
         var names = constructor.ParameterList.Parameters.Select(p => p.Identifier.ValueText);
         var documented = lines.Select(line => line.Groups[1].Value);
 
         if (!names.SequenceEqual(documented))
-            return new Result<List<TextChange>>.Failure("Expected parameter documentation in declaration order.");
+            return new Result<TextChange[]>.Failure("Expected parameter documentation in declaration order.");
 
         var offset = position <= lines.Count ? lines[position - 1].Index : lines[^1].Index + lines[^1].Length + 1;
         var insertion = new TextSpan(constructor.FullSpan.Start + offset, 0);
         var documentation = new TextChange(insertion, $"{indent}/// <param name=\"{name}\"></param>{nl}");
 
-        return new Result<List<TextChange>>.Success([documentation]);
+        return new Result<TextChange[]>.Success([documentation]);
     }
 
     public Result<List<TextChange>> RenameLocal(

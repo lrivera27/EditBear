@@ -219,7 +219,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
     {
         var operations = new List<EditOperation>();
         string? scope = null;
-        var methodCounts = new List<int>();
+        IReadOnlyList<int> methodCounts = Array.Empty<int>();
         var pending = false;
 
         while (values.TryPeek(out var token) && token != "--next")
@@ -231,7 +231,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
             var countText = parts.ElementAtOrDefault(1);
             var parsed = Counts(option, countText, files);
 
-            if (parsed is not Result<List<int>>.Success { Value: var counts })
+            if (parsed is not Result<IReadOnlyList<int>>.Success { Value: var counts })
                 return parsed.PropagateFailure<List<EditOperation>>();
 
             var arguments = ReadOperands(values, option, operations.Count, group);
@@ -314,7 +314,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
             return new Result<List<string>>.Failure($"Usage: {example}");
         }
 
-        var operands = new List<string>();
+        var operands = new List<string>(size);
 
         for (var i = 0; i < size; i++)
         {
@@ -343,15 +343,15 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
         };
     }
 
-    private Result<List<int>> Counts(string option, string? text, int files)
+    private Result<IReadOnlyList<int>> Counts(string option, string? text, int files)
     {
-        var counts = new List<int>();
-
         if (text == null)
-            return new Result<List<int>>.Success(counts);
+            return new Result<IReadOnlyList<int>>.Success([]);
 
         if (option is not ("--in" or "--replace" or "--replace-comment" or "--replace-total"))
-            return new Result<List<int>>.Failure("Unsupported count.");
+            return new Result<IReadOnlyList<int>>.Failure("Unsupported count.");
+
+        var counts = new List<int>();
 
         foreach (var raw in text.Split(','))
         {
@@ -359,19 +359,19 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
             {
                 var message = option == "--in" ? "Expected a positive method count." : "Expected a positive count.";
 
-                return new Result<List<int>>.Failure(message);
+                return new Result<IReadOnlyList<int>>.Failure(message);
             }
 
             counts.Add(count);
         }
 
         if (option == "--replace-total" && counts.Count != 1)
-            return new Result<List<int>>.Failure("Expected a single positive total.");
+            return new Result<IReadOnlyList<int>>.Failure("Expected a single positive total.");
 
         if (counts.Count != 1 && counts.Count != files)
-            return new Result<List<int>>.Failure("Expected a count for each resolved file.");
+            return new Result<IReadOnlyList<int>>.Failure("Expected a count for each resolved file.");
 
-        return new Result<List<int>>.Success(counts);
+        return new Result<IReadOnlyList<int>>.Success(counts);
     }
 
     private string? Validate(EditOperation operation, bool apply)

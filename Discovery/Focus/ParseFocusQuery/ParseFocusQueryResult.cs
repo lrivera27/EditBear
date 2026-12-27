@@ -2,8 +2,8 @@ namespace EditBear.Discovery;
 
 public class ParseFocusQueryResult
 {
-    public List<string> Names { get; set; } = [];
-    public List<string> Hints { get; set; } = [];
+    public IReadOnlyList<string> Names { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Hints { get; set; } = Array.Empty<string>();
     public bool FromDescription { get; set; }
-    internal List<string> TypeNames { get; set; } = [];
+    internal IReadOnlyList<string> TypeNames { get; set; } = Array.Empty<string>();
 }

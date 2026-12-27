@@ -6,8 +6,8 @@ public class FocusCandidate
     public bool IsTest { get; set; }
     public bool Declaration { get; set; }
     public int Relevance { get; set; }
-    public List<string> Matches { get; set; } = [];
-    public List<string> Hints { get; set; } = [];
-    public List<string> NameMatches { get; set; } = [];
-    public List<string> FileMatches { get; set; } = [];
+    public IReadOnlyList<string> Matches { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> Hints { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> NameMatches { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> FileMatches { get; set; } = Array.Empty<string>();
 }

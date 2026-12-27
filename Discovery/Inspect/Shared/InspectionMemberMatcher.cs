@@ -20,7 +20,7 @@ public class InspectionMemberMatcher
         return new Result<List<InspectionMember>>.Failure(error);
     }
 
-    private List<InspectionMember> Match(List<InspectionMember> members, string selector, bool basic)
+    private List<InspectionMember> Match(IReadOnlyList<InspectionMember> members, string selector, bool basic)
     {
         var comparison = basic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var open = selector.IndexOf('(');
@@ -46,7 +46,7 @@ public class InspectionMemberMatcher
     private string DescribeSelectionError(
         string selector,
         List<InspectionMember> matches,
-        List<InspectionMember> members,
+        IReadOnlyList<InspectionMember> members,
         bool basic)
     {
         var name = selector.Split('(')[0];

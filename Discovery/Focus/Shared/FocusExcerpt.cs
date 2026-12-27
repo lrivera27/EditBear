@@ -7,5 +7,5 @@ public class FocusExcerpt
     public int LastLine { get; set; }
     public string Text { get; set; } = string.Empty;
     public string? TestType { get; set; }
-    public List<string> Imports { get; set; } = [];
+    public IReadOnlyList<string> Imports { get; set; } = Array.Empty<string>();
 }

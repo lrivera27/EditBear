@@ -25,23 +25,23 @@ public abstract class EditSource
     public bool Conditional => conditional ??= !Basic && Root.ContainsDirectives && Root
         .DescendantTrivia()
         .Any(t => t.IsKind(SyntaxKind.IfDirectiveTrivia));
-    public List<SyntaxTrivia> Comments
+    public IReadOnlyList<SyntaxTrivia> Comments
     {
         get => field ??= Root
             .DescendantTrivia()
             .Where(IsComment)
-            .ToList();
+            .ToArray();
     }
 
-    public List<string> Directives
+    public IReadOnlyList<string> Directives
     {
         get => field ??= Root.ContainsDirectives
             ? Root
                 .DescendantTrivia()
                 .Where(t => t.IsDirective)
                 .Select(t => t.ToFullString())
-                .ToList()
-            : [];
+                .ToArray()
+            : Array.Empty<string>();
     }
 
     public List<MethodTarget> Methods { get => field ??= ReadMethods(); }
@@ -87,7 +87,7 @@ public abstract class EditSource
         return Parse(Path, updated);
     }
 
-    public Result<List<MethodTarget>> FindMethods(string selector, bool pattern)
+    public Result<MethodTarget[]> FindMethods(string selector, bool pattern)
     {
         var comparison = Basic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var parts = selector.Split('(', 2);
@@ -102,37 +102,41 @@ public abstract class EditSource
 
                 return owner && FileSystemName.MatchesSimpleExpression(name[^1], method.Name, Basic);
             })
-            .ToList();
-        var parameters = parts.Length == 1 ? null : parts[1].Replace(" ", "");
-        var targets = candidates
-            .Where(method => parameters == null ||
-                (method.Parameters + ")")
+            .ToArray();
+        var targets = candidates;
+
+        if (parts.Length > 1)
+        {
+            var parameters = parts[1].Replace(" ", "");
+            targets = candidates
+                .Where(method => (method.Parameters + ")")
                     .Replace(" ", "")
                     .Equals(parameters, comparison))
-            .ToList();
+                .ToArray();
+        }
 
         if (Basic && name.Length == 1 && targets.Any(target => target.Body != null))
         {
             targets = targets
                 .Where(target => target.Body != null)
-                .ToList();
+                .ToArray();
         }
 
-        var ambiguous = !pattern && targets.Count > 1;
+        var ambiguous = !pattern && targets.Length > 1;
 
-        if (targets.Count == 0 || ambiguous)
+        if (targets.Length == 0 || ambiguous)
         {
             var reason = ambiguous ? "Method selector is ambiguous" : pattern ? "No methods matched" : "Could not find method";
             var choices = candidates
                 .Select(method => $"'{method.Signature}'")
                 .Distinct()
                 .Take(2);
-            var suggestion = candidates.Count == 0 ? "inspect with just the file path" : string.Join(" or ", choices);
+            var suggestion = candidates.Length == 0 ? "inspect with just the file path" : string.Join(" or ", choices);
 
-            return new Result<List<MethodTarget>>.Failure($"{reason} '{selector}'. Try {suggestion}.");
+            return new Result<MethodTarget[]>.Failure($"{reason} '{selector}'. Try {suggestion}.");
         }
 
-        return new Result<List<MethodTarget>>.Success(targets);
+        return new Result<MethodTarget[]>.Success(targets);
     }
 
     private IEnumerable<MethodTarget> Candidates(string name, bool pattern)
@@ -298,8 +302,10 @@ public abstract class EditSource
     {
         var start = 0;
 
-        foreach (var comment in Comments)
+        for (var index = 0; index < Comments.Count; index++)
         {
+            var comment = Comments[index];
+
             yield return Text[start..comment.FullSpan.Start];
 
             start = comment.FullSpan.End;

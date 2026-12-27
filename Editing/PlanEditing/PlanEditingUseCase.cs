@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using EditBear.Writing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -104,7 +105,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
 
             var totals = CheckTotals(group.Operations, completed.Steps);
 
-            if (totals is not Result<Dictionary<int, int>>.Success { Value: var verified })
+            if (totals is not Result<IReadOnlyDictionary<int, int>>.Success { Value: var verified })
                 return totals.PropagateFailure<EditingPlan>();
 
             completed.ReplacementTotals = verified;
@@ -132,7 +133,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
             var number = request.PreviousSteps + steps.Count + 1;
             var selected = SelectMethods(source, operation, request.FileIndex);
 
-            if (selected is not Result<List<MethodTarget>>.Success { Value: var methods })
+            if (selected is not Result<MethodTarget[]>.Success { Value: var methods })
                 return ChangeFailure(number, selected);
 
             var planned = Replacements(source, operation, methods, request, bindings);
@@ -180,7 +181,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
 
             var selected = SelectMethods(source, operation, request.FileIndex);
 
-            if (selected is not Result<List<MethodTarget>>.Success { Value: var methods })
+            if (selected is not Result<MethodTarget[]>.Success { Value: var methods })
                 break;
 
             if (methods is not [var method] || !seen.Add(method))
@@ -230,36 +231,36 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         return original != null && original == source.TokenKind(operation.Values[1]);
     }
 
-    private Result<List<MethodTarget>> SelectMethods(EditSource source, EditOperation operation, int index)
+    private Result<MethodTarget[]> SelectMethods(EditSource source, EditOperation operation, int index)
     {
         var selector = operation.Selector;
 
         if (selector == null)
-            return new Result<List<MethodTarget>>.Success([]);
+            return new Result<MethodTarget[]>.Success([]);
 
         var directivesUnsupported = source.Basic || source.Conditional || operation.Extraction;
 
         if (!operation.Comment && source.Directives.Count != 0 && directivesUnsupported)
-            return new Result<List<MethodTarget>>.Failure("Cannot safely edit with preprocessor directives.");
+            return new Result<MethodTarget[]>.Failure("Cannot safely edit with preprocessor directives.");
 
         if (!operation.Comment && source.SyntaxError != null)
-            return new Result<List<MethodTarget>>.Failure($"syntax error: {source.SyntaxError}");
+            return new Result<MethodTarget[]>.Failure($"syntax error: {source.SyntaxError}");
 
         if (operation.Pattern && operation.Option == "--body")
-            return new Result<List<MethodTarget>>.Failure("Could not find exact method for --body.");
+            return new Result<MethodTarget[]>.Failure("Could not find exact method for --body.");
 
         var matches = source.FindMethods(selector, operation.Pattern);
 
-        if (matches is not Result<List<MethodTarget>>.Success { Value: var targets })
+        if (matches is not Result<MethodTarget[]>.Success { Value: var targets })
             return matches;
 
         var expected = operation.ExpectedMethods(index);
 
-        if (expected != null && expected != targets.Count)
-            return new Result<List<MethodTarget>>.Failure($"Expected {expected} methods for '{selector}' but found {targets.Count}.");
+        if (expected != null && expected != targets.Length)
+            return new Result<MethodTarget[]>.Failure($"Expected {expected} methods for '{selector}' but found {targets.Length}.");
 
         if (!operation.Comment && targets.Any(method => method.Body == null))
-            return new Result<List<MethodTarget>>.Failure($"Method '{selector}' has no body.");
+            return new Result<MethodTarget[]>.Failure($"Method '{selector}' has no body.");
 
         return matches;
     }
@@ -267,14 +268,14 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     private Result<List<TextChange>> Replacements(
         EditSource source,
         EditOperation operation,
-        List<MethodTarget> methods,
+        MethodTarget[] methods,
         PlanFileRequest request,
         EditCompilation bindings)
     {
         if (operation.Member)
             return AddMembers(source, operation);
 
-        if (methods.Count == 0)
+        if (methods.Length == 0)
             return ReplaceText(source, operation, request.FileIndex, null);
 
         var needsBinding = operation.Local && !source.Basic;
@@ -336,8 +337,9 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         var proposed = new HashSet<string>(source.Basic ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var declarations = new List<string>();
 
-        foreach (var value in operation.Values)
+        for (var index = 0; index < operation.Values.Count; index++)
         {
+            var value = operation.Values[index];
             var parsed = method ? source.ParseMethod(value) : source.ParseProperty(value);
 
             if (parsed is not Result<MemberDeclaration>.Success { Value: var declaration })
@@ -649,7 +651,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     private EditStep DescribeStep(
         string path,
         EditOperation operation,
-        List<MethodTarget> methods,
+        MethodTarget[] methods,
         int replacements,
         int number)
     {
@@ -657,9 +659,13 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         {
             "--properties" => operation.Values.Count,
             _ when operation.Member => 1,
-            _ when operation.Local => methods.Count,
+            _ when operation.Local => methods.Length,
             _ => replacements
         };
+
+        var matches = operation.Pattern
+            ? Array.ConvertAll(methods, method => new MethodMatch { Name = method.Name, Line = method.Line })
+            : Array.Empty<MethodMatch>();
 
         return new EditStep
         {
@@ -667,7 +673,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
             Operation = operation,
             Number = number,
             Count = count,
-            Methods = operation.Pattern ? methods.ConvertAll(method => new MethodMatch { Name = method.Name, Line = method.Line }) : []
+            Methods = matches
         };
     }
 
@@ -697,27 +703,49 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         return new Result<EditingPlan>.Failure($"'{key}': {prefix}{failure.Error}");
     }
 
-    private Result<Dictionary<int, int>> CheckTotals(List<EditOperation> operations, List<EditStep> steps)
+    private Result<IReadOnlyDictionary<int, int>> CheckTotals(
+        List<EditOperation> operations,
+        List<EditStep> steps)
     {
-        var totals = new Dictionary<int, int>();
+        Dictionary<int, int>? totals = null;
 
-        foreach (var operation in operations.Where(operation => operation.Option == "--replace-total"))
+        for (var index = 0; index < operations.Count; index++)
         {
-            var number = operations.IndexOf(operation) + 1;
+            var operation = operations[index];
+
+            if (operation.Option != "--replace-total")
+                continue;
+
+            var number = index + 1;
             var count = operation.Counts.FirstOrDefault();
-            var actual = steps
-                .Where(step => step.Operation == operation)
-                .Sum(step => step.Count);
+            var actual = CountReplacements(steps, operation);
 
             if (count > 0 && count != actual)
-                return new Result<Dictionary<int, int>>.Failure($"Change {number} expected {count} but found {actual}.");
+                return new Result<IReadOnlyDictionary<int, int>>.Failure($"Change {number} expected {count} but found {actual}.");
 
             if (actual == 0)
-                return new Result<Dictionary<int, int>>.Failure($"Change {number} found no exact match.");
+                return new Result<IReadOnlyDictionary<int, int>>.Failure($"Change {number} found no exact match.");
 
+            totals ??= [];
             totals.Add(number, actual);
         }
 
-        return new Result<Dictionary<int, int>>.Success(totals);
+        if (totals == null)
+            return new Result<IReadOnlyDictionary<int, int>>.Success(ReadOnlyDictionary<int, int>.Empty);
+
+        return new Result<IReadOnlyDictionary<int, int>>.Success(totals);
+    }
+
+    private int CountReplacements(List<EditStep> steps, EditOperation operation)
+    {
+        var count = 0;
+
+        foreach (var step in steps)
+        {
+            if (step.Operation == operation)
+                count = checked(count + step.Count);
+        }
+
+        return count;
     }
 }

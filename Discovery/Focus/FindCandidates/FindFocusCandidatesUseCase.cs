@@ -57,10 +57,10 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         {
             var analysis = AnalyzeBatch(batch, query);
 
-            if (analysis is not Result<List<FocusCandidate>?[]>.Success { Value: var matches })
+            if (analysis is not Result<IEnumerable<FocusCandidate>?[]>.Success { Value: var matches })
                 return analysis.PropagateFailure<FindFocusCandidatesResult>();
 
-            // A null entry marks unsupported encoding. An empty list means the file had no matches
+            // A null entry marks unsupported encoding. An empty sequence means the file had no matches
             for (var index = 0; index < batch.Length; index++)
             {
                 if (matches[index] != null)
@@ -71,7 +71,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
             }
 
             var excerpts = matches
-                .OfType<List<FocusCandidate>>()
+                .OfType<IEnumerable<FocusCandidate>>()
                 .SelectMany(items => items);
 
             foreach (var excerpt in excerpts)
@@ -92,15 +92,15 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         return new Result<FindFocusCandidatesResult>.Success(candidates);
     }
 
-    private Result<List<FocusCandidate>?[]> AnalyzeBatch(FocusFile[] batch, ParseFocusQueryResult query)
+    private Result<IEnumerable<FocusCandidate>?[]> AnalyzeBatch(FocusFile[] batch, ParseFocusQueryResult query)
     {
-        var matches = new List<FocusCandidate>?[batch.Length];
+        var matches = new IEnumerable<FocusCandidate>?[batch.Length];
 
         if (batch.Length == 1)
         {
             matches[0] = AnalyzeFile(batch[0], query);
 
-            return new Result<List<FocusCandidate>?[]>.Success(matches);
+            return new Result<IEnumerable<FocusCandidate>?[]>.Success(matches);
         }
 
         // Report failures in file order, even when later files finish first
@@ -121,10 +121,10 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
 
         var failure = failures.FirstOrDefault(error => error != null);
 
-        return Result<List<FocusCandidate>?[]>.FromValidation(matches, failure);
+        return Result<IEnumerable<FocusCandidate>?[]>.FromValidation(matches, failure);
     }
 
-    private List<FocusCandidate>? AnalyzeFile(FocusFile file, ParseFocusQueryResult query)
+    private IEnumerable<FocusCandidate>? AnalyzeFile(FocusFile file, ParseFocusQueryResult query)
     {
         var bytes = File.ReadAllBytes(file.Path);
         var source = decoder.DecodeIfSupported(bytes);
@@ -132,9 +132,15 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         if (source == null)
             return null;
 
+        var found = MatchingTerms(query.Names, source);
+        var hints = MatchingTerms(query.Hints, source);
+
+        if (found.Count == 0 && hints.Count < MinimumHints)
+            return Enumerable.Empty<FocusCandidate>();
+
         var limit = query.FromDescription ? TaskExcerptsPerFile : LiteralExcerptsPerFile;
-        var excerpts = FindExcerpts(file, source, query);
-        var best = new List<FocusCandidate>();
+        var excerpts = FindExcerpts(file, source, query, found, hints);
+        var best = Enumerable.Empty<FocusCandidate>();
 
         foreach (var batch in excerpts.Chunk(RankingBatchSize))
         {
@@ -155,18 +161,15 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
             .ToList();
     }
 
-    private IEnumerable<FocusCandidate> FindExcerpts(FocusFile file, string source, ParseFocusQueryResult terms)
+    private IEnumerable<FocusCandidate> FindExcerpts(
+        FocusFile file,
+        string source,
+        ParseFocusQueryResult terms,
+        IReadOnlyList<string> found,
+        IReadOnlyList<string> hints)
     {
-        var found = MatchingTerms(terms.Names, source);
-        var hints = MatchingTerms(terms.Hints, source);
-
-        if (found.Count == 0 && hints.Count < MinimumHints)
-            yield break;
-
         var fileName = Path.GetFileNameWithoutExtension(file.Path);
-        var fileMatches = found
-            .Concat(hints)
-            .ToList();
+        var fileMatches = hints.Count == 0 ? found : [.. found, .. hints];
         var nameMatches = MatchingTerms(fileMatches, fileName);
         var exactFile = found.Contains(fileName, StringComparer.OrdinalIgnoreCase);
         var path = Path.GetRelativePath(Environment.CurrentDirectory, file.Path);
@@ -226,11 +229,22 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         }
     }
 
-    private List<string> MatchingTerms(List<string> terms, string text)
+    private IReadOnlyList<string> MatchingTerms(IReadOnlyList<string> terms, string text)
     {
-        return terms
-            .Where(term => text.Contains(term, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        List<string>? matches = null;
+
+        for (var index = 0; index < terms.Count; index++)
+        {
+            var term = terms[index];
+
+            if (!text.Contains(term, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            matches ??= [];
+            matches.Add(term);
+        }
+
+        return matches == null ? Array.Empty<string>() : matches;
     }
 
     private SyntaxTree ParseSource(string path, string source)
@@ -240,7 +254,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         return visualBasic ? VisualBasicSyntaxTree.ParseText(source) : CSharpSyntaxTree.ParseText(source);
     }
 
-    private int? MatchPosition(TextLine line, List<string> candidates)
+    private int? MatchPosition(TextLine line, IReadOnlyList<string> candidates)
     {
         var text = line.ToString();
         var code = text.TrimStart();
@@ -248,9 +262,9 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         if (code.StartsWith("//", StringComparison.Ordinal) || code.StartsWith('\''))
             return null;
 
-        foreach (var term in candidates)
+        for (var index = 0; index < candidates.Count; index++)
         {
-            var offset = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+            var offset = text.IndexOf(candidates[index], StringComparison.OrdinalIgnoreCase);
 
             if (offset >= 0)
                 return line.Start + offset;
@@ -347,7 +361,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         return block?.BlockStatement.Identifier.ValueText;
     }
 
-    private List<string> TestImports(SyntaxNode member)
+    private IReadOnlyList<string> TestImports(SyntaxNode member)
     {
         var root = member.SyntaxTree.GetRoot();
         var imports = root switch
@@ -366,7 +380,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
 
         return imports
             .Take(MaximumImports)
-            .ToList();
+            .ToArray();
     }
 
     private string DeclarationName(SyntaxNode member)
@@ -383,7 +397,7 @@ public class FindFocusCandidatesUseCase(SourceDecoder decoder)
         };
     }
 
-    private int CountTypeMatches(List<string> typeNames, string fragment)
+    private int CountTypeMatches(IReadOnlyList<string> typeNames, string fragment)
     {
         if (typeNames.Count == 0)
             return 0;
