@@ -211,23 +211,23 @@ C# project. One distinct CS0246 must match the only current compiler error,
 including its path, location and message. Rebuild after applying the import.
 
 ## refactor
-refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
+refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --diff
 
 refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --rename sum total --apply
 
 Separate C# commands with --then. Use rename, change-signature, change-calls,
-add-dependency, extract-interface and edit. Supply one final --preview or
+add-dependency, extract-interface and edit. Supply --diff, --preview or
 --apply, optionally preceded by --root Directory. Resolve paths from that
 directory. Use the updated names, signatures and line numbers in later steps.
 To update one method, see change-signature --help for a single pass.
-All steps share one in-memory project. New C# compiler errors stop the
+All steps use the latest in-memory sources. New C# compiler errors stop the
 entire plan. Each changed file is written once. Use --summary before refactor.
 As with other writes, I/O failures can leave earlier files changed.
 
 ## edit
 edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
 edit Client.cs --in=8 'Get*' --replace 25 50 --preview
-edit Handler.cs --replace=2 Old New --apply
+edit Handler.cs --replace=2 Old New --diff
 edit A.cs B.vb --in=2,3 'Read*' --replace-comment old new --preview
 edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
 
@@ -238,11 +238,23 @@ Pass each value as one argument. In PowerShell arrays, wrap concatenated
 values in parentheses, e.g. @('--replace', $old, ($new + $newline)).
 Groups see earlier edits. Each file is written once. Preview * and ?
 patterns first. Apply expands them again.
-End with --preview (paths and method pattern counts) or --apply (verified bytes).
+End with --preview (paths and method pattern counts), --diff (changed
+lines) or --apply (verified bytes).
 With no mode, a complete edit previews read-only and exits 1.
 Preflight failures leave every group unapplied. Writes can run in parallel.
 An I/O failure can leave other files written. Check the per-file results
 before retrying. No backups. Avoid concurrent saves. Build and test separately.
+
+### diff
+edit Cart.cs --in Total --replace 25 30 --diff
+rename Paint.Color.Red Crimson --root src --diff
+
+End edit or a C# refactoring with --diff for a read-only line preview.
+It shows each file's original and final lines after all checks. Hunk ranges
+use one-based line numbers. A minus removes a line and a plus adds one.
+Trailing spaces and tabs appear as ␠ and ⇥. Mixed endings use ␍ and ␊.
+Use --preview for paths and counts only. Keep --compact for --preview.
+Replace the final mode with --apply to write.
 
 ### each
 edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
@@ -532,7 +544,7 @@ If the source write fails, both files can contain the method.
 ## rename
 rename 'Service.Load(int)' Fetch --apply  # Run once on the class. Includes its direct interface and callers.
 
-rename Paint.Color.Red Crimson --root src --preview
+rename Paint.Color.Red Crimson --root src --diff
 rename 'Service.Get*' 'Fetch*' --preview
 rename 'Service.Get*' 'Fetch*' --expect 8 --apply
 
@@ -554,6 +566,7 @@ methods supply the declared parameter types. Add the namespace if needed.
 Renaming one implementation can change the interface, other implementations
 and overrides. Check the counts and paths before applying.
 
+End with --diff for changed lines or --preview for paths and counts.
 Include all callers under the current directory or --root Directory.
 For enum member renames, use the common root of the library and its tests.
 Simple SDK projects with literal C# project references bind separately.

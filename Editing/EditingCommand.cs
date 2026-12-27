@@ -187,7 +187,8 @@ public class EditingCommand(
             messages.Add("Checked changed XML doc gaps and C# block spacing.");
 
         var notices = Condense(request, edits.Changes, messages);
-        var lines = Paths(request, paths, notices);
+        var listing = Paths(request, paths, notices);
+        var lines = request.Diff ? Diff(paths, listing, edits.Changes) : listing;
 
         foreach (var line in notices.Concat(lines))
         {
@@ -211,6 +212,15 @@ public class EditingCommand(
         }
 
         return Success;
+    }
+
+    private IEnumerable<string> Diff(List<string> paths, List<string> listing, List<SourceChange> changes)
+    {
+        var headings = changes
+            .Select((change, index) => change.Original == change.Text ? $"No net change {paths[index]}" : listing[index])
+            .ToList();
+
+        return report.WithDiff(headings, changes);
     }
 
     private string Relative(string path) => Path.GetRelativePath(Environment.CurrentDirectory, path);

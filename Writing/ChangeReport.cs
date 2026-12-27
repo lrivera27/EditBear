@@ -53,6 +53,15 @@ public class ChangeReport
         return byFile.Sum(line => line.Length) < byDirectory.Sum(line => line.Length) ? byFile : byDirectory;
     }
 
+    public IEnumerable<string> WithDiff(List<string> paths, List<SourceChange> changes)
+    {
+        var diff = new LineDiff();
+
+        return changes.SelectMany((change, index) => diff
+            .Lines(change)
+            .Prepend(paths[index]));
+    }
+
     private List<string> GroupByDirectory(List<string> paths, string verb)
     {
         var byDirectory = new List<string>();

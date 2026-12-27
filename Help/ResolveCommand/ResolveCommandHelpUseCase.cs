@@ -322,17 +322,17 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
         "refactor" => new HelpTopic
         {
             Examples = """
-            refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --apply
+            refactor edit Job.cs --in Run --extract-lines 4-8 Sum --then extract-interface Job.cs IJob.cs --diff
             """,
             Details = """
             refactor rename Store.Load Fetch --then edit Store.cs --in Fetch --rename sum total --apply
 
             Separate C# commands with --then. Use rename, change-signature, change-calls,
-            add-dependency, extract-interface and edit. Supply one final --preview or
+            add-dependency, extract-interface and edit. Supply --diff, --preview or
             --apply, optionally preceded by --root Directory. Resolve paths from that
             directory. Use the updated names, signatures and line numbers in later steps.
             To update one method, see change-signature --help for a single pass.
-            All steps share one in-memory project. New C# compiler errors stop the
+            All steps use the latest in-memory sources. New C# compiler errors stop the
             entire plan. Each changed file is written once. Use --summary before refactor.
             As with other writes, I/O failures can leave earlier files changed.
             """,
@@ -343,7 +343,7 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
             Examples = """
             edit A.cs B.vb --properties 'int Rank' 'string Name = ""' --next A.cs --in Score --replace 10 20 --apply
             edit Client.cs --in=8 'Get*' --replace 25 50 --preview
-            edit Handler.cs --replace=2 Old New --apply
+            edit Handler.cs --replace=2 Old New --diff
             edit A.cs B.vb --in=2,3 'Read*' --replace-comment old new --preview
             edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply
             """,
@@ -436,7 +436,7 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
             rename 'Service.Load(int)' Fetch --apply  # Run once on the class. Includes its direct interface and callers.
             """,
             Details = """
-            rename Paint.Color.Red Crimson --root src --preview
+            rename Paint.Color.Red Crimson --root src --diff
             rename 'Service.Get*' 'Fetch*' --preview
             rename 'Service.Get*' 'Fetch*' --expect 8 --apply
 
@@ -458,6 +458,7 @@ public class ResolveCommandHelpUseCase : IUseCase<List<string>, ResolveCommandHe
             Renaming one implementation can change the interface, other implementations
             and overrides. Check the counts and paths before applying.
 
+            End with --diff for changed lines or --preview for paths and counts.
             Include all callers under the current directory or --root Directory.
             For enum member renames, use the common root of the library and its tests.
             Simple SDK projects with literal C# project references bind separately.

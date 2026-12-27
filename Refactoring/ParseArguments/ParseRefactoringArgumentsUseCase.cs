@@ -5,8 +5,8 @@ public class ParseRefactoringArgumentsUseCase : IUseCase<List<string>, ParseRefa
     public Result<ParseRefactoringArgumentsResult> Execute(List<string> arguments)
     {
         // Require one final mode for the entire operation
-        if (arguments.Count < 3 || arguments[^1] is not ("--apply" or "--preview"))
-            return new Result<ParseRefactoringArgumentsResult>.Failure("Invalid refactoring. Specify --apply or --preview.");
+        if (arguments.Count < 3 || arguments[^1] is not ("--apply" or "--preview" or "--diff"))
+            return new Result<ParseRefactoringArgumentsResult>.Failure("Invalid refactoring. Specify --apply, --preview or --diff.");
 
         // Resolve a trailing project root before interpreting operation arguments
         var options = arguments[..^1];
@@ -22,6 +22,7 @@ public class ParseRefactoringArgumentsUseCase : IUseCase<List<string>, ParseRefa
         {
             Root = root,
             Apply = arguments[^1] == "--apply",
+            Diff = arguments[^1] == "--diff",
             Steps = steps
         };
 

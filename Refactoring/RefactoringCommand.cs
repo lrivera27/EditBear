@@ -51,7 +51,7 @@ public class RefactoringCommand(
                 return ReportPlanningFailure(planned);
 
             if (!request.Apply)
-                return Preview(request.Root, plan.Messages, plan.Changes);
+                return Preview(request, plan);
 
             // Write each changed file once and verify its planned bytes
             var written = applyRefactoring.Execute(plan.Changes);
@@ -59,7 +59,7 @@ public class RefactoringCommand(
             if (written is Result<List<WriteOutcome>>.Failure failure)
                 return ReportWriteFailure(request.Root, failure);
 
-            return Report(request.Root, plan.Messages, plan.Summary, plan.Changes, timer.Elapsed);
+            return Report(request, plan, timer.Elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -280,42 +280,38 @@ public class RefactoringCommand(
         return Failure;
     }
 
-    private int Preview(string root, List<string> messages, List<SourceChange> changes)
+    private int Preview(ParseRefactoringArgumentsResult request, RefactoringPlan plan)
     {
-        WriteDetails(root, messages, changes, preview: true);
+        WriteDetails(request, plan);
 
         return Success;
     }
 
-    private int Report(
-        string root,
-        List<string> messages,
-        List<string> summary,
-        List<SourceChange> changes,
-        TimeSpan duration)
+    private int Report(ParseRefactoringArgumentsResult request, RefactoringPlan plan, TimeSpan duration)
     {
-        WriteDetails(root, messages, changes, preview: false);
+        WriteDetails(request, plan);
+        var count = plan.Changes.Count;
 
         if (!includeSummary)
         {
-            var files = changes.Count == 1 ? "file" : "files";
-            output.WriteLine($"Verified {changes.Count} written {files} against the plan.");
+            var files = count == 1 ? "file" : "files";
+            output.WriteLine($"Verified {count} written {files} against the plan.");
 
             return Success;
         }
 
-        var action = string.Join(", then ", summary);
-        var receipt = report.Summary(action, changes.Count, duration);
+        var action = string.Join(", then ", plan.Summary);
+        var receipt = report.Summary(action, count, duration);
         output.WriteLine(receipt);
 
         return Success;
     }
 
-    private void WriteDetails(string root, List<string> messages, List<SourceChange> changes, bool preview)
+    private void WriteDetails(ParseRefactoringArgumentsResult request, RefactoringPlan plan)
     {
-        var compact = includeSummary && !preview;
+        var compact = includeSummary && request.Apply;
 
-        foreach (var message in messages)
+        foreach (var message in plan.Messages)
         {
             if (compact && message.StartsWith("Planned "))
                 continue;
@@ -323,12 +319,13 @@ public class RefactoringCommand(
             output.WriteLine(message);
         }
 
-        var paths = changes
-            .Select(change => Path.GetRelativePath(root, change.Path))
+        var paths = plan.Changes
+            .Select(change => Path.GetRelativePath(request.Root, change.Path))
             .ToList();
-        var listing = report.Paths(paths, preview, compact);
+        var listing = report.Paths(paths, !request.Apply, compact);
+        var lines = request.Diff ? report.WithDiff(listing, plan.Changes) : listing;
 
-        foreach (var line in listing)
+        foreach (var line in lines)
         {
             output.WriteLine(line);
         }

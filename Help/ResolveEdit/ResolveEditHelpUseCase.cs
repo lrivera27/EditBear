@@ -52,11 +52,23 @@ public class ResolveEditHelpUseCase : IUseCase<List<string>, string>
             values in parentheses, e.g. @('--replace', $old, ($new + $newline)).
             Groups see earlier edits. Each file is written once. Preview * and ?
             patterns first. Apply expands them again.
-            End with --preview (paths and method pattern counts) or --apply (verified bytes).
+            End with --preview (paths and method pattern counts), --diff (changed
+            lines) or --apply (verified bytes).
             With no mode, a complete edit previews read-only and exits 1.
             Preflight failures leave every group unapplied. Writes can run in parallel.
             An I/O failure can leave other files written. Check the per-file results
             before retrying. No backups. Avoid concurrent saves. Build and test separately.
+            """,
+        "diff" => """
+            edit Cart.cs --in Total --replace 25 30 --diff
+            rename Paint.Color.Red Crimson --root src --diff
+
+            End edit or a C# refactoring with --diff for a read-only line preview.
+            It shows each file's original and final lines after all checks. Hunk ranges
+            use one-based line numbers. A minus removes a line and a plus adds one.
+            Trailing spaces and tabs appear as ␠ and ⇥. Mixed endings use ␍ and ␊.
+            Use --preview for paths and counts only. Keep --compact for --preview.
+            Replace the final mode with --apply to write.
             """,
         "each" => """
             edit --each Pricing/Policy.cs Api Jobs Web --in Read --replace 25 30 --apply

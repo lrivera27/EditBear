@@ -8,7 +8,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
     {
         // Isolate the requested mode from the file and operation arguments
         var mode = input.Arguments.LastOrDefault();
-        var missing = mode is not ("--apply" or "--preview");
+        var missing = mode is not ("--apply" or "--preview" or "--diff");
         var arguments = input.Arguments
             .Skip(1)
             .SkipLast(missing ? 0 : 1);
@@ -18,6 +18,7 @@ public class ParseEditingUseCase : IUseCase<ParseEditingRequest, EditingRequest>
         var request = new EditingRequest
         {
             Apply = mode == "--apply",
+            Diff = mode == "--diff",
             MissingMode = missing,
             Check = Take(values, "--check"),
             ProjectReferences = Take(values, "--project-references"),
