@@ -559,6 +559,34 @@ For a speed or token claim, compare the same task through a successful build, in
 
 ## Developer verification
 
+### Profiling a Debug command
+
+Build from a Git checkout in Debug. An attached debugger receives the workflow trace when the command finishes. To collect CSV files without a debugger, set `EDITBEAR_PROFILE` to an existing absolute directory. Each invocation creates a separate file. This PowerShell example restores the previous setting after one command.
+
+~~~powershell
+dotnet build EditBear.csproj -c Debug
+if ($LASTEXITCODE) { throw 'Debug build failed' }
+$profiles = New-Item -ItemType Directory -Path "bin/profiles/$([guid]::NewGuid())" -Force
+$previous = $env:EDITBEAR_PROFILE
+try {
+    $env:EDITBEAR_PROFILE = $profiles.FullName
+    dotnet ./bin/Debug/net10.0/EditBear.dll focus WorkflowTrace
+    if ($LASTEXITCODE) { throw 'Command failed' }
+} finally {
+    $env:EDITBEAR_PROFILE = $previous
+}
+Get-ChildItem $profiles.FullName -Filter 'editbear-*.csv' | Import-Csv |
+    Sort-Object { [double]$_.self_ms } -Descending | Format-Table
+~~~
+
+Each row identifies the operation, its parent, the call route and the outcome. A failed input marks the dependent step as skipped with zero cost. A branch that the command never reaches has no row. Count rows for an operation excluding skipped steps to get its invocation count. Arguments, paths, source text, values and error messages stay out of the trace.
+
+Use `self_ms` and `self_bytes` to rank work without counting children twice. The inclusive columns cover the complete call. Allocation deltas include managed allocations across all threads, including parallel workers. Deferred sequences cost time where they are enumerated. Timing starts at `Command.Run` and excludes process startup and writing the trace. Debug measurements include instrumentation overhead. Use Release builds and an external timer to confirm improvements.
+
+The SDK generates the interceptors for the synchronous CLI calls in Debug. Release builds, native publishing and source downloads omit the profiler.
+
+### Testing the source archive
+
 In a Git checkout, run the NUnit suite and test a clean source archive separately.
 
 ~~~powershell

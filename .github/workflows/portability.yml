@@ -33,3 +33,4 @@ jobs:
           dotnet build EditBear.csproj -c Release -p:RestoreSources= -p:NuGetAudit=false
           dotnet ./bin/Release/net10.0/EditBear.dll --help
           dotnet test EditBear.Tests/EditBear.Tests.csproj -c Release --logger 'console;verbosity=normal' -p:NuGetAudit=false
+          dotnet test EditBear.Tests/EditBear.Tests.csproj -c Debug --no-restore --filter 'FullyQualifiedName~EditBear.Tests.Shared.Profiling'

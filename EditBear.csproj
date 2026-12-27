@@ -33,4 +33,24 @@
     <Content Include=".agents/skills/editbear/test.sh" TargetPath="test.sh" CopyToOutputDirectory="PreserveNewest" />
     <Content Include=".agents/skills/editbear/fix.sh" TargetPath="fix.sh" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Only a developer checkout has the Debug profiler. Build its generator with the installed SDK. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Shared/Profiling/WorkflowGenerator.cs</DefaultItemExcludes>
+    <DefaultItemExcludes Condition="'$(Configuration)' != 'Debug' or '$(PublishProfile)' == 'Native'">$(DefaultItemExcludes);Shared/Profiling/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <Target Name="BuildWorkflowGenerator" BeforeTargets="CoreCompile"
+          Condition="'$(Configuration)' == 'Debug' and '$(PublishProfile)' != 'Native' and Exists('Shared/Profiling/WorkflowGenerator.cs')"
+          Inputs="Shared/Profiling/WorkflowGenerator.cs;$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)WorkflowGenerator.dll">
+    <Csc Sources="Shared/Profiling/WorkflowGenerator.cs" References="@(ReferencePathWithRefAssemblies)"
+         TargetType="Library" OutputAssembly="$(IntermediateOutputPath)WorkflowGenerator.dll"
+         NoStandardLib="true" NoConfig="true" Nullable="enable" LangVersion="$(LangVersion)"
+         Deterministic="true" DisabledWarnings="$(NoWarn)" TreatWarningsAsErrors="true" />
+    <PropertyGroup>
+      <InterceptorsNamespaces>$(InterceptorsNamespaces);EditBear.Profiling</InterceptorsNamespaces>
+    </PropertyGroup>
+    <ItemGroup>
+      <Analyzer Include="$(IntermediateOutputPath)WorkflowGenerator.dll" />
+      <FileWrites Include="$(IntermediateOutputPath)WorkflowGenerator.dll" />
+    </ItemGroup>
+  </Target>
 </Project>

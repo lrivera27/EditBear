@@ -6,6 +6,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <DefaultItemExcludes Condition="'$(Configuration)' != 'Debug'">$(DefaultItemExcludes);Shared/Profiling/WorkflowProfilingTests.cs</DefaultItemExcludes>
+    <DefaultItemExcludes Condition="'$(Configuration)' == 'Debug'">$(DefaultItemExcludes);Shared/Profiling/ReleaseProfilingTests.cs</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
