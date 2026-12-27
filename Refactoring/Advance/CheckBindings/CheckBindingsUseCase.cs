@@ -15,32 +15,47 @@ public class CheckBindingsUseCase(MemberRelations relations) : IUseCase<CheckBin
 
         foreach (var group in groups)
         {
-            var tree = update.Updated[group.Key];
-            var model = update.Project.Model(tree);
-            var root = tree.GetRoot();
+            // Resolve tracked names against the revised file's semantic model
+            var error = CheckFile(update, group);
 
-            foreach (var check in group.OrderBy(c => c.Name.SpanStart))
-            {
-                var start = Position(update, group.Key, check.Name.SpanStart);
-                var name = root.FindToken(start).Parent as SimpleNameSyntax;
-                var actual = name == null ? null : relations.Resolve(model, name);
-
-                if (check.Symbol is INamedTypeSymbol && actual is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor)
-                    actual = constructor.ContainingType.OriginalDefinition;
-
-                // Unresolved names are checked against the final compiler diagnostics
-                if (actual == null || Matches(update, check.Symbol, actual))
-                    continue;
-
-                var line = name
-                    ?.GetLocation()
-                    .GetLineSpan().StartLinePosition.Line + 1;
-
-                return new Result<RefactoringProject>.Failure($"This would change binding at {tree.FilePath}:{line} for {check.Name}.");
-            }
+            if (error != null)
+                return new Result<RefactoringProject>.Failure(error);
         }
 
         return new Result<RefactoringProject>.Success(update.Project);
+    }
+
+    private string? CheckFile(UpdateCompilationResult update, IGrouping<SyntaxTree, BindingCheck> group)
+    {
+        var tree = update.Updated[group.Key];
+        var model = update.Project.Model(tree);
+        var root = tree.GetRoot();
+
+        foreach (var check in group.OrderBy(c => c.Name.SpanStart))
+        {
+            var start = Position(update, group.Key, check.Name.SpanStart);
+            var token = root.FindToken(start);
+            var name = token.Parent as SimpleNameSyntax;
+            var actual = name == null ? null : relations.Resolve(model, name);
+
+            if (check.Symbol is INamedTypeSymbol && actual is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor)
+                actual = constructor.ContainingType.OriginalDefinition;
+
+            // A constant pattern can become a discard without a compiler diagnostic
+            if (actual == null && check.Symbol is not IFieldSymbol { IsConst: true })
+                continue;
+
+            if (actual != null && Matches(update, check.Symbol, actual))
+                continue;
+
+            var line = token
+                .GetLocation()
+                .GetLineSpan().StartLinePosition.Line + 1;
+
+            return $"This would change binding at {tree.FilePath}:{line} for {check.Name}.";
+        }
+
+        return null;
     }
 
     private int Position(UpdateCompilationResult update, SyntaxTree tree, int start)

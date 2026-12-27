@@ -94,7 +94,9 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
         if (contractError != null)
             return contractError;
 
-        if (member.Name is "GetEnumerator" or "Equals" or "Dispose" or "GetAwaiter" or "MoveNext")
+        var implicitMethod = member.Name is "GetEnumerator" or "Equals" or "Dispose" or "GetAwaiter" or "MoveNext";
+
+        if (implicitMethod && !IsEnumMember(member))
             return "Implicit method use requires review.";
 
         var destinationError = ValidateDestination(target);
@@ -104,6 +106,8 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
 
         return member is IMethodSymbol method ? ValidateParameters(target, method) : null;
     }
+
+    private bool IsEnumMember(ISymbol member) => member is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum };
 
     private string? ValidateContracts(MemberTarget target)
     {
@@ -143,7 +147,12 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
         var implicitMember = destination is "Dispose" or "GetEnumerator";
         var accessor = destination.StartsWith("get_") || destination.StartsWith("set_");
 
-        if (!target.Project.Identifier(destination) || implicitMember || accessor)
+        var reserved = implicitMember || accessor;
+
+        if (reserved && !IsEnumMember(target.Member))
+            return "Choose a valid new identifier.";
+
+        if (!target.Project.Identifier(destination))
             return "Choose a valid new identifier.";
 
         var conflict = target.Family.Any(symbol =>
@@ -308,6 +317,7 @@ public class ChangeMembersUseCase(MemberRelations relations) : IUseCase<MemberCh
             MethodDeclarationSyntax method => method.Identifier,
             BaseTypeDeclarationSyntax type => type.Identifier,
             PropertyDeclarationSyntax property => property.Identifier,
+            EnumMemberDeclarationSyntax member => member.Identifier,
             VariableDeclaratorSyntax variable => variable.Identifier,
             _ => default
         };

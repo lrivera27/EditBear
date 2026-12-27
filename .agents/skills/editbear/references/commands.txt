@@ -529,21 +529,22 @@ If the source write fails, both files can contain the method.
 ## rename
 rename 'Service.Load(int)' Fetch --apply  # Run once on the class. Includes its direct interface and callers.
 
+rename Color.Red Crimson --preview
 rename 'Service.Get*' 'Fetch*' --preview
 rename 'Service.Get*' 'Fetch*' --expect 8 --apply
 
 One * on each side renames a set of C# members in a single pass. The
 second * keeps the text matched by the first, including an empty match.
-Use one exact owner. Only ordinary methods, fields and non-indexer
-properties declared on that type are selected. Supply a signature such
+Use one exact owner. Select ordinary methods, fields, enum members or
+non-indexer properties declared on that type. Supply a signature such
 as 'Service.Get*(int)' to select one overload per name. Use an exact
 selector to rename a type. Preview the counts and paths first. --expect N
 checks how many members are selected on the owner before following
 their contracts. Put it before --root. A conflict in any member blocks
 all writes. Use refactor --then for changes that depend on earlier names.
 
-Rename a C# method, property, field or type. Unrelated uses of the new
-name are allowed if bindings stay intact.
+Rename a C# method, property, field, enum member or type. Unrelated
+uses of the new name are allowed if bindings stay intact.
 Use rename Customer.Email EmailAddress --preview or rename OrderService
 ProcessOrderService --apply. Type renames keep filenames. For overloaded
 methods supply the declared parameter types. Add the namespace if needed.
