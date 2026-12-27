@@ -4,6 +4,8 @@ namespace EditBear.Writing;
 
 public class SourceWriter
 {
+    private const int ParallelReadThreshold = 64;
+    private const int MaxReaders = 8;
     private readonly CheckPermissions permissions = new();
     private readonly Dictionary<string, byte[]> originals = new(SourcePaths.Comparer);
 
@@ -49,27 +51,19 @@ public class SourceWriter
 
     private Result<List<WriteOutcome>> WriteBatch(List<SourceChange> changes, bool independent)
     {
-        var batch = new List<StagedChange>();
+        List<StagedChange>? batch = null;
         using var locks = new FileLocks();
 
         try
         {
-            // Hold every destination lock until verification and cleanup finish
-            foreach (var change in changes)
-            {
-                var path = Path.GetFullPath(change.Path);
-                var busy = locks.Acquire(path);
+            // Keep locks and writes on the calling thread. Only read independent replacements concurrently
+            var readers = ReadersFor(changes, independent);
+            var prepared = PrepareTargets(changes, locks, readers);
 
-                if (busy != null)
-                    return new Result<List<WriteOutcome>>.Failure(busy);
+            if (prepared is not Result<List<StagedChange>>.Success { Value: var targets })
+                return prepared.PropagateFailure<List<WriteOutcome>>();
 
-                var planned = Plan(path, change);
-
-                if (planned is not Result<StagedChange>.Success { Value: var item })
-                    return planned.PropagateFailure<List<WriteOutcome>>();
-
-                batch.Add(item);
-            }
+            batch = targets;
 
             // Keep reused source files stable across staging and replacement
             var required = changes
@@ -95,13 +89,10 @@ public class SourceWriter
             }
 
             // A stale source invalidates the entire plan, including independent edits
-            foreach (var item in batch)
-            {
-                var failure = item.CheckOriginal();
+            var failure = CheckOriginals(batch, readers);
 
-                if (failure != null)
-                    return new Result<List<WriteOutcome>>.Failure(failure);
-            }
+            if (failure != null)
+                return new Result<List<WriteOutcome>>.Failure(failure);
 
             return Commit(batch, independent);
         }
@@ -113,11 +104,133 @@ public class SourceWriter
         {
             DiscardReadSnapshots();
 
-            foreach (var item in batch)
+            batch?.ForEach(item => item.Dispose());
+        }
+    }
+
+    private ParallelOptions? ReadersFor(List<SourceChange> changes, bool independent)
+    {
+        if (!independent)
+            return null;
+
+        var smallBatch = changes.Count < ParallelReadThreshold;
+        var singleWorker = Environment.ProcessorCount == 1;
+
+        if (smallBatch || singleWorker)
+            return null;
+
+        if (changes.Any(change => change.Original == null))
+            return null;
+
+        if (changes.Any(change => change.RequiredFiles.Count != 0))
+            return null;
+
+        var readers = Math.Min(Environment.ProcessorCount, MaxReaders);
+
+        return new ParallelOptions { MaxDegreeOfParallelism = readers };
+    }
+
+    private Result<List<StagedChange>> PrepareTargets(
+        List<SourceChange> changes,
+        FileLocks locks,
+        ParallelOptions? readers)
+    {
+        if (readers != null)
+            return PrepareReplacements(changes, locks, readers);
+
+        var batch = new List<StagedChange>(changes.Count);
+
+        foreach (var change in changes)
+        {
+            var path = Path.GetFullPath(change.Path);
+            var busy = locks.Acquire(path);
+
+            if (busy != null)
+                return new Result<List<StagedChange>>.Failure(busy);
+
+            var planned = Plan(path, change);
+
+            if (planned is not Result<StagedChange>.Success { Value: var item })
+                return planned.PropagateFailure<List<StagedChange>>();
+
+            batch.Add(item);
+        }
+
+        return new Result<List<StagedChange>>.Success(batch);
+    }
+
+    private Result<List<StagedChange>> PrepareReplacements(
+        List<SourceChange> changes,
+        FileLocks locks,
+        ParallelOptions readers)
+    {
+        var paths = new List<string>(changes.Count);
+        string? blocked = null;
+
+        try
+        {
+            foreach (var change in changes)
             {
-                item.Dispose();
+                var path = Path.GetFullPath(change.Path);
+                blocked = locks.Acquire(path);
+
+                if (blocked != null)
+                    break;
+
+                paths.Add(path);
             }
         }
+        catch (Exception error) when (IsWriteFailure(error))
+        {
+            blocked = error.Message;
+        }
+
+        // A bad source in the locked prefix takes precedence over a later lock conflict
+        var items = new StagedChange[paths.Count];
+        var failure = CheckInOrder(paths.Count, readers, index =>
+        {
+            var planned = Plan(paths[index], changes[index]);
+
+            if (planned is not Result<StagedChange>.Success { Value: var item })
+                return planned.PropagateFailure<List<StagedChange>>().Error;
+
+            items[index] = item;
+
+            return null;
+        });
+
+        if (failure != null)
+            return new Result<List<StagedChange>>.Failure(failure);
+
+        if (blocked != null)
+            return new Result<List<StagedChange>>.Failure(blocked);
+
+        var batch = items.ToList();
+
+        return new Result<List<StagedChange>>.Success(batch);
+    }
+
+    private string? CheckInOrder(int count, ParallelOptions readers, Func<int, string?> check)
+    {
+        var failures = new string?[count];
+
+        Parallel.For(0, count, readers, (index, loop) =>
+        {
+            try
+            {
+                failures[index] = check(index);
+            }
+            catch (Exception error) when (IsWriteFailure(error))
+            {
+                failures[index] = error.Message;
+            }
+
+            // Break still completes every earlier index even when a later check finishes first
+            if (failures[index] != null)
+                loop.Break();
+        });
+
+        return failures.FirstOrDefault(failure => failure != null);
     }
 
     private Result<StagedChange> Plan(string path, SourceChange change)
@@ -175,6 +288,22 @@ public class SourceWriter
             snapshot = File.ReadAllBytes(fullPath);
 
         return SourceEncoding.Detect(snapshot);
+    }
+
+    private string? CheckOriginals(List<StagedChange> batch, ParallelOptions? readers)
+    {
+        if (readers != null)
+            return CheckInOrder(batch.Count, readers, index => batch[index].CheckOriginal());
+
+        foreach (var item in batch)
+        {
+            var failure = item.CheckOriginal();
+
+            if (failure != null)
+                return failure;
+        }
+
+        return null;
     }
 
     private Result<List<WriteOutcome>> Commit(List<StagedChange> batch, bool independent)

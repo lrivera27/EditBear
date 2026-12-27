@@ -256,7 +256,7 @@ patterns first. Apply expands them again.
 End with --preview (paths and method pattern counts), --diff (changed
 lines) or --apply (verified bytes).
 With no mode, a complete edit previews read-only and exits 1.
-Preflight failures leave every group unapplied. Writes can run in parallel.
+Preflight reads can run in parallel. A failure leaves every group unapplied.
 An I/O failure can leave other files written. Check the per-file results
 before retrying. No backups. Avoid concurrent saves. Build and test separately.
 
