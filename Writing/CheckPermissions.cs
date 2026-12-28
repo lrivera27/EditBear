@@ -9,7 +9,12 @@ internal class CheckPermissions
     {
         for (var parent = Directory.GetParent(path); parent != null; parent = parent.Parent)
         {
-            if (parent.LinkTarget != null || parent.Exists && parent.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            // Existing directory attributes identify links without resolving their destinations
+            var linked = parent.Exists
+                ? parent.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                : parent.LinkTarget != null;
+
+            if (linked)
                 return $"Cannot write through linked directory '{parent.FullName}'.";
         }
 
@@ -51,7 +56,14 @@ internal class CheckPermissions
 
     public FileStream CreateStage(string path)
     {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        // The writer supplies every planned byte in a single write
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = 0
+        };
 
         if (OperatingSystem.IsLinux())
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;

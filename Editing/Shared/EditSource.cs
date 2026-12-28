@@ -11,6 +11,7 @@ namespace EditBear.Editing;
 
 public abstract class EditSource
 {
+    private const string SourceLineBreaks = "\r\n\u0085\u2028\u2029";
     private ILookup<string, MethodTarget>? methodsByName;
     private bool searchedByName;
     private bool? conditional;
@@ -19,7 +20,7 @@ public abstract class EditSource
     public string Path { get; }
     public abstract bool Basic { get; }
     public abstract string DocumentationMarker { get; }
-    public string Newline { get; }
+    public string Newline { get => field ??= FirstLineEnding(); }
     public SourceText Source { get; }
     public SyntaxNode Root { get => field ??= ParseRoot(); }
     public bool Conditional => conditional ??= !Basic && Root.ContainsDirectives && Root
@@ -57,8 +58,20 @@ public abstract class EditSource
         Text = text;
         Path = path;
         Source = SourceText.From(text);
-        var first = Source.Lines[0];
-        Newline = first.EndIncludingLineBreak == first.End ? "\n" : text[first.End..first.EndIncludingLineBreak];
+    }
+
+    private string FirstLineEnding()
+    {
+        // Match Roslyn's first line without building a line index for every intermediate source
+        var text = Text.AsSpan();
+        var start = text.IndexOfAny(SourceLineBreaks);
+
+        if (start < 0)
+            return "\n";
+
+        var ending = text[start..];
+
+        return ending.StartsWith("\r\n") ? "\r\n" : Text[start].ToString();
     }
 
     public static EditSource Parse(string path, string text)
@@ -80,9 +93,24 @@ public abstract class EditSource
 
     public EditSource WithChanges(List<TextChange> changes)
     {
+        var single = changes.Count == 1;
+        var fitsSource = single && changes[0].Span.End <= Text.Length;
+
+        if (fitsSource)
+            return WithSingleChange(changes[0]);
+
         var updated = Source
             .WithChanges(changes)
             .ToString();
+
+        return Parse(Path, updated);
+    }
+
+    private EditSource WithSingleChange(TextChange change)
+    {
+        var before = Text.AsSpan(0, change.Span.Start);
+        var after = Text.AsSpan(change.Span.End);
+        var updated = string.Concat(before, change.NewText, after);
 
         return Parse(Path, updated);
     }

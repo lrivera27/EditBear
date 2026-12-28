@@ -4,6 +4,21 @@ namespace EditBear;
 
 internal static class SourceEncoding
 {
+    public static string Decode(string path, byte[] bytes)
+    {
+        var encoding = Detect(bytes);
+        var content = bytes.AsSpan(encoding.Preamble.Length);
+
+        try
+        {
+            return encoding.GetString(content);
+        }
+        catch (DecoderFallbackException error)
+        {
+            throw new IOException($"Unsupported encoding in '{path}'.", error);
+        }
+    }
+
     public static Encoding Detect(ReadOnlySpan<byte> bytes)
     {
         if (bytes.StartsWith<byte>([0xEF, 0xBB, 0xBF]))

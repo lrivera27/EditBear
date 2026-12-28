@@ -79,6 +79,10 @@ dotnet "$eb/EditBear.dll" --summary edit --each Pricing/Policy.cs Api Jobs Web -
 
 Planning looks up the nearest project once per source directory. Validation repeats that lookup with a fresh directory cache. Keep project files and worktree boundaries stable during a command. Each project has its own sources, package references, compilation and semantic models. The command can share framework metadata across projects. No cache survives the command.
 
+When a group names at least 64 distinct paths, up to 12 readers can load the targets. Earlier groups supply their planned text. A later read failure still lets the planner check the earlier files first.
+
+Planning and validation each read their own view of the project. Planned files keep their positions in discovery order. When at least 64 other sources need reading, up to eight readers can load them. If several reads fail, the earliest file wins. An earlier file error also precedes a later directory error.
+
 [LoadEditGraphUseCase](Editing/CheckEditing/LoadGraph/LoadEditGraphUseCase.cs) reads the proposed sources, imports and assembly references for each project. When at least 64 references are missing from the command cache, up to eight workers can read them. Cache updates and failures follow reference order.
 
 [CheckEditProjectUseCase](Editing/CheckEditing/CheckProject/CheckEditProjectUseCase.cs) parses small projects on the calling thread. At 40,000 source characters it can parse files in parallel, keeping the trees in project order. Small callers with one configuration also avoid parallel compiler startup. These thresholds affect scheduling only.
@@ -91,9 +95,9 @@ All commands that write files reread each final path and compare its bytes with 
 
 EditBear stages new bytes in the same directory, checks the original bytes again, then renames the staged file over the source. It keeps no backup. If verification fails, inspect the reported paths. File locks coordinate EditBear processes. A save from another editor between the last check and the rename can still be overwritten.
 
-For batches of at least 64 independent replacements, EditBear can run the permission and original-byte checks with up to eight readers. Locks stay on the calling thread. The earliest failing input wins, even if a later file finishes first. All checks must pass before staging begins. New files and dependent edits use the sequential checks.
+For batches of at least 64 independent replacements, EditBear can run the permission and original-byte checks with up to eight readers. The writer locks the targets, prepares the replacements and checks the whole batch again before staging. Files in one directory share the result of checking its parents for each pass. All checks must pass before staging begins. The first failure in input order wins, even when a later file finishes first. New files and dependent edits use the sequential checks.
 
-For the same independent batches, the writer starts rereading each replaced file while it prepares the next one. It waits for all reads in a group of up to eight files, compares each result with that file’s planned bytes in request order, then starts the next group. All locks stay held through verification. If a reread fails, the report identifies the file as replaced but unverified. Dependent edits still verify each replacement before proceeding.
+For the same independent batches, one worker stages the next file while the calling thread rechecks and replaces the current one. The writer starts a reread after each successful replacement. Up to 24 readers compare the files with their planned bytes. The writer collects the oldest result before starting another read. Completed checks retain only their outcomes. The receipt follows request order. All locks stay held through verification. If a reread fails, the report identifies the file as replaced but unverified. Dependent edits still verify each replacement before proceeding.
 
 On Windows even a short read can block the final rename. The `edit` command claims its explicit targets before planning, including during a preview. An overlapping request can stop with a busy path before reading any source. The writer still checks each source and destination under its write lock. External tools and unrelated project scans can still cause I/O failures. Use separate worktrees when possible.
 
@@ -466,7 +470,7 @@ For a rename and a value change in the same C# method, give both files and one s
 
 Within a file, changes follow command order. A replacement can refer to a renamed local, and a later rename can bind a local introduced by that replacement.
 
-For method-scoped C# renames in one project, the [planner](Editing/PlanEditing/PlanEditingUseCase.cs) checks the first file in order. Independent files can then share one compilation per rename step. Before another name lookup, EditBear installs the changed syntax trees in source order and keeps the untouched trees. Each semantic model belongs to the compilation that produced it.
+For method-scoped C# renames in one project, the [planner](Editing/PlanEditing/PlanEditingUseCase.cs) checks the first file in order. Independent files can then share one compilation per rename step. When at least 64 remaining files cover half the compilation or more, the planner checks the compilation for errors once. If it finds any, each selected method gets its usual diagnostic check so an unrelated error cannot change which rename fails. The final project check still runs on the proposed text. Before another name lookup, EditBear installs the changed syntax trees in source order and keeps the untouched trees. Each semantic model belongs to the compilation that produced it.
 
 File-wide edits, extractions and edits that can affect another file's declarations run in file order. This includes struct methods, where capturing a primary constructor parameter can introduce a field and change whether the type satisfies an `unmanaged` constraint. Each `--next` group sees the completed edits from earlier groups.
 

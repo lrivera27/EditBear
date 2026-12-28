@@ -12,7 +12,10 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
     public void Stage()
     {
         var directory = new FileInfo(Path).Directory ?? throw new IOException("Missing destination folder.");
-        directory.Create();
+
+        if (Original == null)
+            directory.Create();
+
         var sibling = System.IO.Path.Combine(directory.FullName, $".editbear-{Guid.NewGuid():N}.tmp");
         using var stream = permissions.CreateStage(sibling);
         temporaryPath = sibling;

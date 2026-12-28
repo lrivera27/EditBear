@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using EditBear.Writing;
 using NUnit.Framework;
@@ -177,6 +180,70 @@ public class IndependentBatchTests
         Assert.That(File.ReadAllText(changes[72].Path), Is.EqualTo("original"));
         Assert.That(File.ReadAllText(changes[^1].Path), Is.EqualTo("edited 79"));
         Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    [Platform("Win")]
+    public void FirstAndLastSharingFailuresKeepEverySuccessfulWriteBetweenThem()
+    {
+        // Arrange
+        using var first = File.Open(changes[0].Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var last = File.Open(changes[^1].Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // Act
+        var result = sut.ApplyIndependent(changes);
+
+        // Assert
+        var failure = result as Result<List<WriteOutcome>>.Failure;
+        var replaced = failure?.PartialResult?.Count(outcome => outcome.Replaced && outcome.Error == null);
+        Assert.That(failure?.PartialResult, Has.Count.EqualTo(FileCount));
+        Assert.That(failure?.PartialResult?[0].Error, Is.Not.Empty);
+        Assert.That(failure?.PartialResult?[^1].Error, Is.Not.Empty);
+        Assert.That(replaced, Is.EqualTo(78));
+        Assert.That(File.ReadAllText(changes[1].Path), Is.EqualTo("edited 1"));
+        Assert.That(File.ReadAllText(changes[78].Path), Is.EqualTo("edited 78"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    [Platform("Win")]
+    [SupportedOSPlatform("windows")]
+    public void StagingFailurePreservesTheOriginalAndReportsBothNeighbors()
+    {
+        // Arrange
+        var folder = root.CreateSubdirectory("Restricted");
+        var path = Path.Combine(folder.FullName, "Existing.cs");
+        File.WriteAllText(path, "original");
+        var original = sut.Read(path);
+        var restricted = new SourceChange { Path = path, Original = original, Text = "edited" };
+        changes.Insert(30, restricted);
+        DenyFileCreation(folder);
+
+        // Act
+        var result = sut.ApplyIndependent(changes);
+
+        // Assert
+        var failure = result as Result<List<WriteOutcome>>.Failure;
+        Assert.That(failure?.PartialResult, Has.Count.EqualTo(81));
+        Assert.That(failure?.PartialResult?[29].Replaced, Is.True);
+        Assert.That(failure?.PartialResult?[30].Replaced, Is.False);
+        Assert.That(failure?.PartialResult?[30].Error, Is.Not.Empty);
+        Assert.That(failure?.PartialResult?[31].Replaced, Is.True);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("original"));
+        Assert.That(folder.GetFiles("*.tmp"), Is.Empty);
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void DenyFileCreation(DirectoryInfo folder)
+    {
+        // The temporary folder still permits deletion during fixture cleanup
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = identity.User ?? throw new InvalidOperationException("Missing Windows user.");
+        var deny = new FileSystemAccessRule(owner, FileSystemRights.CreateFiles, AccessControlType.Deny);
+        var access = folder.GetAccessControl();
+        access.AddAccessRule(deny);
+        folder.SetAccessControl(access);
     }
 
     private SourceChange Prepare(int index)

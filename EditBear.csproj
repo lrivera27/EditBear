@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <ApplicationIcon Condition="Exists('assets/EditBear.ico')">assets/EditBear.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Parallel parsing and binding allocate across the worker threads of a large command -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

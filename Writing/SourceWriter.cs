@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 
 namespace EditBear.Writing;
@@ -6,6 +7,7 @@ public class SourceWriter
 {
     private const int ParallelReadThreshold = 64;
     private const int MaxReaders = 8;
+    private const int MaxVerifiers = 24;
     private readonly CheckPermissions permissions = new();
     private readonly Dictionary<string, byte[]> originals = new(SourcePaths.Comparer);
 
@@ -13,25 +15,15 @@ public class SourceWriter
     {
         var fullPath = Path.GetFullPath(path);
         var bytes = File.ReadAllBytes(fullPath);
-        var encoding = SourceEncoding.Detect(bytes);
+        var text = SourceEncoding.Decode(path, bytes);
 
-        try
+        // Only sources that can become write targets need a byte snapshot
+        lock (originals)
         {
-            var content = bytes.AsSpan(encoding.Preamble.Length);
-            var text = encoding.GetString(content);
-
-            // Parallel readers share only the original byte snapshots
-            lock (originals)
-            {
-                originals.TryAdd(fullPath, bytes);
-            }
-
-            return text;
+            originals.TryAdd(fullPath, bytes);
         }
-        catch (DecoderFallbackException error)
-        {
-            throw new IOException($"Unsupported encoding in '{path}'.", error);
-        }
+
+        return text;
     }
 
     internal void DiscardReadSnapshots()
@@ -56,7 +48,7 @@ public class SourceWriter
 
         try
         {
-            // Keep locks and writes on the calling thread. Only read independent replacements concurrently
+            // Keep locks and final replacements on the caller while independent file I/O overlaps
             var readers = ReadersFor(changes, independent);
             var prepared = PrepareTargets(changes, locks, readers);
 
@@ -186,10 +178,17 @@ public class SourceWriter
         }
 
         // A bad source in the locked prefix takes precedence over a later lock conflict
+        var folders = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
         var items = new StagedChange[paths.Count];
         var failure = CheckInOrder(paths.Count, readers, index =>
         {
-            var planned = Plan(paths[index], changes[index]);
+            var path = paths[index];
+            var parentError = CheckFolder(path, folders);
+
+            if (parentError != null)
+                return parentError;
+
+            var planned = PlanReplacement(path, changes[index]);
 
             if (planned is not Result<StagedChange>.Success { Value: var item })
                 return planned.PropagateFailure<List<StagedChange>>().Error;
@@ -208,6 +207,16 @@ public class SourceWriter
         var batch = items.ToList();
 
         return new Result<List<StagedChange>>.Success(batch);
+    }
+
+    private string? CheckFolder(string path, ConcurrentDictionary<string, string?> folders)
+    {
+        var directory = Path.GetDirectoryName(path);
+
+        if (directory == null)
+            return permissions.CheckParents(path);
+
+        return folders.GetOrAdd(directory, _ => permissions.CheckParents(path));
     }
 
     private string? CheckInOrder(int count, ParallelOptions readers, Func<int, string?> check)
@@ -243,6 +252,11 @@ public class SourceWriter
         if (change.Original == null)
             return PlanNew(path, change);
 
+        return PlanReplacement(path, change);
+    }
+
+    private Result<StagedChange> PlanReplacement(string path, SourceChange change)
+    {
         var file = new FileInfo(path);
         var invalid = permissions.Validate(file);
 
@@ -293,7 +307,17 @@ public class SourceWriter
     private string? CheckOriginals(List<StagedChange> batch, ParallelOptions? readers)
     {
         if (readers != null)
-            return CheckInOrder(batch.Count, readers, index => batch[index].CheckOriginal());
+        {
+            // Recheck shared parents with a fresh cache after the whole batch has been prepared
+            var folders = new ConcurrentDictionary<string, string?>(StringComparer.Ordinal);
+
+            return CheckInOrder(batch.Count, readers, index =>
+            {
+                var item = batch[index];
+
+                return CheckFolder(item.Path, folders) ?? item.CheckOriginal();
+            });
+        }
 
         foreach (var item in batch)
         {
@@ -313,7 +337,7 @@ public class SourceWriter
     {
         var outcomes = readers == null
             ? WriteInOrder(batch, independent)
-            : WriteIndependent(batch, readers.MaxDegreeOfParallelism);
+            : WriteIndependent(batch);
         var failed = outcomes.FirstOrDefault(item => item.Error != null);
 
         if (failed?.Error is string error)
@@ -328,7 +352,9 @@ public class SourceWriter
 
         foreach (var item in batch)
         {
-            var failure = Replace(item, independent);
+            var failure = independent ? Stage(item) : null;
+            failure ??= Replace(item);
+
             var read = failure == null ? ReadBack(item.Path) : new Result<byte[]>.Failure(failure);
             var outcome = Verify(item, read);
             outcomes.Add(outcome);
@@ -341,69 +367,99 @@ public class SourceWriter
         return outcomes;
     }
 
-    private List<WriteOutcome> WriteIndependent(List<StagedChange> batch, int maxReaders)
+    private List<WriteOutcome> WriteIndependent(List<StagedChange> batch)
     {
+        var capacity = Math.Min(Environment.ProcessorCount, MaxVerifiers);
+        var checks = new Queue<Task<WriteOutcome>>(capacity);
         var outcomes = new List<WriteOutcome>(batch.Count);
-
-        foreach (var window in batch.Chunk(maxReaders))
-        {
-            var reads = ReplaceAndRead(window);
-
-            for (var index = 0; index < window.Length; index++)
-            {
-                var outcome = Verify(window[index], reads[index]);
-                outcomes.Add(outcome);
-            }
-        }
-
-        return outcomes;
-    }
-
-    private Result<byte[]>[] ReplaceAndRead(StagedChange[] window)
-    {
-        var reads = new List<Task<Result<byte[]>>>(window.Length);
-        Result<byte[]>[] results;
+        var stage = StartStage(batch[0]);
 
         try
         {
-            foreach (var item in window)
+            for (var index = 0; index < batch.Count; index++)
             {
-                // Only the reread can overlap the next ordered replacement
-                var failure = Replace(item, independent: true);
+                var failure = stage
+                    .GetAwaiter()
+                    .GetResult();
 
-                if (failure != null)
-                {
-                    var rejected = new Result<byte[]>.Failure(failure);
-                    var completed = Task.FromResult<Result<byte[]>>(rejected);
-                    reads.Add(completed);
+                // Only staging can run ahead of the next ordered replacement
+                if (index + 1 < batch.Count)
+                    stage = StartStage(batch[index + 1]);
 
+                var check = ReplaceAndVerify(batch[index], failure);
+                checks.Enqueue(check);
+
+                if (checks.Count < capacity)
                     continue;
-                }
 
-                var read = Task.Run(() => ReadBack(item.Path));
-                reads.Add(read);
+                var oldest = checks.Dequeue();
+                var outcome = FinishVerification(oldest);
+                outcomes.Add(outcome);
             }
+
+            foreach (var check in checks)
+            {
+                var outcome = FinishVerification(check);
+                outcomes.Add(outcome);
+            }
+
+            return outcomes;
         }
         finally
         {
-            // Join every started read before releasing the locks, even on an unexpected failure
-            results = Task
-                .WhenAll(reads)
+            // Join every worker before releasing locks or cleaning up a staged file
+            var pending = checks
+                .Cast<Task>()
+                .Append(stage);
+
+            Task
+                .WhenAll(pending)
                 .GetAwaiter()
                 .GetResult();
         }
-
-        return results;
     }
 
-    private string? Replace(StagedChange item, bool independent)
+    private Task<string?> StartStage(StagedChange item) =>
+        Task.Run(() => Stage(item));
+
+    private string? Stage(StagedChange item)
     {
         try
         {
-            // A staging error belongs to this file when its neighbors can complete independently
-            if (independent)
-                item.Stage();
+            item.Stage();
 
+            return null;
+        }
+        catch (Exception error) when (IsWriteFailure(error))
+        {
+            return error.Message;
+        }
+    }
+
+    private Task<WriteOutcome> ReplaceAndVerify(StagedChange item, string? stagingError)
+    {
+        var failure = stagingError ?? Replace(item);
+
+        if (failure != null)
+        {
+            var rejected = new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = failure };
+
+            return Task.FromResult(rejected);
+        }
+
+        // Compare on the reader so completed tasks retain only the outcome
+        return Task.Run(() =>
+        {
+            var read = ReadBack(item.Path);
+
+            return Verify(item, read);
+        });
+    }
+
+    private string? Replace(StagedChange item)
+    {
+        try
+        {
             return item.Replace();
         }
         catch (Exception error) when (IsWriteFailure(error))
@@ -433,6 +489,13 @@ public class SourceWriter
             : read.PropagateFailure<WriteOutcome>().Error;
 
         return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = error };
+    }
+
+    private WriteOutcome FinishVerification(Task<WriteOutcome> check)
+    {
+        return check
+            .GetAwaiter()
+            .GetResult();
     }
 
     private bool IsWriteFailure(Exception error) =>

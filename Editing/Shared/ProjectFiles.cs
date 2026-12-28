@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using EditBear.Writing;
@@ -6,6 +7,8 @@ namespace EditBear.Editing;
 
 public class ProjectFiles
 {
+    private const int ParallelReadThreshold = 64;
+    private const int MaxReaders = 8;
     private const string Imports = "global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
 
     public static SourceChange? ImplicitUsings(string options)
@@ -48,21 +51,33 @@ public class ProjectFiles
         List<SourceChange>? targets = null)
     {
         var planned = changes.ToDictionary(c => Path.GetFullPath(c.Path), SourcePaths.Comparer);
-        var files = new List<SourceChange>();
-        var reader = new SourceWriter();
+        var overlays = new List<SourceChange?>();
+        var pending = new List<string>();
+        Exception? traversalFailure = null;
 
-        foreach (var path in Paths(folder))
+        try
         {
-            if (planned.Remove(path, out var item))
+            foreach (var path in Paths(folder))
             {
-                files.Add(item);
+                planned.Remove(path, out var change);
+                overlays.Add(change);
 
-                continue;
+                if (change == null)
+                    pending.Add(path);
             }
-
-            var text = reader.Read(path);
-            files.Add(new SourceChange { Path = path, Original = text, Text = text });
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A read failure in the discovered prefix takes precedence over a later directory error
+            traversalFailure = error;
+        }
+
+        var loaded = ReadSources(pending);
+
+        if (traversalFailure != null)
+            ExceptionDispatchInfo.Throw(traversalFailure);
+
+        var files = MergeSources(overlays, loaded);
 
         if (targets == null || planned.Count == 0)
             return files;
@@ -74,6 +89,65 @@ public class ProjectFiles
 
             if (planned.Remove(path, out var missing))
                 files.Add(missing);
+        }
+
+        return files;
+    }
+
+    private IReadOnlyList<SourceChange> ReadSources(List<string> paths)
+    {
+        var smallBatch = paths.Count < ParallelReadThreshold;
+        var singleWorker = Environment.ProcessorCount == 1;
+
+        if (smallBatch || singleWorker)
+            return paths.ConvertAll(ReadSource);
+
+        // Each worker owns one result slot. A later error cannot bypass earlier paths
+        var readers = Math.Min(Environment.ProcessorCount, MaxReaders);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = readers };
+        var files = new SourceChange[paths.Count];
+        var failures = new Exception?[paths.Count];
+
+        Parallel.For(0, paths.Count, options, (index, loop) =>
+        {
+            try
+            {
+                files[index] = ReadSource(paths[index]);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                failures[index] = error;
+                loop.Break();
+            }
+        });
+
+        var failure = failures.FirstOrDefault(error => error != null);
+
+        if (failure != null)
+            ExceptionDispatchInfo.Throw(failure);
+
+        return files;
+    }
+
+    private SourceChange ReadSource(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var text = SourceEncoding.Decode(path, bytes);
+
+        return new SourceChange { Path = path, Original = text, Text = text };
+    }
+
+    private List<SourceChange> MergeSources(
+        List<SourceChange?> overlays,
+        IReadOnlyList<SourceChange> loaded)
+    {
+        var files = new List<SourceChange>(overlays.Count);
+        var next = 0;
+
+        foreach (var overlay in overlays)
+        {
+            var source = overlay ?? loaded[next++];
+            files.Add(source);
         }
 
         return files;

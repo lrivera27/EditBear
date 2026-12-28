@@ -12,6 +12,8 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     : IUseCase<PlanEditingRequest, EditingPlan>
 {
     private const int MinimumBatch = 2;
+    private const int ParallelBatchSize = 64;
+    private const int MaxSourceReaders = 12;
     private const string DirectiveChange = "Cannot change preprocessor directives or conditional compilation.";
     private const string LineBreaks = "\r\n\v\f\u0085\u2028\u2029";
 
@@ -66,13 +68,10 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         {
             var inputs = new List<PlanFileRequest>(group.Paths.Count);
             Result<EditingPlan>.Failure? readFailure = null;
+            var sources = ReadGroup(group.Paths, byPath);
 
-            foreach (var path in group.Paths)
+            foreach (var read in sources)
             {
-                var key = Path.GetFullPath(path);
-                var existing = byPath.GetValueOrDefault(key);
-                var read = ReadSource(path, existing);
-
                 if (read is not Result<SourceChange>.Success { Value: var change })
                 {
                     readFailure = read.PropagateFailure<EditingPlan>();
@@ -80,11 +79,10 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
                     break;
                 }
 
-                if (existing == null)
-                {
+                var key = Path.GetFullPath(change.Path);
+
+                if (byPath.TryAdd(key, change))
                     changes.Add(change);
-                    byPath.Add(key, change);
-                }
 
                 inputs.Add(new PlanFileRequest
                 {
@@ -134,8 +132,50 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         return new Result<EditingPlan>.Success(plan);
     }
 
-    private Result<SourceChange> ReadSource(string path, SourceChange? existing)
+    private IEnumerable<Result<SourceChange>> ReadGroup(
+        List<string> paths,
+        Dictionary<string, SourceChange> known)
     {
+        var smallGroup = paths.Count < ParallelBatchSize;
+        var singleWorker = Environment.ProcessorCount == 1;
+
+        if (smallGroup || singleWorker)
+            return paths.Select(path => ReadSource(path, known));
+
+        // Repeated targets need the first read's snapshot even for non-CLI callers
+        var distinct = paths
+            .Select(path => Path.GetFullPath(path))
+            .Distinct(SourcePaths.Comparer)
+            .Count();
+
+        if (distinct != paths.Count)
+            return paths.Select(path => ReadSource(path, known));
+
+        var readers = Math.Min(Environment.ProcessorCount, MaxSourceReaders);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = readers };
+        var reads = new Result<SourceChange>[paths.Count];
+
+        // The caller installs the completed prefix before reporting its first read failure
+        var completed = Parallel.For(0, paths.Count, options, (index, loop) =>
+        {
+            var read = ReadSource(paths[index], known);
+            reads[index] = read;
+
+            if (read is Result<SourceChange>.Failure)
+                loop.Break();
+        });
+
+        if (completed.LowestBreakIteration is long failure)
+            return reads.Take((int)failure + 1);
+
+        return reads;
+    }
+
+    private Result<SourceChange> ReadSource(string path, Dictionary<string, SourceChange> known)
+    {
+        var key = Path.GetFullPath(path);
+        var existing = known.GetValueOrDefault(key);
+
         if (existing != null)
             return new Result<SourceChange>.Success(existing);
 
@@ -341,20 +381,37 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
     {
         var results = new Result<PlannedChange>[sources.Count];
         var needsBinding = files[0].Operations[index].Local;
-        var untouched = project.SyntaxTrees.Length - sources.Count;
-        var atLeastHalfSelected = sources.Count >= untouched;
-
-        // Prepare shared declarations once when most of the project will be bound
-        if (needsBinding && atLeastHalfSelected)
-            project.GetDeclarationDiagnostics();
+        var binding = needsBinding ? PrepareBinding(project, sources.Count) : null;
 
         // Each worker sees one immutable compilation. Consume results in file order
         Parallel.For(0, sources.Count, file =>
         {
-            results[file] = PlanChange(files[file], sources[file], index, project);
+            results[file] = PlanChange(files[file], sources[file], index, binding);
         });
 
         return results;
+    }
+
+    private BatchBinding PrepareBinding(CSharpCompilation project, int selected)
+    {
+        var untouched = project.SyntaxTrees.Length - selected;
+
+        if (selected < untouched)
+            return new BatchBinding { Compilation = project };
+
+        if (selected < ParallelBatchSize)
+        {
+            project.GetDeclarationDiagnostics();
+
+            return new BatchBinding { Compilation = project };
+        }
+
+        // A clean compilation covers every selected method. Errors still need the original method-level check
+        var errors = project
+            .GetDiagnostics()
+            .Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+
+        return new BatchBinding { Compilation = project, VerifiedMethods = !errors };
     }
 
     private void RecordSource(BindingScope scope, string path, EditSource updated)
@@ -433,7 +490,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         PlanFileRequest request,
         EditSource source,
         int index,
-        CSharpCompilation? project = null)
+        BatchBinding? binding = null)
     {
         var operation = request.Operations[index];
         var number = request.PreviousSteps + index + 1;
@@ -442,7 +499,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         if (selected is not Result<MethodTarget[]>.Success { Value: var methods })
             return ChangeFailure(number, selected);
 
-        var planned = Replacements(source, operation, methods, request, project);
+        var planned = Replacements(source, operation, methods, request, binding);
 
         if (planned is not Result<List<TextChange>>.Success { Value: var changes })
             return ChangeFailure(number, planned);
@@ -582,7 +639,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         EditOperation operation,
         MethodTarget[] methods,
         PlanFileRequest request,
-        CSharpCompilation? project)
+        BatchBinding? binding)
     {
         if (operation.Member)
             return AddMembers(source, operation);
@@ -595,7 +652,8 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         if (needsBinding && !ValidIdentifier(operation.Values[^1]))
             return MethodFailure(operation, methods[0], "Expected a valid C# identifier.");
 
-        var model = needsBinding ? Bind(source, request, project) : null;
+        var model = needsBinding ? Bind(source, request, binding?.Compilation) : null;
+        var verifiedMethods = binding?.VerifiedMethods == true;
         var changes = new List<TextChange>();
 
         foreach (var method in methods)
@@ -603,7 +661,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
             var planned = operation.Option switch
             {
                 "--body" => ReplaceBody(method, source, operation.Values[1]),
-                _ when operation.Local => ChangeLocal(method, source, operation, model),
+                _ when operation.Local => ChangeLocal(method, source, operation, model, verifiedMethods),
                 _ => ReplaceText(source, operation, request.FileIndex, method)
             };
 
@@ -687,21 +745,17 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         // Refactoring supplies the complete scope, including files that do not exist on disk yet
         var files = bindings.InMemory ? bindings.Changes : new ProjectFiles().ReadFiles(directory, bindings.Changes);
         var trees = new List<SyntaxTree>(files.Count);
+        var sources = PrepareSources(files, bindings.Sources);
 
-        foreach (var file in files)
+        foreach (var source in sources)
         {
-            var path = Path.GetFullPath(file.Path);
-
-            if (!bindings.Sources.TryGetValue(path, out var source))
-            {
-                source = new CSharpEditSource(file.Path, file.Text);
-                bindings.Sources.Add(path, source);
-            }
+            var tree = source.Root.SyntaxTree;
+            bindings.Sources.TryAdd(tree.FilePath, source);
 
             if (source.Conditional)
                 return null;
 
-            trees.Add(source.Root.SyntaxTree);
+            trees.Add(tree);
         }
 
         var settings = project == null ? "" : File.ReadAllText(project);
@@ -718,6 +772,36 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
 
         return CSharpCompilation.Create("Binding", trees, resolved, options);
+    }
+
+    private IEnumerable<CSharpEditSource> PrepareSources(
+        List<SourceChange> files,
+        Dictionary<string, CSharpEditSource> known)
+    {
+        var smallProject = files.Count < ParallelBatchSize;
+        var singleWorker = Environment.ProcessorCount == 1;
+
+        if (smallProject || singleWorker)
+            return files.Select(file => BindingSource(file, known));
+
+        // Materialize lazy syntax roots independently before updating the shared binding scope
+        var sources = new CSharpEditSource[files.Count];
+
+        Parallel.For(0, files.Count, index =>
+        {
+            var source = BindingSource(files[index], known);
+            _ = source.Root;
+            sources[index] = source;
+        });
+
+        return sources;
+    }
+
+    private CSharpEditSource BindingSource(SourceChange file, Dictionary<string, CSharpEditSource> known)
+    {
+        var path = Path.GetFullPath(file.Path);
+
+        return known.GetValueOrDefault(path) ?? new CSharpEditSource(file.Path, file.Text);
     }
 
     private bool ValidIdentifier(string name)
@@ -811,7 +895,8 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         MethodTarget method,
         EditSource source,
         EditOperation op,
-        SemanticModel? model)
+        SemanticModel? model,
+        bool verifiedMethods)
     {
         var name = op.Values[^1];
 
@@ -831,9 +916,7 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
         if (model == null)
             return new Result<List<TextChange>>.Failure("Cannot bind local with conditional compilation.");
 
-        var error = model
-            .GetDiagnostics(declaration.Span)
-            .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error);
+        var error = verifiedMethods ? null : MethodError(model, declaration);
 
         if (error != null)
             return new Result<List<TextChange>>.Failure($"compiler errors in {method.Name}: {error}");
@@ -855,6 +938,13 @@ public class PlanEditingUseCase(SourceWriter writer, List<string>? references = 
             return new Result<List<TextChange>>.Failure("Choose a valid line range.");
 
         return csharp.ExtractStatements(declaration, model, start, end, name);
+    }
+
+    private Diagnostic? MethodError(SemanticModel model, MethodDeclarationSyntax declaration)
+    {
+        return model
+            .GetDiagnostics(declaration.Span)
+            .FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     private Result<List<TextChange>> ReplaceText(EditSource source, EditOperation operation, int fileIndex, MethodTarget? method)
