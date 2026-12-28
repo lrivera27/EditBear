@@ -23,6 +23,11 @@ internal class CheckPermissions
 
     public string? Validate(FileInfo file)
     {
+        return CheckTarget(file) ?? CheckWindowsAccess(file);
+    }
+
+    public string? CheckTarget(FileInfo file)
+    {
         file.Refresh();
 
         if (!file.Exists || file.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -44,8 +49,17 @@ internal class CheckPermissions
         if (!OperatingSystem.IsWindows())
             return $"Cannot verify file permissions for '{file.FullName}'.";
 
+        return null;
+    }
+
+    public string? CheckWindowsAccess(FileInfo file, FileStream? source = null)
+    {
+        // Linux checks ownership, mode and extended attributes on the path in CheckTarget
+        if (!OperatingSystem.IsWindows())
+            return null;
+
         // A replacement could inherit broader permissions from its parent
-        var security = file.GetAccessControl(AccessControlSections.Access);
+        var security = source?.GetAccessControl() ?? file.GetAccessControl(AccessControlSections.Access);
         var explicitRules = security.GetAccessRules(true, false, typeof(SecurityIdentifier));
 
         if (security.AreAccessRulesProtected || explicitRules.Count != 0)

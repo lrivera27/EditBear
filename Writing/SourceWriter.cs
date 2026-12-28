@@ -9,7 +9,13 @@ public class SourceWriter
     private const int MaxReaders = 8;
     private const int MaxVerifiers = 24;
     private readonly CheckPermissions permissions = new();
-    private readonly Dictionary<string, byte[]> originals = new(SourcePaths.Comparer);
+    private readonly FileContents contents;
+    private readonly Dictionary<string, SourceSnapshot> originals = new(SourcePaths.Comparer);
+
+    public SourceWriter()
+    {
+        contents = new FileContents(permissions);
+    }
 
     public string Read(string path)
     {
@@ -17,10 +23,12 @@ public class SourceWriter
         var bytes = File.ReadAllBytes(fullPath);
         var text = SourceEncoding.Decode(path, bytes);
 
-        // Only sources that can become write targets need a byte snapshot
+        // Keep the first read even when later operations load the same path
+        var snapshot = new SourceSnapshot { Bytes = bytes, Text = text };
+
         lock (originals)
         {
-            originals.TryAdd(fullPath, bytes);
+            originals.TryAdd(fullPath, snapshot);
         }
 
         return text;
@@ -76,7 +84,8 @@ public class SourceWriter
             {
                 foreach (var item in batch)
                 {
-                    item.Stage();
+                    var buffer = new byte[item.ByteCount];
+                    item.Stage(buffer);
                 }
             }
 
@@ -258,38 +267,37 @@ public class SourceWriter
     private Result<StagedChange> PlanReplacement(string path, SourceChange change)
     {
         var file = new FileInfo(path);
-        var invalid = permissions.Validate(file);
+        var snapshot = originals.GetValueOrDefault(path);
+        var invalid = contents.CheckOriginal(file, snapshot?.Bytes);
 
         if (invalid != null)
             return new Result<StagedChange>.Failure(invalid);
 
-        var current = File.ReadAllBytes(path);
+        // A byte-for-byte match lets us reuse the decoded text from planning
+        var current = snapshot?.Bytes ?? File.ReadAllBytes(path);
         var encoding = SourceEncoding.Detect(current);
         var content = current.AsSpan(encoding.Preamble.Length);
-        var currentText = encoding.GetString(content);
-        var changedBytes = originals.TryGetValue(path, out var original) && !current
-            .AsSpan()
-            .SequenceEqual(original);
+        var currentText = snapshot?.Text ?? encoding.GetString(content);
 
-        if (currentText != change.Original || changedBytes)
+        if (currentText != change.Original)
             return new Result<StagedChange>.Failure($"Source changed since planning: '{path}'.");
 
-        var text = encoding.GetBytes(change.Text);
-        var item = new StagedChange(permissions, change.RequiredFiles) { Path = path, Original = current, Planned = [.. encoding.Preamble, .. text] };
+        var item = new StagedChange(permissions, contents, change, encoding) { Target = file, Original = current };
 
         return new Result<StagedChange>.Success(item);
     }
 
     private Result<StagedChange> PlanNew(string path, SourceChange change)
     {
-        if (Path.Exists(path) || new FileInfo(path).LinkTarget != null)
+        var target = new FileInfo(path);
+
+        if (Path.Exists(path) || target.LinkTarget != null)
             return new Result<StagedChange>.Failure($"File already exists: '{path}'.");
 
         var encoding = change.EncodingSource == null
             ? new UTF8Encoding(false, true)
             : OriginalEncoding(change.EncodingSource);
-        var content = encoding.GetBytes(change.Text);
-        var item = new StagedChange(permissions, change.RequiredFiles) { Path = path, Planned = [.. encoding.Preamble, .. content] };
+        var item = new StagedChange(permissions, contents, change, encoding) { Target = target };
 
         return new Result<StagedChange>.Success(item);
     }
@@ -297,11 +305,10 @@ public class SourceWriter
     private Encoding OriginalEncoding(string path)
     {
         var fullPath = Path.GetFullPath(path);
+        var snapshot = originals.GetValueOrDefault(fullPath);
+        var bytes = snapshot?.Bytes ?? File.ReadAllBytes(fullPath);
 
-        if (!originals.TryGetValue(fullPath, out var snapshot))
-            snapshot = File.ReadAllBytes(fullPath);
-
-        return SourceEncoding.Detect(snapshot);
+        return SourceEncoding.Detect(bytes);
     }
 
     private string? CheckOriginals(List<StagedChange> batch, ParallelOptions? readers)
@@ -350,13 +357,17 @@ public class SourceWriter
     {
         var outcomes = new List<WriteOutcome>(batch.Count);
 
+        if (batch.Count == 0)
+            return outcomes;
+
+        var buffer = independent ? new byte[batch.Max(item => item.ByteCount)] : null;
+
         foreach (var item in batch)
         {
-            var failure = independent ? Stage(item) : null;
+            var failure = buffer == null ? null : Stage(item, buffer);
             failure ??= Replace(item);
 
-            var read = failure == null ? ReadBack(item.Path) : new Result<byte[]>.Failure(failure);
-            var outcome = Verify(item, read);
+            var outcome = Verify(item, failure);
             outcomes.Add(outcome);
 
             // Dependent writes must finish verification before the next replacement
@@ -372,7 +383,11 @@ public class SourceWriter
         var capacity = Math.Min(Environment.ProcessorCount, MaxVerifiers);
         var checks = new Queue<Task<WriteOutcome>>(capacity);
         var outcomes = new List<WriteOutcome>(batch.Count);
-        var stage = StartStage(batch[0]);
+
+        // Reserve one buffer per pending verification plus one for the next stage
+        var available = ReserveBuffers(batch, capacity + 1);
+        var first = available.Dequeue();
+        var stage = StartStage(batch[0], first);
 
         try
         {
@@ -384,7 +399,10 @@ public class SourceWriter
 
                 // Only staging can run ahead of the next ordered replacement
                 if (index + 1 < batch.Count)
-                    stage = StartStage(batch[index + 1]);
+                {
+                    var buffer = available.Dequeue();
+                    stage = StartStage(batch[index + 1], buffer);
+                }
 
                 var check = ReplaceAndVerify(batch[index], failure);
                 checks.Enqueue(check);
@@ -392,8 +410,11 @@ public class SourceWriter
                 if (checks.Count < capacity)
                     continue;
 
+                // The oldest file owns its bytes until the reader has finished
                 var oldest = checks.Dequeue();
                 var outcome = FinishVerification(oldest);
+                var reusable = batch[outcomes.Count].ReleaseBuffer();
+                available.Enqueue(reusable);
                 outcomes.Add(outcome);
             }
 
@@ -419,14 +440,30 @@ public class SourceWriter
         }
     }
 
-    private Task<string?> StartStage(StagedChange item) =>
-        Task.Run(() => Stage(item));
+    private Queue<byte[]> ReserveBuffers(List<StagedChange> batch, int count)
+    {
+        // Readers finish out of order, but we reclaim their buffers in request order
+        var sizes = new int[count];
 
-    private string? Stage(StagedChange item)
+        for (var index = 0; index < batch.Count; index++)
+        {
+            var slot = index % count;
+            sizes[slot] = Math.Max(sizes[slot], batch[index].ByteCount);
+        }
+
+        var buffers = sizes.Select(size => new byte[size]);
+
+        return new Queue<byte[]>(buffers);
+    }
+
+    private Task<string?> StartStage(StagedChange item, byte[] buffer) =>
+        Task.Run(() => Stage(item, buffer));
+
+    private string? Stage(StagedChange item, byte[] buffer)
     {
         try
         {
-            item.Stage();
+            item.Stage(buffer);
 
             return null;
         }
@@ -448,12 +485,7 @@ public class SourceWriter
         }
 
         // Compare on the reader so completed tasks retain only the outcome
-        return Task.Run(() =>
-        {
-            var read = ReadBack(item.Path);
-
-            return Verify(item, read);
-        });
+        return Task.Run(() => Verify(item, null));
     }
 
     private string? Replace(StagedChange item)
@@ -468,27 +500,18 @@ public class SourceWriter
         }
     }
 
-    private Result<byte[]> ReadBack(string path)
+    private WriteOutcome Verify(StagedChange item, string? failure)
     {
         try
         {
-            var bytes = File.ReadAllBytes(path);
-
-            return new Result<byte[]>.Success(bytes);
+            failure ??= item.Verify();
         }
         catch (Exception error) when (IsWriteFailure(error))
         {
-            return new Result<byte[]>.Failure(error.Message);
+            failure = error.Message;
         }
-    }
 
-    private WriteOutcome Verify(StagedChange item, Result<byte[]> read)
-    {
-        var error = read is Result<byte[]>.Success { Value: var bytes }
-            ? item.Verify(bytes)
-            : read.PropagateFailure<WriteOutcome>().Error;
-
-        return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = error };
+        return new WriteOutcome { Path = item.Path, Replaced = item.Replaced, Error = failure };
     }
 
     private WriteOutcome FinishVerification(Task<WriteOutcome> check)

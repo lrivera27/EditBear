@@ -1,27 +1,74 @@
+using System.Text;
+
 namespace EditBear.Writing;
 
-internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<string, string> requiredFiles) : IDisposable
+internal class StagedChange : IDisposable
 {
+    private readonly CheckPermissions permissions;
+    private readonly FileContents contents;
+    private readonly IReadOnlyDictionary<string, string> requiredFiles;
+    private readonly Encoding encoding;
+    private readonly string text;
     private string? temporaryPath;
+    private byte[]? planned;
 
-    public required string Path { get; init; }
-    public required byte[] Planned { get; init; }
+    public int ByteCount { get; }
+    public required FileInfo Target { get; init; }
+    public string Path => Target.FullName;
     public byte[]? Original { get; init; }
     public bool Replaced { get; private set; }
 
-    public void Stage()
+    public StagedChange(
+        CheckPermissions permissions,
+        FileContents contents,
+        SourceChange change,
+        Encoding encoding)
     {
-        var directory = new FileInfo(Path).Directory ?? throw new IOException("Missing destination folder.");
+        this.permissions = permissions;
+        this.contents = contents;
+        this.encoding = encoding;
+        text = change.Text;
+        requiredFiles = change.RequiredFiles;
+
+        // Strict encoders reject invalid text before any file in the batch can be staged
+        var contentBytes = encoding.GetByteCount(text);
+        var prefixBytes = encoding.Preamble.Length;
+
+        if (contentBytes > Array.MaxLength - prefixBytes)
+            throw new IOException($"Encoded source is too large: '{change.Path}'.");
+
+        ByteCount = prefixBytes + contentBytes;
+    }
+
+    public void Stage(byte[] buffer)
+    {
+        planned = buffer;
+        var bytes = Encode(buffer);
+        var directory = Target.DirectoryName ?? throw new IOException("Missing destination folder.");
 
         if (Original == null)
-            directory.Create();
+            Directory.CreateDirectory(directory);
 
-        var sibling = System.IO.Path.Combine(directory.FullName, $".editbear-{Guid.NewGuid():N}.tmp");
+        var sibling = System.IO.Path.Combine(directory, $".editbear-{Guid.NewGuid():N}.tmp");
         using var stream = permissions.CreateStage(sibling);
         temporaryPath = sibling;
-        stream.Write(Planned);
+        stream.Write(bytes);
         stream.Flush();
         permissions.Preserve(Original == null ? null : Path, sibling);
+    }
+
+    private ReadOnlySpan<byte> Encode(byte[] buffer)
+    {
+        var bytes = buffer.AsSpan(0, ByteCount);
+        var prefix = encoding.Preamble;
+        prefix.CopyTo(bytes);
+        var content = bytes[prefix.Length..];
+        var written = encoding.GetBytes(text, content);
+
+        if (written != content.Length)
+            throw new IOException($"Could not encode '{Path}'.");
+
+        return bytes;
     }
 
     public string? CheckOriginal()
@@ -50,17 +97,7 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
         if (Original == null)
             return System.IO.Path.Exists(Path) ? $"File already exists: '{Path}'." : null;
 
-        var file = new FileInfo(Path);
-        var invalid = permissions.Validate(file);
-
-        if (invalid != null)
-            return invalid;
-
-        var bytes = File.ReadAllBytes(Path);
-
-        return bytes
-            .AsSpan()
-            .SequenceEqual(Original) ? null : $"Source changed since planning: '{Path}'.";
+        return contents.CheckOriginal(Target, Original);
     }
 
     public string? Replace()
@@ -83,11 +120,20 @@ internal class StagedChange(CheckPermissions permissions, IReadOnlyDictionary<st
         return null;
     }
 
-    public string? Verify(byte[] bytes)
+    public string? Verify()
     {
-        return bytes
-            .AsSpan()
-            .SequenceEqual(Planned) ? null : $"Verification failed for '{Path}'.";
+        var buffer = planned ?? throw new IOException("Missing staged bytes.");
+        var bytes = buffer.AsSpan(0, ByteCount);
+
+        return contents.Matches(Target, bytes) ? null : $"Verification failed for '{Path}'.";
+    }
+
+    public byte[] ReleaseBuffer()
+    {
+        var buffer = planned ?? throw new InvalidOperationException("No buffer assigned to this change.");
+        planned = null;
+
+        return buffer;
     }
 
     public void Dispose()

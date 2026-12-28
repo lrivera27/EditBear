@@ -55,6 +55,61 @@ public class IndependentBatchTests
     }
 
     [Test]
+    public void ShortEditsAfterLargeEditsWriteOnlyThePlannedBytes()
+    {
+        // Arrange
+        var large = new string('x', 70000);
+        var texts = Enumerable
+            .Repeat(large, 40)
+            .Concat(Enumerable.Repeat(string.Empty, 38))
+            .Append("é")
+            .Append("done")
+            .ToList();
+        var mixed = changes
+            .Select((change, index) => new SourceChange
+            {
+                Path = change.Path,
+                Original = change.Original,
+                Text = texts[index]
+            })
+            .ToList();
+
+        // Act
+        var result = sut.ApplyIndependent(mixed);
+
+        // Assert
+        var success = result as Result<List<WriteOutcome>>.Success;
+        Assert.That(success?.Value, Has.Count.EqualTo(FileCount));
+        Assert.That(success?.Value, Has.All.Property("Replaced").True);
+        Assert.That(success?.Value, Has.All.Property("Error").Null);
+        Assert.That(File.ReadAllText(mixed[0].Path), Is.EqualTo(large));
+        Assert.That(File.ReadAllText(mixed[39].Path), Is.EqualTo(large));
+        Assert.That(File.ReadAllBytes(mixed[40].Path), Is.Empty);
+        Assert.That(File.ReadAllBytes(mixed[77].Path), Is.Empty);
+        Assert.That(File.ReadAllBytes(mixed[78].Path), Is.EqualTo(new byte[] { 0xc3, 0xa9 }));
+        Assert.That(File.ReadAllText(mixed[79].Path), Is.EqualTo("done"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    public void InvalidTextInTheLastChangeStopsTheBatchBeforeStaging()
+    {
+        // Arrange
+        changes[^1].Text = "\ud800";
+
+        // Act
+        var result = sut.ApplyIndependent(changes);
+
+        // Assert
+        var failure = result as Result<List<WriteOutcome>>.Failure;
+        Assert.That(failure?.Error, Is.Not.Empty);
+        Assert.That(failure?.HasPartialResult, Is.False);
+        Assert.That(File.ReadAllText(changes[0].Path), Is.EqualTo("original"));
+        Assert.That(File.ReadAllText(changes[^1].Path), Is.EqualTo("original"));
+        Assert.That(root.GetFiles("*.tmp"), Is.Empty);
+    }
+
+    [Test]
     public void LastReplacementKeepsItsOwnEncodingAndByteCount()
     {
         // Arrange
