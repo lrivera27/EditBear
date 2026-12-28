@@ -5,7 +5,7 @@ namespace EditBear.Writing;
 
 public class SourceWriter
 {
-    private const int ParallelReadThreshold = 64;
+    private const int ParallelReplacementThreshold = 8;
     private const int MaxReaders = 8;
     private const int MaxVerifiers = 24;
     private readonly CheckPermissions permissions = new();
@@ -114,7 +114,7 @@ public class SourceWriter
         if (!independent)
             return null;
 
-        var smallBatch = changes.Count < ParallelReadThreshold;
+        var smallBatch = changes.Count < ParallelReplacementThreshold;
         var singleWorker = Environment.ProcessorCount == 1;
 
         if (smallBatch || singleWorker)
@@ -380,12 +380,14 @@ public class SourceWriter
 
     private List<WriteOutcome> WriteIndependent(List<StagedChange> batch)
     {
-        var capacity = Math.Min(Environment.ProcessorCount, MaxVerifiers);
+        var readers = Math.Min(Environment.ProcessorCount, MaxVerifiers);
+        var capacity = Math.Min(batch.Count, readers);
         var checks = new Queue<Task<WriteOutcome>>(capacity);
         var outcomes = new List<WriteOutcome>(batch.Count);
 
-        // Reserve one buffer per pending verification plus one for the next stage
-        var available = ReserveBuffers(batch, capacity + 1);
+        // Keep a staging buffer beside the pending checks, up to the number of files
+        var bufferCount = Math.Min(batch.Count, capacity + 1);
+        var available = ReserveBuffers(batch, bufferCount);
         var first = available.Dequeue();
         var stage = StartStage(batch[0], first);
 
